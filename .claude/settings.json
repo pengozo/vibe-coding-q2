@@ -1,0 +1,16 @@
+{
+  "skillOverrides": {
+    "grill-me": "on",
+    "grilling": "on",
+    "to-spec": "on",
+    "to-tickets": "on",
+    "implement": "on",
+    "tdd": "on",
+    "code-review": "on",
+    "diagnosing-bugs": "on",
+    "prototype": "on",
+    "domain-modeling": "on",
+    "codebase-design": "on",
+    "setup-matt-pocock-skills": "on"
+  }
+}
