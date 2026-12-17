@@ -964,6 +964,8 @@ const Kern = (function () {
   const TUER_ABSTAND = 3; // Gegner, Gegenstände und Start stehen mindestens so weit von jeder Tür weg
   const GEGNER_ZEICHEN = Object.keys(ZEICHEN_ZU_GEGNER);
   const MAX_GEGNER_PRO_RAUM = 5;
+  const OBERSTE_EBENE = 2; // der Run beginnt hier; 2 = oberstes, 1 = mittleres Stockwerk, 0 = Erdgeschoss (Ausgang statt Treppe)
+  const GEGNER_PLUS_JE_EBENE = 1; // so viel mehr Gegner je Raum (und höheres Höchstmaß) für jede Ebene tiefer
 
   // Raumvorlagen: nur Wände und Tische ('#', 'o', '.'); Türen, Start, Gegner und Gegenstände setzt die Erzeugung.
   // Ein neuer Raum ist ein neuer Eintrag hier. Die Randreihen bleiben Wand, vor den Türen wird frei geräumt.
@@ -1168,8 +1170,18 @@ const Kern = (function () {
     return tueren.every((t) => wegZu(raum, tueren[0], t) !== null);
   }
 
-  // Das ganze Stockwerk aus einem Zufallsstand. Liefert { definition: [{ gitter, kacheln, typ }], stand }.
-  function erzeugeStockwerk(stand) {
+  // Die Treppe ('t') kommt auf die freie Kachel, die der Raummitte am nächsten liegt und von der Tür aus erreichbar ist (ohne Zufall).
+  function setzeTreppe(zeilen, frei) {
+    const raum = { breite: RAUM_BREITE, hoehe: RAUM_HOEHE, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
+    const tuer = [].concat(...zeilen.map((zeile, j) => zeile.map((c, i) => (c === "T" ? { i, j } : null)))).find(Boolean);
+    const mitte = (k) => Math.hypot(k.i - RAUM_BREITE / 2 + 0.5, k.j - RAUM_HOEHE / 2 + 0.5);
+    const geordnet = frei.slice().sort((a, b) => mitte(a) - mitte(b) || a.j - b.j || a.i - b.i);
+    const ort = geordnet.find((k) => wegZu(raum, tuer, k) !== null) || geordnet[0];
+    if (ort) zeilen[ort.j][ort.i] = "t";
+  }
+
+  // Das ganze Stockwerk der Ebene "ebene" aus einem Zufallsstand. Liefert { definition: [{ gitter, kacheln, typ }], stand }.
+  function erzeugeStockwerk(stand, ebene = OBERSTE_EBENE) {
     const z = zieher(stand);
     const graph = raumgraph(z);
     const { orte, kanten, nr, kante } = graph;
@@ -1197,7 +1209,8 @@ const Kern = (function () {
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
       else {
         const grundanzahl = 1 + Math.floor(abstand.get(n) / 2); // steigt mit dem Abstand vom Start
-        const anzahl = Math.min(MAX_GEGNER_PRO_RAUM, grundanzahl + zahl(z, 2));
+        const plus = (OBERSTE_EBENE - ebene) * GEGNER_PLUS_JE_EBENE; // tiefere Stockwerke sind schwerer
+        const anzahl = Math.min(MAX_GEGNER_PRO_RAUM + plus, grundanzahl + zahl(z, 2) + plus);
         for (let k = 0; k < anzahl; k++) {
           const zeichen = GEGNER_ZEICHEN[zahl(z, GEGNER_ZEICHEN.length)];
           setzeZufaellig(z, zeilen, frei, zeichen);
@@ -1207,7 +1220,8 @@ const Kern = (function () {
       const wuerfel = zahl(z, n === 0 ? 2 : 3);
       const gegenstaende = wuerfel === 0 ? 1 : 0;
       for (let k = 0; k < gegenstaende; k++) setzeZufaellig(z, zeilen, frei, "g");
-      const typ = n === 0 ? "start" : n === treppe ? "treppe" : gegenstaende > 0 ? "gegenstand" : "normal";
+      if (n === treppe && ebene > 0) setzeTreppe(zeilen, frei); // im Erdgeschoss gibt es keine Treppe
+      const typ = n === 0 ? "start" : n === treppe ? (ebene > 0 ? "treppe" : "ausgang") : gegenstaende > 0 ? "gegenstand" : "normal";
       return { gitter: ort, kacheln: zeilen.map((zeile) => zeile.join("")), typ };
     });
     return { definition, stand: z.stand };
@@ -1218,26 +1232,41 @@ const Kern = (function () {
     return stockwerk.raeume.map((r) => ({ gitter: r.gitter, kacheln: r.kacheln, typ: r.typ }));
   }
 
+  // Steht eine lebende Figur auf der Treppe 't' eines leeren Raums (und liegt noch ein Stockwerk darunter)? Dann geht es eine
+  // Ebene tiefer: neues zufälliges Stockwerk aus dem weitergedrehten Zufallsstand, die Figuren (mit allen Werten) im Startraum.
+  function stockwerkWechsel(zustand) {
+    if (zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
+    const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
+    if (!aufTreppe) return null;
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler });
+    return { ...neu, tick: zustand.tick };
+  }
+
   // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln, typ? }, ...] | sonst zufällig aus dem Seed
-  // (typ: "start", "normal", "gegenstand" oder "treppe"; fehlt er, wird der Startraum "start", alle anderen "normal")
+  // (typ: "start", "normal", "gegenstand", "treppe" oder "ausgang"; fehlt er, wird der Startraum "start", alle anderen "normal")
+  // optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
-    const erzeugt = fest ? null : erzeugeStockwerk(seed | 0);
+    const ebene = optionen && optionen.ebene !== undefined ? optionen.ebene : OBERSTE_EBENE;
+    const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene);
     const definition = fest || erzeugt.definition;
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const gegner = gegnerImRaum(kacheln);
-    const spieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
+    const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE }];
+    // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
+    const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
     const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
       tick: 0,
+      ebene, // 2 = oberstes Stockwerk, 0 = Erdgeschoss
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
       raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln, tuerenZu: gegner.length > 0 }, // Türen zu, solange Gegner leben
@@ -1330,7 +1359,7 @@ const Kern = (function () {
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
-      return (phase === "spiel" && raumWechsel(neu)) || neu;
+      return (phase === "spiel" && (raumWechsel(neu) || stockwerkWechsel(neu))) || neu;
     },
   };
 })();
