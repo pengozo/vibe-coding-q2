@@ -2,7 +2,7 @@
 (function () {
   const leinwand = document.getElementById("leinwand");
   const ctx = leinwand.getContext("2d");
-  const eingaben = Eingabe.starten(window);
+  const eingaben = Eingabe.starten(window, leinwand);
 
   const TICK_MS = 1000 / Kern.TICKS_PRO_SEKUNDE;
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)

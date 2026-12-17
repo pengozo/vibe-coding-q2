@@ -75,6 +75,11 @@ const Zeichnen = {
     return { x: x * this.KACHEL_B, y: y * this.KACHEL_H + this.WAND_H };
   },
 
+  // Umkehrung von `bildschirm`: Punkt auf der Leinwand (px) → Punkt auf dem Boden (Spielkoordinaten).
+  spielKoordinaten(px, py) {
+    return { x: px / this.KACHEL_B, y: (py - this.WAND_H) / this.KACHEL_H };
+  },
+
   boden(ctx, i, j) {
     const f = this.farben;
     const p = this.bildschirm(i, j);
