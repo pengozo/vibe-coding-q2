@@ -22,6 +22,15 @@ const Bilder = (function () {
     "herz-leer": "hud/herz-leer.png",
     vokabelheft: "gegner/vokabelheft.png",
     "vokabelheft-schritt": "gegner/vokabelheft-schritt.png", // zweites Laufbild
+    kopierer: "gegner/kopierer.png",
+    "kopierer-schuss": "gegner/kopierer-schuss.png", // kurz nach dem Wurf
+    kolben: "gegner/kolben.png",
+    "kolben-schritt": "gegner/kolben-blase.png", // zweites Laufbild
+    spitzer: "gegner/spitzer.png",
+    "spitzer-anlauf": "gegner/spitzer-anlauf.png", // zielt
+    "spitzer-sturm": "gegner/spitzer-sturm.png", // stürmt
+    papierflieger: "kampf/papierflieger.png", // Geschoss der Gegner
+    warnung: "kampf/warnung.png", // "!" beim Anlauf
   };
   // Spielfigur: "spieler-1-<richtung>-<bild>.png", Richtung oben/unten/links/rechts, Bild 0 bis 3
   for (const nr of [1, 2]) {

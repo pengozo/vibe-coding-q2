@@ -8,7 +8,7 @@
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
-  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, {});
+  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, { raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined }); // index.html#muster: Raum mit allen Gegnermustern
   const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
 
   let letzteZeit = null;
