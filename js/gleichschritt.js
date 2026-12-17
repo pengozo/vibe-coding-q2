@@ -4,24 +4,30 @@
 // Alle Funktionen geben einen neuen Zustand zurück und verändern nichts. Der Teilnehmer besteht nur aus JSON-Daten.
 //
 // Ablauf in der Hülle (je Bild, solange Zeit für einen Tick da ist):
-//   r = Gleichschritt.takt(teilnehmer, zustand, () => eingaben(zustand)[eigenerIndex], Kern.tick);
+//   r = Gleichschritt.takt(teilnehmer, zustand, () => eingaben(zustand)[0], Kern.tick);
+//   (eingabe.js liefert immer genau EINE Eingabe: [0] ist die der eigenen Tastatur und Maus. Für die Blickrichtung rechnet die Hülle
+//    mit der eigenen Figur zustand.spieler[teilnehmer.ich]; zum Kern gehen ohnehin nur die abgeholten Eingaben beider Teilnehmer.)
 //   teilnehmer = r.teilnehmer; zustand = r.zustand; r.senden.forEach(sende);   // r.gelaufen: ist ein Schritt gelaufen?
 //   beim Empfang: teilnehmer = Gleichschritt.empfange(teilnehmer, nachricht);
-// Nachricht auf der Leitung: ["e", schritt, bits, wahl + 1, zielX * 256, zielY * 256] (nur ganze Zahlen).
+// Nachricht auf der Leitung: ["e", absender, schritt, bits, wahl + 1, zielX * 256, zielY * 256] (nur ganze Zahlen).
+// Der Absender (0 oder 1) steht in der Nachricht: ein zurückgespieltes Echo der eigenen Nachricht wird nicht als Eingabe des Mitspielers abgelegt.
+// lokal gibt bei einer zweiten Eingabe im selben Schritt { abgelehnt: true } zurück; takt holt dann gar nichts ab, so geht kein Klick verloren.
 var Gleichschritt = (function () {
   var RASTER = 256; // Ziel auf 1/256 Kachel gerastert (exakte Binärbrüche)
   var TASTEN = ["oben", "unten", "links", "rechts", "werfen", "schlagen", "bestaetigen"]; // Bit 0 bis 6; Bit 7: Ziel vorhanden
   var ZIEL_BIT = 128;
-  var MAX_VORAUS = 256; // so weit im Voraus nimmt empfange Nachrichten an (der Mitspieler kann höchstens d + 1 voraus sein)
+  var MAX_VERZOEGERUNG = 30; // d höchstens 30 Schritte (eine halbe Sekunde); mehr spielt sich nicht mehr
+  var WAHLEN = 3; // so viele Karten gibt es je Stufenaufstieg (Kern.AUSWAHL_ANZAHL; ein Test vergleicht beide)
 
   // Eingabe -> [bits, wahl + 1 (0 = keine), zielX, zielY]
   function kodiere(eingabe) {
     var e = eingabe || {};
     var bits = 0;
     TASTEN.forEach(function (taste, k) { if (e[taste]) bits |= 1 << k; });
-    var hatZiel = !!e.ziel && isFinite(e.ziel.x) && isFinite(e.ziel.y);
-    var raster = function (v) { return Math.max(-32768, Math.min(32767, Math.round(v * RASTER))); };
-    return [bits | (hatZiel ? ZIEL_BIT : 0), Number.isInteger(e.wahl) && e.wahl >= 0 ? e.wahl + 1 : 0, hatZiel ? raster(e.ziel.x) : 0, hatZiel ? raster(e.ziel.y) : 0];
+    var hatZiel = !!e.ziel && typeof e.ziel.x === "number" && typeof e.ziel.y === "number" && isFinite(e.ziel.x) && isFinite(e.ziel.y);
+    // geklemmt auf den Bereich, den gueltig annimmt; "+ 0" macht aus -0 eine 0. Alles, was kodiere liefert, ist gültig.
+    var raster = function (v) { return Math.max(-32768, Math.min(32767, Math.round(v * RASTER))) + 0; };
+    return [bits | (hatZiel ? ZIEL_BIT : 0), Number.isInteger(e.wahl) && e.wahl >= 0 && e.wahl < WAHLEN ? e.wahl + 1 : 0, hatZiel ? raster(e.ziel.x) : 0, hatZiel ? raster(e.ziel.y) : 0];
   }
 
   // [bits, wahl + 1, zielX, zielY] -> Eingabe wie der Kern sie erwartet (ohne Pause: im Koop gibt es keine)
@@ -46,7 +52,9 @@ var Gleichschritt = (function () {
 
   // ich: 0 oder 1 (Index der eigenen Figur), verzoegerung: d >= 0. Die Schritte 0 bis d - 1 laufen für beide ohne Eingabe.
   function neu(optionen) {
-    var d = optionen.verzoegerung;
+    var d = optionen && optionen.verzoegerung;
+    if (!Number.isInteger(d) || d < 0 || d > MAX_VERZOEGERUNG) throw new Error("Gleichschritt.neu: verzoegerung muss eine ganze Zahl von 0 bis " + MAX_VERZOEGERUNG + " sein, nicht " + d);
+    if (optionen.ich !== 0 && optionen.ich !== 1) throw new Error("Gleichschritt.neu: ich muss 0 oder 1 sein, nicht " + optionen.ich);
     var puffer = [{}, {}];
     for (var n = 0; n < d; n++) puffer[0][n] = puffer[1][n] = NEUTRAL;
     return { ich: optionen.ich, d: d, schritt: 0, eigene: d, puffer: puffer }; // eigene: Nummer des Schritts, für den die nächste eigene Eingabe gilt
@@ -57,29 +65,32 @@ var Gleichschritt = (function () {
     return t.puffer[0][t.schritt] !== undefined && t.puffer[1][t.schritt] !== undefined;
   }
 
-  // Eigene Eingabe abgeben: sie gilt für Schritt `eigene` (= schritt + d) und geht an den Mitspieler. Mehr als eine pro Schritt wird abgelehnt.
+  // Eigene Eingabe abgeben: sie gilt für Schritt `eigene` (= schritt + d) und geht an den Mitspieler.
+  // Mehr als eine pro Schritt wird abgelehnt: abgelehnt: true, nichts ändert sich (takt fragt darum vorher mit frei).
+  function frei(t) { return t.eigene <= t.schritt + t.d; }
   function lokal(t, eingabe) {
-    if (t.eigene > t.schritt + t.d) return { teilnehmer: t, senden: [] };
+    if (!frei(t)) return { teilnehmer: t, senden: [], abgelehnt: true };
     var code = kodiere(eingabe);
     var puffer = t.puffer.slice();
     puffer[t.ich] = Object.assign({}, puffer[t.ich]);
     puffer[t.ich][t.eigene] = code;
-    return { teilnehmer: Object.assign({}, t, { puffer: puffer, eigene: t.eigene + 1 }), senden: [["e", t.eigene].concat(code)] };
+    return { teilnehmer: Object.assign({}, t, { puffer: puffer, eigene: t.eigene + 1 }), senden: [["e", t.ich, t.eigene].concat(code)] };
   }
 
   var ganz = function (v, von, bis) { return Number.isInteger(v) && v >= von && v <= bis; };
   function gueltig(m) {
-    return Array.isArray(m) && m.length === 6 && m[0] === "e" && ganz(m[1], 0, 2147483647) && ganz(m[2], 0, 255) && ganz(m[3], 0, 4) && ganz(m[4], -32768, 32767) && ganz(m[5], -32768, 32767);
+    return Array.isArray(m) && m.length === 7 && m[0] === "e" && ganz(m[1], 0, 1) && ganz(m[2], 0, 2147483647) && ganz(m[3], 0, 255) && ganz(m[4], 0, WAHLEN) && ganz(m[5], -32768, 32767) && ganz(m[6], -32768, 32767);
   }
 
   // Nachricht des Mitspielers: alte, doppelte und unverständliche werden ignoriert; die Reihenfolge ist egal (es wird nach Schrittnummer abgelegt).
   function empfange(t, nachricht) {
     if (!gueltig(nachricht)) return t;
-    var n = nachricht[1], fremd = 1 - t.ich;
-    if (n < t.schritt || n > t.schritt + MAX_VORAUS || t.puffer[fremd][n] !== undefined) return t;
+    var n = nachricht[2], fremd = 1 - t.ich;
+    // Der Mitspieler ist höchstens d Schritte vor uns und schickt d Schritte weiter voraus: n <= schritt + 2d; eins Reserve.
+    if (nachricht[1] !== fremd || n < t.schritt || n > t.schritt + 2 * t.d + 2 || t.puffer[fremd][n] !== undefined) return t;
     var puffer = t.puffer.slice();
     puffer[fremd] = Object.assign({}, puffer[fremd]);
-    puffer[fremd][n] = nachricht.slice(2);
+    puffer[fremd][n] = nachricht.slice(3);
     return Object.assign({}, t, { puffer: puffer });
   }
 
@@ -98,13 +109,13 @@ var Gleichschritt = (function () {
   // Ausnahme d = 0: Die eigene Eingabe muss schon vor dem Schritt raus, sonst warten beide aufeinander; sie bleibt aber im Puffer und geht nicht verloren.
   function takt(t, zustand, holeEingabe, tick) {
     var senden = [];
-    if (t.d === 0 && t.eigene <= t.schritt) {
+    if (t.d === 0 && frei(t)) {
       var vorab = lokal(t, holeEingabe(zustand));
       t = vorab.teilnehmer;
       senden = vorab.senden;
     }
     if (!bereit(t)) return { teilnehmer: t, zustand: zustand, senden: senden, gelaufen: false };
-    if (t.d > 0) {
+    if (t.d > 0 && frei(t)) {
       var eigene = lokal(t, holeEingabe(zustand));
       t = eigene.teilnehmer;
       senden = eigene.senden;
@@ -113,6 +124,6 @@ var Gleichschritt = (function () {
     return { teilnehmer: r.teilnehmer, zustand: r.zustand, senden: senden, gelaufen: true };
   }
 
-  return { kodiere: kodiere, dekodiere: dekodiere, neu: neu, bereit: bereit, lokal: lokal, empfange: empfange, schritt: schritt, takt: takt, pruefsumme: pruefsumme, NEUTRAL: NEUTRAL };
+  return { kodiere: kodiere, dekodiere: dekodiere, neu: neu, bereit: bereit, lokal: lokal, empfange: empfange, schritt: schritt, takt: takt, pruefsumme: pruefsumme, NEUTRAL: NEUTRAL, MAX_VERZOEGERUNG: MAX_VERZOEGERUNG, WAHLEN: WAHLEN };
 })();
 if (typeof module !== "undefined") module.exports = Gleichschritt;

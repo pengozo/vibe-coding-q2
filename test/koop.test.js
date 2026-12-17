@@ -48,3 +48,35 @@ test("Wenn im Spiel mit zwei Figuren jemand Esc drückt, dann bleibt die Phase s
 test("Wenn im Spiel mit einer Figur Esc gedrückt wird, dann pausiert es wie bisher", () => {
   assert.equal(Kern.tick(Kern.neuesSpiel(1, { phase: "spiel" }), [{ pause: true }]).phase, "pause");
 });
+
+test("Wenn im Koop die Phase pause erreicht ist (Rest eines alten Zustands), dann geht der nächste Tick zurück ins Spiel, ohne Taste", () => {
+  const z = { ...zwei(), phase: "pause" };
+  assert.equal(Kern.tick(z, [{}, {}]).phase, "spiel");
+  assert.equal(Kern.tick(z, [{ pause: true }, {}]).phase, "spiel");
+  assert.equal(Kern.tick(Kern.tick(z, [{}, {}]), [{}, {}]).tick, 1, "danach läuft das Spiel");
+});
+
+test("Wenn mit einer Figur pausiert wird, dann bleibt es in der Pause, bis Esc kommt", () => {
+  const p = Kern.tick(Kern.neuesSpiel(1, { phase: "spiel" }), [{ pause: true }]);
+  assert.equal(Kern.tick(p, [{}]).phase, "pause");
+  assert.equal(Kern.tick(p, [{ pause: true }]).phase, "spiel");
+});
+
+test("Wenn beide Figuren am Boden sind und das Stockwerk fest vorgegeben ist, dann hat der Neustart wieder zwei Figuren", () => {
+  const z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, stockwerk: Kern.MINI_STOCKWERK });
+  assert.equal(z.stockwerk.zufaellig, false);
+  const tot = { ...z, phase: "vorbei", sperre: 0, spieler: z.spieler.map((s) => ({ ...s, herzen: 0 })) };
+  const neu = Kern.tick(tot, [{}, { bestaetigen: true }]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.stockwerk.zufaellig, false);
+  assert.equal(neu.spieler.length, 2);
+  assert.ok(neu.spieler.every((s) => s.herzen > 0));
+});
+
+test("Wenn zwei Figuren am Start stehen, dann teilen sie keine Objekte miteinander (eine Änderung an der einen trifft nie die andere)", () => {
+  const sammle = (o, pfad, aus) => { if (o && typeof o === "object") { aus.push([pfad, o]); Object.keys(o).forEach((k) => sammle(o[k], pfad + "." + k, aus)); } return aus; };
+  const z = zwei();
+  const a = sammle(z.spieler[0], "spieler[0]", []), b = sammle(z.spieler[1], "spieler[1]", []);
+  for (const [pfad, o] of a) for (const [pfad2, o2] of b) assert.notEqual(o, o2, pfad + " und " + pfad2 + " sind dasselbe Objekt");
+  assert.ok(a.length > 1, "es gibt verschachtelte Objekte, die geprüft wurden");
+});

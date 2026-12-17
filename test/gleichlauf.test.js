@@ -7,11 +7,45 @@ const Kern = require("../js/kern.js");
 
 const nahe = (a, b, eps) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
 
-test("Wenn js/kern.js geprüft wird, dann kommen keine Mathe-Funktionen mit geräteabhängigen Bits und kein Date vor", () => {
-  const text = fs.readFileSync(path.join(__dirname, "..", "js", "kern.js"), "utf8");
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((z) => z.replace(/\/\/.*$/, "")).join("\n"); // Kommentare ausnehmen
-  const treffer = code.match(/Math\s*\.\s*(hypot|sin|cos|tan|atan|atan2|pow|exp|log|random|sinh|cosh|tanh|cbrt|expm1|log1p|log2|log10|asin|acos)\b|\bDate\b|\*\*/g);
-  assert.equal(treffer, null, "verbotene Stelle: " + treffer);
+// Kommentare entfernen, ohne in Texten zu stolpern ("//" in einem String ist kein Kommentar). Der Inhalt von Texten wird geleert (Math.sin in einer Meldung ist harmlos; Math["sin"] fällt durch das Fehlen von „Math.“ auf).
+function ohneKommentare(text) {
+  let aus = "", i = 0;
+  while (i < text.length) {
+    const c = text[i], n = text[i + 1];
+    if (c === "/" && n === "/") { while (i < text.length && text[i] !== "\n") i++; }
+    else if (c === "/" && n === "*") { i = text.indexOf("*/", i + 2); i = i < 0 ? text.length : i + 2; }
+    else if (c === '"' || c === "'" || c === "`") { let k = i + 1; while (k < text.length && text[k] !== c) k += text[k] === "\\" ? 2 : 1; aus += c + c; i = k + 1; }
+    else { aus += c; i++; }
+  }
+  return aus;
+}
+// Erlaubnisliste: nur diese Math-Teile rechnen auf jedem Gerät gleich (der Standard legt sie genau fest) oder sind Konstanten.
+const ERLAUBT = ["sqrt", "floor", "ceil", "abs", "max", "min", "sign", "imul", "round", "trunc", "PI", "SQRT1_2"];
+const VERBOTEN = [
+  [/\bMath\b(?!\s*\.\s*[A-Za-z_])/, "Math ohne direkten Namen dahinter (Math[...], = Math, {...} = Math)"],
+  [/\bperformance\b|\bDate\b|\bglobalThis\b|\bwindow\b|\bself\b|\beval\b|\bFunction\s*\(/, "Uhr oder Umweg über das globale Objekt"],
+  [/\.\s*(toFixed|toPrecision|toLocaleString|localeCompare|toExponential)\b|\bIntl\b/, "geräteabhängige Zahlen- oder Textformatierung"],
+  [/\*\*/, "Potenz-Operator"],
+];
+const pruefeRechnung = (datei) => {
+  const code = ohneKommentare(fs.readFileSync(path.join(__dirname, "..", "js", datei), "utf8"));
+  const unerlaubt = [...code.matchAll(/\bMath\s*\.\s*([A-Za-z_0-9]+)/g)].map((m) => m[1]).filter((n) => !ERLAUBT.includes(n));
+  const verboten = VERBOTEN.filter(([muster]) => muster.test(code)).map(([, was]) => was);
+  return { unerlaubt, verboten };
+};
+
+for (const datei of ["kern.js", "gleichschritt.js"]) {
+  test("Wenn js/" + datei + " geprüft wird, dann kommen nur erlaubte Math-Teile vor und keine Uhr, kein Alias, keine Zahlenformatierung", () => {
+    const r = pruefeRechnung(datei);
+    assert.deepEqual(r.unerlaubt, [], "nicht erlaubt: Math." + r.unerlaubt);
+    assert.deepEqual(r.verboten, []);
+  });
+}
+
+test("Wenn der Wächter Beispiele prüft, dann erkennt er die Umgehungen (Alias, Destrukturierung, Klammer-Zugriff, Uhr, toFixed) und lässt Kommentare in Ruhe", () => {
+  const pruefe = (code) => { const c = ohneKommentare(code); return [...c.matchAll(/\bMath\s*\.\s*([A-Za-z_0-9]+)/g)].some((m) => !ERLAUBT.includes(m[1])) || VERBOTEN.some(([m]) => m.test(c)); };
+  for (const schlecht of ["const M = Math; M.sin(1)", "const { cos } = Math;", "Math['hypot'](1, 2)", "Math.sin(1)", "Math . atan2(1, 2)", "performance.now()", "Date.now()", "x.toFixed(3)", "a ** 2", "n.toLocaleString()", "'a//b'; Math.pow(1, 2)", "s.localeCompare(t)", "new Intl.NumberFormat()"]) assert.equal(pruefe(schlecht), true, schlecht);
+  for (const gut of ["Math.sqrt(2) + Math.floor(1.5) + Math.PI", "// Math.sin(1)\nx = 1", "/* Date.now() */ x = 2", "const s = 'Math.sin ist verboten'", "Math.imul(a, b) + Math.SQRT1_2 + Math.trunc(x)"]) assert.equal(pruefe(gut), false, gut);
 });
 
 test("Wenn sinus und kosinus über den benötigten Bereich laufen, dann weichen sie höchstens 1e-12 von Math.sin/Math.cos ab", () => {
@@ -81,12 +115,36 @@ test("Wenn die Glocke einen Fächer wirft, dann zeigt das mittlere Geschoss auf 
 // ===== Gleichlauf-Seite: derselbe Code wie im Browser =====
 const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
-test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich, achtstellig und der Lauf enthält Raumwechsel", () => {
+// Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
+// Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
+const FESTER_CODE = "E771131B";
+
+test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
   assert.match(a.code, /^[0-9A-F]{8}$/);
   assert.equal(a.code, b.code);
-  assert.ok(a.laeufe.some((l) => l.raumwechsel > 10), "Raum- und Stockwerkwechsel kommen vor");
-  assert.ok(a.laeufe.some((l) => l.maxGeschosse > 20), "die Glocke wirft Geschosse");
+});
+
+test("Wenn der Gleichlauf-Lauf gespielt wird, dann liefert der Kern den festen Code (sonst: Kern geändert)", () => {
+  assert.equal(Gleichlauf.alle(Kern).code, FESTER_CODE, "Kern geändert: in Firefox neu prüfen (werkzeuge/gleichlauf.html), Wert hier eintragen");
+});
+
+test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die auseinanderlaufen könnten (Kennzahlen)", () => {
+  const { laeufe } = Gleichlauf.alle(Kern);
+  const summe = (feld) => laeufe.reduce((n, l) => n + l.kenn[feld], 0);
+  const lauf = (name) => laeufe.find((l) => l.name === name);
+  assert.ok(laeufe.some((l) => l.raumwechsel > 10), "Raumwechsel");
+  assert.ok(summe("ebenenwechsel") >= 1, "Stockwerkwechsel über die Treppe: " + summe("ebenenwechsel"));
+  assert.ok(lauf("Treppe").kenn.spitzer > 100, "Gegnertyp spitzer im Raum");
+  assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in der Phase alarm");
+  assert.ok(lauf("Glocke, Spirale").kenn.alarm > 100, "Glocke bis in die Pausenklingel (Spirale)");
+  assert.ok(laeufe.some((l) => l.maxGeschosse > 20), "die Glocke wirft Geschosse");
+  assert.ok(summe("freischaltung") >= 1, "eine Freischaltung");
+  assert.ok(lauf("Glocke, Sieg").kenn.sieg >= 1, "ein Sieg");
+  assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
+  assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
+  assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");
+  assert.ok(laeufe.filter((l) => l.name !== "Etage 4 (1 Figur)").every((l) => /2 Figur/.test(l.ende)), "Läufe zu zweit enden mit zwei Figuren");
 });
 
 test("Wenn `node werkzeuge/gleichlauf.js` läuft, dann gibt es denselben Code aus", () => {
