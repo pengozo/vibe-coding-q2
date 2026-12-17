@@ -74,6 +74,12 @@ const Zeichnen = {
       }
     }
 
+    // 1b. Zielstreifen der Ansturm-Gegner liegen auf dem Boden, unter allen Figuren (Trefferblitz und Bild verdecken sie nicht)
+    for (const e of gegner) {
+      const a = this.anlaufVon(e);
+      if (a) this.zielstreifen(ctx, e, a);
+    }
+
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
@@ -351,23 +357,36 @@ const Zeichnen = {
     const p = this.bildschirm(e.x, e.y);
     const rx = typ.radius * this.KACHEL_B;
     const ry = typ.radius * this.KACHEL_H;
-    ctx.fillStyle = this.farben.schatten;
+    // Kräftiger dunkler Schatten mit Rand: hebt jeden Gegner vom Boden ab, auch grün auf grün und blau auf blau (für alle gleich)
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.strokeStyle = "rgba(10,10,20,0.85)";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y, rx * 1.1, ry * 1.1, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y, rx * 1.2, ry * 1.2, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
     ctx.save();
-    if (e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0) ctx.filter = "brightness(0) invert(1)"; // weiß
+    const umriss = "drop-shadow(1px 0 0 #101018) drop-shadow(-1px 0 0 #101018) drop-shadow(0 1px 0 #101018) drop-shadow(0 -1px 0 #101018)";
+    ctx.filter = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0 ? "brightness(0) invert(1) " + umriss : umriss; // Treffer: weiß; sonst dunkler Umriss
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (!this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) {
       ctx.fillStyle = typ.farbe;
       ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
     }
     ctx.restore();
-    if (e.phase === "zielen") this.anlauf(ctx, e, p, typ);
-    if (e.stoss === "zielen") { // Endgegner kündigt seinen Ansturm an: derselbe Zielstreifen wie beim Spitzer
+    const a = this.anlaufVon(e);
+    if (a) this.warnzeichen(ctx, a.ticks, p, typ);
+  },
+
+  // Kündigt der Gegner einen Ansturm an (Spitzer: phase "zielen"; Endgegner: stoss "zielen")? Dann { ticks, laenge } (Länge in Kacheln), sonst null.
+  anlaufVon(e) {
+    const typ = Kern.GEGNERTYPEN[e.typ];
+    if (e.phase === "zielen" && e.richtung && typ.ansturmTempo) return { ticks: e.phaseTicks || 0, laenge: Math.min(3, typ.ansturmTempo * typ.ansturmDauer) };
+    if (e.stoss === "zielen" && e.richtung && typ.phasen) { // so weit läuft er wirklich
       const alarm = typ.phasen.alarm;
-      this.anlauf(ctx, { ...e, phaseTicks: e.stossTicks }, p, { ansturmTempo: alarm.stossTempo, ansturmDauer: alarm.stossDauer });
+      return { ticks: e.stossTicks || 0, laenge: alarm.stossTempo * alarm.stossDauer };
     }
+    return null;
   },
 
   // Ausgangstür 'X' in der Wand: wie eine Tür (zu = braun, offen = dunkler Durchgang), dazu ein grünes Schild
@@ -390,14 +409,15 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Lebensbalken des Endgegners: oben mittig, mit Namen; ab Phase 2 rot.
+  // Lebensbalken des Endgegners: unten mittig über der untersten Wand (oben liegen Tür, Meldung und Stockwerk-Anzeige), mit Namen; ab Phase 2 rot.
   endgegnerBalken(ctx, zustand) {
     const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
     if (!g) return;
     const typ = Kern.GEGNERTYPEN[g.typ];
-    const breite = Math.min(520, this.groesse(zustand.raum).breite * 0.4);
-    const x = (this.groesse(zustand.raum).breite - breite) / 2;
-    const y = 10;
+    const gr = this.groesse(zustand.raum);
+    const breite = Math.min(520, gr.breite * 0.4);
+    const x = (gr.breite - breite) / 2;
+    const y = gr.hoehe - this.SOCKEL_OBEN - this.SOCKEL_VORN - 46 - 6 + 4; // Kasten (46 hoch) endet 6 px über dem Sockel
     const anteil = Math.max(0, Math.min(1, g.leben / typ.leben));
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.65)";
@@ -421,28 +441,47 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Anlauf des Ansturm-Gegners: Zielstreifen auf dem Boden in Sturmrichtung und blinkendes "!" über dem Kopf.
-  anlauf(ctx, e, p, typ) {
-    const blinkt = Math.floor((e.phaseTicks || 0) / 5) % 2 === 0;
-    const laenge = Math.min(3, typ.ansturmTempo * typ.ansturmDauer);
-    const ende = this.bildschirm(e.x + e.richtung.x * laenge, e.y + e.richtung.y * laenge);
+  // Zielstreifen des Ansturm-Gegners auf dem Boden: so breit wie der Gegner (Durchmesser), in Sturmrichtung, halbtransparent.
+  // So sieht man, wo es trifft. Er blinkt rot/gelb, solange der Gegner zielt.
+  zielstreifen(ctx, e, anlauf) {
+    const typ = Kern.GEGNERTYPEN[e.typ];
+    const blinkt = Math.floor(anlauf.ticks / 5) % 2 === 0;
+    const r = typ.radius;
+    const nx = -e.richtung.y * r; // Querrichtung (Halbbreite) in Spielkoordinaten
+    const ny = e.richtung.x * r;
+    const ex = e.x + e.richtung.x * anlauf.laenge;
+    const ey = e.y + e.richtung.y * anlauf.laenge;
+    const ecken = [[e.x + nx, e.y + ny], [ex + nx, ey + ny], [ex - nx, ey - ny], [e.x - nx, e.y - ny]].map(([x, y]) => this.bildschirm(x, y));
     ctx.save();
-    ctx.strokeStyle = blinkt ? "rgba(255, 60, 60, 0.85)" : "rgba(255, 200, 60, 0.6)";
-    ctx.lineWidth = 8;
-    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(ende.x, ende.y);
+    ecken.forEach((q, k) => (k === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y)));
+    ctx.closePath();
+    ctx.fillStyle = blinkt ? "rgba(255, 60, 60, 0.38)" : "rgba(255, 200, 60, 0.28)";
+    ctx.fill();
+    ctx.strokeStyle = blinkt ? "rgba(255, 60, 60, 0.8)" : "rgba(255, 200, 60, 0.6)";
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
-    if (blinkt) {
-      const gr = 16 * this.SKALIERUNG;
-      if (!this.bild(ctx, "warnung", p.x - gr / 2, p.y - 32 * this.SKALIERUNG + this.FIGUR_FUSS * this.SKALIERUNG - gr / 2)) {
-        ctx.fillStyle = "#ffcc33";
-        ctx.font = "bold 40px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("!", p.x, p.y - this.KOERPER_OBEN - 6);
-      }
+  },
+
+  // Blinkendes "!" über dem Kopf des Gegners, passend zur Bildgröße (Bild 32 px: 16-px-Zeichen, Endgegner 64 px: doppelt so groß).
+  warnzeichen(ctx, ticks, p, typ) {
+    if (Math.floor(ticks / 5) % 2 !== 0) return;
+    const bildH = typ.bildGroesse || 32;
+    const faktor = bildH / 32;
+    const kopf = p.y - bildH * this.SKALIERUNG + this.FIGUR_FUSS * this.SKALIERUNG; // Oberkante des Gegnerbilds
+    const b = Bilder.holen("warnung");
+    if (b) {
+      const w = b.width * this.SKALIERUNG * faktor;
+      const h = b.height * this.SKALIERUNG * faktor;
+      ctx.drawImage(b, Math.round(p.x - w / 2), Math.round(kopf - h), w, h);
+    } else {
+      ctx.save();
+      ctx.fillStyle = "#ffcc33";
+      ctx.font = "bold " + Math.round(40 * faktor) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("!", p.x, kopf - 6);
+      ctx.restore();
     }
   },
 

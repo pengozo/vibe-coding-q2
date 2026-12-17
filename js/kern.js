@@ -1056,7 +1056,7 @@ const Kern = (function () {
   // Zieht aus { schluessel: gewicht } gewichtet einen Schlüssel (Reihenfolge der Einträge zählt, ein Zufallswurf je Ziehung).
   function ziehGewichtet(z, gewichte) {
     const schluessel = Object.keys(gewichte);
-    let rest = zahl(z, schluessel.reduce((summe, k) => summe + gewichte[k], 0));
+    let rest = z() * schluessel.reduce((summe, k) => summe + gewichte[k], 0); // Gewichte dürfen Kommazahlen sein
     for (const k of schluessel) {
       if (rest < gewichte[k]) return k;
       rest -= gewichte[k];
@@ -1304,6 +1304,7 @@ const Kern = (function () {
   // "thema": Schlüssel in THEMEN (Standard: das Thema der Ebene); aus seiner Gegnerliste kommen alle Gegner.
   function erzeugeStockwerk(stand, ebene = OBERSTE_EBENE, thema = THEMA_JE_EBENE[ebene] || STANDARD_THEMA) {
     const z = zieher(stand);
+    if (!THEMEN[thema]) throw new Error('Unbekanntes Thema "' + thema + '"; bekannt: ' + Object.keys(THEMEN).join(", "));
     const gegnerListe = THEMEN[thema].gegner;
     const graph = raumgraph(z);
     const { orte, kanten, nr, kante } = graph;
