@@ -37,10 +37,10 @@
     document.getElementById("code").textContent = e.code;
     document.getElementById("status").textContent = "Fertig in " + ((Date.now() - t0) / 1000).toFixed(1) + " Sekunden.";
     var tab = document.getElementById("tabelle");
-    tab.innerHTML = "<tr><th>Lauf</th><th>Ticks</th><th>Raumwechsel</th><th>Code</th></tr>";
+    tab.innerHTML = "<tr><th>Lauf</th><th>Ticks</th><th>Raumwechsel</th><th>Ebenen</th><th>Treffer</th><th>Code</th></tr>";
     e.laeufe.forEach(function (l) {
       var tr = document.createElement("tr");
-      [l.name, l.ticks, l.raumwechsel, l.code].forEach(function (w, i) { var td = document.createElement("td"); td.textContent = w; if (i === 3) td.className = "c"; tr.appendChild(td); });
+      [l.name, l.ticks, l.raumwechsel, l.kenn.ebenenwechsel, l.kenn.treffer, l.code].forEach(function (w, i) { var td = document.createElement("td"); td.textContent = w; if (i === 5) td.className = "c"; tr.appendChild(td); });
       tab.appendChild(tr);
     });
     document.getElementById("geraet").textContent = navigator.userAgent;

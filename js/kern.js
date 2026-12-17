@@ -369,6 +369,7 @@ const Kern = (function () {
   // "spiel" und "pause" um. Gibt einen Zustand zurück, wenn der Tick hier endet, sonst null.
   // In der Pause ändert sich sonst nichts, auch nicht tick.
   function pausenSchritt(zustand, eingaben) {
+    if (zustand.spieler.length > 1 && zustand.phase === "pause") return { ...zustand, phase: "spiel" }; // im Koop kommt niemand in die Pause; ein Rest davon endet sofort
     const esc = zustand.spieler.length === 1 && (eingaben || []).some((e) => e && e.pause); // im Koop (zwei Figuren) gibt es keine Pause
     if (esc) return { ...zustand, phase: zustand.phase === "spiel" ? "pause" : "spiel" };
     if (zustand.phase === "pause") return { ...zustand };
@@ -1656,6 +1657,7 @@ const Kern = (function () {
 
   return {
     TICKS_PRO_SEKUNDE: 60,
+    AUSWAHL_ANZAHL, // Karten je Stufenaufstieg (fürs Testen, #28)
     HILFEN: { laenge: laengeXY, sinus, kosinus }, // fürs Testen (#27)
     MINI_STOCKWERK, // festes Stockwerk für Tests und Beispiele: neuesSpiel(seed, { stockwerk: Kern.MINI_STOCKWERK })
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
