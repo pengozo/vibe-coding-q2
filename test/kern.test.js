@@ -3937,13 +3937,14 @@ test("Wenn das Stockwerk wechselt, dann ersetzt eine neue Meldung die alte: '1. 
   assert.equal(null_.meldung.text, "EG – finde den Ausgang!");
 });
 
-test("Wenn im Erdgeschoss ein Stockwerk erzeugt wird, dann hat kein Raum mehr als 7 Gegner, und mancher genau 7 (5 + 2)", () => {
+test("Wenn im Erdgeschoss ein Stockwerk erzeugt wird, dann hat kein Raum mehr als 7 Gegner, und mancher genau 6", () => {
+  // (Den vollen Wert 7 = 5 + 2 hätte nur der Ausgangsraum, der aber statt normaler Gegner die Glocke hat.)
   let hoechstens = 0;
   for (const seed of SEEDS) {
     const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 });
     for (const r of z.stockwerk.raeume) hoechstens = Math.max(hoechstens, [...r.kacheln.join("")].filter((c) => "vkwa".includes(c)).length);
   }
-  assert.equal(hoechstens, 7);
+  assert.equal(hoechstens, 6);
 });
 
 test("Wenn die Treppe gesetzt wird, dann liegt sie auf der erreichbaren freien Kachel, die der Raummitte am nächsten ist", () => {
@@ -3979,4 +3980,356 @@ test("Wenn die Türen noch als offen gelten, aber ein Gegner lebt, dann bewirkt 
   const z = Kern.tick({ ...z0, raum: { ...z0.raum, tuerenZu: false }, ruhe: 99 }, [{}]);
   assert.equal(z.ebene, 2);
   assert.equal(z.raum.tuerenZu, true);
+});
+
+// ===== #16 Endgegner und Sieg =====
+// Räume 20 × 12: 'S' Start, 'T' Tür, 'B' Endgegner (Schulglocke), 'X' Ausgangstür (in der Wand)
+const bossRaum = (...felder) => {
+  const z = Array.from({ length: 12 }, (_, j) => (j === 0 || j === 11 ? "#".repeat(20) : "#" + ".".repeat(18) + "#")).map((s) => s.split(""));
+  for (const [i, j, c] of felder) z[j][i] = c;
+  return z.map((s) => s.join(""));
+};
+const BOSS_START = bossRaum([3, 5, "S"], [19, 5, "T"]);
+const BOSS_AUSGANG = bossRaum([0, 5, "T"], [16, 5, "B"], [19, 5, "X"]);
+const BOSS_ETAGE = [{ gitter: { x: 0, y: 0 }, kacheln: BOSS_START, typ: "start" }, { gitter: { x: 1, y: 0 }, kacheln: BOSS_AUSGANG, typ: "ausgang" }];
+const BOSS_EINZEL = bossRaum([3, 5, "S"], [16, 5, "B"], [19, 5, "X"]); // Kampf ohne Anlauf: Figur und Glocke im selben Raum
+const bossEtage = () => Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, stockwerk: BOSS_ETAGE });
+const bossKampf = (herzen = 99) => {
+  const z = Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, raum: BOSS_EINZEL });
+  return { ...z, spieler: z.spieler.map((s) => ({ ...s, herzen, herzenMax: herzen })) };
+};
+const glocke = (z) => z.gegner.find((g) => g.typ === "schulglocke");
+const mitLeben = (z, leben) => ({ ...z, gegner: z.gegner.map((g) => (g.typ === "schulglocke" ? { ...g, leben } : g)) });
+const ohneRuhe = (z) => ({ ...z, ruhe: 0 });
+const vorDerTuer = (z) => ({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: 18.5, y: 5.5 })) });
+// Ausgangstür geöffnet: Glocke weg, Figur steht vor der Tür
+const bossBesiegt = (z = bossKampf()) => vorDerTuer({ ...z, gegner: [] });
+
+test("Wenn der Spieler den Ausgangsraum betritt, dann ist die Schulglocke da, kein anderer Gegner, und die Türen sind zu", () => {
+  const z = nachRechts(bossEtage());
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.deepStrictEqual(z.gegner.map((g) => g.typ), ["schulglocke"]);
+  assert.equal(z.raum.tuerenZu, true);
+  assert.equal(glocke(z).leben > 20, true, "viel Leben");
+});
+
+test("Wenn die Ausgangstür zu ist, dann kommt die Figur nicht hindurch", () => {
+  const z = bis(ohneRuhe(vorDerTuer({ ...bossKampf(), gegner: bossKampf().gegner.map((g) => ({ ...g, x: 5.5, y: 2.5 })) })), RECHTS, (s) => s.phase !== "spiel", 100);
+  assert.equal(z.phase, "spiel");
+  assert.ok(z.spieler[0].x < 19);
+});
+
+test("Wenn die Schulglocke lebt, dann steht sie am Anfang ruhig und greift erst nach der Ankunfts-Ruhe an", () => {
+  const z0 = nachRechts(bossEtage());
+  const ruhig = ticks(z0, [{}], 30);
+  assert.equal(ruhig.geschosse.length, 0);
+  assert.equal(glocke(ruhig).x, glocke(z0).x);
+});
+
+test("Wenn die Schulglocke in der ruhigen Phase angreift, dann entstehen Geschosse der Gegner, die nur die Figur treffen", () => {
+  let z = ohneRuhe(bossKampf());
+  let gesehen = 0;
+  for (let n = 0; n < 400; n++) {
+    z = Kern.tick(z, [{}]);
+    gesehen = Math.max(gesehen, z.geschosse.length);
+  }
+  assert.ok(gesehen >= 5, "eine Welle aus mehreren Geschossen");
+  assert.ok(z.geschosse.every((g) => g.von === "gegner"));
+  assert.equal(glocke(z).leben, glocke(bossKampf()).leben, "eigene Geschosse verletzen sie nicht");
+});
+
+test("Wenn die Leben der Glocke genau die Hälfte sind, dann bleibt sie in Phase 1; darunter wechselt sie in Phase 2 'alarm'", () => {
+  const voll = glocke(bossKampf()).leben;
+  const halb = Kern.tick(mitLeben(ohneRuhe(bossKampf()), voll / 2), [{}]);
+  const drunter = Kern.tick(mitLeben(ohneRuhe(bossKampf()), voll / 2 - 1), [{}]);
+  assert.notEqual(glocke(halb).phase, "alarm");
+  assert.equal(glocke(drunter).phase, "alarm");
+  assert.equal(glocke(Kern.tick(ohneRuhe(bossKampf()), [{}])).phase, "ruhig");
+});
+
+test("Wenn ein Treffer die Glocke unter die Hälfte bringt, dann ist sie im nächsten Tick im Alarm", () => {
+  const voll = glocke(bossKampf()).leben;
+  let z = mitLeben(ohneRuhe(bossKampf()), voll / 2 + 1);
+  z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 15, y: 5.5 })) };
+  z = bis(z, [{ schlagen: true, ziel: { x: 16.5, y: 5.5 } }], (s) => glocke(s).leben <= voll / 2 - 1, 60);
+  assert.equal(glocke(Kern.tick(z, [{}])).phase, "alarm");
+});
+
+test("Wenn die Glocke im Alarm ist, dann greift sie öfter und mit mindestens so großen Wellen an wie in Phase 1", () => {
+  // Eine Welle = der Tick, in dem mindestens 3 Geschosse mehr in der Luft sind als im Tick davor
+  const zaehle = (leben) => {
+    let z = mitLeben(ohneRuhe(bossKampf()), leben);
+    let wellen = 0;
+    let summe = 0;
+    for (let n = 0; n < 600; n++) {
+      const naechst = Kern.tick(z, [{}]);
+      const dazu = naechst.geschosse.length - z.geschosse.length;
+      if (dazu >= 3) { wellen++; summe += dazu; }
+      z = naechst;
+    }
+    return { wellen, summe };
+  };
+  const voll = glocke(bossKampf()).leben;
+  const ruhig = zaehle(voll);
+  const alarm = zaehle(Math.floor(voll / 2) - 1);
+  assert.ok(ruhig.wellen >= 2, "Phase 1 greift in Abständen an");
+  assert.ok(alarm.wellen > ruhig.wellen, "mehr Wellen");
+  assert.ok(alarm.summe / alarm.wellen >= ruhig.summe / ruhig.wellen, "mindestens so große Wellen");
+});
+
+test("Wenn die Glocke besiegt ist, dann ist die Ausgangstür offen und die Figur kommt hindurch", () => {
+  let z = ohneRuhe(bossKampf());
+  z = mitLeben({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: 15, y: 5.5 })) }, 1);
+  z = bis(z, [{ schlagen: true, ziel: { x: 16.5, y: 5.5 } }], (s) => s.gegner.length === 0, 60);
+  assert.equal(z.gegner.length, 0);
+  assert.equal(Kern.tick(z, [{}]).raum.tuerenZu, false);
+  assert.notEqual(z.phase, "sieg", "noch nicht im Sieg: erst durch die Tür");
+});
+
+test("Wenn die Figur durch die offene Ausgangstür geht, dann ist das Spiel in der Phase sieg", () => {
+  const z = bis(bossBesiegt(), RECHTS, (s) => s.phase !== "spiel", 100);
+  assert.equal(z.phase, "sieg");
+  assert.equal(z.ebene, 0);
+});
+
+test("Wenn die Glocke noch lebt, dann bleibt die Phase spiel, auch wenn die Figur an der Tür steht", () => {
+  const z = ticks(vorDerTuer(ohneRuhe(bossKampf())), RECHTS, 30);
+  assert.equal(z.phase, "spiel");
+});
+
+test("Wenn die Phase sieg ist, dann bewegt sich nichts mehr und tick zählt nicht weiter", () => {
+  const sieg = bis(bossBesiegt(), RECHTS, (s) => s.phase === "sieg", 100);
+  const spaeter = ticks(sieg, [{ rechts: true, schlagen: true, werfen: true, ziel: { x: 1, y: 1 }, pause: true }], 20);
+  assert.deepStrictEqual({ ...spaeter, sperre: 0 }, { ...sieg, sperre: 0 });
+});
+
+test("Wenn die Phase sieg ist, dann startet erst nach der Sperre eine Bestätigung einen neuen Run", () => {
+  const sieg = bis(bossBesiegt(), RECHTS, (s) => s.phase === "sieg", 100);
+  assert.ok(sieg.sperre > 0);
+  assert.equal(Kern.tick(sieg, BESTAETIGEN).phase, "sieg", "gesperrt");
+  const frei = ticks(sieg, [{}], sieg.sperre);
+  const neu = Kern.tick(frei, BESTAETIGEN);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.ebene, 2);
+  assert.equal(neu.spieler[0].stufe, 1);
+  assert.equal(neu.spieler[0].herzen, 3);
+});
+
+test("Wenn ein neuer Run beginnt, dann ist die Statistik wieder auf null", () => {
+  const sieg = { ...bis(bossBesiegt(), RECHTS, (s) => s.phase === "sieg", 100), sperre: 0 };
+  const neu = Kern.tick({ ...sieg, statistik: { ticks: 5000, besiegt: 12 } }, BESTAETIGEN);
+  assert.deepStrictEqual(neu.statistik, { ticks: 0, besiegt: 0 });
+});
+
+test("Wenn ein Spiel startet, dann steht die Statistik auf null", () => {
+  assert.deepStrictEqual(Kern.neuesSpiel(5).statistik, { ticks: 0, besiegt: 0 });
+});
+
+test("Wenn das Spiel läuft, dann zählt die Statistik jeden Tick der Zeit", () => {
+  const z = ticks(spiel(TESTRAUM), [{}], 25);
+  assert.equal(z.statistik.ticks, 25);
+});
+
+test("Wenn Pause oder Stufenwahl ist, dann zählt die Zeit nicht", () => {
+  const z = ticks(spiel(TESTRAUM), [{}], 10);
+  const pause = ticks(Kern.tick(z, [{ pause: true }]), [{}], 30);
+  assert.equal(pause.phase, "pause");
+  assert.equal(pause.statistik.ticks, 10);
+  const wahl = ticks({ ...z, phase: "levelup", auswahl: ["spurt"], wahlSpieler: 0 }, [{}], 30);
+  assert.equal(wahl.statistik.ticks, 10);
+  assert.equal(ticks(Kern.tick(pause, [{ pause: true }]), [{}], 5).statistik.ticks, 15);
+});
+
+test("Wenn ein Gegner besiegt wird, dann zählt die Statistik ihn genau einmal; im Titel und bei Vorbei zählt nichts", () => {
+  const z = Kern.neuesSpiel(1, { raum: ["##########", "#S.....v.#", "##########"], phase: "spiel" });
+  const nah = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 5.5 })), gegner: z.gegner.map((g) => ({ ...g, x: 6.5 })) };
+  const fertig = besiege(nah);
+  assert.equal(fertig.statistik.besiegt, 1);
+  assert.equal(ticks(fertig, [{}], 20).statistik.besiegt, 1);
+  assert.equal(ticks(Kern.neuesSpiel(1), [{}], 20).statistik.ticks, 0);
+  const tot = { ...fertig, phase: "vorbei", sperre: 99 };
+  assert.equal(ticks(tot, [{}], 10).statistik.ticks, fertig.statistik.ticks);
+});
+
+test("Wenn zwei Gegner im selben Tick fallen, dann zählt die Statistik beide", () => {
+  const z = Kern.neuesSpiel(1, { raum: ["##########", "#S.....vv#", "##########"], phase: "spiel" });
+  const tick = Kern.tick({ ...z, gegner: z.gegner.map((g) => ({ ...g, leben: 0 })) }, [{}]);
+  assert.equal(tick.statistik.besiegt, 2);
+});
+
+test("Wenn die Figur das Stockwerk wechselt, dann nimmt sie die Statistik mit", () => {
+  const z0 = { ...aufTreppe(mitTreppe(TREPPENRAUM, 2)), statistik: { ticks: 777, besiegt: 4 } };
+  const z = Kern.tick(z0, [{}]);
+  assert.equal(z.ebene, 1);
+  assert.deepStrictEqual(z.statistik, { ticks: 778, besiegt: 4 });
+});
+
+test("Wenn die Figur durch eine Tür den Raum wechselt, dann bleibt die Statistik erhalten", () => {
+  const z = nachRechts({ ...bossEtage(), statistik: { ticks: 100, besiegt: 3 } });
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.equal(z.statistik.besiegt, 3);
+  assert.ok(z.statistik.ticks >= 100);
+});
+
+test("Wenn die Glocke besiegt wird, dann zählt sie in der Statistik", () => {
+  let z = ohneRuhe(bossKampf());
+  z = mitLeben({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: 15, y: 5.5 })) }, 1);
+  z = bis(z, [{ schlagen: true, ziel: { x: 16.5, y: 5.5 } }], (s) => s.gegner.length === 0, 60);
+  assert.equal(z.statistik.besiegt, 1);
+});
+
+test("Wenn die Figur im Koop durch die Ausgangstür geht, dann gewinnt die Gruppe; eine ausgeschiedene Figur an der Tür zählt nicht", () => {
+  const z0 = bossBesiegt();
+  const zwei = (a, b) => ({ ...z0, spieler: [{ ...z0.spieler[0], ...a }, { ...z0.spieler[0], ...b }] });
+  const nurTote = zwei({ x: 3.5, y: 5.5 }, { x: 19.5, y: 5.5, herzen: 0 });
+  assert.equal(Kern.tick(nurTote, [{}, {}]).phase, "spiel");
+  const einer = zwei({ x: 3.5, y: 5.5 }, { x: 19.5, y: 5.5 });
+  assert.equal(Kern.tick(einer, [{}, {}]).phase, "sieg");
+});
+
+test("Wenn die Glocke kämpft, dann liegt sie nie in einer festen Kachel (auch nicht im Ansturm gegen die Wand)", () => {
+  let z = mitLeben(ohneRuhe(bossKampf()), 5);
+  z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 18.5, y: 1.5 })) };
+  for (let n = 0; n < 1500; n++) {
+    z = Kern.tick(z, [{}]);
+    for (const g of z.gegner) {
+      const r = 0.8 - 1e-6;
+      for (const [dx, dy] of [[-r, -r], [r, -r], [-r, r], [r, r]]) {
+        const c = z.raum.kacheln[Math.floor(g.y + dy)][Math.floor(g.x + dx)];
+        assert.ok(c !== "#" && c !== "o" && !(c === "X" && z.raum.tuerenZu), `Tick ${n}: Glocke in ${c}`);
+      }
+    }
+  }
+});
+
+test("Wenn die Glocke im Alarm ist, dann stürmt sie in Abständen (sie wechselt dabei den Ort schneller als sonst)", () => {
+  let z = mitLeben(ohneRuhe(bossKampf()), 5);
+  let schnell = 0;
+  for (let n = 0; n < 600; n++) {
+    const alt = glocke(z);
+    z = Kern.tick(z, [{}]);
+    if (Math.hypot(glocke(z).x - alt.x, glocke(z).y - alt.y) > 0.1) schnell++;
+  }
+  assert.ok(schnell >= 10, "mindestens ein Sturm");
+});
+
+test("Wenn die Glocke kämpft, dann ist der Verlauf deterministisch, JSON-fähig und verändert den alten Zustand nicht", () => {
+  const lauf = () => {
+    let z = mitLeben(ohneRuhe(bossKampf()), 8);
+    for (let n = 0; n < 400; n++) {
+      const alt = JSON.stringify(z);
+      const neu = Kern.tick(z, [{ links: n % 50 < 25, rechts: n % 50 >= 25 }]);
+      assert.equal(JSON.stringify(z), alt, "Tick " + n + " verändert den alten Zustand");
+      z = neu;
+    }
+    return z;
+  };
+  const a = lauf();
+  assert.deepStrictEqual(a, lauf());
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
+});
+
+test("Wenn die Geschosse der Glocke fliegen, dann verletzen sie nur die Figur und nie andere Gegner", () => {
+  const z = Kern.neuesSpiel(1, { raum: bossRaum([3, 5, "S"], [16, 5, "B"], [10, 5, "v"], [19, 5, "X"]), phase: "spiel", ebene: 0 });
+  let s = { ...z, spieler: z.spieler.map((f) => ({ ...f, herzen: 99, herzenMax: 99 })) };
+  const heft = s.gegner.find((g) => g.typ === "vokabelheft");
+  const leben = heft.leben;
+  for (let n = 0; n < 300; n++) {
+    s = Kern.tick(s, [{}]);
+    const h = s.gegner.find((g) => g.id === heft.id);
+    if (h) assert.equal(h.leben, leben);
+  }
+  assert.ok(s.spieler[0].herzen < 99, "mindestens ein Treffer auf die Figur");
+});
+
+test("Wenn die Glocke lebt, dann geht sie bei Bewegung und Angriff nie durch die Wand: Geschosse verschwinden an Wänden", () => {
+  let z = ohneRuhe(bossKampf());
+  for (let n = 0; n < 600; n++) {
+    z = Kern.tick(z, [{}]);
+    assert.ok(z.geschosse.every((g) => z.raum.kacheln[Math.floor(g.y)][Math.floor(g.x)] !== "#"));
+  }
+});
+
+// Bot: zum Ausgangsraum, die Glocke mit Schlägen besiegen, durch die Tür
+function ausgangsBot(z) {
+  const s = z.spieler[0];
+  if (z.phase === "levelup") return [{ wahl: 0 }];
+  const g = glocke(z);
+  if (z.stockwerk.aktuell === 0) return [{ rechts: true }];
+  if (!g) return [{ rechts: s.x < 19.5, oben: s.y > 5.6, unten: s.y < 5.4 }];
+  const dx = g.x - s.x;
+  const dy = g.y - s.y;
+  return [{ rechts: dx > 1.0, links: dx < -1.0, unten: dy > 0.2, oben: dy < -0.2, schlagen: Math.hypot(dx, dy) < 1.6, ziel: { x: g.x, y: g.y } }];
+}
+
+test("Wenn ein Bot durch den Ausgangsraum geht und die Glocke besiegt, dann endet der Run im Sieg mit Zeit und Zählung", () => {
+  let z = Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, stockwerk: BOSS_ETAGE });
+  z = { ...z, spieler: z.spieler.map((s) => ({ ...s, herzen: 99, herzenMax: 99 })) };
+  const phasen = new Set();
+  for (let n = 0; n < 6000 && z.phase !== "sieg"; n++) {
+    const alt = JSON.stringify(z);
+    const neu = Kern.tick(z, ausgangsBot(z));
+    assert.equal(JSON.stringify(z), alt);
+    z = neu;
+    if (glocke(z)) phasen.add(glocke(z).phase);
+  }
+  assert.equal(z.phase, "sieg");
+  assert.deepStrictEqual([...phasen].sort(), ["alarm", "ruhig"], "beide Angriffsphasen wurden durchlaufen");
+  assert.equal(z.statistik.besiegt, 1);
+  assert.ok(z.statistik.ticks > 100 && z.statistik.ticks === z.tick, "Zeit = alle Ticks (kein Pausieren)");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(z)), z);
+});
+
+test("Wenn das Erdgeschoss erzeugt wird, dann hat der Ausgangsraum genau eine Glocke und eine Ausgangstür, aber keinen anderen Gegner", () => {
+  for (const seed of SEEDS.slice(0, 100)) {
+    const raum = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 }).stockwerk.raeume.find((r) => r.typ === "ausgang");
+    const zeichen = [...raum.kacheln.join("")];
+    assert.equal(zeichen.filter((c) => c === "B").length, 1, "Seed " + seed);
+    assert.equal(zeichen.filter((c) => c === "X").length, 1, "Seed " + seed);
+    assert.equal(zeichen.filter((c) => "vkwa".includes(c)).length, 0, "Seed " + seed);
+  }
+});
+
+test("Wenn ein Stockwerk über der Erde erzeugt wird, dann gibt es weder Glocke noch Ausgangstür", () => {
+  for (const seed of SEEDS.slice(0, 60)) {
+    const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 1 + (seed % 2) });
+    assert.ok(alleKacheln(z).every((k) => k.c !== "B" && k.c !== "X"), "Seed " + seed);
+  }
+});
+
+test("Wenn die Ausgangstür erzeugt wird, dann liegt sie in der Randwand ohne Nachbartür und die Glocke steht frei davor", () => {
+  for (const seed of SEEDS.slice(0, 150)) {
+    const raum = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 }).stockwerk.raeume.find((r) => r.typ === "ausgang");
+    const k = raum.kacheln;
+    const j = k.findIndex((zeile) => zeile.includes("X"));
+    const i = k[j].indexOf("X");
+    assert.ok(j === 0 || j === k.length - 1 || i === 0 || i === k[0].length - 1, "Seed " + seed + ": X am Rand");
+    const b = k.findIndex((zeile) => zeile.includes("B"));
+    const bi = k[b].indexOf("B");
+    for (let y = b - 1; y <= b + 1; y++) for (let x = bi - 1; x <= bi + 1; x++) assert.ok(!"#o".includes(k[y][x]), "Seed " + seed + ": Platz für die Glocke");
+    assert.ok(Math.hypot(i - bi, j - b) >= 2.5, "Seed " + seed + ": Glocke vor der Tür");
+  }
+});
+
+test("Wenn der Ausgangsraum betreten wird, dann lässt sich die Ausgangstür von der Eingangstür aus ohne die Glocke erreichen (Weg frei)", () => {
+  for (const seed of SEEDS.slice(0, 80)) {
+    const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 });
+    const raum = z.stockwerk.raeume.find((r) => r.typ === "ausgang");
+    const k = raum.kacheln;
+    const feld = (i, j) => (k[j] && k[j][i]) || "#";
+    const tuer = [].concat(...k.map((zeile, j) => [...zeile].map((c, i) => ({ c, i, j })))).find((e) => e.c === "T");
+    const ziel = [].concat(...k.map((zeile, j) => [...zeile].map((c, i) => ({ c, i, j })))).find((e) => e.c === "X");
+    const gesehen = new Set([tuer.j * 100 + tuer.i]);
+    const warte = [tuer];
+    for (let n = 0; n < warte.length; n++) {
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const i = warte[n].i + di;
+        const j = warte[n].j + dj;
+        if (gesehen.has(j * 100 + i) || "#o".includes(feld(i, j))) continue;
+        gesehen.add(j * 100 + i);
+        warte.push({ i, j });
+      }
+    }
+    assert.ok(gesehen.has(ziel.j * 100 + ziel.i), "Seed " + seed);
+  }
 });

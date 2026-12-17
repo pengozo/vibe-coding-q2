@@ -30,6 +30,8 @@ const Bilder = (function () {
     spitzer: "gegner/spitzer.png",
     "spitzer-anlauf": "gegner/spitzer-anlauf.png", // zielt
     "spitzer-sturm": "gegner/spitzer-sturm.png", // stürmt
+    schulglocke: "boss/schulglocke.png", // Endgegner
+    "schulglocke-alarm": "boss/schulglocke-alarm.png", // Endgegner in Phase 2
     papierflieger: "kampf/papierflieger.png", // Geschoss der Gegner
     warnung: "kampf/warnung.png", // "!" beim Anlauf
   };

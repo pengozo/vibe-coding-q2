@@ -143,8 +143,8 @@ const Eingabe = {
       if (wahl !== null) e.wahl = wahl;
       wahl = null;
       tippZiel = null;
-      // Auf Titel- und „Run vorbei“-Bildschirm zählt nur ein neuer Klick, nicht eine noch gehaltene Taste.
-      if (zustand && (zustand.phase === "titel" || zustand.phase === "vorbei")) e.werfen = e.schlagen = false;
+      // Auf Titel-, „Run vorbei“- und Sieg-Bildschirm zählt nur ein neuer Klick, nicht eine noch gehaltene Taste.
+      if (zustand && (zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg")) e.werfen = e.schlagen = false;
       e.werfen = e.werfen || geklickt.werfen;
       e.schlagen = e.schlagen || geklickt.schlagen;
       pause = bestaetigen = false; // Esc, Enter und Leertaste zählen nur für einen Tick
