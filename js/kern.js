@@ -169,6 +169,7 @@ const Kern = (function () {
 
   return {
     TICKS_PRO_SEKUNDE: 60,
+    SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
 
     // optionen.raum: eigener Raum (Zeilen als Strings), sonst der Spielraum
     neuesSpiel(seed, optionen) {

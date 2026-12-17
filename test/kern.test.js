@@ -287,7 +287,7 @@ test("Wenn der Spieler während der Abklingzeit erneut schlägt, dann passiert n
   assert.equal(z.spieler[0].schlag, null);
 });
 
-test("Wenn die Abklingzeit nach dem Schlag genau 30 Ticks dauert, dann ist der nächste Schlag im 31. Tick möglich", () => {
+test("Wenn nach einem Schlag 30 Ticks vergangen sind, dann ist der nächste Schlag erst im 31. Tick möglich", () => {
   let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS); // Tick 1: Schlag beginnt
   assert.equal(z.spieler[0].abklingzeitSchlag, 30);
   const neuBeginne = [];
@@ -464,4 +464,63 @@ test("Wenn die Figur sich bewegt und wirft, dann startet das Geschoss an ihrer n
   const s = spiel(WURFRAUM).spieler[0];
   const z = Kern.tick(spiel(WURFRAUM), [{ unten: true, werfen: true, ziel: { x: 12.5, y: 2.5 + 0.08 } }]);
   nahe(z.geschosse[0].y, s.y + 0.08);
+});
+
+// ---- Zusammenspiel von Werfen, Nahkampf und Pause ----
+const WERFEN_UND_SCHLAGEN = [{ werfen: true, schlagen: true, ziel: { x: 5.5, y: 3.5 } }];
+
+test("Wenn das Spiel pausiert ist, dann bleiben Geschosse, Trefferbereich und Abklingzeiten stehen", () => {
+  const pausiert = Kern.tick(Kern.tick(spiel(TESTRAUM), WERFEN_UND_SCHLAGEN), ESC);
+  const ende = ticks(pausiert, [{ rechts: true, werfen: true, schlagen: true, ziel: { x: 2.5, y: 5.5 } }], 10);
+  assert.deepStrictEqual(ende.geschosse, pausiert.geschosse);
+  assert.deepStrictEqual(ende.spieler, pausiert.spieler);
+  assert.equal(pausiert.geschosse.length, 1);
+  assert.ok(pausiert.spieler[0].schlag, "Schlag ist während der Pause aktiv");
+});
+
+test("Wenn pausiert wird, dann bleibt der alte Zustand unverändert", () => {
+  const alt = Kern.tick(spiel(TESTRAUM), WERFEN_UND_SCHLAGEN);
+  const kopie = JSON.parse(JSON.stringify(alt));
+  Kern.tick(Kern.tick(alt, ESC), ESC);
+  assert.deepStrictEqual(alt, kopie);
+});
+
+test("Wenn im selben Tick geworfen und geschlagen wird, dann gibt es ein Geschoss und einen Schlag mit beiden Abklingzeiten", () => {
+  const z = Kern.tick(spiel(TESTRAUM), WERFEN_UND_SCHLAGEN);
+  const s = z.spieler[0];
+  assert.equal(z.geschosse.length, 1);
+  assert.ok(s.schlag, "Schlag ist aktiv");
+  assert.equal(s.abklingzeitWurf, 20);
+  assert.equal(s.abklingzeitSchlag, 30);
+});
+
+test("Wenn ein Geschoss mit seinem Rand die Wand berührt, dann verschwindet es, auch wenn seine Mitte noch davor ist", () => {
+  const z = spiel(TESTRAUM); // rechte Wand beginnt bei x = 9
+  z.geschosse = [{ x: 8.85, y: 2.5, vx: 0.05, vy: 0, radius: 0.12 }]; // nach dem Tick: Mitte 8.9, Rand 9.02
+  assert.equal(Kern.tick(z, []).geschosse.length, 0);
+});
+
+test("Wenn ein Geschoss sehr schnell ist, dann fliegt es trotzdem nicht durch ein dünnes Hindernis", () => {
+  const z = spiel(DUENNRAUM); // Hindernis-Kachel (6, 2)
+  z.geschosse = [{ x: 5.4, y: 2.5, vx: 1.8, vy: 0, radius: 0.12 }]; // ohne Teilschritte landete es bei x = 7.2
+  assert.equal(Kern.tick(z, []).geschosse.length, 0);
+});
+
+test("Wenn der zweite Spieler Esc drückt, dann wird auch pausiert", () => {
+  const z = spiel(TESTRAUM);
+  z.spieler = [z.spieler[0], { ...z.spieler[0] }];
+  assert.equal(Kern.tick(z, [{}, { pause: true }]).phase, "pause");
+});
+
+test("Wenn eine gemischte Folge aus Laufen, Werfen, Schlagen und Pause zweimal läuft, dann sind die Zustände gleich und per JSON speicherbar", () => {
+  const folge = [WERFEN_UND_SCHLAGEN, [{ unten: true, werfen: true, ziel: { x: 7.5, y: 5.5 } }], ESC, RECHTS, ESC,
+    [{ links: true, schlagen: true, ziel: { x: 1.5, y: 1.5 } }], [], [{ oben: true, rechts: true }]];
+  const lauf = () => {
+    let z = spiel(TESTRAUM);
+    for (let i = 0; i < 40; i++) z = Kern.tick(z, folge[i % folge.length]);
+    return z;
+  };
+  const a = lauf();
+  assert.deepStrictEqual(a, lauf());
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
 });

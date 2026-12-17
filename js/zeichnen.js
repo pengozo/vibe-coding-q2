@@ -127,7 +127,7 @@ const Zeichnen = {
     if (!s.schlag) return;
     const k = s.schlag;
     const p = this.bildschirm(k.x, k.y);
-    const alpha = 0.25 + 0.45 * (k.ticksRest / 8);
+    const alpha = 0.25 + 0.45 * (k.ticksRest / Kern.SCHLAG_DAUER);
     ctx.fillStyle = "rgba(255, 240, 160, " + alpha + ")";
     ctx.strokeStyle = "rgba(255, 255, 255, " + Math.min(1, alpha + 0.2) + ")";
     ctx.lineWidth = 3;
