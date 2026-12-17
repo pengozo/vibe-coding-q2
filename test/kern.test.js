@@ -215,3 +215,105 @@ test("Wenn pause nicht gesetzt ist, dann bleibt die Phase \"spiel\"", () => {
   assert.equal(Kern.tick(start, RECHTS).phase, "spiel");
   assert.equal(Kern.tick(start, [{ pause: false }]).phase, "spiel");
 });
+
+// ---- Nahkampf (#4) ----
+// Start (2.5, 3.5). Ziele relativ dazu: rechts, unten.
+const SCHLAG_RECHTS = [{ schlagen: true, ziel: { x: 5.5, y: 3.5 } }];
+const SCHLAG_UNTEN = [{ schlagen: true, ziel: { x: 2.5, y: 5.5 } }];
+
+test("Wenn der Spieler mit Ziel rechts schlägt, dann liegt der Trefferbereich 0.7 vor der Figurmitte mit Radius 0.5", () => {
+  const s = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS).spieler[0];
+  assert.ok(s.schlag, "Schlag ist aktiv");
+  nahe(s.schlag.x, 2.5 + 0.7);
+  nahe(s.schlag.y, 3.5);
+  assert.equal(s.schlag.radius, 0.5);
+});
+
+test("Wenn der Spieler mit Ziel unten schlägt, dann liegt der Trefferbereich unter der Figur", () => {
+  const s = Kern.tick(spiel(TESTRAUM), SCHLAG_UNTEN).spieler[0];
+  nahe(s.schlag.x, 2.5);
+  nahe(s.schlag.y, 3.5 + 0.7);
+});
+
+test("Wenn das Ziel schräg und weit weg liegt, dann zählt nur die Richtung (Abstand bleibt 0.7)", () => {
+  const s = Kern.tick(spiel(TESTRAUM), [{ schlagen: true, ziel: { x: 5.5, y: 7.5 } }]).spieler[0];
+  nahe(s.schlag.x, 2.5 + 0.7 * 0.6); // Richtung (3, 4) / 5
+  nahe(s.schlag.y, 3.5 + 0.7 * 0.8);
+});
+
+test("Wenn kein Ziel angegeben ist, dann gibt es keinen Schlag", () => {
+  const s = Kern.tick(spiel(TESTRAUM), [{ schlagen: true }]).spieler[0];
+  assert.equal(s.schlag, null);
+  assert.equal(s.abklingzeitSchlag, 0);
+});
+
+test("Wenn das Ziel genau auf der Figurmitte liegt, dann gibt es keinen Schlag", () => {
+  const s = Kern.tick(spiel(TESTRAUM), [{ schlagen: true, ziel: { x: 2.5, y: 3.5 } }]).spieler[0];
+  assert.equal(s.schlag, null);
+});
+
+test("Wenn nicht geschlagen wird, dann gibt es keinen Trefferbereich und keine Abklingzeit", () => {
+  const s = Kern.tick(spiel(TESTRAUM), [{ ziel: { x: 5.5, y: 3.5 } }]).spieler[0];
+  assert.equal(s.schlag, null);
+  assert.equal(s.abklingzeitSchlag, 0);
+});
+
+test("Wenn geschlagen wurde, dann besteht der Trefferbereich genau 8 Ticks", () => {
+  let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS);
+  const losgelassen = [{ ziel: { x: 5.5, y: 3.5 } }];
+  for (let n = 1; n < 8; n++) {
+    assert.ok(z.spieler[0].schlag, `nach ${n} Ticks noch aktiv`);
+    z = Kern.tick(z, losgelassen);
+  }
+  assert.ok(z.spieler[0].schlag, "nach 8 Ticks noch aktiv");
+  z = Kern.tick(z, losgelassen);
+  assert.equal(z.spieler[0].schlag, null, "nach dem 9. Tick vorbei");
+});
+
+test("Wenn die Figur während des Schlags läuft, dann folgt der Trefferbereich ihr mit der Richtung vom Schlagbeginn", () => {
+  let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS);
+  z = Kern.tick(z, [{ unten: true, ziel: { x: 0.5, y: 0.5 } }]); // Ziel jetzt ganz woanders
+  const s = z.spieler[0];
+  assert.ok(s.y > 3.5, "Figur ist nach unten gelaufen");
+  nahe(s.schlag.x, s.x + 0.7);
+  nahe(s.schlag.y, s.y);
+});
+
+test("Wenn der Spieler während der Abklingzeit erneut schlägt, dann passiert nichts", () => {
+  let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS);
+  z = ticks(z, [{ ziel: { x: 5.5, y: 3.5 } }], 8); // Schlag ist vorbei, Abklingzeit läuft noch
+  assert.equal(z.spieler[0].schlag, null);
+  z = Kern.tick(z, SCHLAG_UNTEN);
+  assert.equal(z.spieler[0].schlag, null);
+});
+
+test("Wenn die Abklingzeit nach dem Schlag genau 30 Ticks dauert, dann ist der nächste Schlag im 31. Tick möglich", () => {
+  let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS); // Tick 1: Schlag beginnt
+  assert.equal(z.spieler[0].abklingzeitSchlag, 30);
+  const neuBeginne = [];
+  for (let n = 2; n <= 31; n++) {
+    z = Kern.tick(z, SCHLAG_RECHTS); // Taste bleibt gedrückt
+    if (z.spieler[0].schlag && z.spieler[0].schlag.ticksRest === 8) neuBeginne.push(n);
+  }
+  assert.deepStrictEqual(neuBeginne, [31]);
+});
+
+test("Wenn die Taste gehalten wird, dann schlägt die Figur immer wieder im Abstand von 30 Ticks", () => {
+  let z = spiel(TESTRAUM);
+  const beginne = [];
+  for (let n = 1; n <= 100; n++) {
+    z = Kern.tick(z, SCHLAG_RECHTS);
+    const sl = z.spieler[0].schlag;
+    if (sl && sl.ticksRest === 8) beginne.push(n);
+  }
+  assert.deepStrictEqual(beginne, [1, 31, 61, 91]);
+});
+
+test("Wenn geschlagen wird, dann bleibt der alte Zustand unverändert und der Zustand ist JSON-fähig", () => {
+  const alt = spiel(TESTRAUM);
+  const kopie = JSON.parse(JSON.stringify(alt));
+  const neu = Kern.tick(alt, SCHLAG_RECHTS);
+  assert.deepStrictEqual(alt, kopie);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(neu)), neu);
+  assert.equal(alt.spieler[0].schlag, null);
+});
