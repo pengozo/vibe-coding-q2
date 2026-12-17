@@ -9,7 +9,8 @@
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
   const optionen = (freigeschaltet) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet }); // index.html#muster: Raum mit allen Gegnermustern
-  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(Speicher.laden())); // Freischaltungen aus dem localStorage
+  let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
+  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene));
   const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
 
   // Zurücksetzen (nur auf dem Titelbildschirm): erst fragen (R oder Knopf), beim zweiten Mal löschen. Enter/Start bricht ab.
@@ -21,6 +22,7 @@
       huelle.frageZuruecksetzen = true;
     } else {
       Speicher.loeschen();
+      eigene = [];
       zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([]));
       huelle.frageZuruecksetzen = false;
     }
@@ -38,10 +40,14 @@
   if (knopf) knopf.addEventListener("click", zuruecksetzen);
 
   // Sofort speichern, sobald eine Freischaltung dazukommt (nicht erst am Run-Ende): Wird das Fenster mitten im Run geschlossen,
-  // bleibt sie erhalten. Der Speicher vereinigt mit dem schon Gespeicherten (siehe Speicher.speichern).
+  // bleibt sie erhalten. Gespeichert werden nur meine eigenen plus die neu erspielten (#20: keine geschenkten vom Mitspieler);
+  // der Speicher vereinigt zusätzlich mit dem schon Gespeicherten (siehe Speicher.speichern).
   function speichereNeues(vorher, nachher) {
     const n = (nachher.neuFreigeschaltet || []).length;
-    if (n > (vorher.neuFreigeschaltet || []).length) Speicher.speichern(nachher.freigeschaltet.concat(nachher.neuFreigeschaltet));
+    if (n > (vorher.neuFreigeschaltet || []).length) {
+      eigene = Kern.zuSpeichern(eigene, nachher);
+      Speicher.speichern(eigene);
+    }
   }
 
   let letzteZeit = null;

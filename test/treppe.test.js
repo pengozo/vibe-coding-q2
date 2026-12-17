@@ -231,12 +231,12 @@ test("Wenn im Koop nur die ausgeschiedene Figur auf der Treppe steht, dann bleib
   assert.equal(Kern.tick(z0, [{}, {}]).ebene, 2);
 });
 
-test("Wenn im Koop eine Figur die Treppe nimmt, dann stehen beide mit ihren Werten im Startraum, auch die ausgeschiedene", () => {
+test("Wenn im Koop eine Figur die Treppe nimmt, dann stehen beide mit ihren Werten im Startraum, auch die ausgeschiedene (jetzt wieder aufgestanden)", () => {
   const z0 = zweiFiguren(aufTreppe(mitTreppe(TREPPENRAUM, 2)), { x: 2.5, herzen: 0, stufe: 3, erfahrung: 1, gesammelt: { stift: 1 } });
   const z = Kern.tick(z0, [{}, {}]);
   assert.equal(z.ebene, 1);
   assert.equal(z.spieler.length, 2);
-  assert.equal(z.spieler[1].herzen, 0);
+  assert.equal(z.spieler[1].herzen, 2, "steht mit aufgerundet halben Herzen wieder auf (#20)");
   assert.equal(z.spieler[1].stufe, 3);
   assert.deepStrictEqual(z.spieler[1].gesammelt, { stift: 1 });
   assert.equal(kachelAnFigur(z), "S");

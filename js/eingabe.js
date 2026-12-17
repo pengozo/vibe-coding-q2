@@ -125,9 +125,10 @@ const Eingabe = {
     return function eingaben(zustand) {
       // Wahlphase: ein Klick oder Tippen auf eine Karte wählt sie und wirft nicht. Entschieden wird mit dem Zustand,
       // für den diese Eingabe erzeugt wird (nicht mit dem vom vorigen Tick: der Klick kann die ersten Frames der Wahlphase treffen).
-      if (klick && zustand && zustand.phase === "levelup" && zustand.auswahl) {
+      const karten = zustand && zustand.phase === "levelup" ? Zeichnen.eigeneAuswahl(zustand, 0) : null; // Koop: Figur 0 (später die eigene Figur, #19)
+      if (klick && karten) {
         const px = klick.x * Zeichnen.KACHEL_B, py = klick.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H; // Spielkoordinaten → zurück in px
-        const treffer = Zeichnen.wahlkartenRechtecke(zustand.raum, zustand.auswahl.length)
+        const treffer = Zeichnen.wahlkartenRechtecke(zustand.raum, karten.length)
           .findIndex((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h);
         if (treffer >= 0) wahl = treffer;
         geklickt.werfen = geklickt.schlagen = gedrueckt.werfen = gedrueckt.schlagen = false;

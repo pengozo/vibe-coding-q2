@@ -468,12 +468,12 @@ test("Wenn die Wahlphase läuft, dann ist der Zustand serialisierbar, bleibt unv
   assert.deepEqual(JSON.parse(JSON.stringify(ergebnis)), ergebnis);
 });
 
-test("Wenn ein Gegner im Koop besiegt wird, dann bekommen alle lebenden Figuren die Erfahrung, die ausgeschiedene nicht", () => {
+test("Wenn ein Gegner im Koop besiegt wird, dann bekommen alle Figuren die Erfahrung, auch die ausgeschiedene (#20)", () => {
   const z = mitZehnLeben(3.5, 2.5);
   const a = z.spieler[0];
   const start = { ...z, spieler: [a, { ...a, x: 8.5, y: 3.5 }, { ...a, x: 8.5, y: 1.5, herzen: 0 }], gegner: [{ ...z.gegner[0], leben: 1 }] };
   const ende = Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
-  assert.deepEqual(ende.spieler.map((s) => s.erfahrung), [1, 1, 0]);
+  assert.deepEqual(ende.spieler.map((s) => s.erfahrung), [1, 1, 1]);
 });
 
 test("Wenn eine Fähigkeit nur als Datensatz neu angelegt wird, dann kann sie angeboten und gewählt werden", () => {

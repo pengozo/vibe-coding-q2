@@ -282,23 +282,25 @@ function koopKampf(erfahrung0, herzen0, erfahrung1 = 2) {
   return Kern.tick(z, [{}, { schlagen: true, ziel: { x: 7.5, y: 1.5 } }]);
 }
 
-test("Wenn die zweite Figur aufsteigt, dann zählt nur ihre Wahl", () => {
+test("Wenn die zweite Figur aufsteigt, dann zählt nur ihre Wahl (Koop: auswahl je Figur, #20)", () => {
   const z = koopKampf(0, 3);
   assert.equal(z.phase, "levelup");
-  assert.equal(z.wahlSpieler, 1);
+  assert.equal(z.auswahl[0], null);
+  assert.deepEqual(z.gewaehlt, [true, false]);
   assert.deepEqual(Kern.tick(z, [{ wahl: 0 }, {}]), z, "die Wahl der anderen Figur zählt nicht");
   const ende = Kern.tick(z, [{ wahl: 0 }, { wahl: 2 }]);
   assert.equal(ende.phase, "spiel");
-  assert.deepEqual(ende.spieler[1].gesammelt, { [z.auswahl[2]]: 1 });
+  assert.deepEqual(ende.spieler[1].gesammelt, { [z.auswahl[1][2]]: 1 });
   assert.deepEqual(ende.spieler[0].gesammelt, {});
 });
 
-test("Wenn eine ausgeschiedene Figur genug Erfahrung hat, dann steigt sie nicht auf", () => {
+test("Wenn eine ausgeschiedene Figur im Koop genug Erfahrung hat, dann steigt sie auf und darf wählen (#20)", () => {
   const z = koopKampf(99, 0, 0);
   assert.equal(z.spieler[0].herzen, 0);
-  assert.equal(z.phase, "spiel");
-  assert.equal(z.spieler[0].stufe, 1);
-  assert.equal(z.spieler[0].erfahrung, 99, "und bekommt auch keine Erfahrung dazu");
+  assert.equal(z.phase, "levelup");
+  assert.ok(z.spieler[0].stufe > 1);
+  assert.equal(z.auswahl[0].length, 3);
+  assert.equal(z.gewaehlt[0], false);
   assert.equal(z.spieler[1].erfahrung, 1, "die lebende Figur bekommt die Erfahrung des Hefts");
 });
 
