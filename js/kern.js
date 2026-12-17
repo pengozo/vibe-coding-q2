@@ -3,17 +3,17 @@
 // Alles steckt in einer Funktion, damit Hilfsnamen im Browser nicht global werden.
 const Kern = (function () {
   // Der Raum im Spiel: '#' = Wand, 'o' = Hindernis (Tisch), '.' = Boden, 'S' = Startfeld (Boden),
-  // 'v' = Vokabelheft (Gegner, Boden darunter)
+  // 'v' = Vokabelheft (Gegner, Boden darunter), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed)
   const SPIELRAUM = [
     "####################",
     "#..................#",
     "#....o.........o.v.#",
-    "#..................#",
+    "#...............g..#",
     "#......oo..........#",
     "#...........v......#",
     "#..S....o..........#",
     "#..................#",
-    "#..........oo......#",
+    "#..g.......oo......#",
     "#...............v..#",
     "#..................#",
     "####################",
@@ -27,10 +27,31 @@ const Kern = (function () {
   // Welches Zeichen im Raum setzt welchen Gegner?
   const ZEICHEN_ZU_GEGNER = { v: "vokabelheft" };
 
+  // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
+  // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden).
+  // maxStufe: so oft kann man ihn höchstens aufheben (null = beliebig oft). freischaltung: null = von Anfang an.
+  const GEGENSTAENDE = {
+    apfel: { name: "Apfel", beschreibung: "ein Herz heilen", wirkung: { herzen: 1 }, maxStufe: null,
+             bild: "items/apfel", farbe: "#d9344a", freischaltung: null },
+    herz: { name: "Herz", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 2,
+            bild: "items/herz", farbe: "#e0457b", freischaltung: null },
+    turnschuh: { name: "Turnschuh", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
+                 bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
+    stift: { name: "Spitzer Bleistift", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 2,
+             bild: "items/stift", farbe: "#e6b422", freischaltung: null },
+    lineal: { name: "Lineal", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
+              bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
+  };
+  const GEGENSTAND_RADIUS = 0.3; // so nah muss die Figur kommen, um ihn aufzuheben
+  const MELDUNG_DAUER = 120; // Ticks, die die Meldung beim Aufheben sichtbar bleibt
+  const DROP_CHANCE = 0.25; // Wahrscheinlichkeit, dass ein besiegter Gegner einen Gegenstand fallen lässt
+
   // Spieler: Startwerte
   const SPIELER_RADIUS = 0.3;
   const SPIELER_TEMPO = 0.08; // Kacheln pro Tick
   const START_HERZEN = 3;
+  const START_WURF_SCHADEN = 1;
+  const START_SCHLAG_SCHADEN = 2;
 
   // Nahkampf
   const SCHLAG_DAUER = 8; // Ticks, die der Trefferbereich besteht
@@ -39,8 +60,6 @@ const Kern = (function () {
   const SCHLAG_ABSTAND = 0.7; // Abstand seiner Mitte von der Figurmitte
 
   const GEGNER_BLINKEN = 10; // Ticks Aufblinken nach einem Treffer
-  const WURF_SCHADEN = 1;
-  const SCHLAG_SCHADEN = 2;
   const UNVERWUNDBAR_DAUER = 60; // Ticks nach einem Treffer auf die Figur
   const VORBEI_SPERRE = 45; // Ticks, in denen "Run vorbei" nicht bestätigt werden kann
 
@@ -53,7 +72,7 @@ const Kern = (function () {
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
   function istFest(raum, i, j) {
     const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
-    return zeichen === undefined || zeichen === "#" || zeichen === "o"; // 'v' ist Boden
+    return zeichen === undefined || zeichen === "#" || zeichen === "o"; // 'v' und 'g' sind Boden
   }
 
   // Für Wände ist die Figur ein Quadrat: von x - r bis x + r und von y - r bis y + r.
@@ -115,6 +134,35 @@ const Kern = (function () {
     return (Math.imul(zufall, 1103515245) + 12345) & 0x7fffffff;
   }
 
+  // Reiner Zufallsgenerator (mulberry32): aus dem Stand eine Zahl in [0, 1) und den neuen Stand.
+  function zufallszahl(stand) {
+    stand = (stand + 0x6d2b79f5) | 0;
+    let t = Math.imul(stand ^ (stand >>> 15), 1 | stand);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return { wert: ((t ^ (t >>> 14)) >>> 0) / 4294967296, stand };
+  }
+
+  // Zufälliger Gegenstandstyp. Liefert { typ, stand }.
+  function zufallsTyp(stand) {
+    const z = zufallszahl(stand);
+    const typen = Object.keys(GEGENSTAENDE);
+    return { typ: typen[Math.floor(z.wert * typen.length)], stand: z.stand };
+  }
+
+  // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
+  function gegenstaendeImRaum(kacheln, stand) {
+    const gegenstaende = [];
+    for (let j = 0; j < kacheln.length; j++) {
+      for (let i = 0; i < kacheln[j].length; i++) {
+        if (kacheln[j][i] !== "g") continue;
+        const z = zufallsTyp(stand);
+        stand = z.stand;
+        gegenstaende.push({ id: gegenstaende.length, typ: z.typ, x: i + 0.5, y: j + 0.5 });
+      }
+    }
+    return { gegenstaende, stand };
+  }
+
   // Schritt 1 im Tick: Pause. Esc (pause: true von irgendeinem Spieler) schaltet zwischen
   // "spiel" und "pause" um. Gibt einen Zustand zurück, wenn der Tick hier endet, sonst null.
   // In der Pause ändert sich sonst nichts, auch nicht tick.
@@ -165,6 +213,7 @@ const Kern = (function () {
       vx: (dx / laenge) * GESCHOSS_TEMPO,
       vy: (dy / laenge) * GESCHOSS_TEMPO,
       radius: GESCHOSS_RADIUS,
+      schaden: s.wurfSchaden, // der Schaden steht beim Wurf fest
     };
     return { spieler: { ...s, abklingzeitWurf: ABKLINGZEIT_WURF }, neu: [geschoss] };
   }
@@ -205,7 +254,7 @@ const Kern = (function () {
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
           const darauf = (gegner[k].x - x) * g.vx + (gegner[k].y - y) * g.vy > 0;
           if (darauf && gegner[k].leben > 0 && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
-            gegner[k] = treffe(gegner[k], WURF_SCHADEN);
+            gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden); // ohne Angabe: Standardschaden
             weg = true;
           }
         }
@@ -273,11 +322,70 @@ const Kern = (function () {
         if (!beruehrt(s.schlag, { ...g, radius: GEGNERTYPEN[g.typ].radius })) continue;
         if (!freieSicht(raum, s, g)) continue; // Wand oder Tisch dazwischen
         getroffen.push(g.id);
-        gegner[k] = treffe(g, SCHLAG_SCHADEN);
+        gegner[k] = treffe(g, s.schlagSchaden);
       }
       neueSpieler.push({ ...s, schlag: { ...s.schlag, getroffen } });
     }
     return { spieler: neueSpieler, gegner };
+  }
+
+  // Schritt 7b im Tick: Jeder besiegte Gegner lässt mit DROP_CHANCE einen zufälligen Gegenstand fallen.
+  // Je besiegtem Gegner wird einmal gewürfelt (gleiche Anzahl Ziehungen -> gleicher Verlauf).
+  // Liefert { gegenstaende, naechsteGegenstandId, zufall }.
+  function drops(raum, besiegte, zustand) {
+    let gegenstaende = zustand.gegenstaende;
+    let id = zustand.naechsteGegenstandId;
+    let stand = zustand.zufall;
+    for (const g of besiegte) {
+      const wurf = zufallszahl(stand);
+      stand = wurf.stand;
+      if (wurf.wert >= DROP_CHANCE || istFest(raum, Math.floor(g.x), Math.floor(g.y))) continue;
+      const art = zufallsTyp(stand);
+      stand = art.stand;
+      gegenstaende = gegenstaende.concat([{ id: id++, typ: art.typ, x: g.x, y: g.y }]);
+    }
+    return { gegenstaende, naechsteGegenstandId: id, zufall: stand };
+  }
+
+  // Wirkt dieser Gegenstand bei dieser Figur? Nein, wenn die maximale Stufe erreicht ist
+  // oder er nur Herzen heilt und sie schon voll sind.
+  function wirktBei(typ, s) {
+    const d = GEGENSTAENDE[typ];
+    if (d.maxStufe !== null && (s.gesammelt[typ] || 0) >= d.maxStufe) return false;
+    if (d.wirkung.herzen && !d.wirkung.herzenMax && s.herzen >= s.herzenMax) return false;
+    return true;
+  }
+
+  // Wendet die Wirkung an: jedes Feld der Wirkung wird auf das Spielerfeld addiert (Herzen höchstens bis herzenMax).
+  function wende(typ, s) {
+    const wirkung = GEGENSTAENDE[typ].wirkung;
+    const neu = { ...s, gesammelt: { ...s.gesammelt, [typ]: (s.gesammelt[typ] || 0) + 1 } };
+    for (const feld in wirkung) if (feld !== "herzen") neu[feld] = s[feld] + wirkung[feld];
+    if (wirkung.herzen) neu.herzen = Math.min(neu.herzenMax, s.herzen + wirkung.herzen);
+    return neu;
+  }
+
+  // Schritt 7c im Tick: Lebende Figuren heben Gegenstände auf, die sie berühren.
+  // Liefert { spieler, gegenstaende, meldung }; meldung ist die neue Meldung oder die bisherige.
+  function aufheben(spieler, gegenstaende, meldung) {
+    let uebrig = gegenstaende;
+    spieler = spieler.map((s) => {
+      if (!lebt(s)) return s;
+      for (const gegenstand of uebrig.slice()) {
+        if (!beruehrt(s, { x: gegenstand.x, y: gegenstand.y, radius: GEGENSTAND_RADIUS }) || !wirktBei(gegenstand.typ, s)) continue;
+        s = wende(gegenstand.typ, s);
+        uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
+        const d = GEGENSTAENDE[gegenstand.typ];
+        meldung = { text: d.name + ": " + d.beschreibung, ticksRest: MELDUNG_DAUER };
+      }
+      return s;
+    });
+    return { spieler, gegenstaende: uebrig, meldung };
+  }
+
+  // Die Meldung zählt pro Tick herunter und verschwindet bei 0.
+  function meldungWeiter(meldung) {
+    return meldung && meldung.ticksRest > 1 ? { ...meldung, ticksRest: meldung.ticksRest - 1 } : null;
   }
 
   // Schritt 8 im Tick: Berührt ein Gegner die Figur und ist sie nicht unverwundbar, verliert sie Herzen.
@@ -342,15 +450,20 @@ const Kern = (function () {
     const kacheln = ((optionen && optionen.raum) || SPIELRAUM).slice();
     const start = startpunkt(kacheln);
     const gegner = gegnerImRaum(kacheln);
+    const inRaum = gegenstaendeImRaum(kacheln, seed | 0);
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
       tick: 0,
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
-      zufall: seed | 0, // Stand des Zufalls; wird gebraucht, sobald etwas zufällig passiert
+      zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
       raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
       spieler: [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
-                  herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0 }],
+                  herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
+                  wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {} }],
       geschosse: [],
+      gegenstaende: inRaum.gegenstaende, // [{ id, typ, x, y }]
+      naechsteGegenstandId: inRaum.gegenstaende.length,
+      meldung: null, // null oder { text, ticksRest }: Einblendung beim Aufheben
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
     };
@@ -360,6 +473,9 @@ const Kern = (function () {
     TICKS_PRO_SEKUNDE: 60,
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
+    GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
+    GEGENSTAND_RADIUS,
+    DROP_CHANCE,
 
     neuesSpiel,
 
@@ -396,12 +512,17 @@ const Kern = (function () {
       const nahkampf = schlagTrifft(zustand.raum, spieler, flug.gegner);
       // 7. Besiegte verschwinden
       const lebende = nahkampf.gegner.filter((g) => g.leben > 0);
+      // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
+      const fallen = drops(zustand.raum, nahkampf.gegner.filter((g) => g.leben <= 0), zustand);
+      // 7c. Gegenstände aufheben; die Meldung zählt herunter
+      const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(nahkampf.spieler, lebende);
+      spieler = beruehrung(gesammelt.spieler, lebende);
       const vorbei = spieler.every((s) => !lebt(s));
       const phase = vorbei ? "vorbei" : zustand.phase;
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
-      return { ...zustand, phase, sperre, tick: zustand.tick + 1, spieler, geschosse: flug.geschosse, gegner: lebende };
+      return { ...zustand, phase, sperre, tick: zustand.tick + 1, spieler, geschosse: flug.geschosse, gegner: lebende,
+               gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: fallen.zufall, meldung: gesammelt.meldung };
     },
   };
 })();
