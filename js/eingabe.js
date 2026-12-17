@@ -7,6 +7,7 @@ const Eingabe = {
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
     let ziel = null; // Mauszeiger in Spielkoordinaten
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
+    const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
 
     // Merkt sich für eine Spieltaste, ob sie gedrückt (true) oder losgelassen (false) ist.
     function taste(e, wert) {
@@ -30,7 +31,9 @@ const Eingabe = {
     // Linke Taste = werfen, rechte Taste = schlagen
     const maustasten = { 0: "werfen", 2: "schlagen" };
     leinwand.addEventListener("mousedown", (e) => {
-      if (maustasten[e.button]) gedrueckt[maustasten[e.button]] = true;
+      if (!maustasten[e.button]) return;
+      gedrueckt[maustasten[e.button]] = true;
+      geklickt[maustasten[e.button]] = true;
     });
     fenster.addEventListener("mouseup", (e) => {
       if (maustasten[e.button]) gedrueckt[maustasten[e.button]] = false;
@@ -44,7 +47,10 @@ const Eingabe = {
 
     return function eingaben() {
       const e = { ...gedrueckt, ziel, pause };
+      e.werfen = e.werfen || geklickt.werfen;
+      e.schlagen = e.schlagen || geklickt.schlagen;
       pause = false; // Esc zählt nur für einen Tick
+      geklickt.werfen = geklickt.schlagen = false;
       return [e];
     };
   },
