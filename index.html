@@ -29,6 +29,8 @@
   .knopf { width: 92px; height: 92px; font-size: 1rem; border-radius: 50%; }
   .werfen { right: 124px; bottom: 28px; }
   .schlagen { right: 16px; bottom: 112px; }
+  #zuruecksetzen { display: none; position: fixed; left: 16px; top: 16px; z-index: 3; padding: 10px 16px; font: bold 1.1rem sans-serif;
+    color: #fff; background: #3a4150; border: 3px solid #cfd3dc; border-radius: 12px; cursor: pointer; touch-action: manipulation; }
   .pause { right: 16px; top: 16px; width: 64px; height: 64px; border-radius: 12px; }
   /* Auf Touch-Geräten: Spielfeld so groß wie möglich, ohne Hilfetext */
   .touch canvas, .touch p { margin: 0; }
@@ -44,9 +46,11 @@
   <div class="knopf schlagen" data-knopf="schlagen">Schlagen</div>
   <div class="pause" data-knopf="pause">Pause</div>
 </div>
+<button id="zuruecksetzen" type="button">Zurücksetzen</button>
 <p>WASD: laufen · Linksklick: werfen · Rechtsklick: schlagen · 1·2·3: Karte wählen · Esc: Pause · Enter: starten</p>
 <script src="js/kern.js"></script>
 <script src="js/eingabe.js"></script>
+<script src="js/speicher.js"></script>
 <script src="js/bilder.js"></script>
 <script src="js/zeichnen.js"></script>
 <script src="js/spiel.js"></script>
