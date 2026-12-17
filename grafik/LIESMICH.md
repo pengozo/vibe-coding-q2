@@ -8,7 +8,7 @@ Hier liegen die selbst gezeichneten Bilder (Sprites). Ins Spiel kommen sie mit T
 - **Ordner:** `figuren/`, `gegner/`, `gegenstaende/`, `kacheln/`
 - **Dateiname:** nach dem Ding, klein, ohne Leerzeichen und Umlaute – z. B. `gegner/vokabelheft.png`, `gegenstaende/energydrink.png`
 - **Keine Namen von Personen** – weder im Dateinamen noch im Bild. Keine echten Lehrkräfte oder Mitschüler als Figuren.
-- **Nur selbst gezeichnet** – keine KI-Bilder, nichts aus dem Internet.
+- **Nur selbst gezeichnet** – keine KI-Bilder, nichts aus dem Internet. Ausnahme: `ki-platzhalter/` enthält KI-Bilder als Übergang; ein selbst gezeichnetes Bild ersetzt den Platzhalter.
 - Zeichenprogramme: z. B. [Piskel](https://www.piskelapp.com) (im Browser) oder LibreSprite
 
 ## Hochladen (ohne Git, im Browser)
