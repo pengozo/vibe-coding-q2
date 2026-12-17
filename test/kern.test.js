@@ -3,6 +3,7 @@ const { nurGlocke, helferDa, test, assert, Kern, RECHTS, nahe, ticks, TESTRAUM, 
 
 // ===== #26 Endgegner: ein echter Kampf auch für voll ausgebaute Spieler =====
 const KAMPF_SPIELER = { x: 3.5, y: 5.5 };
+const ZEICHEN = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer" }; // Zeichen im Raum -> Gegnertyp
 const mitHelfern = (z, ...typen) => ({ ...z, gegner: z.gegner.concat(typen.map((typ, k) => ({ id: 900 + k, typ, x: 6.5, y: 2.5 + k * 2, leben: Kern.GEGNERTYPEN[typ].leben, blinken: 0 }))) });
 const gesamtErfahrung = (s) => { let summe = s.erfahrung; for (let k = 1; k < s.stufe; k++) summe += Kern.schwelle(k); return summe; }; // auch schon "verbrauchte" Erfahrung
 // Bot: steht an der Glocke und wirft und schlägt ohne Pause (die Figur ist praktisch unverwundbar, es geht um die Dauer)
@@ -14,22 +15,22 @@ const dauerBot = (z) => {
   return [{ rechts: dx > 1.0, links: dx < -1.0, unten: dy > 0.2, oben: dy < -0.2, schlagen: Math.hypot(dx, dy) < 1.6, werfen: true, ziel: { x: g.x, y: g.y } }];
 };
 
-test("Wenn die Höchstwerte aus den Datensätzen gerechnet werden, dann braucht auch die voll ausgebaute Figur allein für den Schaden an der Glocke fast eine Minute", () => {
+test("Wenn die Höchstwerte aus den Datensätzen gerechnet werden, dann braucht auch die voll ausgebaute Figur allein für den Schaden an der Glocke mindestens mindestSekunden", () => {
   const h = hoechstwerte();
-  assert.ok(h.dps > 40 && h.dps < 80, "Höchst-Schaden pro Sekunde: " + h.dps);
   const reinerSchaden = DATEN.leben / h.dps; // Sekunden, wenn jeder Wurf und jeder Schlag trifft, ohne die Schutzpausen
-  assert.ok(reinerSchaden >= 40, "reiner Schaden mindestens 40 s: " + reinerSchaden.toFixed(1));
+  assert.ok(reinerSchaden >= DATEN.mindestSekunden, "reiner Schaden mindestens " + DATEN.mindestSekunden + " s: " + reinerSchaden.toFixed(1));
+  assert.ok(reinerSchaden <= DATEN.mindestSekunden * 1.5, "und nicht unnötig länger (sonst Leben senken): " + reinerSchaden.toFixed(1));
   const start = Kern.neuesSpiel(1, { raum: BOSS_EINZEL }).spieler[0];
   const startDps = (start.wurfSchaden / start.abklingWurf + start.schlagSchaden / SCHLAG_ABKLINGZEIT) * Kern.TICKS_PRO_SEKUNDE;
-  assert.ok(h.dps / startDps > 6, "die volle Ausrüstung ist mindestens 6-mal so stark wie der Start: " + (h.dps / startDps).toFixed(1));
+  assert.ok(h.dps / startDps > 3, "die volle Ausrüstung ist spürbar (mehr als 3-mal) so stark wie der Start: " + (h.dps / startDps).toFixed(1));
 });
 
-test("Wenn ein voll ausgebauter Spieler die Glocke ohne Pause trifft, dann dauert der Kampf mindestens 45 Sekunden (mit allen Schutzpausen)", () => {
+test("Wenn ein voll ausgebauter Spieler die Glocke ohne Pause trifft, dann dauert der Kampf mindestens mindestSekunden (mit allen Schutzpausen)", () => {
   let z = vollAusgebaut(ohneRuhe(bossKampf()));
   let n = 0;
   for (; n < 20 * 60 * 60 && glocke(z); n++) z = Kern.tick(z, dauerBot(z));
   assert.equal(glocke(z), undefined, "die Glocke wird besiegt");
-  assert.ok(n / Kern.TICKS_PRO_SEKUNDE >= 45, "Kampfdauer " + (n / 60).toFixed(1) + " s");
+  assert.ok(n / Kern.TICKS_PRO_SEKUNDE >= DATEN.mindestSekunden, "Kampfdauer " + (n / 60).toFixed(1) + " s");
   assert.ok(n / Kern.TICKS_PRO_SEKUNDE <= 120, "und er zieht sich nicht endlos: " + (n / 60).toFixed(1) + " s");
 });
 
@@ -120,7 +121,9 @@ test("Wenn die Glocke Helfer ruft, dann kündigt sie sie erst an und lässt sie 
       const c = z.raum.kacheln[Math.floor(h.y)][Math.floor(h.x)];
       assert.ok(!"#oTX".includes(c), "Seed " + seed + ": Helfer steht auf " + c);
       assert.ok(Math.hypot(h.x - z.spieler[0].x, h.y - z.spieler[0].y) >= DATEN.helferAbstand - 0.5, "Seed " + seed + ": zu nah an der Figur");
-      assert.ok(h.leben === Kern.GEGNERTYPEN[h.typ].leben && h.id >= z0.naechsteId, "frische Gegner mit neuer id");
+      // so viele Leben wie ein Gegner dieses Typs, der im Erdgeschoss im Raum steht (dort sind Gegner zäher)
+      const imEG = Kern.neuesSpiel(1, { ebene: 0, raum: bossRaum([3, 5, "S"], [10, 5, Object.keys(ZEICHEN).find((c) => ZEICHEN[c] === h.typ)]) }).gegner[0].leben;
+      assert.ok(h.leben === imEG && h.id >= z0.naechsteId, "frische Gegner mit neuer id");
     }
     assert.equal(new Set(z.gegner.map((g) => g.id)).size, z.gegner.length, "Seed " + seed + ": ids eindeutig");
     assert.equal(z.naechsteId, z0.naechsteId + helfer.length, "naechsteId zählt weiter");
@@ -237,5 +240,5 @@ test("Wenn mit Startwerten gekämpft wird, dann ist der Kampf deutlich länger a
   let n = 0;
   for (; n < 12 * 60 * 60 && glocke(z); n++) z = Kern.tick(z, dauerBot(z));
   assert.equal(glocke(z), undefined);
-  assert.ok(n / 60 > 4 * 45, "Startwerte: " + (n / 60).toFixed(0) + " s");
+  assert.ok(n / 60 > 3 * DATEN.mindestSekunden, "Startwerte: " + (n / 60).toFixed(0) + " s"); // die volle Ausrüstung ist mehr als 3-mal so stark
 });

@@ -95,7 +95,7 @@ const Kern = (function () {
     // Fernkämpfer: hält Abstand (abstand), wirft bei freier Sicht bis reichweite alle abklingzeit Ticks Geschosse.
     kopierer: { name: "Kopierer", muster: "fernkaempfer", leben: 2, tempo: 0.03, radius: 0.3,
                 schaden: 1, farbe: "#7f8c9a", bild: "gegner/kopierer", erfahrung: 2,
-                abstand: 3, reichweite: 6, abklingzeit: 100, geschossTempo: 0.1, geschossRadius: 0.12 },
+                abstand: 3, reichweite: 6, abklingzeit: 40, geschossTempo: 0.13, geschossRadius: 0.12 },
     // Wanderer: läuft zufällig; wechselt die Richtung nach richtungsdauer + (0 bis richtungsspanne) Ticks oder an der Wand.
     kolben: { name: "Kolben", muster: "wanderer", leben: 2, tempo: 0.03, radius: 0.3,
               schaden: 1, farbe: "#2e9e6b", bild: "gegner/kolben", erfahrung: 1,
@@ -103,7 +103,7 @@ const Kern = (function () {
     // Ansturm: wartet, zielt vorlauf Ticks (sichtbar), stürmt mit ansturmTempo höchstens ansturmDauer Ticks, erholt sich erholung Ticks.
     spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
                schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
-               reichweite: 7, vorlauf: 45, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
+               reichweite: 7, vorlauf: 35, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
     // Endgegner (Ausgangsraum): läuft auf die Figur zu und greift in Abständen mit Wellen aus Geschossen an
     // (abwechselnd Ring in alle Richtungen und Fächer auf die Figur). Drei Phasen, bestimmt aus den Leben:
     //   "ruhig" (ab alarmUnter * leben aufwärts), "alarm" (darunter: schneller, größere Wellen, alle stossAlle Angriffe ein Ansturm:
@@ -118,15 +118,16 @@ const Kern = (function () {
     //
     // Rechnung zu "leben" (Kampfdauer, aus den Datensätzen GEGENSTAENDE und FAEHIGKEITEN; ein Test rechnet sie selbst nach):
     //   voll ausgebaute Figur (inkl. Freischaltungen aus #17):
-    //   Wurfschaden 1 + 2 (Stift) + 3 (Scharfer Wurf) + 2 (Taschenrechner) = 8, Wurf alle 20 - 3*4 = 8 Ticks -> 8 / 8 * 60 = 60 pro Sekunde;
-    //   Schlagschaden 2 + 2 (Lineal) + 3 (Kräftiger Schlag) + 2 (Zirkel) = 9, Schlag alle 30 Ticks -> 9 / 30 * 60 = 18 pro Sekunde;
-    //   zusammen 78 pro Sekunde (am Start: 1 / 20 * 60 + 2 / 30 * 60 = 7 pro Sekunde, also etwa 11-mal weniger).
-    //   leben 3500: 3500 / 78 = 45 Sekunden reiner Schaden bei ununterbrochenem Treffen, dazu die Schutzpausen,
-    //   also mindestens rund 50 Sekunden; mit Ausweichen rund 65–70 Sekunden. Mit Startwerten dauert es rund 8 Minuten.
-    //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75): zwei voll ausgebaute Figuren machen doppelten Schaden, so bleibt es
-    //   bei rund einer Minute. Das Maximum steht dann als "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf.
+    //   Wurfschaden 1 + 1 (Stift) + 1 (Scharfer Wurf) + 1 (Taschenrechner) = 4, Wurf alle 20 - 2*2 = 16 Ticks -> 4 / 16 * 60 = 15 pro Sekunde
+    //   (am Start 1 / 20 * 60 = 3, also höchstens 5-mal so viel, siehe test/balance.test.js);
+    //   Schlagschaden 2 + 2 (Lineal) + 2 (Kräftiger Schlag) + 1 (Zirkel) = 7, Schlag alle 30 Ticks -> 7 / 30 * 60 = 14 pro Sekunde;
+    //   zusammen 29 pro Sekunde (am Start: 3 + 4 = 7 pro Sekunde, also gut 4-mal weniger).
+    //   leben 650: 650 / 29 = 22,4 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die Schutzpausen.
+    //   Mit Startwerten dauert es rund zwei Minuten. (Die Phasen werden in einem eigenen Ticket neu gebaut.)
+    //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75): zwei voll ausgebaute Figuren machen doppelten Schaden, so dauert es
+    //   etwa gleich lang. Das Maximum steht dann als "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf.
     //   Kommt ein neuer Schadens-Gegenstand dazu, schlägt der Test „Höchstwerte aus den Datensätzen“ an: dann hier nachrechnen.
-    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 3500, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 650, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
                    schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
                    alarmUnter: 0.5, pausenklingelUnter: 0.25, geschossRadius: 0.14, ersterAngriff: 60,
                    schutzErste: 600, schutzDauer: 90, schutzGeschossTempo: 0.08,
@@ -153,11 +154,11 @@ const Kern = (function () {
   const GEGENSTAENDE = {
     apfel: { name: "Apfel", beschreibung: "ein Herz heilen", wirkung: { herzen: 1 }, maxStufe: null,
              bild: "items/apfel", farbe: "#d9344a", freischaltung: null },
-    herz: { name: "Herz", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 2,
+    herz: { name: "Herz", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 1,
             bild: "items/herz", farbe: "#e0457b", freischaltung: null },
     turnschuh: { name: "Turnschuh", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
                  bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
-    stift: { name: "Spitzer Bleistift", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 2,
+    stift: { name: "Spitzer Bleistift", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
              bild: "items/stift", farbe: "#e6b422", freischaltung: null },
     lineal: { name: "Lineal", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
               bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
@@ -172,19 +173,19 @@ const Kern = (function () {
   // Die Schlüssel dürfen nicht zugleich Gegenstände sein (beide Zähler stehen in `gesammelt`).
   // abklingWurf: Ticks zwischen zwei Würfen (Startwert ABKLINGZEIT_WURF, kleiner = schneller).
   const FAEHIGKEITEN = {
-    schnellwurf: { name: "Schnellwurf", beschreibung: "Wurf öfter möglich", wirkung: { abklingWurf: -4 }, maxStufe: 3,
+    schnellwurf: { name: "Schnellwurf", beschreibung: "Wurf öfter möglich", wirkung: { abklingWurf: -2 }, maxStufe: 2,
                    bild: "items/xp", farbe: "#3fb0c9", freischaltung: null },
-    scharfwurf: { name: "Scharfer Wurf", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 3,
+    scharfwurf: { name: "Scharfer Wurf", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
                   bild: "items/stift", farbe: "#e6b422", freischaltung: null },
-    kraftschlag: { name: "Kräftiger Schlag", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 3,
+    kraftschlag: { name: "Kräftiger Schlag", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
                    bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
-    ausdauer: { name: "Ausdauer", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 3,
+    ausdauer: { name: "Ausdauer", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 2,
                 bild: "items/herz", farbe: "#e0457b", freischaltung: null },
     spurt: { name: "Spurt", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
              bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
-    taschenrechner: { name: "Taschenrechner", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 2,
+    taschenrechner: { name: "Taschenrechner", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
                       bild: "items/doppelwurf", farbe: "#5aa469", freischaltung: { bedingung: "sieg" } },
-    zirkel: { name: "Zirkel", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
+    zirkel: { name: "Zirkel", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 1,
               bild: "items/lineal", farbe: "#8a8f9c", freischaltung: { bedingung: "stufe", stufe: 8 } },
   };
 
@@ -220,7 +221,7 @@ const Kern = (function () {
   }
   const GEGENSTAND_RADIUS = 0.3; // so nah muss die Figur kommen, um ihn aufzuheben
   const MELDUNG_DAUER = 120; // Ticks, die die Meldung beim Aufheben sichtbar bleibt
-  const DROP_CHANCE = 0.25; // Wahrscheinlichkeit, dass ein besiegter Gegner einen Gegenstand fallen lässt
+  const DROP_CHANCE = 0.15; // Wahrscheinlichkeit, dass ein besiegter Gegner einen Gegenstand fallen lässt
 
   // Spieler: Startwerte
   const SPIELER_RADIUS = 0.3;
@@ -1091,33 +1092,57 @@ const Kern = (function () {
   // Schritt 4 im Tick: alle Gegner bewegen, auseinanderschieben und Abstand zur Figur halten.
   // Liefert { gegner, geschosse (neu), zufall, naechsteId }; der Zufall wird von Gegner zu Gegner weitergereicht.
   // Ruft ein Muster Gegner herbei ("neueGegner": [{ typ, x, y }]), kommen sie mit den ids ab naechsteId dazu (am Ende der Liste).
-  // thema: Schlüssel in THEMEN (für die Helfer des Endgegners).
-  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId) {
+  // thema: Schlüssel in THEMEN (für die Helfer des Endgegners), ebene: Ebene des Stockwerks (Leben der Helfer, siehe lebenAufEbene).
+  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene) {
     let neu = [];
     let gerufen = [];
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
-      const typ = GEGNERTYPEN[g.typ];
+      const typ = typAufEbene(GEGNERTYPEN[g.typ], ebene);
       const { geschosse, neueGegner, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall, thema, helfer });
       if (geschosse) neu = neu.concat(geschosse);
       if (neueGegner) gerufen = gerufen.concat(neueGegner);
       if (stand !== undefined) zufall = stand;
       return { ...g, ...rest, blinken: Math.max(0, g.blinken - 1) };
     });
-    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: GEGNERTYPEN[h.typ].leben, blinken: 0 }));
+    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene), blinken: 0 }));
     return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler).concat(dazu), geschosse: neu, zufall, naechsteId: naechsteId + dazu.length };
+  }
+
+  // Wie viele Ebenen liegt dieses Stockwerk unter dem obersten? (0 oben, ohne Angabe ebenfalls 0)
+  const tiefe = (ebene) => (ebene === undefined ? 0 : Math.max(0, OBERSTE_EBENE - ebene));
+
+  // Bewegungswerte eines Gegnertyps auf dieser Ebene: je Ebene tiefer um TEMPO_PLUS_JE_EBENE schneller (Laufen, Ansturm, Geschosse),
+  // Fernkämpfer werfen im selben Maß öfter. Oben und für den Endgegner bleibt der Datensatz, wie er ist.
+  function typAufEbene(typ, ebene) {
+    const f = 1 + TEMPO_PLUS_JE_EBENE * tiefe(ebene);
+    if (typ.endgegner || f === 1) return typ;
+    const neu = { ...typ, tempo: typ.tempo * f };
+    if (typ.ansturmTempo !== undefined) neu.ansturmTempo = typ.ansturmTempo * f;
+    if (typ.geschossTempo !== undefined) neu.geschossTempo = typ.geschossTempo * f;
+    if (typ.abklingzeit !== undefined) neu.abklingzeit = Math.round(typ.abklingzeit / f);
+    return neu;
+  }
+
+  // Leben eines Gegners auf dieser Ebene: im obersten Stockwerk die Grundleben aus GEGNERTYPEN, je Ebene tiefer
+  // LEBEN_PLUS_JE_EBENE der Grundleben mehr (aufgerundet). Der Endgegner hat feste Leben (seine Rechnung steht bei GEGNERTYPEN).
+  function lebenAufEbene(typ, ebene) {
+    const d = GEGNERTYPEN[typ];
+    if (d.endgegner) return d.leben;
+    return Math.ceil(d.leben * (1 + LEBEN_PLUS_JE_EBENE * tiefe(ebene)));
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
   // figuren: Zahl der Figuren im Spiel; ab 2 bekommt ein Gegner mit koopFaktor mehr Leben (Maximum in lebenMax).
-  function gegnerImRaum(kacheln, figuren) {
+  // ebene: Ebene des Stockwerks (tiefer = mehr Leben, siehe lebenAufEbene).
+  function gegnerImRaum(kacheln, figuren, ebene) {
     const gegner = [];
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         const typ = ZEICHEN_ZU_GEGNER[kacheln[j][i]];
         if (typ) {
           const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor : null;
-          gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? GEGNERTYPEN[typ].leben : koop, blinken: 0,
+          gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? lebenAufEbene(typ, ebene) : koop, blinken: 0,
                         ...(koop === null ? {} : { lebenMax: koop }), ...(GEGNERTYPEN[typ].phasen ? { phase: "ruhig" } : {}) });
         } // der Endgegner beginnt in Phase 1
       }
@@ -1206,7 +1231,7 @@ const Kern = (function () {
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
-      gegner = gegnerImRaum(ziel.kacheln, zustand.spieler.length).map((g) => ({ ...g, id: g.id + naechsteId }));
+      gegner = gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene).map((g) => ({ ...g, id: g.id + naechsteId }));
       const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet);
       gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
       zufall = neu.stand;
@@ -1266,7 +1291,12 @@ const Kern = (function () {
   const GEGNER_ZEICHEN = Object.fromEntries(Object.entries(ZEICHEN_ZU_GEGNER).map(([zeichen, typ]) => [typ, zeichen]));
   const MAX_GEGNER_PRO_RAUM = 5;
   const OBERSTE_EBENE = 2; // der Run beginnt hier; 2 = oberstes, 1 = mittleres Stockwerk, 0 = Erdgeschoss (Ausgang statt Treppe)
-  const GEGNER_PLUS_JE_EBENE = 1; // so viel mehr Gegner je Raum (und höheres Höchstmaß) für jede Ebene tiefer
+  const GEGNER_PLUS_JE_EBENE = 2; // so viel mehr Gegner je Raum (und höheres Höchstmaß) für jede Ebene tiefer
+  // Anteil der Grundleben, den ein normaler Gegner je Ebene tiefer dazubekommt (aufgerundet, siehe lebenAufEbene):
+  // 0.75 -> 1. OG das 1,75-Fache, EG das 2,5-Fache (Vokabelheft 3 / 6 / 8 Leben, Kolben 2 / 4 / 5).
+  const LEBEN_PLUS_JE_EBENE = 0.75;
+  // Anteil, um den normale Gegner je Ebene tiefer schneller werden (siehe typAufEbene).
+  const TEMPO_PLUS_JE_EBENE = 0.35;
 
   // Themen der Stockwerke: ein neues Thema ist ein neuer Eintrag hier (und ein Platz in THEMA_JE_EBENE).
   // gegner: Typ (Schlüssel in GEGNERTYPEN) -> Gewicht; je höher das Gewicht, desto häufiger wird der Typ gezogen.
@@ -1275,7 +1305,7 @@ const Kern = (function () {
   const THEMEN = {
     sprachen: { name: "Sprachen", gegner: { vokabelheft: 4, kolben: 2, kopierer: 1 },
                 farben: { boden: "#c9a24a", wand: "#d8b86a", akzent: "#e0b84a" } },
-    naturwissenschaften: { name: "Naturwissenschaften", gegner: { kolben: 3, kopierer: 2, vokabelheft: 1, spitzer: 1 },
+    naturwissenschaften: { name: "Naturwissenschaften", gegner: { kolben: 2, kopierer: 3, vokabelheft: 1, spitzer: 1 },
                            farben: { boden: "#3fae8a", wand: "#6fc9a8", akzent: "#4fd1a1" } },
     mathe: { name: "Mathe", gegner: { spitzer: 3, kopierer: 2, kolben: 1, vokabelheft: 1 },
              farben: { boden: "#3f6be0", wand: "#7f9ced", akzent: "#7fa0ff" } },
@@ -1625,7 +1655,7 @@ const Kern = (function () {
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
-    const gegner = gegnerImRaum(kacheln, spieler.length);
+    const gegner = gegnerImRaum(kacheln, spieler.length, ebene);
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
     const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler, freigeschaltet);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
@@ -1720,7 +1750,7 @@ const Kern = (function () {
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
       const gegnerSchritt = ruhe > 0
         ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
-        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId);
+        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene);
       const gegner = gegnerSchritt.gegner;
       geschosse = geschosse.concat(gegnerSchritt.geschosse);
       // 5. Geschosse bewegen

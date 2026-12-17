@@ -262,14 +262,14 @@ test("Wenn das Stockwerk wechselt, dann ersetzt eine neue Meldung die alte: '1. 
   assert.equal(null_.meldung.text, "EG – Mathe – finde den Ausgang!");
 });
 
-test("Wenn im Erdgeschoss ein Stockwerk erzeugt wird, dann hat kein Raum mehr als 7 Gegner, und mancher genau 6", () => {
-  // (Den vollen Wert 7 = 5 + 2 hätte nur der Ausgangsraum, der aber statt normaler Gegner die Glocke hat.)
+test("Wenn im Erdgeschoss ein Stockwerk erzeugt wird, dann hat kein Raum mehr als 9 Gegner, und mancher genau 8", () => {
+  // (Höchstmaß im EG: 5 + 2 Ebenen * 2 mehr je Ebene = 9; den vollen Wert hätte nur der Ausgangsraum, der aber statt normaler Gegner die Glocke hat.)
   let hoechstens = 0;
   for (const seed of SEEDS) {
     const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 });
     for (const r of z.stockwerk.raeume) hoechstens = Math.max(hoechstens, [...r.kacheln.join("")].filter((c) => "vkwa".includes(c)).length);
   }
-  assert.equal(hoechstens, 6);
+  assert.equal(hoechstens, 8);
 });
 
 test("Wenn die Treppe gesetzt wird, dann liegt sie auf der erreichbaren freien Kachel, die der Raummitte am nächsten ist", () => {
