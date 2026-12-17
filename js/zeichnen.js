@@ -55,6 +55,7 @@ const Zeichnen = {
   zeichne(ctx, zustand, dpr) {
     const { raum, spieler } = zustand;
     const geschosse = zustand.geschosse || [];
+    const gegenstaende = zustand.gegenstaende || [];
     const gegner = zustand.gegner || [];
     const g = this.groesse(raum);
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
@@ -72,6 +73,7 @@ const Zeichnen = {
     const sortiert = spieler
       .map((s, nr) => ({ y: s.y, zeichne: () => this.figur(ctx, s, nr) }))
       .concat(gegner.map((e) => ({ y: e.y, zeichne: () => this.gegner(ctx, e) })))
+      .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d) })))
       .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
@@ -91,6 +93,7 @@ const Zeichnen = {
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
     this.herzen(ctx, spieler[0]);
+    this.gegenstandsMeldung(ctx, zustand);
     this.zeichneMeldung(ctx, zustand); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
   },
 
@@ -288,6 +291,50 @@ const Zeichnen = {
       ctx.fillStyle = typ.farbe;
       ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
     }
+    ctx.restore();
+  },
+
+  // Gegenstand: Schatten am Boden, das Bild (16×16, Mitte = Position) schwebt leicht auf und ab.
+  // Ohne Bild: Raute in der Farbe des Gegenstands.
+  gegenstand(ctx, d) {
+    const typ = Kern.GEGENSTAENDE[d.typ];
+    const p = this.bildschirm(d.x, d.y);
+    const schweben = Math.round(Math.sin((Date.now() + d.id * 400) / 300) * 3); // nur Darstellung, nicht im Kern
+    const hoehe = 14 + schweben;
+    ctx.fillStyle = this.farben.schatten;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 12 - schweben, (12 - schweben) * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const gr = 16 * this.SKALIERUNG;
+    if (this.bild(ctx, typ.bild.split("/")[1], p.x - gr / 2, p.y - hoehe - gr / 2)) return;
+    ctx.fillStyle = typ.farbe;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - hoehe - 14);
+    ctx.lineTo(p.x + 12, p.y - hoehe);
+    ctx.lineTo(p.x, p.y - hoehe + 14);
+    ctx.lineTo(p.x - 12, p.y - hoehe);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  },
+
+  // Einblendung beim Aufheben ("Turnschuh: schneller laufen"): oben mittig, blendet am Ende aus.
+  gegenstandsMeldung(ctx, zustand) {
+    const m = zustand.meldung;
+    if (!m) return;
+    const g = this.groesse(zustand.raum);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, m.ticksRest / 20);
+    ctx.font = "bold 26px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const breite = ctx.measureText(m.text).width + 40;
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(g.breite / 2 - breite / 2, 14, breite, 44);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(m.text, g.breite / 2, 37);
     ctx.restore();
   },
 

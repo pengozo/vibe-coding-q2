@@ -1253,3 +1253,299 @@ test("Wenn zwei Spiele mit demselben Seed mehrere Gegner im Spielraum haben, dan
   assert.deepStrictEqual(a, lauf2000());
   assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
 });
+
+// ---------- Gegenstände (#10) ----------
+// Raum mit einem Gegenstand-Zeichen 'g' (Boden, Typ zufällig aus dem Seed). Start (1.5, 1.5), g bei (5.5, 1.5).
+const GEGENSTANDRAUM = [
+  "##########",
+  "#.S...g..#",
+  "#........#",
+  "##########",
+];
+const ALLE_TYPEN = ["apfel", "herz", "turnschuh", "stift", "lineal"];
+// Ein Zustand mit genau einem gewünschten Gegenstand an (x, y); Rest wie neues Spiel
+function mitGegenstand(typ, x, y, aenderung) {
+  const z = Kern.neuesSpiel(1, { raum: GEGENSTANDRAUM, phase: "spiel" });
+  const s = { ...z.spieler[0], x: 1.5, y: 1.5, ...(aenderung || {}) };
+  return { ...z, spieler: [s], gegenstaende: [{ id: 0, typ, x, y }] };
+}
+const auf = (typ, aenderung) => mitGegenstand(typ, 1.5, 1.5, aenderung); // direkt unter der Figur
+
+test("Wenn der Raum ein 'g' enthält, dann liegt dort ein Gegenstand mit einem bekannten Typ", () => {
+  const z = Kern.neuesSpiel(7, { raum: GEGENSTANDRAUM, phase: "spiel" });
+  assert.equal(z.gegenstaende.length, 1);
+  assert.equal(z.gegenstaende[0].x, 6.5);
+  assert.equal(z.gegenstaende[0].y, 1.5);
+  assert.ok(ALLE_TYPEN.includes(z.gegenstaende[0].typ), z.gegenstaende[0].typ);
+});
+
+test("Wenn das Spiel mit gleichem Seed erzeugt wird, dann liegen dieselben Gegenstände darin", () => {
+  const a = Kern.neuesSpiel(42, { raum: GEGENSTANDRAUM });
+  const b = Kern.neuesSpiel(42, { raum: GEGENSTANDRAUM });
+  assert.deepEqual(a.gegenstaende, b.gegenstaende);
+  assert.equal(a.zufall, b.zufall);
+});
+
+test("Wenn viele verschiedene Seeds benutzt werden, dann kommen alle Typen vor und keiner fast immer", () => {
+  const zaehler = {};
+  for (let seed = 1; seed <= 500; seed++) {
+    const typ = Kern.neuesSpiel(seed, { raum: GEGENSTANDRAUM }).gegenstaende[0].typ;
+    zaehler[typ] = (zaehler[typ] || 0) + 1;
+  }
+  for (const typ of ALLE_TYPEN) assert.ok(zaehler[typ] > 40, `${typ}: ${zaehler[typ]}`);
+});
+
+test("Wenn kein 'g' im Raum ist, dann liegt kein Gegenstand darin", () => {
+  assert.deepEqual(spiel(TESTRAUM).gegenstaende, []);
+});
+
+test("Wenn der Spielraum erzeugt wird, dann liegen darin ein oder zwei Gegenstände auf Boden, und die Figur hat nichts gesammelt", () => {
+  const z = Kern.neuesSpiel(3, IM_SPIEL);
+  assert.ok(z.gegenstaende.length >= 1 && z.gegenstaende.length <= 2);
+  for (const g of z.gegenstaende) assert.equal(z.raum.kacheln[Math.floor(g.y)][Math.floor(g.x)], "g");
+  assert.deepEqual(z.spieler[0].gesammelt, {});
+  assert.equal(z.meldung, null);
+});
+
+test("Wenn ein Gegenstand 'g' im Raum liegt, dann ist seine Kachel Boden: die Figur läuft darüber", () => {
+  const z = Kern.neuesSpiel(1, { raum: GEGENSTANDRAUM, phase: "spiel" });
+  const ende = ticks(z, RECHTS, 80).spieler[0]; // 80 × 0.08 = 6.4 Kacheln, über 'g' bei x 6 bis 7 hinweg
+  assert.ok(ende.x > 7);
+});
+
+// Ein Gegner, der im Raum steht (x, y) und noch Leben hat
+const SCHADENRAUM = ["##########", "#........#", "#.S......#", "#........#", "##########"];
+function mitZehnLeben(x, y, spielerFelder) {
+  const z = Kern.neuesSpiel(1, { raum: SCHADENRAUM, phase: "spiel" });
+  const s = { ...z.spieler[0], ...(spielerFelder || {}) };
+  return { ...z, spieler: [s], gegner: [{ id: 0, typ: "vokabelheft", x, y, leben: 10, blinken: 0 }] };
+}
+
+test("Wenn der Wurf-Schaden der Figur 3 ist, dann nimmt ein Treffer des Geschosses 3 Leben", () => {
+  const z = mitZehnLeben(5.5, 2.5, { wurfSchaden: 3 });
+  const ende = ticks(z, [{ werfen: true, ziel: { x: 7.5, y: 2.5 } }], 15);
+  assert.equal(ende.gegner[0].leben, 7);
+});
+
+test("Wenn die Figur nichts aufgehoben hat, dann nimmt ein Wurf 1 Leben und ein Schlag 2 Leben", () => {
+  const w = ticks(mitZehnLeben(5.5, 2.5), [{ werfen: true, ziel: { x: 7.5, y: 2.5 } }], 15);
+  assert.equal(w.gegner[0].leben, 9);
+  const sch = Kern.tick(mitZehnLeben(3.5, 2.5), [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+  assert.equal(sch.gegner[0].leben, 8);
+});
+
+test("Wenn der Schlag-Schaden der Figur 4 ist, dann nimmt ein Schlag 4 Leben", () => {
+  const z = mitZehnLeben(3.5, 2.5, { schlagSchaden: 4 });
+  const ende = Kern.tick(z, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+  assert.equal(ende.gegner[0].leben, 6);
+});
+
+test("Wenn der Spieler über einen Gegenstand läuft, dann ist der Gegenstand weg und die Wirkung angewendet", () => {
+  const z = mitGegenstand("turnschuh", 1.6, 1.5);
+  const tempo = z.spieler[0].tempo;
+  const ende = Kern.tick(z, undefined);
+  assert.deepEqual(ende.gegenstaende, []);
+  nahe(ende.spieler[0].tempo, tempo + 0.01);
+  assert.deepEqual(ende.spieler[0].gesammelt, { turnschuh: 1 });
+});
+
+test("Wenn der Gegenstand weiter als 0.6 von der Figur liegt, dann bleibt er liegen", () => {
+  const z = mitGegenstand("turnschuh", 2.2, 1.5);
+  const ende = Kern.tick(z, undefined);
+  assert.equal(ende.gegenstaende.length, 1);
+  assert.deepEqual(ende.spieler[0].gesammelt, {});
+});
+
+test("Wenn der Spieler zweimal Turnschuhe aufhebt, dann ist sein Tempo zweimal um 0.01 erhöht", () => {
+  const z = mitGegenstand("turnschuh", 1.5, 1.5);
+  const tempo = z.spieler[0].tempo;
+  const zwei = { ...z, gegenstaende: [{ id: 0, typ: "turnschuh", x: 1.5, y: 1.5 }, { id: 1, typ: "turnschuh", x: 1.5, y: 1.5 }] };
+  const ende = Kern.tick(zwei, undefined);
+  assert.equal(ende.spieler[0].gesammelt.turnschuh, 2);
+  nahe(ende.spieler[0].tempo, tempo + 0.02);
+});
+
+test("Wenn der Spieler ein Herz aufhebt, dann hat er ein Herz und ein Maximum mehr", () => {
+  const ende = Kern.tick(auf("herz", { herzen: 2, herzenMax: 3 }), undefined);
+  assert.equal(ende.spieler[0].herzen, 3);
+  assert.equal(ende.spieler[0].herzenMax, 4);
+  assert.deepEqual(ende.gegenstaende, []);
+});
+
+test("Wenn der Spieler einen Apfel aufhebt, dann hat er ein Herz mehr, höchstens bis zum Maximum", () => {
+  const ende = Kern.tick(auf("apfel", { herzen: 2, herzenMax: 3 }), undefined);
+  assert.equal(ende.spieler[0].herzen, 3);
+  assert.equal(ende.spieler[0].herzenMax, 3);
+  assert.deepEqual(ende.gegenstaende, []);
+});
+
+test("Wenn die Herzen voll sind, dann wird ein Apfel nicht aufgehoben", () => {
+  const z = auf("apfel", { herzen: 3, herzenMax: 3 });
+  const ende = Kern.tick(z, undefined);
+  assert.equal(ende.gegenstaende.length, 1);
+  assert.deepEqual(ende.spieler[0].gesammelt, {});
+  assert.equal(ende.meldung, null);
+});
+
+test("Wenn ein Apfel aufgehoben wird, dann geht das auch beliebig oft", () => {
+  let z = auf("apfel", { herzen: 1, herzenMax: 9, gesammelt: { apfel: 50 } });
+  z = Kern.tick(z, undefined);
+  assert.equal(z.spieler[0].herzen, 2);
+  assert.equal(z.spieler[0].gesammelt.apfel, 51);
+});
+
+test("Wenn ein Typ seine maxStufe erreicht hat, dann bleibt der Gegenstand liegen", () => {
+  const z = auf("lineal", { gesammelt: { lineal: 2 }, schlagSchaden: 4 });
+  const ende = Kern.tick(z, undefined);
+  assert.equal(ende.gegenstaende.length, 1);
+  assert.equal(ende.spieler[0].schlagSchaden, 4);
+  assert.equal(ende.spieler[0].gesammelt.lineal, 2);
+});
+
+test("Wenn der Spieler einen Bleistift aufhebt, dann steigt sein Wurf-Schaden um 1 und er trifft stärker", () => {
+  let z = Kern.tick(auf("stift"), undefined);
+  assert.equal(z.spieler[0].wurfSchaden, 2);
+  z = Kern.tick(auf("stift", { wurfSchaden: 2, gesammelt: { stift: 1 } }), undefined);
+  assert.equal(z.spieler[0].wurfSchaden, 3);
+});
+
+test("Wenn der Spieler ein Lineal aufhebt, dann steigt sein Schlag-Schaden um 1", () => {
+  const ende = Kern.tick(auf("lineal"), undefined);
+  assert.equal(ende.spieler[0].schlagSchaden, 3);
+});
+
+test("Wenn ein Gegenstand aufgehoben wird, dann zeigt die Meldung Name und Wirkung für 120 Ticks", () => {
+  let z = Kern.tick(auf("turnschuh"), undefined);
+  assert.deepEqual(z.meldung, { text: "Turnschuh: schneller laufen", ticksRest: 120 });
+  z = Kern.tick(z, undefined);
+  assert.equal(z.meldung.ticksRest, 119);
+  z = ticks(z, undefined, 118);
+  assert.equal(z.meldung.ticksRest, 1);
+  z = Kern.tick(z, undefined);
+  assert.equal(z.meldung, null);
+});
+
+test("Wenn eine neue Meldung kommt, dann ersetzt sie die alte", () => {
+  let z = Kern.tick(auf("turnschuh"), undefined);
+  z = ticks(z, undefined, 30);
+  z = Kern.tick({ ...z, gegenstaende: [{ id: 5, typ: "lineal", x: z.spieler[0].x, y: z.spieler[0].y }] }, undefined);
+  assert.deepEqual(z.meldung, { text: "Lineal: Schlag macht mehr Schaden", ticksRest: 120 });
+});
+
+test("Wenn die Figur ausgeschieden ist, dann hebt sie nichts auf", () => {
+  const ende = Kern.tick(auf("turnschuh", { herzen: 0 }), undefined);
+  assert.equal(ende.gegenstaende.length, 1);
+});
+
+test("Wenn Titel oder Pause ist, dann wird nichts aufgehoben", () => {
+  for (const phase of ["titel", "pause"]) {
+    const ende = Kern.tick({ ...auf("turnschuh"), phase }, undefined);
+    assert.equal(ende.gegenstaende.length, 1, phase);
+    assert.deepEqual(ende.spieler[0].gesammelt, {}, phase);
+  }
+});
+
+test("Wenn nach dem Run ein neuer beginnt, dann liegen die Gegenstände wieder da und gesammelt ist leer", () => {
+  let z = Kern.tick(auf("turnschuh"), undefined);
+  z = { ...z, phase: "vorbei", sperre: 0 };
+  const neu = Kern.tick(z, [{ bestaetigen: true }]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.gegenstaende.length, 1);
+  assert.deepEqual(neu.spieler[0].gesammelt, {});
+  assert.equal(neu.meldung, null);
+});
+
+test("Wenn der Wurf-Schaden gestiegen ist, dann wirkt der Bleistift beim nächsten Treffer", () => {
+  let z = mitZehnLeben(5.5, 2.5);
+  z = { ...z, gegenstaende: [{ id: 0, typ: "stift", x: 2.5, y: 2.5 }] };
+  z = Kern.tick(z, undefined); // aufgehoben
+  z = ticks(z, [{ werfen: true, ziel: { x: 7.5, y: 2.5 } }], 15);
+  assert.equal(z.gegner[0].leben, 8);
+});
+
+test("Wenn ein Gegenstand nur als Datensatz neu angelegt wird, dann kann er im Spiel erscheinen und wirkt", () => {
+  Kern.GEGENSTAENDE.testbuch = { name: "Testbuch", beschreibung: "mehr Herzen-Maximum", wirkung: { herzenMax: 2 }, maxStufe: 1,
+                                 bild: "items/gibtesnicht", farbe: "#000000", freischaltung: null };
+  try {
+    // Er erscheint zufällig als 'g' ...
+    const typen = new Set();
+    for (let seed = 1; seed <= 300; seed++) typen.add(Kern.neuesSpiel(seed, { raum: GEGENSTANDRAUM }).gegenstaende[0].typ);
+    assert.ok(typen.has("testbuch"));
+    // ... und wirkt beim Aufheben
+    const ende = Kern.tick(auf("testbuch"), undefined);
+    assert.equal(ende.spieler[0].herzenMax, 5);
+    assert.equal(ende.meldung.text, "Testbuch: mehr Herzen-Maximum");
+  } finally {
+    delete Kern.GEGENSTAENDE.testbuch;
+  }
+});
+
+// Ein Gegner mit 1 Leben steht eine Kachel vor der Figur; ein Schlag besiegt ihn.
+function besiegen(seed) {
+  const z = mitZehnLeben(3.5, 2.5);
+  const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
+  return Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+}
+
+test("Wenn ein Gegner besiegt wird, dann ist er weg und ein Drop liegt an seiner Stelle auf Boden", () => {
+  let mit = null;
+  for (let seed = 1; seed <= 100 && !mit; seed++) {
+    const ende = besiegen(seed);
+    assert.equal(ende.gegner.length, 0);
+    if (ende.gegenstaende.length) mit = ende;
+  }
+  assert.ok(mit, "bei 100 Seeds fällt mindestens einmal etwas");
+  const g = mit.gegenstaende[0];
+  assert.ok(Math.abs(g.x - 3.5) < 0.1 && Math.abs(g.y - 2.5) < 0.1, `${g.x}, ${g.y}`);
+  assert.equal(mit.raum.kacheln[Math.floor(g.y)][Math.floor(g.x)], ".");
+  assert.ok(ALLE_TYPEN.includes(g.typ));
+  assert.equal(g.id, mit.naechsteGegenstandId - 1);
+});
+
+test("Wenn viele Gegner besiegt werden, dann fällt in etwa 25 % der Fälle ein Gegenstand", () => {
+  assert.equal(Kern.DROP_CHANCE, 0.25);
+  let drops = 0;
+  const n = 1000;
+  for (let seed = 1; seed <= n; seed++) drops += besiegen(seed).gegenstaende.length;
+  assert.ok(drops > n * 0.2 && drops < n * 0.3, `${drops} von ${n}`);
+});
+
+test("Wenn derselbe Gegner mit gleichem Zufallsstand besiegt wird, dann fällt dasselbe", () => {
+  for (let seed = 1; seed <= 30; seed++) assert.deepEqual(besiegen(seed), besiegen(seed));
+});
+
+test("Wenn viele Drops fallen, dann kommen alle Gegenstandstypen vor", () => {
+  const typen = new Set();
+  for (let seed = 1; seed <= 400; seed++) for (const g of besiegen(seed).gegenstaende) typen.add(g.typ);
+  assert.deepEqual([...typen].sort(), [...ALLE_TYPEN].sort());
+});
+
+test("Wenn ein Gegner nur getroffen, aber nicht besiegt wird, dann fällt nichts und der Zufall bleibt", () => {
+  const z = mitZehnLeben(3.5, 2.5);
+  const ende = Kern.tick(z, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+  assert.deepEqual(ende.gegenstaende, []);
+  assert.equal(ende.zufall, z.zufall);
+});
+
+test("Wenn der Zustand mehrere Ticks gelaufen ist, dann ist er JSON-fähig und der Tick verändert den alten nicht", () => {
+  const z = Kern.tick(auf("turnschuh"), undefined);
+  const kopie = JSON.stringify(z);
+  assert.deepEqual(JSON.parse(kopie), z);
+  const davor = JSON.stringify(auf("herz"));
+  const alt = auf("herz");
+  Kern.tick(alt, [{ rechts: true }]);
+  assert.equal(JSON.stringify(alt), davor);
+  const k = besiegen(3);
+  assert.deepEqual(JSON.parse(JSON.stringify(k)), k);
+});
+
+test("Wenn der Tick läuft, dann bleiben Gegenstands-Felder des alten Zustands unverändert (auch bei Drop und Aufheben)", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const z = mitZehnLeben(3.5, 2.5);
+    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }], gegenstaende: [{ id: 0, typ: "apfel", x: 2.5, y: 2.5 }],
+                    spieler: [{ ...z.spieler[0], herzen: 1 }] };
+    const davor = JSON.stringify(start);
+    Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+    assert.equal(JSON.stringify(start), davor);
+  }
+});

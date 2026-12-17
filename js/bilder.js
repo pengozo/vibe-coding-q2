@@ -12,6 +12,10 @@ const Bilder = (function () {
     papierkugel: "kampf/papierkugel.png",
     schlag: "effekt/schlag.png",
     herz: "items/herz.png",
+    apfel: "items/apfel.png",
+    turnschuh: "items/turnschuh.png",
+    stift: "items/stift.png",
+    lineal: "items/lineal.png",
     "herz-leer": "hud/herz-leer.png",
     vokabelheft: "gegner/vokabelheft.png",
     "vokabelheft-schritt": "gegner/vokabelheft-schritt.png", // zweites Laufbild
