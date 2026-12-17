@@ -68,6 +68,7 @@ const Zeichnen = {
       }
     }
     while (naechster < sortiert.length) this.figur(ctx, sortiert[naechster++]); // außerhalb des Raums, zur Sicherheit
+    this.zeichnePause(ctx, zustand); // in der Pause: Abdunklung und Schrift darüber
   },
 
   // Bildschirm-Koordinate der Bodenfläche einer Kachel (oben links).
@@ -136,5 +137,20 @@ const Zeichnen = {
     ctx.arc(p.x, p.y - this.KOPF_MITTE, rx * 0.85, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  },
+
+  // Pause: das Bild halbtransparent abdunkeln und groß „Pause“ mittig schreiben.
+  zeichnePause(ctx, zustand) {
+    if (zustand.phase !== "pause") return;
+    const g = this.groesse(zustand.raum);
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(0, 0, g.breite, g.hoehe);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 48px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Pause", g.breite / 2, g.hoehe / 2);
+    ctx.restore();
   },
 };
