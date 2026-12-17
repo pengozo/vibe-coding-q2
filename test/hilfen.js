@@ -306,8 +306,10 @@ const hoechstwerte = () => {
   return { ...w, dps: (w.wurfSchaden / w.abklingWurf + w.schlagSchaden / SCHLAG_ABKLINGZEIT) * Kern.TICKS_PRO_SEKUNDE };
 };
 const vollAusgebaut = (z) => ({ ...z, spieler: z.spieler.map((s) => ({ ...s, herzen: 99999, herzenMax: 99999, ...hoechstwerte() })) });
+const nurGlocke = (z, felder) => ({ ...z, gegner: z.gegner.map((g) => (g.typ === "schulglocke" ? { ...g, ...felder } : g)) });
+const helferDa = (z) => z.gegner.filter((g) => g.typ !== "schulglocke");
 const vorDerTuer = (z) => ({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: 18.5, y: 5.5 })) });
 // Ausgangstür geöffnet: Glocke weg, Figur steht vor der Tür
 const bossBesiegt = (z = bossKampf()) => vorDerTuer({ ...z, gegner: [] });
 
-module.exports = { test, assert, Kern, RECHTS, nahe, ticks, TESTRAUM, spiel, IM_SPIEL, MINI_IM_SPIEL, BESTAETIGEN, abstandZurFigur, ragtIn, lauf, GEGENSTANDRAUM, ALLE_TYPEN, mitGegenstand, auf, SCHADENRAUM, mitZehnLeben, besiegen, heft, RAUM_LEER, RAUM_ENDE, stockwerk, etage, bis, LINKS, besiege, nachRechts, festeKachel, OBEN, UNTEN, senkrecht, wechselt, besiegeHeft, inWahlphase, WAHL, gegnerDa, GEGNERLEBEN, SAAL, mit, SPITZER, ZIEHUNG_INVERS, ziehungen, SEEDS, zufallsEtage, SEITEN_ZU_DELTA, hinterTuer, kachelnVon, tuerenVon, erreichbar, autopilot, TREPPENRAUM, mitTreppe, aufTreppe, alleKacheln, gegnerZeichen, mitTestthema, bossRaum, BOSS_EINZEL, bossKampf, glocke, mitLeben, ohneRuhe, DATEN, ALARM_LEBEN, KLINGEL_LEBEN, SCHLAG_ABKLINGZEIT, hoechstwerte, vollAusgebaut, vorDerTuer, bossBesiegt };
+module.exports = { nurGlocke, helferDa, test, assert, Kern, RECHTS, nahe, ticks, TESTRAUM, spiel, IM_SPIEL, MINI_IM_SPIEL, BESTAETIGEN, abstandZurFigur, ragtIn, lauf, GEGENSTANDRAUM, ALLE_TYPEN, mitGegenstand, auf, SCHADENRAUM, mitZehnLeben, besiegen, heft, RAUM_LEER, RAUM_ENDE, stockwerk, etage, bis, LINKS, besiege, nachRechts, festeKachel, OBEN, UNTEN, senkrecht, wechselt, besiegeHeft, inWahlphase, WAHL, gegnerDa, GEGNERLEBEN, SAAL, mit, SPITZER, ZIEHUNG_INVERS, ziehungen, SEEDS, zufallsEtage, SEITEN_ZU_DELTA, hinterTuer, kachelnVon, tuerenVon, erreichbar, autopilot, TREPPENRAUM, mitTreppe, aufTreppe, alleKacheln, gegnerZeichen, mitTestthema, bossRaum, BOSS_EINZEL, bossKampf, glocke, mitLeben, ohneRuhe, DATEN, ALARM_LEBEN, KLINGEL_LEBEN, SCHLAG_ABKLINGZEIT, hoechstwerte, vollAusgebaut, vorDerTuer, bossBesiegt };

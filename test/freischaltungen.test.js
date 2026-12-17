@@ -209,3 +209,32 @@ test("Wenn eine Bedingung unbekannt oder die Liste der Freischaltungen ungültig
   assert.deepStrictEqual(z.freigeschaltet, ["zirkel"]);
   assert.doesNotThrow(() => ticks(z, [{}], 3));
 });
+
+// ===== Befunde aus Review und Firefox-Prüfung (#17) =====
+for (const [name, falsch] of [["Text", "zirkel"], ["Objekt", { zirkel: true }], ["Zahl", 5], ["null", null]]) {
+  test(`Wenn neuesSpiel als freigeschaltet keine Liste bekommt (${name}), dann startet es mit leerer Liste statt abzustürzen`, () => {
+    const z = Kern.neuesSpiel(1, { ...IM_SPIEL, freigeschaltet: falsch });
+    assert.deepStrictEqual(z.freigeschaltet, []);
+  });
+}
+
+test("Wenn im Koop die zweite Figur Stufe 8 erreicht, dann steht der Zirkel in neuFreigeschaltet", () => {
+  const z = mitZehnLeben(3.5, 2.5, {});
+  const eins = z.spieler[0];
+  const start = { ...z, spieler: [eins, { ...eins, x: 3.5, y: 4.5, stufe: 7, erfahrung: Kern.schwelle(7) - 1 }], gegner: [{ ...z.gegner[0], leben: 1 }] };
+  const ende = Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }, {}]);
+  assert.equal(ende.spieler[0].stufe, 1, "die erste Figur bleibt auf Stufe 1");
+  assert.equal(ende.spieler[1].stufe, 8);
+  assert.deepStrictEqual(ende.neuFreigeschaltet, ["zirkel"]);
+});
+
+test("Wenn die Figur nacheinander mehrere Stufen aufsteigt, dann bietet auch die Folgewahl freigeschaltete Fähigkeiten an", () => {
+  const gesammelt = {}; // alle Fähigkeiten ohne Bedingung auf Höchststufe: nur die beiden freigeschalteten bleiben wählbar
+  for (const [typ, d] of Object.entries(Kern.FAEHIGKEITEN)) if (d.freischaltung === null) gesammelt[typ] = d.maxStufe;
+  const z = besiegeHeft({ gesammelt, erfahrung: 100000 }, { freigeschaltet: ["taschenrechner", "zirkel"] });
+  assert.equal(z.phase, "levelup");
+  assert.deepStrictEqual([...z.auswahl].sort(), ["taschenrechner", "zirkel"], "erste Wahl");
+  const weiter = Kern.tick(z, [{ wahl: 0 }]);
+  assert.equal(weiter.phase, "levelup", "die Folgewahl steht an");
+  assert.ok(weiter.auswahl.length > 0 && weiter.auswahl.every((t) => ["taschenrechner", "zirkel"].includes(t)), "Folgewahl: " + weiter.auswahl);
+});

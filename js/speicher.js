@@ -24,12 +24,14 @@ const Speicher = (function () {
         return [];
       }
     },
-    // Speichert die Liste; gibt true zurück, wenn es geklappt hat.
+    // Speichert die Liste zusammen mit dem, was schon gespeichert ist (Vereinigung: ein zweiter Tab oder ein älterer Stand
+    // überschreibt nichts; nur "loeschen" nimmt etwas weg). Gibt true zurück, wenn es geklappt hat.
     speichern(liste) {
       try {
         const s = speicher();
         if (!s) return false;
-        s.setItem(SCHLUESSEL, JSON.stringify(liste));
+        const alle = this.laden().concat(liste).filter((t, k, a) => typeof t === "string" && a.indexOf(t) === k);
+        s.setItem(SCHLUESSEL, JSON.stringify(alle));
         return true;
       } catch (fehler) {
         return false;

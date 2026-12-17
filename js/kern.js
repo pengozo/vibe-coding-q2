@@ -201,7 +201,7 @@ const Kern = (function () {
   // Zufallspool: nur Typen ohne Bedingung oder in der Liste `frei` (zustand.freigeschaltet)
   const offen = (tabelle, typ, frei) => tabelle[typ].freischaltung === null || (frei || []).includes(typ);
   // Gültige Liste: nur bekannte, bedingte Typen, ohne Doppelte, Reihenfolge bleibt
-  const bereinigt = (liste) => (liste || []).filter((t, k, a) => FREISCHALTBAR.some((f) => f.typ === t) && a.indexOf(t) === k);
+  const bereinigt = (liste) => (Array.isArray(liste) ? liste : []).filter((t, k, a) => FREISCHALTBAR.some((f) => f.typ === t) && a.indexOf(t) === k);
   // Am Ende jedes Ticks: Wer die Bedingung jetzt erfüllt und noch nicht freigeschaltet ist, kommt in neuFreigeschaltet.
   function pruefeFreischaltungen(zustand) {
     const frei = zustand.freigeschaltet || [];
@@ -882,7 +882,7 @@ const Kern = (function () {
       const ticks = ruf.ticks - 1;
       if (ticks > 0) ruf = { ...ruf, ticks };
       else {
-        let platz = typ.maxHelfer - ctx.helfer; // der Platz kann sich seit der Ankündigung geändert haben, die Figur auch
+        let platz = typ.maxHelfer - ctx.helfer; // Sicherung: Beim Ankündigen war genug Platz, und nur die Glocke ruft Helfer, daher greift sie normal nie. Die Figur kann sich aber bewegt haben (das prüft die Abstandsbedingung unten)
         for (const ort of ruf.orte) {
           if (platz > 0 && lebende.every((s) => Math.hypot(s.x - ort.x, s.y - ort.y) >= typ.helferAbstand)) { neueGegner.push(ort); platz--; }
         }
