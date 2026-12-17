@@ -184,3 +184,151 @@ test("Wenn tick aufgerufen wird, dann bleibt der alte Zustand unverändert und t
   assert.equal(neu.tick, alt.tick + 1);
   assert.equal(Kern.tick(neu, RECHTS).tick, alt.tick + 2);
 });
+
+// ---- Werfen (#3) ----
+// Breiter Raum: Start (2.5, 2.5); rechts davon 25 Kacheln freie Strecke bis zur Wand bei x = 28.
+const WURFRAUM = [
+  "############################",
+  "#..........................#",
+  "#.S........................#",
+  "#..........................#",
+  "#..........................#",
+  "############################",
+];
+// Dünnes Hindernis: genau eine Kachel dick (x = 6 bis 7), Wand dahinter bei x = 9.
+const DUENNRAUM = [
+  "##########",
+  "#........#",
+  "#.S...o..#",
+  "#........#",
+  "##########",
+];
+const WERFE_RECHTS = [{ werfen: true, ziel: { x: 12.5, y: 2.5 } }]; // genau rechts der Figur
+const WERFE_SCHRAEG = [{ werfen: true, ziel: { x: 5.5, y: 6.5 } }]; // Vektor (3, 4) → Länge 5
+
+test("Wenn der Spieler wirft, dann entsteht ein Geschoss in Figurmitte, das sich um genau 0.25 in Zielrichtung bewegt", () => {
+  const start = spiel(WURFRAUM);
+  const s = start.spieler[0];
+  const g = Kern.tick(start, WERFE_RECHTS).geschosse;
+  assert.equal(g.length, 1);
+  nahe(g[0].x, s.x + 0.25);
+  nahe(g[0].y, s.y);
+  assert.equal(g[0].radius, 0.12);
+  nahe(g[0].vx, 0.25);
+  nahe(g[0].vy, 0);
+});
+
+test("Wenn das Ziel schräg liegt, dann legt das Geschoss pro Tick genau 0.25 Kacheln in Zielrichtung zurück", () => {
+  const start = spiel(WURFRAUM);
+  const s = start.spieler[0];
+  let z = Kern.tick(start, WERFE_SCHRAEG);
+  nahe(z.geschosse[0].x, s.x + 0.25 * 0.6);
+  nahe(z.geschosse[0].y, s.y + 0.25 * 0.8);
+  z = ticks(z, [{}], 4);
+  nahe(z.geschosse[0].x, s.x + 5 * 0.25 * 0.6);
+  nahe(z.geschosse[0].y, s.y + 5 * 0.25 * 0.8);
+  nahe(Math.hypot(z.geschosse[0].vx, z.geschosse[0].vy), 0.25);
+});
+
+test("Wenn nach dem Wurf keine Eingabe mehr kommt, dann fliegt das Geschoss Tick für Tick weiter", () => {
+  const start = spiel(WURFRAUM);
+  const s = start.spieler[0];
+  const z = ticks(Kern.tick(start, WERFE_RECHTS), [{}], 9);
+  assert.equal(z.geschosse.length, 1);
+  nahe(z.geschosse[0].x, s.x + 10 * 0.25);
+});
+
+test("Wenn der Spieler ohne Ziel wirft, dann entsteht kein Geschoss", () => {
+  const z = Kern.tick(spiel(WURFRAUM), [{ werfen: true }]);
+  assert.equal(z.geschosse.length, 0);
+});
+
+test("Wenn das Ziel genau auf der Figurmitte liegt, dann entsteht kein Geschoss", () => {
+  const s = spiel(WURFRAUM).spieler[0];
+  const z = Kern.tick(spiel(WURFRAUM), [{ werfen: true, ziel: { x: s.x, y: s.y } }]);
+  assert.equal(z.geschosse.length, 0);
+});
+
+test("Wenn nicht geworfen wird, dann entsteht kein Geschoss (auch mit Ziel)", () => {
+  const z = ticks(spiel(WURFRAUM), [{ ziel: { x: 12.5, y: 2.5 } }], 5);
+  assert.equal(z.geschosse.length, 0);
+});
+
+test("Wenn ein Geschoss eine Wand berührt, dann verschwindet es", () => {
+  // Wand beginnt bei x = 27; Start 2.5; Geschossmitte darf bis 27 - 0.12 fliegen
+  let z = Kern.tick(spiel(WURFRAUM), WERFE_RECHTS);
+  z = ticks(z, [{}], 98); // 99 × 0.25 = 24.75 → Mitte bei 27.25 > 26.88
+  assert.equal(z.geschosse.length, 0);
+});
+
+test("Wenn ein Geschoss noch nicht an der Wand ist, dann bleibt es erhalten", () => {
+  let z = Kern.tick(spiel(WURFRAUM), WERFE_RECHTS);
+  z = ticks(z, [{}], 80); // 81 × 0.25 = 20.25 → x = 22.75 < 26.88
+  assert.equal(z.geschosse.length, 1);
+});
+
+test("Wenn ein Geschoss auf ein nur eine Kachel dickes Hindernis fliegt, dann verschwindet es davor und kommt nicht hindurch", () => {
+  let z = Kern.tick(spiel(DUENNRAUM), WERFE_RECHTS_DUENN());
+  for (let i = 0; i < 40; i++) {
+    for (const g of z.geschosse) assert.ok(g.x < 7, `Geschoss bei x = ${g.x} hinter dem Hindernis`);
+    z = Kern.tick(z, [{}]);
+  }
+  assert.equal(z.geschosse.length, 0);
+});
+function WERFE_RECHTS_DUENN() {
+  return [{ werfen: true, ziel: { x: 8.5, y: 2.5 } }];
+}
+
+test("Wenn der Spieler während der Abklingzeit erneut wirft, dann entsteht kein neues Geschoss", () => {
+  const z = ticks(spiel(WURFRAUM), WERFE_RECHTS, 10);
+  assert.equal(z.geschosse.length, 1);
+});
+
+test("Wenn der Spieler wirft, dann ist er genau 20 Ticks später wieder bereit (nicht früher)", () => {
+  let z = Kern.tick(spiel(WURFRAUM), WERFE_RECHTS); // Tick 1: Wurf
+  assert.equal(z.spieler[0].abklingzeitWurf, 20);
+  z = ticks(z, WERFE_RECHTS, 19); // Tick 2 bis 20: noch gesperrt
+  assert.equal(z.geschosse.length, 1);
+  z = Kern.tick(z, WERFE_RECHTS); // Tick 21: bereit
+  assert.equal(z.geschosse.length, 2);
+});
+
+test("Wenn die Maustaste gehalten wird, dann entsteht alle 20 Ticks ein Geschoss", () => {
+  const z = ticks(spiel(WURFRAUM), WERFE_RECHTS, 60);
+  assert.equal(z.geschosse.length, 3);
+});
+
+test("Wenn die Abklingzeit nur herunterzählt, dann sinkt sie pro Tick um 1 bis 0", () => {
+  let z = ticks(Kern.tick(spiel(WURFRAUM), WERFE_RECHTS), [{}], 5);
+  assert.equal(z.spieler[0].abklingzeitWurf, 15);
+  z = ticks(z, [{}], 30);
+  assert.equal(z.spieler[0].abklingzeitWurf, 0);
+});
+
+test("Wenn der Spieler zu Beginn nicht geworfen hat, dann ist keine Abklingzeit und kein Geschoss vorhanden", () => {
+  const z = spiel(WURFRAUM);
+  assert.deepEqual(z.geschosse, []);
+  assert.equal(z.spieler[0].abklingzeitWurf, 0);
+});
+
+test("Wenn geworfen wird, dann bleibt der alte Zustand unverändert", () => {
+  const start = spiel(WURFRAUM);
+  const z1 = Kern.tick(start, WERFE_RECHTS);
+  const vorher = JSON.stringify(z1);
+  Kern.tick(z1, [{}]);
+  Kern.tick(z1, WERFE_RECHTS);
+  assert.equal(JSON.stringify(z1), vorher);
+  assert.deepEqual(start.geschosse, []);
+  assert.equal(start.spieler[0].abklingzeitWurf, 0);
+});
+
+test("Wenn Geschosse unterwegs sind, dann übersteht der Zustand JSON speichern und laden unverändert", () => {
+  const z = ticks(spiel(WURFRAUM), WERFE_RECHTS, 45);
+  assert.deepEqual(JSON.parse(JSON.stringify(z)), z);
+});
+
+test("Wenn die Figur sich bewegt und wirft, dann startet das Geschoss an ihrer neuen Position", () => {
+  const s = spiel(WURFRAUM).spieler[0];
+  const z = Kern.tick(spiel(WURFRAUM), [{ unten: true, werfen: true, ziel: { x: 12.5, y: 2.5 + 0.08 } }]);
+  nahe(z.geschosse[0].y, s.y + 0.08);
+});

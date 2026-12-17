@@ -18,6 +18,10 @@ const Kern = (function () {
     "####################",
   ];
 
+  const GESCHOSS_TEMPO = 0.25; // Kacheln pro Tick
+  const GESCHOSS_RADIUS = 0.12;
+  const ABKLINGZEIT_WURF = 20; // Ticks zwischen zwei Würfen
+
   const WINZIG = 1e-9; // gegen Rundungsfehler beim Vergleich mit Kachelkanten
 
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
@@ -75,6 +79,45 @@ const Kern = (function () {
     return { ...s, x: p.x, y: p.y };
   }
 
+  // Wurf: Abklingzeit herunterzählen; ist der Spieler bereit und zielt er, entsteht ein Geschoss.
+  // Liefert den Spieler und die neuen Geschosse (am Anfang der Liste ändert sich nichts).
+  function werfe(s, e) {
+    e = e || {};
+    const abkling = Math.max(0, (s.abklingzeitWurf || 0) - 1);
+    if (!e.werfen || abkling > 0 || !e.ziel) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] };
+    const dx = e.ziel.x - s.x;
+    const dy = e.ziel.y - s.y;
+    const laenge = Math.hypot(dx, dy);
+    if (laenge === 0) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] };
+    const geschoss = {
+      x: s.x,
+      y: s.y,
+      vx: (dx / laenge) * GESCHOSS_TEMPO,
+      vy: (dy / laenge) * GESCHOSS_TEMPO,
+      radius: GESCHOSS_RADIUS,
+    };
+    return { spieler: { ...s, abklingzeitWurf: ABKLINGZEIT_WURF }, neu: [geschoss] };
+  }
+
+  // Geschosse bewegen sich um (vx, vy); berührt eines eine feste Kachel, verschwindet es.
+  // In Schritten von höchstens einem Radius, damit auch dünne Hindernisse nicht übersprungen werden.
+  function bewegeGeschosse(raum, geschosse) {
+    const uebrig = [];
+    for (const g of geschosse) {
+      const schritte = Math.max(1, Math.ceil(Math.max(Math.abs(g.vx), Math.abs(g.vy)) / g.radius));
+      let x = g.x;
+      let y = g.y;
+      let getroffen = false;
+      for (let n = 0; n < schritte && !getroffen; n++) {
+        x += g.vx / schritte;
+        y += g.vy / schritte;
+        getroffen = stoesstAn(raum, x, y, g.radius);
+      }
+      if (!getroffen) uebrig.push({ ...g, x, y });
+    }
+    return uebrig;
+  }
+
   // Mitte des Startfelds 'S'
   function startpunkt(kacheln) {
     for (let j = 0; j < kacheln.length; j++) {
@@ -95,16 +138,24 @@ const Kern = (function () {
         tick: 0,
         zufall: seed | 0, // Stand des Zufalls; wird gebraucht, sobald etwas zufällig passiert
         raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
-        spieler: [{ x: start.x, y: start.y, radius: 0.3, tempo: 0.08 }],
+        spieler: [{ x: start.x, y: start.y, radius: 0.3, tempo: 0.08, abklingzeitWurf: 0 }],
+        geschosse: [],
       };
     },
 
     tick(zustand, eingaben) {
-      return {
-        ...zustand,
-        tick: zustand.tick + 1,
-        spieler: zustand.spieler.map((s, nr) => bewege(zustand.raum, s, eingaben && eingaben[nr])),
-      };
+      // 2. Spieler bewegen
+      let spieler = zustand.spieler.map((s, nr) => bewege(zustand.raum, s, eingaben && eingaben[nr]));
+      // 3. Abklingzeiten, Wurf
+      let geschosse = zustand.geschosse.slice();
+      spieler = spieler.map((s, nr) => {
+        const w = werfe(s, eingaben && eingaben[nr]);
+        geschosse = geschosse.concat(w.neu);
+        return w.spieler;
+      });
+      // 4. Geschosse bewegen
+      geschosse = bewegeGeschosse(zustand.raum, geschosse);
+      return { ...zustand, tick: zustand.tick + 1, spieler, geschosse };
     },
   };
 })();
