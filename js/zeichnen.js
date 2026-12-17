@@ -308,10 +308,13 @@ const Zeichnen = {
   // Meldung über dem Spiel: das Bild halbtransparent abdunkeln und Text mittig schreiben.
   // Phase titel: Titel, Untertitel, Hinweis; pause: "Pause"; vorbei: "Run vorbei" und Hinweis.
   zeichneMeldung(ctx, zustand) {
+    // Auf dem Tablet heißt es „Tippen“, am Rechner „Klicken oder Enter“
+    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+    const los = touch ? "Tippen" : "Klicken oder Enter";
     const zeilen = {
-      titel: [["Schulschluss!", 64], ["Flucht aus der Schule", 28], ["Klicken oder Enter zum Starten", 22]],
+      titel: [["Schulschluss!", 64], ["Flucht aus der Schule", 28], [los + " zum Starten", 22]],
       pause: [["Pause", 48]],
-      vorbei: [["Run vorbei", 56], ["Klicken oder Enter: neuer Versuch", 24]],
+      vorbei: [["Run vorbei", 56], [los + ": neuer Versuch", 24]],
     }[zustand.phase];
     if (!zeilen) return;
     const g = this.groesse(zustand.raum);
