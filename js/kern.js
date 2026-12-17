@@ -68,6 +68,7 @@ const Kern = (function () {
   const ABKLINGZEIT_WURF = 20; // Ticks zwischen zwei Würfen
 
   const WINZIG = 1e-9; // gegen Rundungsfehler beim Vergleich mit Kachelkanten
+  const KAUM_FORTSCHRITT = 1e-6; // so wenig Bewegung in einem Tick zählt als "nicht vorangekommen"
 
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
   function istFest(raum, i, j) {
@@ -142,20 +143,23 @@ const Kern = (function () {
     return { wert: ((t ^ (t >>> 14)) >>> 0) / 4294967296, stand };
   }
 
-  // Zufälliger Gegenstandstyp. Liefert { typ, stand }.
-  function zufallsTyp(stand) {
+  // Zufälliger Gegenstandstyp, aber nur einer, den die erste lebende Figur noch bis zur maxStufe
+  // aufheben könnte (der Apfel geht immer). Gibt es keine lebende Figur, zählen alle Typen.
+  // Liefert { typ, stand }.
+  function zufallsTyp(stand, spieler) {
     const z = zufallszahl(stand);
-    const typen = Object.keys(GEGENSTAENDE);
+    const s = (spieler || []).find(lebt);
+    const typen = Object.keys(GEGENSTAENDE).filter((t) => !s || GEGENSTAENDE[t].maxStufe === null || (s.gesammelt[t] || 0) < GEGENSTAENDE[t].maxStufe);
     return { typ: typen[Math.floor(z.wert * typen.length)], stand: z.stand };
   }
 
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
-  function gegenstaendeImRaum(kacheln, stand) {
+  function gegenstaendeImRaum(kacheln, stand, spieler) {
     const gegenstaende = [];
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         if (kacheln[j][i] !== "g") continue;
-        const z = zufallsTyp(stand);
+        const z = zufallsTyp(stand, spieler);
         stand = z.stand;
         gegenstaende.push({ id: gegenstaende.length, typ: z.typ, x: i + 0.5, y: j + 0.5 });
       }
@@ -340,7 +344,7 @@ const Kern = (function () {
       const wurf = zufallszahl(stand);
       stand = wurf.stand;
       if (wurf.wert >= DROP_CHANCE || istFest(raum, Math.floor(g.x), Math.floor(g.y))) continue;
-      const art = zufallsTyp(stand);
+      const art = zufallsTyp(stand, zustand.spieler);
       stand = art.stand;
       gegenstaende = gegenstaende.concat([{ id: id++, typ: art.typ, x: g.x, y: g.y }]);
     }
@@ -409,23 +413,25 @@ const Kern = (function () {
     throw new Error("Der Raum braucht ein Startfeld 'S'.");
   }
 
-  // Breitensuche (BFS) auf dem Kachelraster: Wie kommt man von Kachel "von" nach Kachel "nach"?
+  // Breitensuche (BFS) auf dem Kachelraster: Wie kommt man von Kachel "start" nach Kachel "ziel"?
+  // Kürzester Weg = wenigste Schritte; eine Diagonale zählt als 1 Schritt.
   // Idee: Wir besuchen zuerst alle Kacheln mit 1 Schritt Abstand, dann alle mit 2 Schritten usw.
-  // (eine Warteschlange, die vorne leert und hinten füllt). Wer eine Kachel zuerst erreicht,
-  // hat den kürzesten Weg; wir merken uns pro Kachel, von wo wir kamen ("vorher").
-  // Danach gehen wir vom Ziel rückwärts bis direkt vor den Start und kennen den ersten Schritt.
+  // Dazu dient eine Warteschlange: vorne wird gelesen (Index n), hinten wird angehängt.
+  // Wer eine Kachel zuerst erreicht, hat den kürzesten Weg; wir merken uns pro Kachel, von wo wir kamen ("vorher").
+  // Danach gehen wir vom Ziel rückwärts bis zum Start und kennen den ganzen Weg.
   // Die Reihenfolge der Nachbarn ist fest (rechts, links, unten, oben, dann die Diagonalen),
   // damit das Ergebnis immer gleich ist. Eine Diagonale gilt nur, wenn beide Kacheln daneben
-  // frei sind – so schneidet niemand eine Tischecke. Liefert { i, j } oder null (kein Weg).
+  // frei sind – so schneidet niemand eine Tischecke.
+  // Liefert die Kacheln { i, j } nach dem Start bis zum Ziel (leer, wenn start = ziel) oder null (kein Weg).
   const NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
-  function erstesWegstueck(raum, von, nach) {
-    if (istFest(raum, nach.i, nach.j)) return null;
+  function wegZu(raum, start, ziel) {
+    if (istFest(raum, ziel.i, ziel.j)) return null;
     const schluessel = (i, j) => j * raum.breite + i;
-    const vorher = new Map([[schluessel(von.i, von.j), null]]);
-    const warteschlange = [von];
+    const vorher = new Map([[schluessel(start.i, start.j), null]]);
+    const warteschlange = [start]; // wird nur hinten gefüllt; n zeigt auf die nächste Kachel, die dran ist
     for (let n = 0; n < warteschlange.length; n++) {
       const k = warteschlange[n];
-      if (k.i === nach.i && k.j === nach.j) break;
+      if (k.i === ziel.i && k.j === ziel.j) break;
       for (const [di, dj] of NACHBARN) {
         const i = k.i + di;
         const j = k.j + dj;
@@ -435,19 +441,23 @@ const Kern = (function () {
         warteschlange.push({ i, j });
       }
     }
-    let schritt = vorher.has(schluessel(nach.i, nach.j)) ? nach : null;
-    while (schritt && vorher.get(schluessel(schritt.i, schritt.j)) !== null) {
-      const davor = vorher.get(schluessel(schritt.i, schritt.j));
-      if (davor.i === von.i && davor.j === von.j) return schritt;
-      schritt = davor;
-    }
-    return null; // nach === von (kein Schritt nötig) oder unerreichbar
+    if (!vorher.has(schluessel(ziel.i, ziel.j))) return null;
+    const weg = [];
+    for (let k = ziel; vorher.get(schluessel(k.i, k.j)) !== null; k = vorher.get(schluessel(k.i, k.j))) weg.unshift({ i: k.i, j: k.j });
+    return weg;
+  }
+
+  // Nur der erste Schritt des Wegs (oder null, wenn kein Schritt nötig oder kein Weg da ist).
+  function erstesWegstueck(raum, von, nach) {
+    const weg = wegZu(raum, von, nach);
+    return weg && weg.length > 0 ? weg[0] : null;
   }
 
   // Kann ein Quadrat mit Radius r geradeaus von a nach b laufen? Wir prüfen die Sichtlinien der vier
-  // Ecken (ein wenig nach innen gerückt, damit bündiges Anliegen an einer Wand nicht als Hindernis zählt).
+  // Ecken, ein WINZIG nach innen gerückt – dieselbe Geometrie wie bei stoesstAn und schiebe:
+  // bündiges Anliegen an einer Wand zählt nicht als Hindernis, jedes echte Hineinragen schon.
   function freierWeg(raum, a, b, r) {
-    const q = r - 0.01;
+    const q = r - WINZIG;
     return [[-q, -q], [q, -q], [-q, q], [q, q]].every(([ox, oy]) =>
       freieSicht(raum, { x: a.x + ox, y: a.y + oy }, { x: b.x + ox, y: b.y + oy }));
   }
@@ -476,7 +486,11 @@ const Kern = (function () {
     const nach = { i: Math.floor(ziel.x), j: Math.floor(ziel.y) };
     if ((von.i === nach.i && von.j === nach.j) || freierWeg(raum, g, ziel, typ.radius)) {
       const rest = Math.hypot(ziel.x - g.x, ziel.y - g.y) - (typ.radius + ziel.radius);
-      return rest > 0 ? geheAuf(raum, g, typ, ziel, Math.min(typ.tempo, rest)) : { x: g.x, y: g.y };
+      if (rest <= 0) return { x: g.x, y: g.y };
+      const gewollt = Math.min(typ.tempo, rest);
+      const schritt = geheAuf(raum, g, typ, ziel, gewollt);
+      // Kommt der Direktschritt nicht voran (etwas hält ihn auf), gilt im selben Tick der Weg der Breitensuche
+      if (gewollt <= KAUM_FORTSCHRITT || Math.hypot(schritt.x - g.x, schritt.y - g.y) > KAUM_FORTSCHRITT) return schritt;
     }
     const weg = erstesWegstueck(raum, von, nach);
     if (!weg) return { x: g.x, y: g.y };
@@ -513,12 +527,31 @@ const Kern = (function () {
     return gegner;
   }
 
-  // Schritt 4 im Tick: alle Gegner bewegen, danach auseinanderschieben.
+  // Nach dem Abstoßen: Ein Gegner, der näher an einer lebenden Figur steht als die Radiensumme,
+  // wird entlang der Verbindungslinie auf die Radiensumme hinausgeschoben (über schiebe, also nie in Wände).
+  // Stehen beide an derselben Stelle, geht es in eine feste Richtung (nach rechts).
+  function halteAbstandZurFigur(raum, gegner, spieler) {
+    return gegner.map((g) => {
+      const r = GEGNERTYPEN[g.typ].radius;
+      for (const s of spieler.filter(lebt)) {
+        const abstand = Math.hypot(g.x - s.x, g.y - s.y);
+        const soll = r + s.radius;
+        if (abstand >= soll) continue;
+        const [rx, ry] = abstand > 0 ? [(g.x - s.x) / abstand, (g.y - s.y) / abstand] : [1, 0];
+        const p = schiebe(raum, g.x, g.y, r, rx * (soll - abstand), 0);
+        g = { ...g, ...schiebe(raum, p.x, p.y, r, 0, ry * (soll - abstand)) };
+      }
+      return g;
+    });
+  }
+
+  // Schritt 4 im Tick: alle Gegner bewegen, auseinanderschieben und Abstand zur Figur halten.
   function bewegeGegner(raum, gegner, spieler) {
-    return stosseAb(raum, gegner.map((g) => {
+    const bewegt = gegner.map((g) => {
       const typ = GEGNERTYPEN[g.typ];
       return { ...g, ...MUSTER[typ.muster](raum, g, typ, spieler), blinken: Math.max(0, g.blinken - 1) };
-    }));
+    });
+    return halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler);
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
@@ -538,16 +571,17 @@ const Kern = (function () {
     const kacheln = ((optionen && optionen.raum) || SPIELRAUM).slice();
     const start = startpunkt(kacheln);
     const gegner = gegnerImRaum(kacheln);
-    const inRaum = gegenstaendeImRaum(kacheln, seed | 0);
+    const spieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
+                       wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {} }];
+    const inRaum = gegenstaendeImRaum(kacheln, seed | 0, spieler);
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
       tick: 0,
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
       raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
-      spieler: [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
-                  herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
-                  wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {} }],
+      spieler,
       geschosse: [],
       gegenstaende: inRaum.gegenstaende, // [{ id, typ, x, y }]
       naechsteGegenstandId: inRaum.gegenstaende.length,

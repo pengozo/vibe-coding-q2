@@ -614,8 +614,15 @@ test("Wenn die Figur schräg liegt, dann läuft das Vokabelheft schräg und die 
 test("Wenn zwischen Vokabelheft und Figur ein Tisch steht, dann bleibt es nicht davor hängen (ab #25: es läuft um den Tisch herum)", () => {
   const z = spiel(["##########", "#........#", "#.S...o.v#", "#........#", "##########"]);
   // Tisch = Kachel (6, 2), reicht von x = 6 bis 7; das Vokabelheft startet rechts davon bei 8.5
-  const ende = ticks(z, [], 60).gegner[0]; // 60 Ticks = 2.1 Kacheln Weg: es hat die Tischkante längst passiert
-  assert.ok(ende.y !== 2.5, `es ist aus der Tischreihe ausgewichen: (${ende.x}, ${ende.y})`);
+  // Der Weg oben herum ist gut 3.4 Kacheln lang (97 Ticks); nach 120 Ticks ist es links neben dem Tisch (x < 6 - 0.3).
+  let zz = z;
+  for (let t = 0; t < 120; t++) {
+    zz = Kern.tick(zz, []);
+    const g = zz.gegner[0];
+    assert.ok(!(g.x + 0.3 > 6 + 1e-9 && g.x - 0.3 < 7 - 1e-9 && g.y + 0.3 > 2 + 1e-9 && g.y - 0.3 < 3 - 1e-9), `Tick ${t}: steckt im Tisch (${g.x}, ${g.y})`);
+  }
+  const ende = zz.gegner[0];
+  assert.ok(ende.x < 5.7, `es hat den Tisch umrundet: (${ende.x}, ${ende.y})`);
 });
 
 test("Wenn sich Tempo und Leben des Typs ändern, dann folgt das Verhalten dem Datensatz", () => {
@@ -1204,6 +1211,7 @@ test("Wenn sich Hefte beim Laufen zur Figur drängen, dann stapeln sie sich nich
     const d = Math.hypot(ende.gegner[a].x - ende.gegner[b].x, ende.gegner[a].y - ende.gegner[b].y);
     assert.ok(d >= RADIUS_SUMME - 1e-6, `Abstand ${a}-${b}: ${d}`);
   }
+  for (let k = 0; k < 3; k++) assert.ok(abstandZurFigur(ende, k) >= RADIUS_SUMME - 1e-6, `Abstand ${k} zur Figur: ${abstandZurFigur(ende, k)}`);
 });
 
 test("Wenn sich zwei Hefte in einem Gang an der Wand überlappen, dann wird keines in die Wand geschoben", () => {
@@ -1528,14 +1536,14 @@ test("Wenn ein Gegner nur getroffen, aber nicht besiegt wird, dann fällt nichts
 });
 
 test("Wenn der Zustand mehrere Ticks gelaufen ist, dann ist er JSON-fähig und der Tick verändert den alten nicht", () => {
-  const z = Kern.tick(auf("turnschuh"), undefined);
-  const kopie = JSON.stringify(z);
-  assert.deepEqual(JSON.parse(kopie), z);
-  const davor = JSON.stringify(auf("herz"));
+  const z = ticks(auf("turnschuh"), [{ rechts: true }], 10); // Aufheben, Meldung läuft herunter
+  assert.deepEqual(JSON.parse(JSON.stringify(z)), z);
   const alt = auf("herz");
-  Kern.tick(alt, [{ rechts: true }]);
+  const davor = JSON.stringify(alt);
+  const weiter = ticks(alt, [{ rechts: true }], 10);
   assert.equal(JSON.stringify(alt), davor);
-  const k = besiegen(3);
+  assert.notEqual(JSON.stringify(weiter), davor);
+  const k = ticks(besiegen(3), [], 10); // nach dem Drop weiterlaufen
   assert.deepEqual(JSON.parse(JSON.stringify(k)), k);
 });
 
@@ -1548,4 +1556,224 @@ test("Wenn der Tick läuft, dann bleiben Gegenstands-Felder des alten Zustands u
     Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
     assert.equal(JSON.stringify(start), davor);
   }
+});
+
+// ---- Befunde aus der Prüfung zu #25 und #10 ----
+test("Wenn die Figur so steht, dass das Heft mit 0.005 in die Tischreihe ragt, dann bleibt es nicht an der Tischkante hängen", () => {
+  const z = spiel(["##########", "#........#", "#.S......#", "#....o...#", "#........#", "##########"]);
+  z.spieler[0].y = 2.705; // Quadrat der Figur ragt 0.005 in die Reihe des Tischs (Kachel (5, 3))
+  z.spieler[0].herzen = 99;
+  z.gegner = [{ id: 0, typ: "vokabelheft", x: 8.5, y: 2.705, leben: 3, blinken: 0 }];
+  const { kleinster } = lauf(z, 600, [[5, 3]]);
+  assert.ok(kleinster <= RADIUS_SUMME + 1e-6, `kleinster Abstand ${kleinster}`);
+});
+
+// Hefte laufen auf eine stillstehende Figur zu; nach jedem Tick hält jedes Heft mindestens die Radiensumme Abstand.
+function abstandNachJedemTick(z, ticksAnzahl) {
+  z.spieler[0].herzen = 99;
+  const f = z.spieler[0];
+  let kleinster = Infinity;
+  for (let t = 0; t < ticksAnzahl; t++) {
+    z = Kern.tick(z, []);
+    for (const g of z.gegner) kleinster = Math.min(kleinster, Math.hypot(g.x - f.x, g.y - f.y));
+    assert.ok(kleinster >= RADIUS_SUMME - 1e-6, `Tick ${t}: Abstand ${kleinster}`);
+  }
+}
+const heft = (id, x, y) => ({ id, typ: "vokabelheft", x, y, leben: 3, blinken: 0 });
+
+test("Wenn 3 oder 5 Hefte im offenen Raum auf die stillstehende Figur zulaufen, dann wird keines in die Figur geschoben", () => {
+  const OFFEN = ["##############", "#............#", "#............#", "#.....S......#", "#............#", "#............#", "##############"];
+  for (const n of [3, 5]) {
+    const z = spiel(OFFEN);
+    z.gegner = Array.from({ length: n }, (_, k) => heft(k, 11.5, 1.5 + k));
+    abstandNachJedemTick(z, 600);
+  }
+});
+
+test("Wenn 3 oder 5 Hefte im Spielraum auf die stillstehende Figur zulaufen, dann wird keines in die Figur geschoben", () => {
+  for (const n of [3, 5]) {
+    const z = Kern.neuesSpiel(1, { phase: "spiel" });
+    z.gegner = [heft(0, 6.5, 5.5), heft(1, 6.5, 6.5), heft(2, 6.5, 7.5), heft(3, 5.5, 7.5), heft(4, 5.5, 5.5)].slice(0, n);
+    abstandNachJedemTick(z, 600);
+  }
+});
+
+// Alle Typen mit Obergrenze sind ausgeschöpft: aufheben könnte die Figur nur noch den Apfel.
+const AUSGESCHOEPFT = { herz: 2, turnschuh: 3, stift: 2, lineal: 2 };
+
+test("Wenn die Figur alle Typen mit Obergrenze ausgeschöpft hat, dann lässt jeder Drop einen Apfel fallen", () => {
+  let drops = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const z = mitZehnLeben(3.5, 2.5, { gesammelt: AUSGESCHOEPFT });
+    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
+    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende) {
+      drops++;
+      assert.equal(g.typ, "apfel");
+    }
+  }
+  assert.ok(drops > 50, `${drops} Drops`);
+});
+
+test("Wenn die Figur das Herz schon zweimal aufgehoben hat, dann fällt kein Herz mehr, aber andere Typen schon", () => {
+  const typen = new Set();
+  for (let seed = 1; seed <= 400; seed++) {
+    const z = mitZehnLeben(3.5, 2.5, { gesammelt: { herz: 2 } });
+    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
+    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende) typen.add(g.typ);
+  }
+  assert.deepEqual([...typen].sort(), ["apfel", "lineal", "stift", "turnschuh"]);
+});
+
+// ---- Breitensuche: Diagonalen ----
+test("Wenn zwei Tische sich nur an einer Ecke berühren, dann läuft das Heft außen herum, erreicht die Figur und ragt nie in einen Tisch", () => {
+  // Tische (4, 2) und (5, 3) berühren sich im Punkt (5, 3). Der kürzeste Weg vom Heft (Kachel (4, 3))
+  // zur Figur (Kachel (5, 2)) ginge diagonal durch diese Ecke, aber da passt kein Heft durch.
+  const z = spiel(["##########", "#S.......#", "#...o....#", "#....o...#", "#........#", "##########"]);
+  z.spieler[0].x = 5.5;
+  z.spieler[0].y = 2.5;
+  z.spieler[0].herzen = 99;
+  z.gegner = [heft(0, 4.5, 3.5)];
+  const { kleinster } = lauf(z, 600, [[4, 2], [5, 3]]);
+  assert.ok(kleinster <= RADIUS_SUMME + 1e-6, `kleinster Abstand ${kleinster}`);
+});
+
+test("Wenn nur ein Tisch die Diagonale blockiert, dann schneidet das Heft seine Ecke nicht und ragt nie in den Tisch", () => {
+  // Tisch (4, 2); das Heft (Kachel (4, 3)) will zur Figur (Kachel (3, 2)) – die Diagonale streift die Tischecke (4, 3).
+  const z = spiel(["#########", "#S......#", "#...o...#", "#.......#", "#########"]);
+  z.spieler[0].x = 3.5;
+  z.spieler[0].y = 2.5;
+  z.spieler[0].herzen = 99;
+  z.gegner = [heft(0, 4.5, 3.5)];
+  const { kleinster } = lauf(z, 300, [[4, 2]]);
+  assert.ok(kleinster <= RADIUS_SUMME + 1e-6, `kleinster Abstand ${kleinster}`);
+});
+
+test("Wenn der Weg um eine Tischreihe nur mit Diagonalen am kürzesten ist, dann kommt das Heft in höchstens 170 Ticks an", () => {
+  // Tische (5, 2) bis (5, 5); Figur (8.5, 2.5), Heft (2.5, 2.5). Kürzester Weg: oben um die Tischkante (5, 2) herum.
+  // Untere Schranke des Wegs: von (2.5, 2.5) über (4.7, 1.7) und (5.3, 1.7) bis 0.6 vor die Figur, etwa 5.65 Kacheln = 161 Ticks.
+  let z = spiel(["###########", "#S........#", "#....o....#", "#....o....#", "#....o....#", "#....o....#", "#.........#", "#.........#", "###########"]);
+  z.spieler[0].x = 8.5;
+  z.spieler[0].y = 2.5;
+  z.spieler[0].herzen = 99;
+  z.gegner = [heft(0, 2.5, 2.5)];
+  let t = 0;
+  while (t < 600 && abstandZurFigur(z) > RADIUS_SUMME + 1e-6) {
+    z = Kern.tick(z, []);
+    t++;
+  }
+  assert.ok(t >= 161 && t <= 170, `${t} Ticks`);
+});
+
+// ---- Abstoßen ----
+test("Wenn zwei Hefte an der unteren Wand senkrecht übereinander stehen, dann ragt nach jedem Tick keines in die Wand", () => {
+  const z = spiel(["##########", "#S.......#", "#........#", "#........#", "##########"]);
+  z.spieler[0].herzen = 99;
+  z.gegner = [heft(0, 6.0, 3.7), heft(1, 6.0, 3.5)]; // 3.7 + 0.3 = Wandkante bei y = 4
+  let zz = z;
+  for (let t = 0; t < 100; t++) {
+    zz = Kern.tick(zz, []);
+    for (const g of zz.gegner) assert.ok(g.y + 0.3 <= 4 + 1e-9, `Tick ${t}: y = ${g.y}`);
+  }
+});
+
+test("Wenn zwei Hefte 0.2 überlappen, dann rückt jedes im Tick um 0.1 zur Seite", () => {
+  const z = spiel(["##############", "#S...........#", "#............#", "#............#", "##############"]);
+  z.spieler[0].herzen = 0; // niemand lebt: die Hefte laufen nicht, nur das Abstoßen wirkt
+  z.gegner = [heft(0, 6.0, 2.5), heft(1, 6.4, 2.5)];
+  const [a, b] = Kern.tick(z, []).gegner;
+  nahe(a.x, 5.9);
+  nahe(b.x, 6.5);
+  nahe(a.y, 2.5);
+  nahe(b.y, 2.5);
+});
+
+test("Wenn zwei Hefte schräg 0.1 überlappen, dann rückt jedes im Tick um 0.05 entlang der Verbindungslinie", () => {
+  const z = spiel(["##############", "#S...........#", "#............#", "#............#", "##############"]);
+  z.spieler[0].herzen = 0;
+  z.gegner = [heft(0, 6.0, 2.0), heft(1, 6.3, 2.4)]; // Abstand 0.5, Richtung (0.6, 0.8)
+  const [a, b] = Kern.tick(z, []).gegner;
+  nahe(a.x, 5.97);
+  nahe(a.y, 1.96);
+  nahe(b.x, 6.33);
+  nahe(b.y, 2.44);
+});
+
+// ---- Zufall und Drops ----
+test("Wenn ein Gegner besiegt wird, dann hat sich der Zufallsstand geändert", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const z = mitZehnLeben(3.5, 2.5);
+    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
+    const ende = Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+    assert.notEqual(ende.zufall, seed);
+  }
+});
+
+test("Wenn zwei Gegner im selben Tick besiegt werden, dann würfeln sie verschieden: manchmal fällt nur ein Gegenstand", () => {
+  const anzahlen = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    const z = mitZehnLeben(3.5, 2.5);
+    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1, x: 3.8, y: 2.2 }, { ...z.gegner[0], id: 1, leben: 1, x: 3.8, y: 2.8 }] };
+    const ende = Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+    assert.equal(ende.gegner.length, 0);
+    anzahlen.add(ende.gegenstaende.length);
+  }
+  assert.deepEqual([...anzahlen].sort(), [0, 1, 2]);
+});
+
+test("Wenn der Raum viele 'g' hat, dann haben sie nicht alle denselben Typ", () => {
+  const raum = ["############", "#S.........#", "#gggggggggg#", "#gggggggggg#", "############"];
+  for (const seed of [1, 2, 3]) {
+    const typen = new Set(Kern.neuesSpiel(seed, { raum }).gegenstaende.map((g) => g.typ));
+    assert.ok(typen.size >= 3, `Seed ${seed}: ${[...typen]}`);
+  }
+});
+
+test("Wenn der Raum Gegenstände hat, dann hat sich der Zufallsstand weitergedreht", () => {
+  assert.notEqual(Kern.neuesSpiel(5, { raum: GEGENSTANDRAUM }).zufall, 5);
+  assert.equal(Kern.neuesSpiel(5, { raum: SCHADENRAUM }).zufall, 5); // ohne 'g' wird nichts gezogen
+});
+
+test("Wenn ein Raum-Gegenstand liegt und ein Gegner besiegt wird, dann nutzt der erste Drop nicht dieselbe Zahl wie der Raum-Gegenstand", () => {
+  // Zöge der Drop dieselbe Zahl wie der Raum-Gegenstand, fiele er nur bei Raum-Typen mit kleiner Zahl (Apfel oder Herz).
+  const raum = ["##########", "#.S.....g#", "#........#", "##########"];
+  let spaeterTyp = false;
+  for (let seed = 1; seed <= 400; seed++) {
+    const z0 = Kern.neuesSpiel(seed, { raum, phase: "spiel" });
+    const typRaum = z0.gegenstaende[0].typ;
+    const z = { ...z0, gegner: [{ id: 0, typ: "vokabelheft", x: 3.5, y: 1.5, leben: 1, blinken: 0 }], gegenstaende: [] };
+    const ende = Kern.tick(z, [{ schlagen: true, ziel: { x: 7.5, y: 1.5 } }]);
+    if (ende.gegenstaende.length && !["apfel", "herz"].includes(typRaum)) spaeterTyp = true;
+  }
+  assert.ok(spaeterTyp);
+});
+
+test("Wenn die Figur ein Herz bei vollen Herzen 3 von 3 aufhebt, dann hat sie 4 von 4", () => {
+  const s = Kern.tick(auf("herz"), undefined).spieler[0];
+  assert.equal(s.herzen, 4);
+  assert.equal(s.herzenMax, 4);
+});
+
+test("Wenn ein Gegner im Tick läuft und besiegt wird, dann liegt der Drop genau an seiner Stelle nach der Bewegung", () => {
+  let gefunden = false;
+  for (let seed = 1; seed <= 100; seed++) {
+    const z = mitZehnLeben(3.8, 2.5);
+    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
+    const ende = Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+    for (const g of ende.gegenstaende) {
+      gefunden = true;
+      nahe(g.x, 3.8 - 0.035, 1e-9); // das Heft ist erst 0.035 auf die Figur zugelaufen
+      nahe(g.y, 2.5, 1e-9);
+    }
+  }
+  assert.ok(gefunden);
+});
+
+test("Wenn die Figur in eine Ecke zu einem Heft läuft, das schon an beiden Wänden anliegt, dann wird das Heft nicht in die Wand geschoben", () => {
+  const z = spiel(["#######", "#S....#", "#.....#", "#######"]);
+  z.spieler[0].x = 1.8; // 0.54 von der Heftmitte entfernt: weniger als die Radiensumme 0.6
+  z.spieler[0].y = 1.5;
+  z.spieler[0].herzen = 99;
+  z.gegner = [heft(0, 1.3, 1.3)]; // liegt bündig in der Ecke
+  const g = Kern.tick(z, []).gegner[0];
+  assert.ok(g.x >= 1.3 - 1e-9 && g.y >= 1.3 - 1e-9, `(${g.x}, ${g.y})`);
 });
