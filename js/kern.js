@@ -1,0 +1,112 @@
+// Spielkern: reine Logik ohne Zeichnen, ohne Tastatur, ohne echte Zeit.
+// Zustand + Eingaben -> neuer Zustand.
+// Alles steckt in einer Funktion, damit Hilfsnamen im Browser nicht global werden.
+const Kern = (function () {
+  // Der Raum im Spiel: '#' = Wand, 'o' = Hindernis (Tisch), '.' = Boden, 'S' = Startfeld (Boden)
+  const SPIELRAUM = [
+    "####################",
+    "#..................#",
+    "#....o.........o...#",
+    "#..................#",
+    "#......oo..........#",
+    "#..................#",
+    "#..S....o..........#",
+    "#..................#",
+    "#..........oo......#",
+    "#..................#",
+    "#..................#",
+    "####################",
+  ];
+
+  const WINZIG = 1e-9; // gegen Rundungsfehler beim Vergleich mit Kachelkanten
+
+  // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
+  function istFest(raum, i, j) {
+    const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
+    return zeichen === undefined || zeichen === "#" || zeichen === "o";
+  }
+
+  // Für Wände ist die Figur ein Quadrat: von x - r bis x + r und von y - r bis y + r.
+  // Überlappt dieses Quadrat eine feste Kachel?
+  function stoesstAn(raum, x, y, r) {
+    for (let j = Math.floor(y - r + WINZIG); j <= Math.floor(y + r - WINZIG); j++) {
+      for (let i = Math.floor(x - r + WINZIG); i <= Math.floor(x + r - WINZIG); i++) {
+        if (istFest(raum, i, j)) return true;
+      }
+    }
+    return false;
+  }
+
+  // Bewegt die Figur um (dx, dy) – immer nur entlang einer Achse.
+  // In kleinen Schritten (höchstens r), damit sie auch schnell nie durch eine Kachel springt.
+  // Stößt sie an, rückt sie bündig an die Kachelkante und bleibt dort stehen.
+  function schiebe(raum, x, y, r, dx, dy) {
+    const schritte = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / r);
+    for (let n = 0; n < schritte; n++) {
+      const nx = x + dx / schritte;
+      const ny = y + dy / schritte;
+      if (!stoesstAn(raum, nx, ny, r)) {
+        x = nx;
+        y = ny;
+        continue;
+      }
+      if (dx > 0) x = Math.floor(nx + r - WINZIG) - r; // vor der linken Kante der Kachel
+      if (dx < 0) x = Math.floor(nx - r + WINZIG) + 1 + r; // hinter der rechten Kante
+      if (dy > 0) y = Math.floor(ny + r - WINZIG) - r;
+      if (dy < 0) y = Math.floor(ny - r + WINZIG) + 1 + r;
+      break;
+    }
+    return { x, y };
+  }
+
+  // Ein Tick für eine Figur mit ihren Eingaben.
+  function bewege(raum, s, e) {
+    e = e || {};
+    // Richtung: +1 / -1 / 0 je Achse; gegensätzliche Tasten heben sich auf
+    let rx = (e.rechts ? 1 : 0) - (e.links ? 1 : 0);
+    let ry = (e.unten ? 1 : 0) - (e.oben ? 1 : 0);
+    // Schräg normieren: die Strecke pro Tick ist immer "tempo"
+    const laenge = Math.hypot(rx, ry) || 1;
+    rx /= laenge;
+    ry /= laenge;
+    // Erst x, dann y – so gleitet die Figur an Wänden entlang
+    let p = schiebe(raum, s.x, s.y, s.radius, rx * s.tempo, 0);
+    p = schiebe(raum, p.x, p.y, s.radius, 0, ry * s.tempo);
+    return { ...s, x: p.x, y: p.y };
+  }
+
+  // Mitte des Startfelds 'S'
+  function startpunkt(kacheln) {
+    for (let j = 0; j < kacheln.length; j++) {
+      const i = kacheln[j].indexOf("S");
+      if (i >= 0) return { x: i + 0.5, y: j + 0.5 };
+    }
+    throw new Error("Der Raum braucht ein Startfeld 'S'.");
+  }
+
+  return {
+    TICKS_PRO_SEKUNDE: 60,
+
+    // optionen.raum: eigener Raum (Zeilen als Strings), sonst der Spielraum
+    neuesSpiel(seed, optionen) {
+      const kacheln = ((optionen && optionen.raum) || SPIELRAUM).slice();
+      const start = startpunkt(kacheln);
+      return {
+        tick: 0,
+        zufall: seed | 0, // Stand des Zufalls; wird gebraucht, sobald etwas zufällig passiert
+        raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
+        spieler: [{ x: start.x, y: start.y, radius: 0.3, tempo: 0.08 }],
+      };
+    },
+
+    tick(zustand, eingaben) {
+      return {
+        ...zustand,
+        tick: zustand.tick + 1,
+        spieler: zustand.spieler.map((s, nr) => bewege(zustand.raum, s, eingaben && eingaben[nr])),
+      };
+    },
+  };
+})();
+
+if (typeof module !== "undefined") module.exports = Kern;

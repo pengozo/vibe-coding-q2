@@ -1,0 +1,186 @@
+// Tests für den Spielkern. Nahtstelle: nur Kern.neuesSpiel und Kern.tick.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Kern = require("../js/kern.js");
+
+const RECHTS = [{ rechts: true }];
+const nahe = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
+
+// Hilfsfunktion: dieselbe Eingabe n-mal anwenden
+function ticks(zustand, eingaben, n) {
+  for (let i = 0; i < n; i++) zustand = Kern.tick(zustand, eingaben);
+  return zustand;
+}
+
+// Eigene Testräume, damit die Tests nicht vom Raum im Spiel abhängen.
+// '#' = Wand, 'o' = Hindernis, '.' = Boden, 'S' = Startfeld (Boden).
+// Eine Kachel (i, j) reicht von x = i bis i + 1 und von y = j bis j + 1.
+const TESTRAUM = [
+  "##########",
+  "#........#",
+  "#........#",
+  "#.S...o..#", // Start (2.5, 3.5); Hindernis beginnt bei x = 6
+  "#........#",
+  "#........#",
+  "##########", // untere Wand beginnt bei y = 6
+];
+const ECKRAUM = [
+  "############",
+  "#..........#",
+  "#..........#",
+  "#.....o....#", // Hindernis-Kachel (6, 3): untere linke Ecke bei (6, 4)
+  "#....S.....#", // Start (5.5, 4.5): schräg unten links von der Ecke
+  "#..........#",
+  "############",
+];
+const spiel = (raum) => Kern.neuesSpiel(1, { raum });
+
+test("Wenn ein eigener Raum übergeben wird, dann startet die Figur in der Mitte des Feldes S", () => {
+  const s = spiel(TESTRAUM).spieler[0];
+  assert.equal(s.x, 2.5);
+  assert.equal(s.y, 3.5);
+});
+
+test("Wenn kein Raum übergeben wird, dann hat die Figur im Spielraum mindestens 3 Kacheln freie Strecke nach rechts", () => {
+  const start = Kern.neuesSpiel(1, {});
+  const s = start.spieler[0];
+  const ende = ticks(start, RECHTS, Math.floor(3 / s.tempo)).spieler[0];
+  nahe(ende.x, s.x + Math.floor(3 / s.tempo) * s.tempo);
+});
+
+test("Wenn der Spieler 30 Ticks lang D drückt, dann steht er 30 × Tempo weiter rechts", () => {
+  const start = spiel(TESTRAUM);
+  const s = start.spieler[0];
+  const ende = ticks(start, RECHTS, 30).spieler[0];
+  nahe(ende.x, s.x + 30 * s.tempo);
+  assert.equal(ende.y, s.y);
+});
+
+test("Wenn W und D gleichzeitig gedrückt werden, dann ist die Strecke pro Tick genau Tempo (nicht größer als bei nur D)", () => {
+  const start = spiel(TESTRAUM);
+  const s = start.spieler[0];
+  const ende = Kern.tick(start, [{ oben: true, rechts: true }]).spieler[0];
+  const dx = ende.x - s.x;
+  const dy = ende.y - s.y;
+  nahe(Math.hypot(dx, dy), s.tempo);
+  assert.ok(dx > 0, "bewegt sich nach rechts");
+  assert.ok(dy < 0, "bewegt sich nach oben (y nimmt ab)");
+});
+
+for (const [name, eingaben] of [["undefined", undefined], ["leeres Array", []], ["leeres Objekt", [{}]]]) {
+  test(`Wenn keine Eingaben übergeben werden (${name}), dann bewegt sich nichts`, () => {
+    const start = spiel(TESTRAUM);
+    const ende = Kern.tick(start, eingaben);
+    assert.equal(ende.spieler[0].x, start.spieler[0].x);
+    assert.equal(ende.spieler[0].y, start.spieler[0].y);
+  });
+}
+
+test("Wenn gegensätzliche Tasten gleichzeitig gedrückt werden, dann bewegt sich die Figur in dieser Achse nicht", () => {
+  const start = spiel(TESTRAUM);
+  const s = start.spieler[0];
+  const a = Kern.tick(start, [{ links: true, rechts: true }]).spieler[0];
+  assert.equal(a.x, s.x);
+  assert.equal(a.y, s.y);
+  // Nur die Achse mit gegensätzlichen Tasten ruht; die andere bewegt sich mit vollem Tempo.
+  const b = Kern.tick(start, [{ oben: true, unten: true, rechts: true }]).spieler[0];
+  nahe(b.x, s.x + s.tempo);
+  assert.equal(b.y, s.y);
+});
+
+test("Wenn die Figur gegen eine Wand läuft, dann bleibt sie bündig vor der Wand stehen", () => {
+  const start = spiel(TESTRAUM);
+  const r = start.spieler[0].radius;
+  nahe(ticks(start, [{ links: true }], 200).spieler[0].x, 1 + r); // linke Wand endet bei x = 1
+  nahe(ticks(start, [{ oben: true }], 200).spieler[0].y, 1 + r); // obere Wand endet bei y = 1
+  nahe(ticks(start, [{ unten: true }], 200).spieler[0].y, 6 - r); // untere Wand beginnt bei y = 6
+  const rechts = ticks(ticks(start, [{ unten: true }], 200), RECHTS, 200).spieler[0];
+  nahe(rechts.x, 9 - r); // rechte Wand beginnt bei x = 9
+});
+
+test("Wenn die Figur schräg gegen eine Wand läuft, dann gleitet sie entlang der Wand weiter", () => {
+  const start = spiel(TESTRAUM);
+  const r = start.spieler[0].radius;
+  const anWand = ticks(start, [{ links: true }], 200);
+  const ende = ticks(anWand, [{ links: true, unten: true }], 10).spieler[0];
+  nahe(ende.x, 1 + r);
+  // 10 Ticks mit 0.08 / √2 ≈ 0.0565685 in y-Richtung
+  nahe(ende.y - anWand.spieler[0].y, 0.565685, 1e-5);
+});
+
+test("Wenn die Figur gegen ein Hindernis läuft, dann wird sie blockiert", () => {
+  const start = spiel(TESTRAUM);
+  const ende = ticks(start, RECHTS, 200).spieler[0];
+  nahe(ende.x, 6 - ende.radius);
+  assert.equal(ende.y, start.spieler[0].y);
+});
+
+test("Wenn die Figur bündig an einem Hindernis steht, dann kann sie in die anderen drei Richtungen weglaufen", () => {
+  const amHindernis = ticks(spiel(TESTRAUM), RECHTS, 200);
+  const s = amHindernis.spieler[0];
+  for (const [taste, dx, dy] of [["links", -1, 0], ["oben", 0, -1], ["unten", 0, 1]]) {
+    const n = Kern.tick(amHindernis, [{ [taste]: true }]).spieler[0];
+    nahe(n.x, s.x + dx * s.tempo);
+    nahe(n.y, s.y + dy * s.tempo);
+  }
+});
+
+test("Wenn die Figur schräg gegen die Ecke eines Hindernisses läuft, dann gleitet sie um die Ecke herum", () => {
+  const ende = ticks(spiel(ECKRAUM), [{ oben: true, rechts: true }], 60).spieler[0];
+  // Sie ist rechts am Hindernis (endet bei x = 7) vorbei und darüber hinaus nach oben gelaufen.
+  assert.ok(ende.x > 7 + ende.radius, `x = ${ende.x}`);
+  assert.ok(ende.y < 4 - ende.radius, `y = ${ende.y}`);
+});
+
+test("Wenn das Tempo größer als eine Kachel ist, dann springt die Figur trotzdem nicht durch ein Hindernis", () => {
+  const start = spiel(TESTRAUM);
+  start.spieler[0].tempo = 5; // z. B. später durch Gegenstände
+  const ende = Kern.tick(start, RECHTS).spieler[0];
+  nahe(ende.x, 6 - ende.radius);
+});
+
+test("Wenn zufällig lange herumgelaufen wird, dann ragt die Figur nie in eine Wand oder ein Hindernis", () => {
+  const raum = Kern.neuesSpiel(1, {}).raum.kacheln;
+  const tasten = ["oben", "unten", "links", "rechts"];
+  for (let seed = 1; seed <= 5; seed++) {
+    let z = Kern.neuesSpiel(seed, {});
+    let zahl = seed; // eigener kleiner Zufall nur für den Test
+    for (let t = 0; t < 2000; t++) {
+      zahl = (zahl * 1103515245 + 12345) % 2147483648;
+      const e = {};
+      for (let k = 0; k < 4; k++) e[tasten[k]] = ((zahl >> (k + 8)) & 1) === 1;
+      z = Kern.tick(z, [e]);
+      const s = z.spieler[0];
+      // Die Figur belegt das Quadrat [x - r, x + r] × [y - r, y + r]; feste Kacheln dürfen es nicht überlappen.
+      for (let j = 0; j < raum.length; j++) {
+        for (let i = 0; i < raum[j].length; i++) {
+          if (raum[j][i] !== "#" && raum[j][i] !== "o") continue;
+          const ueberlappt = s.x + s.radius > i + 1e-9 && s.x - s.radius < i + 1 - 1e-9 &&
+                             s.y + s.radius > j + 1e-9 && s.y - s.radius < j + 1 - 1e-9;
+          assert.ok(!ueberlappt, `Seed ${seed}, Tick ${t}: (${s.x}, ${s.y}) in Kachel (${i}, ${j})`);
+        }
+      }
+    }
+  }
+});
+
+test("Wenn zwei Spiele mit demselben Seed dieselben Eingaben bekommen, dann sind die Zustände gleich", () => {
+  const folge = [[{ rechts: true }], [{ oben: true, rechts: true }], [{ links: true }], [], [{ unten: true }]];
+  const lauf = (seed) => folge.reduce((z, e) => Kern.tick(z, e), Kern.neuesSpiel(seed, {}));
+  assert.deepStrictEqual(lauf(42), lauf(42));
+  assert.notDeepStrictEqual(Kern.neuesSpiel(42, {}), Kern.neuesSpiel(43, {}), "anderer Seed, anderer Zufallsstand");
+});
+
+test("Wenn der Zustand per JSON gespeichert und geladen wird, dann ist er unverändert", () => {
+  const zustand = ticks(Kern.neuesSpiel(7, {}), [{ rechts: true, unten: true }], 25);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(zustand)), zustand);
+});
+
+test("Wenn tick aufgerufen wird, dann bleibt der alte Zustand unverändert und tick zählt hoch", () => {
+  const alt = ticks(spiel(TESTRAUM), [{ unten: true, links: true }], 5);
+  const kopie = JSON.parse(JSON.stringify(alt));
+  const neu = Kern.tick(alt, [{ oben: true, rechts: true }]);
+  assert.deepStrictEqual(alt, kopie);
+  assert.equal(neu.tick, alt.tick + 1);
+  assert.equal(Kern.tick(neu, RECHTS).tick, alt.tick + 2);
+});
