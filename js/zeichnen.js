@@ -64,6 +64,7 @@ const Zeichnen = {
     ctx.imageSmoothingEnabled = false; // Pixel-Art scharf lassen
     ctx.fillStyle = "#14161c";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
+    this.thema = this.themaVon(zustand); // Farben des Stockwerk-Themas für Boden und Wände (oder null)
 
     // 1. Boden aller Kacheln (liegt unter allem anderen)
     for (let j = 0; j < raum.hoehe; j++) {
@@ -117,11 +118,48 @@ const Zeichnen = {
     return { x: px / this.KACHEL_B, y: (py - this.WAND_H) / this.KACHEL_H };
   },
 
+  // Das Thema des Stockwerks (Datensatz aus Kern.THEMEN) oder null.
+  themaVon(zustand) {
+    const st = zustand.stockwerk;
+    return (st && st.thema && Kern.THEMEN[st.thema]) || null;
+  },
+
+  // Themenfarbe für ein Bild: Boden und Wand werden getönt, alles andere nicht (null).
+  themaFarbe(name) {
+    if (!this.thema) return null;
+    if (name.startsWith("boden")) return this.thema.farben.boden;
+    if (name === "wand") return this.thema.farben.wand;
+    return null;
+  },
+
+  // Kopie des Bildes mit Farbton (Alpha bleibt erhalten), je Bild und Farbe nur einmal gebaut.
+  getoent(name, b, farbe) {
+    const schluessel = name + "|" + farbe;
+    if (!this.getoentCache) this.getoentCache = {};
+    let c = this.getoentCache[schluessel];
+    if (!c || c.quelle !== b) {
+      const leinwand = document.createElement("canvas");
+      leinwand.width = b.width;
+      leinwand.height = b.height;
+      const k = leinwand.getContext("2d");
+      k.drawImage(b, 0, 0);
+      k.globalCompositeOperation = "source-atop";
+      k.globalAlpha = this.TON_STAERKE;
+      k.fillStyle = farbe;
+      k.fillRect(0, 0, b.width, b.height);
+      c = this.getoentCache[schluessel] = { bild: leinwand, quelle: b };
+    }
+    return c.bild;
+  },
+  TON_STAERKE: 0.6, // so stark deckt der Themenfarbton die Kachelbilder
+
   // Zeichnet (einen Ausschnitt des) Bild(es) ganzzahlig vergrößert. Gibt false zurück, wenn das Bild fehlt.
   // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
   bild(ctx, name, x, y, von, bis) {
-    const b = Bilder.holen(name);
+    let b = Bilder.holen(name);
     if (!b) return false;
+    const ton = this.themaFarbe(name);
+    if (ton) b = this.getoent(name, b, ton);
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -135,8 +173,9 @@ const Zeichnen = {
     const p = this.bildschirm(i, j);
     const variante = (i * 7 + j * 3) % 3;
     if (this.bild(ctx, "boden" + variante, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG)) return;
-    ctx.fillStyle = (i + j) % 2 === 0 ? f.boden1 : f.boden2;
+    ctx.fillStyle = this.thema ? this.thema.farben.boden : (i + j) % 2 === 0 ? f.boden1 : f.boden2;
     ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H);
+    if (this.thema && (i + j) % 2 === 0) { ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H); }
     ctx.strokeStyle = f.fuge;
     ctx.lineWidth = 1;
     ctx.strokeRect(p.x + 0.5, p.y + 0.5, this.KACHEL_B - 1, this.KACHEL_H - 1);
@@ -145,7 +184,7 @@ const Zeichnen = {
   // Quader auf einer Kachel: Oberseite (um WAND_H nach oben versetzt) + Vorderseite.
   // `niedrig` (unterste Randwand): nur ein schmaler Sockel ohne Versatz, sonst verdeckt er die Figur davor.
   block(ctx, i, j, art, niedrig) {
-    const f = this.farben[art];
+    const f = art === "wand" && this.thema ? { oben: this.thema.farben.wand, vorn: this.thema.farben.wand, kante: "rgba(0,0,0,0.35)" } : this.farben[art];
     const p = this.bildschirm(i, j);
     // Bild (64×64): unten bündig mit der Grundfläche; die niedrige Randwand zeigt nur die unteren 16 Bildzeilen.
     if (niedrig) {
@@ -441,13 +480,15 @@ const Zeichnen = {
     ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    const text = "Stockwerk: " + this.ebenenName(zustand.ebene);
-    const breite = ctx.measureText(text).width + 12;
+    const thema = this.themaVon(zustand);
+    const text = "Stockwerk: " + this.ebenenName(zustand.ebene) + (thema ? " – " + thema.name : "");
+    const breite = ctx.measureText(text).width + 16;
     ctx.globalAlpha = this.figurUnter(zustand, x - 2, y - 2, breite, 26) ? 0.25 : 1; // wie die Mini-Karte: bei Figur darunter fast weg
     ctx.fillStyle = "rgba(0,0,0,0.55)";
     ctx.fillRect(x - 2, y - 2, breite, 26);
+    if (thema) { ctx.fillStyle = thema.farben.akzent; ctx.fillRect(x - 2, y - 2, 4, 26); } // Streifen in der Themenfarbe
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(text, x + 4, y + 11);
+    ctx.fillText(text, x + 8, y + 11);
     ctx.restore();
   },
 

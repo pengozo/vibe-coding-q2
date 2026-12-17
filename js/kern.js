@@ -962,10 +962,38 @@ const Kern = (function () {
   const SCHLEIFE_CHANCE = 0.25; // Chance je Nachbarpaar ohne Verbindung, trotzdem eine Tür zu bekommen
   const TUER_FREI = 2; // so viele Kacheln vor jeder Tür bleiben frei von Tischen
   const TUER_ABSTAND = 3; // Gegner, Gegenstände und Start stehen mindestens so weit von jeder Tür weg
-  const GEGNER_ZEICHEN = Object.keys(ZEICHEN_ZU_GEGNER);
+  const GEGNER_ZEICHEN = Object.fromEntries(Object.entries(ZEICHEN_ZU_GEGNER).map(([zeichen, typ]) => [typ, zeichen]));
   const MAX_GEGNER_PRO_RAUM = 5;
   const OBERSTE_EBENE = 2; // der Run beginnt hier; 2 = oberstes, 1 = mittleres Stockwerk, 0 = Erdgeschoss (Ausgang statt Treppe)
   const GEGNER_PLUS_JE_EBENE = 1; // so viel mehr Gegner je Raum (und höheres Höchstmaß) für jede Ebene tiefer
+
+  // Themen der Stockwerke: ein neues Thema ist ein neuer Eintrag hier (und ein Platz in THEMA_JE_EBENE).
+  // gegner: Typ (Schlüssel in GEGNERTYPEN) -> Gewicht; je höher das Gewicht, desto häufiger wird der Typ gezogen.
+  // farben: boden und wand tönen die Kacheln, akzent färbt die Themenanzeige.
+  // Je tiefer das Stockwerk, desto stärker die Mischung (mehr Spitzer und Kopierer).
+  const THEMEN = {
+    sprachen: { name: "Sprachen", gegner: { vokabelheft: 4, kolben: 2, kopierer: 1 },
+                farben: { boden: "#c9a24a", wand: "#d8b86a", akzent: "#e0b84a" } },
+    naturwissenschaften: { name: "Naturwissenschaften", gegner: { kolben: 3, kopierer: 2, vokabelheft: 1, spitzer: 1 },
+                           farben: { boden: "#3fae8a", wand: "#6fc9a8", akzent: "#4fd1a1" } },
+    mathe: { name: "Mathe", gegner: { spitzer: 3, kopierer: 2, kolben: 1, vokabelheft: 1 },
+             farben: { boden: "#3f6be0", wand: "#7f9ced", akzent: "#7fa0ff" } },
+  };
+  // Ebene (Index; 0 = Erdgeschoss) -> Schlüssel in THEMEN. Das oberste Stockwerk (Ebene 2) ist zugleich das Standardthema.
+  // Feste Zuordnung statt Zufall: das Thema ist am Stockwerk ablesbar, und jeder Test kennt es ohne den Seed zu kennen.
+  const THEMA_JE_EBENE = ["mathe", "naturwissenschaften", "sprachen"];
+  const STANDARD_THEMA = THEMA_JE_EBENE[OBERSTE_EBENE];
+
+  // Zieht aus { schluessel: gewicht } gewichtet einen Schlüssel (Reihenfolge der Einträge zählt, ein Zufallswurf je Ziehung).
+  function ziehGewichtet(z, gewichte) {
+    const schluessel = Object.keys(gewichte);
+    let rest = zahl(z, schluessel.reduce((summe, k) => summe + gewichte[k], 0));
+    for (const k of schluessel) {
+      if (rest < gewichte[k]) return k;
+      rest -= gewichte[k];
+    }
+    return schluessel[schluessel.length - 1];
+  }
 
   // Raumvorlagen: nur Wände und Tische ('#', 'o', '.'); Türen, Start, Gegner und Gegenstände setzt die Erzeugung.
   // Ein neuer Raum ist ein neuer Eintrag hier. Die Randreihen bleiben Wand, vor den Türen wird frei geräumt.
@@ -1181,8 +1209,10 @@ const Kern = (function () {
   }
 
   // Das ganze Stockwerk der Ebene "ebene" aus einem Zufallsstand. Liefert { definition: [{ gitter, kacheln, typ }], stand }.
-  function erzeugeStockwerk(stand, ebene = OBERSTE_EBENE) {
+  // "thema": Schlüssel in THEMEN (Standard: das Thema der Ebene); aus seiner Gegnerliste kommen alle Gegner.
+  function erzeugeStockwerk(stand, ebene = OBERSTE_EBENE, thema = THEMA_JE_EBENE[ebene] || STANDARD_THEMA) {
     const z = zieher(stand);
+    const gegnerListe = THEMEN[thema].gegner;
     const graph = raumgraph(z);
     const { orte, kanten, nr, kante } = graph;
     // Abstand jedes Raums vom Start (Räume in Türen-Schritten, Breitensuche); der weiteste wird der Treppenraum
@@ -1212,8 +1242,7 @@ const Kern = (function () {
         const plus = (OBERSTE_EBENE - ebene) * GEGNER_PLUS_JE_EBENE; // tiefere Stockwerke sind schwerer
         const anzahl = Math.min(MAX_GEGNER_PRO_RAUM + plus, grundanzahl + zahl(z, 2) + plus);
         for (let k = 0; k < anzahl; k++) {
-          const zeichen = GEGNER_ZEICHEN[zahl(z, GEGNER_ZEICHEN.length)];
-          setzeZufaellig(z, zeilen, frei, zeichen);
+          setzeZufaellig(z, zeilen, frei, GEGNER_ZEICHEN[ziehGewichtet(z, gegnerListe)]);
         }
       }
       // Im Startraum liegt mit Chance 1/2 ein Gegenstand, in jedem anderen mit Chance 1/3; höchstens einer je Raum
@@ -1240,18 +1269,21 @@ const Kern = (function () {
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
     const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler });
-    const text = neu.ebene === 0 ? "EG – finde den Ausgang!" : neu.ebene + ". OG";
+    const thema = THEMEN[neu.stockwerk.thema].name;
+    const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
     return { ...neu, tick: zustand.tick, meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
   }
 
   // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln, typ? }, ...] | sonst zufällig aus dem Seed
   // (typ: "start", "normal", "gegenstand", "treppe" oder "ausgang"; fehlt er, wird der Startraum "start", alle anderen "normal")
+  // optionen.thema: Schlüssel in THEMEN (Standard: das Thema der Ebene; feste Stockwerke: STANDARD_THEMA)
   // optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
     const ebene = optionen && optionen.ebene !== undefined ? optionen.ebene : OBERSTE_EBENE;
-    const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene);
+    const thema = (optionen && optionen.thema) || (fest ? STANDARD_THEMA : THEMA_JE_EBENE[ebene] || STANDARD_THEMA);
+    const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene, thema);
     const definition = fest || erzeugt.definition;
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
     const kacheln = definition[startNr].kacheln.slice();
@@ -1272,7 +1304,7 @@ const Kern = (function () {
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
       raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln, tuerenZu: gegner.length > 0 }, // Türen zu, solange Gegner leben
-      stockwerk: { aktuell: startNr, raeume, zufaellig: !fest }, // zufaellig: aus dem Seed erzeugt (ein Neustart würfelt ein neues)
+      stockwerk: { aktuell: startNr, raeume, zufaellig: !fest, thema }, // zufaellig: aus dem Seed erzeugt (ein Neustart würfelt ein neues)
       spieler,
       geschosse: [],
       gegenstaende: inRaum.gegenstaende, // [{ id, typ, x, y }]
@@ -1291,6 +1323,9 @@ const Kern = (function () {
     MINI_STOCKWERK, // festes Stockwerk für Tests und Beispiele: neuesSpiel(seed, { stockwerk: Kern.MINI_STOCKWERK })
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
+    THEMEN, // Stockwerk-Themen (Name, Gegnerliste mit Gewichten, Farben)
+    THEMA_JE_EBENE, // Ebene -> Schlüssel in THEMEN
+    STANDARD_THEMA, // Thema fester Stockwerke und einzelner Räume
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
