@@ -285,7 +285,8 @@ const Kern = (function () {
     return spieler.map((s) => {
       if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
-      const gegenspieler = gegner.find((g) => beruehrt(s, { ...g, radius: GEGNERTYPEN[g.typ].radius }));
+      // Ein Gegner, der am Rand der Figur steht (Abstand = Summe der Radien), berührt sie noch
+      const gegenspieler = gegner.find((g) => Math.hypot(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6);
       if (unverwundbar > 0 || !gegenspieler) return { ...s, unverwundbar };
       return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER };
     });
@@ -300,7 +301,62 @@ const Kern = (function () {
     throw new Error("Der Raum braucht ein Startfeld 'S'.");
   }
 
-  // Muster "verfolger": läuft mit Tempo zur nächsten Figur. Wände halten es wie die Figur auf.
+  // Breitensuche (BFS) auf dem Kachelraster: Wie kommt man von Kachel "von" nach Kachel "nach"?
+  // Idee: Wir besuchen zuerst alle Kacheln mit 1 Schritt Abstand, dann alle mit 2 Schritten usw.
+  // (eine Warteschlange, die vorne leert und hinten füllt). Wer eine Kachel zuerst erreicht,
+  // hat den kürzesten Weg; wir merken uns pro Kachel, von wo wir kamen ("vorher").
+  // Danach gehen wir vom Ziel rückwärts bis direkt vor den Start und kennen den ersten Schritt.
+  // Die Reihenfolge der Nachbarn ist fest (rechts, links, unten, oben, dann die Diagonalen),
+  // damit das Ergebnis immer gleich ist. Eine Diagonale gilt nur, wenn beide Kacheln daneben
+  // frei sind – so schneidet niemand eine Tischecke. Liefert { i, j } oder null (kein Weg).
+  const NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  function erstesWegstueck(raum, von, nach) {
+    if (istFest(raum, nach.i, nach.j)) return null;
+    const schluessel = (i, j) => j * raum.breite + i;
+    const vorher = new Map([[schluessel(von.i, von.j), null]]);
+    const warteschlange = [von];
+    for (let n = 0; n < warteschlange.length; n++) {
+      const k = warteschlange[n];
+      if (k.i === nach.i && k.j === nach.j) break;
+      for (const [di, dj] of NACHBARN) {
+        const i = k.i + di;
+        const j = k.j + dj;
+        if (istFest(raum, i, j) || vorher.has(schluessel(i, j))) continue;
+        if (di !== 0 && dj !== 0 && (istFest(raum, k.i + di, k.j) || istFest(raum, k.i, k.j + dj))) continue;
+        vorher.set(schluessel(i, j), k);
+        warteschlange.push({ i, j });
+      }
+    }
+    let schritt = vorher.has(schluessel(nach.i, nach.j)) ? nach : null;
+    while (schritt && vorher.get(schluessel(schritt.i, schritt.j)) !== null) {
+      const davor = vorher.get(schluessel(schritt.i, schritt.j));
+      if (davor.i === von.i && davor.j === von.j) return schritt;
+      schritt = davor;
+    }
+    return null; // nach === von (kein Schritt nötig) oder unerreichbar
+  }
+
+  // Kann ein Quadrat mit Radius r geradeaus von a nach b laufen? Wir prüfen die Sichtlinien der vier
+  // Ecken (ein wenig nach innen gerückt, damit bündiges Anliegen an einer Wand nicht als Hindernis zählt).
+  function freierWeg(raum, a, b, r) {
+    const q = r - 0.01;
+    return [[-q, -q], [q, -q], [-q, q], [q, q]].every(([ox, oy]) =>
+      freieSicht(raum, { x: a.x + ox, y: a.y + oy }, { x: b.x + ox, y: b.y + oy }));
+  }
+
+  // Ein Schritt von g auf den Punkt "ziel" zu: höchstens "laenge" weit, Wände halten ihn auf.
+  function geheAuf(raum, g, typ, ziel, laenge) {
+    const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
+    const schritt = Math.min(laenge, abstand);
+    if (schritt <= 0) return { x: g.x, y: g.y };
+    const p = schiebe(raum, g.x, g.y, typ.radius, ((ziel.x - g.x) / abstand) * schritt, 0);
+    return schiebe(raum, p.x, p.y, typ.radius, 0, ((ziel.y - g.y) / abstand) * schritt);
+  }
+
+  // Muster "verfolger": läuft zur nächsten lebenden Figur.
+  // Ist der Weg frei, geht es geradeaus – aber nur bis an den Rand der Figur (Radien zusammen),
+  // nicht in ihre Mitte. Sonst folgt es dem Weg der Breitensuche von Kachelmitte zu Kachelmitte.
+  // Gibt es keinen Weg, bleibt es stehen.
   // Jedes Muster bekommt (raum, gegner, typ, spieler) und liefert die neue Position { x, y }.
   function verfolger(raum, g, typ, spieler) {
     let ziel = null;
@@ -308,21 +364,53 @@ const Kern = (function () {
       if (!ziel || Math.hypot(s.x - g.x, s.y - g.y) < Math.hypot(ziel.x - g.x, ziel.y - g.y)) ziel = s;
     }
     if (!ziel) return { x: g.x, y: g.y };
-    const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y) || 1;
-    const dx = ((ziel.x - g.x) / abstand) * typ.tempo;
-    const dy = ((ziel.y - g.y) / abstand) * typ.tempo;
-    const p = schiebe(raum, g.x, g.y, typ.radius, dx, 0);
-    return schiebe(raum, p.x, p.y, typ.radius, 0, dy);
+    const von = { i: Math.floor(g.x), j: Math.floor(g.y) };
+    const nach = { i: Math.floor(ziel.x), j: Math.floor(ziel.y) };
+    if ((von.i === nach.i && von.j === nach.j) || freierWeg(raum, g, ziel, typ.radius)) {
+      const rest = Math.hypot(ziel.x - g.x, ziel.y - g.y) - (typ.radius + ziel.radius);
+      return rest > 0 ? geheAuf(raum, g, typ, ziel, Math.min(typ.tempo, rest)) : { x: g.x, y: g.y };
+    }
+    const weg = erstesWegstueck(raum, von, nach);
+    if (!weg) return { x: g.x, y: g.y };
+    return geheAuf(raum, g, typ, { x: weg.i + 0.5, y: weg.j + 0.5 }, typ.tempo);
   }
   // Muster-Tabelle: Name im Gegnertyp -> Funktion. Spätere Muster kommen hier dazu.
   const MUSTER = { verfolger };
 
-  // Schritt 4 im Tick: alle Gegner bewegen.
+  // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
+  const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
+
+  // Gegner stoßen sich ab: Überlappen sich zwei Kreise, rückt jeder die halbe Überlappung weg.
+  // Das Wegrücken läuft über schiebe, schiebt also nie in eine Wand oder einen Tisch.
+  function stosseAb(raum, gegner) {
+    gegner = gegner.slice();
+    for (let a = 0; a < gegner.length; a++) {
+      for (let b = a + 1; b < gegner.length; b++) {
+        const A = gegner[a];
+        const B = gegner[b];
+        const ra = GEGNERTYPEN[A.typ].radius;
+        const rb = GEGNERTYPEN[B.typ].radius;
+        const abstand = Math.hypot(B.x - A.x, B.y - A.y);
+        if (abstand >= ra + rb) continue;
+        const [rx, ry] = abstand > 0
+          ? [(B.x - A.x) / abstand, (B.y - A.y) / abstand]
+          : AUSWEICH_RICHTUNGEN[(A.id + B.id) % AUSWEICH_RICHTUNGEN.length];
+        const halb = (ra + rb - abstand) / 2;
+        const pa = schiebe(raum, A.x, A.y, ra, -rx * halb, 0);
+        const pb = schiebe(raum, B.x, B.y, rb, rx * halb, 0);
+        gegner[a] = { ...A, ...schiebe(raum, pa.x, pa.y, ra, 0, -ry * halb) };
+        gegner[b] = { ...B, ...schiebe(raum, pb.x, pb.y, rb, 0, ry * halb) };
+      }
+    }
+    return gegner;
+  }
+
+  // Schritt 4 im Tick: alle Gegner bewegen, danach auseinanderschieben.
   function bewegeGegner(raum, gegner, spieler) {
-    return gegner.map((g) => {
+    return stosseAb(raum, gegner.map((g) => {
       const typ = GEGNERTYPEN[g.typ];
       return { ...g, ...MUSTER[typ.muster](raum, g, typ, spieler), blinken: Math.max(0, g.blinken - 1) };
-    });
+    }));
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
