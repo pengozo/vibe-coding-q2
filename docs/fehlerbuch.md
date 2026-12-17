@@ -44,6 +44,11 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 18 | #15/#16 | Nach dem ersten Raumwechsel fehlen Themenfarben; **nach dem Tod startet der neue Run im alten Stockwerk – im EG direkt vor dem Ausgang, sofort gewinnbar** | Review (Bot spielte 280 Runs) **und** Browser-Test unabhängig | trat nur auf, wenn man stirbt **nachdem** man den Raum gewechselt hat; eine Zeile Code |
 | 19 | #15 | Gewichte mit Kommazahl (0.5) im Themen-Datensatz ergeben falsche Gegneranteile | Review | wenn Schüler eigene Themen anlegen |
 | 20 | #17 + #26 | Zwei Agenten bauten **gleichzeitig**: einer machte die Glocke zum Minuten-Kampf, der andere fügte freischaltbare Schadens-Gegenstände hinzu. Zusammen wäre die Glocke wieder in gut 30 s weg gewesen | **Test**, der die Höchstwerte selbst aus den Datensätzen ausrechnet – schlug beim Zusammenführen sofort an | niemand hätte es gemerkt, bis ein starker Spieler „die Glocke ist ja lächerlich“ sagt |
+| 21 | Koop (Plan) | Derselbe Spielstand läuft in Node und Firefox nach 1–2 Sekunden auseinander: `Math.sin`, `Math.cos`, `Math.hypot` rechnen je Browser in der letzten Nachkommastelle anders. Im Online-Koop sähen beide Spieler nach kurzer Zeit verschiedene Spiele | **Planung vor dem Bauen** (Risikoanalyse mit Messung, Ticket #27) | Koop „geht manchmal kaputt“, Fehler kaum zu finden – eine der härtesten Fehlerarten überhaupt |
+| 22 | Koop (Plan) | Der Antwortcode beim Verbinden muss in Firefox binnen ~5 s eingefügt sein, sonst kommt nie eine Verbindung zustande | Planung (Messung mit dem Prototyp) | im Kurs: „bei uns klappt die Verbindung nie“ |
+| 23 | Koop (Plan) | Nach „Run vorbei“ startet der neue Run nur mit **einer** Figur – Spieler 2 fliegt raus; Esc von Spieler 2 pausiert für beide | Planung (Code gegen Spezifikation gelesen) | erst beim ersten echten Koop-Test aufgefallen |
+| 24 | #17 | Freischaltungen gehen verloren, wenn der Rechner direkt nach dem Sieg ausgeschaltet wird (Firefox schreibt ~5 s verzögert); Strg+R nach dem ersten R löscht alles | Review + QA (Messung mit hartem Beenden) | „das Spiel merkt sich nichts“ |
+| 25 | #26 | Der Lebensbalken der Glocke verdeckt die unterste Bodenreihe – die Figur kann dort unsichtbar sterben | QA (Screenshots) | am Beamer: „ich bin einfach gestorben?!“ |
 
 Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -64,4 +69,4 @@ Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich ei
 | Stand | Tickets fertig | Tests | gefundene Fehler | geschlossene Testlücken |
 |---|---|---|---|---|
 | 17.12. | 16 von 22 | 410 | 19 | > 70 |
-| 17.12. abends | 18 von 23 | 450 | 20 | > 70 |
+| 17.12. abends | 18 von 24 | 450 | 25 | > 80 |
