@@ -68,6 +68,9 @@ const Zeichnen = {
       }
     }
     while (naechster < sortiert.length) this.figur(ctx, sortiert[naechster++]); // außerhalb des Raums, zur Sicherheit
+
+    // 3. Trefferbereiche des Nahkampfs liegen über allem
+    for (const s of spieler) this.schlag(ctx, s);
   },
 
   // Bildschirm-Koordinate der Bodenfläche einer Kachel (oben links).
@@ -108,6 +111,21 @@ const Zeichnen = {
     ctx.beginPath(); // Kante zwischen Oberseite und Vorderseite
     ctx.moveTo(p.x, yOben + hoeheOben + 0.5);
     ctx.lineTo(p.x + this.KACHEL_B, yOben + hoeheOben + 0.5);
+    ctx.stroke();
+  },
+
+  // Trefferbereich des Nahkampfs: halbtransparenter Kreis (auf dem Boden eine Ellipse), blendet aus.
+  schlag(ctx, s) {
+    if (!s.schlag) return;
+    const k = s.schlag;
+    const p = this.bildschirm(k.x, k.y);
+    const alpha = 0.25 + 0.45 * (k.ticksRest / 8);
+    ctx.fillStyle = "rgba(255, 240, 160, " + alpha + ")";
+    ctx.strokeStyle = "rgba(255, 255, 255, " + Math.min(1, alpha + 0.2) + ")";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, k.radius * this.KACHEL_B, k.radius * this.KACHEL_H, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   },
 

@@ -75,6 +75,36 @@ const Kern = (function () {
     return { ...s, x: p.x, y: p.y };
   }
 
+  // Nahkampf: Werte
+  const SCHLAG_DAUER = 8; // Ticks, die der Trefferbereich besteht
+  const SCHLAG_ABKLINGZEIT = 30; // Ticks bis zum nächsten möglichen Schlag
+  const SCHLAG_RADIUS = 0.5; // Radius des Trefferbereichs
+  const SCHLAG_ABSTAND = 0.7; // Abstand seiner Mitte von der Figurmitte
+
+  // Nahkampf für eine Figur (nach der Bewegung): Abklingzeit herunterzählen, laufenden Schlag
+  // fortschreiben (folgt der Figur, Richtung bleibt) und bei Eingabe einen neuen auslösen.
+  function schlage(s, e) {
+    e = e || {};
+    let abklingzeit = Math.max(0, (s.abklingzeitSchlag || 0) - 1);
+    let schlag = null;
+    if (s.schlag && s.schlag.ticksRest > 1) {
+      const { rx, ry, ticksRest } = s.schlag;
+      schlag = { x: s.x + rx * SCHLAG_ABSTAND, y: s.y + ry * SCHLAG_ABSTAND, radius: SCHLAG_RADIUS, ticksRest: ticksRest - 1, rx, ry };
+    }
+    if (e.schlagen && e.ziel && abklingzeit === 0) {
+      const dx = e.ziel.x - s.x;
+      const dy = e.ziel.y - s.y;
+      const laenge = Math.hypot(dx, dy);
+      if (laenge > 0) {
+        const rx = dx / laenge;
+        const ry = dy / laenge;
+        schlag = { x: s.x + rx * SCHLAG_ABSTAND, y: s.y + ry * SCHLAG_ABSTAND, radius: SCHLAG_RADIUS, ticksRest: SCHLAG_DAUER, rx, ry };
+        abklingzeit = SCHLAG_ABKLINGZEIT;
+      }
+    }
+    return { ...s, abklingzeitSchlag: abklingzeit, schlag };
+  }
+
   // Mitte des Startfelds 'S'
   function startpunkt(kacheln) {
     for (let j = 0; j < kacheln.length; j++) {
@@ -95,7 +125,7 @@ const Kern = (function () {
         tick: 0,
         zufall: seed | 0, // Stand des Zufalls; wird gebraucht, sobald etwas zufällig passiert
         raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
-        spieler: [{ x: start.x, y: start.y, radius: 0.3, tempo: 0.08 }],
+        spieler: [{ x: start.x, y: start.y, radius: 0.3, tempo: 0.08, abklingzeitSchlag: 0, schlag: null }],
       };
     },
 
@@ -103,7 +133,10 @@ const Kern = (function () {
       return {
         ...zustand,
         tick: zustand.tick + 1,
-        spieler: zustand.spieler.map((s, nr) => bewege(zustand.raum, s, eingaben && eingaben[nr])),
+        spieler: zustand.spieler.map((s, nr) => {
+          const e = eingaben && eingaben[nr];
+          return schlage(bewege(zustand.raum, s, e), e);
+        }),
       };
     },
   };
