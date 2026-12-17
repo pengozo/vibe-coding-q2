@@ -840,7 +840,7 @@ const Kern = (function () {
 
   // === Stockwerk: Türen und Raumwechsel ===
   // Der aktuelle Raum steht in zustand.raum; zustand.stockwerk = { aktuell, raeume } kennt alle Räume:
-  // { gitter, kacheln, besucht, gegenstaende } (gegenstaende: was beim Verlassen noch lag).
+  // { gitter, kacheln, typ, besucht, gegenstaende } (typ: "start", "normal", "gegenstand" oder "treppe"; gegenstaende: was beim Verlassen noch lag).
   const SEITEN = {
     N: { di: 0, dj: -1, gegenueber: "S" },
     O: { di: 1, dj: 0, gegenueber: "W" },
@@ -951,15 +951,251 @@ const Kern = (function () {
     return null;
   }
 
-  // Die Definition des Stockwerks (ohne Spielstand), z. B. für einen Neustart.
-  function stockwerkDefinition(stockwerk) {
-    return stockwerk.raeume.map((r) => ({ gitter: r.gitter, kacheln: r.kacheln }));
+  // === Zufälliges Stockwerk (#8) ===
+  // Ablauf: 1. Raumgraph als zufälliges Wachstum auf dem Gitter, 2. je Raum eine Vorlage (evtl. gespiegelt),
+  // 3. Türen dort, wo Nachbarn verbunden sind, 4. Start, Gegner und Gegenstände auf freie Bodenkacheln.
+  // Der Zufallsstand wird von Ziehung zu Ziehung weitergereicht (Funktion `zieher`), nie doppelt benutzt.
+  const RAUM_BREITE = 20;
+  const RAUM_HOEHE = 12;
+  const RAEUME_MIN = 6;
+  const RAEUME_MAX = 9;
+  const SCHLEIFE_CHANCE = 0.25; // Chance je Nachbarpaar ohne Verbindung, trotzdem eine Tür zu bekommen
+  const TUER_FREI = 2; // so viele Kacheln vor jeder Tür bleiben frei von Tischen
+  const TUER_ABSTAND = 3; // Gegner, Gegenstände und Start stehen mindestens so weit von jeder Tür weg
+  const GEGNER_ZEICHEN = Object.keys(ZEICHEN_ZU_GEGNER);
+  const MAX_GEGNER_PRO_RAUM = 5;
+
+  // Raumvorlagen: nur Wände und Tische ('#', 'o', '.'); Türen, Start, Gegner und Gegenstände setzt die Erzeugung.
+  // Ein neuer Raum ist ein neuer Eintrag hier. Die Randreihen bleiben Wand, vor den Türen wird frei geräumt.
+  const RAUMVORLAGEN = [
+    [ // leer mit wenigen Tischen
+      "####################",
+      "#..................#",
+      "#....o.........o...#",
+      "#..................#",
+      "#......oo..........#",
+      "#..................#",
+      "#..................#",
+      "#..........oo......#",
+      "#..o...............#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ],
+    [ // Block in der Mitte
+      "####################",
+      "#..................#",
+      "#..................#",
+      "#....oo.....oo.....#",
+      "#..................#",
+      "#........oo........#",
+      "#........oo........#",
+      "#..................#",
+      "#....oo.....oo.....#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ],
+    [ // Tischreihen mit Lücken
+      "####################",
+      "#..................#",
+      "#..ooooo....ooooo..#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..ooooo....ooooo..#",
+      "#..................#",
+      "####################",
+    ],
+    [ // Säulen im Raster
+      "####################",
+      "#..................#",
+      "#..o...o...o...o...#",
+      "#..................#",
+      "#..................#",
+      "#..o...o...o...o...#",
+      "#..................#",
+      "#..................#",
+      "#..o...o...o...o...#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ],
+    [ // Tafelwand in der Mitte
+      "####################",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#....oooooooooo....#",
+      "#..................#",
+      "#..................#",
+      "#....oooooooooo....#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ],
+    [ // zwei Gruppen in den Ecken
+      "####################",
+      "#..................#",
+      "#.oo...........oo..#",
+      "#.o.............o..#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#.o.............o..#",
+      "#.oo...........oo..#",
+      "#..................#",
+      "####################",
+    ],
+    [ // Tische an allen vier Türmitten (werden vor Türen weggeräumt, wenn dort eine Tür liegt)
+      "####################",
+      "#.........o........#",
+      "#..................#",
+      "#....o.......o.....#",
+      "#..................#",
+      "#..................#",
+      "#o................o#",
+      "#..................#",
+      "#....o.......o.....#",
+      "#..................#",
+      "#.........o........#",
+      "####################",
+    ],
+  ];
+
+  // Türkachel (i, j) je Seite: immer die Mitte des Rands.
+  const TUER_ORT = { N: { i: 10, j: 0 }, S: { i: 10, j: RAUM_HOEHE - 1 }, W: { i: 0, j: 6 }, O: { i: RAUM_BREITE - 1, j: 6 } };
+
+  // Ein Zufallsgenerator mit Stand: z() liefert eine Zahl in [0, 1) und dreht den Stand weiter; z.stand ist der aktuelle Stand.
+  function zieher(stand) {
+    const z = () => { const r = zufallszahl(z.stand); z.stand = r.stand; return r.wert; };
+    z.stand = stand;
+    return z;
+  }
+  const zahl = (z, n) => Math.floor(z() * n); // ganze Zahl 0 .. n-1
+
+  // Schritt 1: Gitterplätze und Verbindungen. Liefert { orte: [{x, y}], kanten: Set "a-b" mit a < b }.
+  // Der erste Ort ist der Start; jeder neue Raum wächst an einem zufälligen vorhandenen an (also zusammenhängend).
+  function raumgraph(z) {
+    const anzahl = RAEUME_MIN + zahl(z, RAEUME_MAX - RAEUME_MIN + 1);
+    const orte = [{ x: 0, y: 0 }];
+    const kanten = new Set();
+    const nr = (x, y) => orte.findIndex((o) => o.x === x && o.y === y);
+    const kante = (a, b) => Math.min(a, b) + "-" + Math.max(a, b);
+    while (orte.length < anzahl) {
+      const von = zahl(z, orte.length);
+      const [dx, dy] = Object.values(SEITEN).map((s) => [s.di, s.dj])[zahl(z, 4)];
+      const x = orte[von].x + dx;
+      const y = orte[von].y + dy;
+      if (nr(x, y) >= 0) continue;
+      orte.push({ x, y });
+      kanten.add(kante(von, orte.length - 1));
+    }
+    // zusätzliche Türen zwischen Nachbarn, die noch nicht verbunden sind (Schleifen im Stockwerk)
+    for (let a = 0; a < orte.length; a++) {
+      for (const seite of ["O", "S"]) {
+        const b = nr(orte[a].x + SEITEN[seite].di, orte[a].y + SEITEN[seite].dj);
+        if (b >= 0 && !kanten.has(kante(a, b)) && z() < SCHLEIFE_CHANCE) kanten.add(kante(a, b));
+      }
+    }
+    return { orte, kanten, nr, kante };
   }
 
-  // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln }, ...] | sonst das Mini-Stockwerk
+  // Schritt 2 und 3: Vorlage wählen, zufällig spiegeln, Türen setzen und davor die Tische wegräumen.
+  // Liefert ein Feld aus Zeichenlisten (Zeilen als Arrays), damit einzelne Kacheln änderbar sind.
+  function raumAusVorlage(z, seiten) {
+    let zeilen = RAUMVORLAGEN[zahl(z, RAUMVORLAGEN.length)].map((zeile) => zeile.split(""));
+    if (z() < 0.5) zeilen = zeilen.map((zeile) => zeile.reverse());
+    if (z() < 0.5) zeilen = zeilen.reverse();
+    for (const seite of seiten) {
+      const t = TUER_ORT[seite];
+      zeilen[t.j][t.i] = "T";
+      for (let j = t.j - TUER_FREI; j <= t.j + TUER_FREI; j++) {
+        for (let i = t.i - TUER_FREI; i <= t.i + TUER_FREI; i++) {
+          if (zeilen[j] && zeilen[j][i] === "o") zeilen[j][i] = ".";
+        }
+      }
+    }
+    return zeilen;
+  }
+
+  // Freie Bodenkacheln (noch '.'), die weit genug von allen Türen entfernt sind.
+  function freieKacheln(zeilen) {
+    const tueren = [];
+    zeilen.forEach((zeile, j) => zeile.forEach((c, i) => { if (c === "T") tueren.push({ i, j }); }));
+    const frei = [];
+    zeilen.forEach((zeile, j) => zeile.forEach((c, i) => {
+      if (c === "." && tueren.every((t) => Math.max(Math.abs(t.i - i), Math.abs(t.j - j)) >= TUER_ABSTAND)) frei.push({ i, j });
+    }));
+    return frei;
+  }
+
+  // Setzt "zeichen" auf eine zufällige freie Kachel der Liste (und nimmt diese aus der Liste).
+  function setzeZufaellig(z, zeilen, frei, zeichen) {
+    if (frei.length === 0) return;
+    const { i, j } = frei.splice(zahl(z, frei.length), 1)[0];
+    zeilen[j][i] = zeichen;
+  }
+
+  // Jede Tür muss von jeder anderen im Raum erreichbar sein (Breitensuche wie die Gegner); sonst werden die Tische weggeräumt.
+  function tuerenVerbunden(zeilen) {
+    const raum = { breite: RAUM_BREITE, hoehe: RAUM_HOEHE, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
+    const tueren = [];
+    zeilen.forEach((zeile, j) => zeile.forEach((c, i) => { if (c === "T") tueren.push({ i, j }); }));
+    return tueren.every((t) => wegZu(raum, tueren[0], t) !== null);
+  }
+
+  // Das ganze Stockwerk aus einem Zufallsstand. Liefert { definition: [{ gitter, kacheln, typ }], stand }.
+  function erzeugeStockwerk(stand) {
+    const z = zieher(stand);
+    const graph = raumgraph(z);
+    const { orte, kanten, nr, kante } = graph;
+    // Abstand jedes Raums vom Start (Räume in Türen-Schritten); der weiteste wird der Treppenraum
+    const abstand = new Map([[0, 0]]);
+    const schlange = [0];
+    for (let n = 0; n < schlange.length; n++) {
+      for (let b = 0; b < orte.length; b++) {
+        if (kanten.has(kante(schlange[n], b)) && !abstand.has(b)) { abstand.set(b, abstand.get(schlange[n]) + 1); schlange.push(b); }
+      }
+    }
+    const treppe = [...abstand.keys()].reduce((beste, k) => (abstand.get(k) > abstand.get(beste) ? k : beste), 0);
+    const definition = orte.map((ort, n) => {
+      const seiten = Object.keys(SEITEN).filter((s) => {
+        const b = nr(ort.x + SEITEN[s].di, ort.y + SEITEN[s].dj);
+        return b >= 0 && kanten.has(kante(n, b));
+      });
+      let zeilen = raumAusVorlage(z, seiten);
+      if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
+      const frei = freieKacheln(zeilen);
+      if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
+      else {
+        const anzahl = Math.min(MAX_GEGNER_PRO_RAUM, 1 + Math.floor(abstand.get(n) / 2) + zahl(z, 2)); // steigt mit dem Abstand vom Start
+        for (let k = 0; k < anzahl; k++) setzeZufaellig(z, zeilen, frei, GEGNER_ZEICHEN[zahl(z, GEGNER_ZEICHEN.length)]);
+      }
+      const gegenstaende = zahl(z, n === 0 ? 2 : 3) === 0 ? 1 : 0; // höchstens ein Gegenstand je Raum
+      for (let k = 0; k < gegenstaende; k++) setzeZufaellig(z, zeilen, frei, "g");
+      const typ = n === 0 ? "start" : n === treppe ? "treppe" : gegenstaende > 0 ? "gegenstand" : "normal";
+      return { gitter: ort, kacheln: zeilen.map((zeile) => zeile.join("")), typ };
+    });
+    return { definition, stand: z.stand };
+  }
+
+  // Die Definition des Stockwerks (ohne Spielstand), z. B. für einen Neustart.
+  function stockwerkDefinition(stockwerk) {
+    return stockwerk.raeume.map((r) => ({ gitter: r.gitter, kacheln: r.kacheln, typ: r.typ }));
+  }
+
+  // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln }, ...] | sonst zufällig aus dem Seed
   function neuesSpiel(seed, optionen) {
-    const definition = (optionen && optionen.stockwerk) || (optionen && optionen.raum
-      ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : MINI_STOCKWERK);
+    const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
+      ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
+    const erzeugt = fest ? null : erzeugeStockwerk(seed | 0);
+    const definition = fest || erzeugt.definition;
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
@@ -968,15 +1204,15 @@ const Kern = (function () {
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE }];
-    const inRaum = gegenstaendeImRaum(kacheln, seed | 0, spieler);
-    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
+    const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler);
+    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
       tick: 0,
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
       raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln, tuerenZu: gegner.length > 0 }, // Türen zu, solange Gegner leben
-      stockwerk: { aktuell: startNr, raeume },
+      stockwerk: { aktuell: startNr, raeume, zufaellig: !fest }, // zufaellig: aus dem Seed erzeugt (ein Neustart würfelt ein neues)
       spieler,
       geschosse: [],
       gegenstaende: inRaum.gegenstaende, // [{ id, typ, x, y }]
@@ -992,6 +1228,7 @@ const Kern = (function () {
 
   return {
     TICKS_PRO_SEKUNDE: 60,
+    MINI_STOCKWERK, // festes Stockwerk für Tests und Beispiele: neuesSpiel(seed, { stockwerk: Kern.MINI_STOCKWERK })
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
@@ -1010,8 +1247,9 @@ const Kern = (function () {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
         if (zustand.sperre > 0 || !bestaetigt(eingaben)) return { ...zustand, sperre };
-        // neuer Run: gleiches Stockwerk, neuer Zufallsstand, sofort im Spiel
-        return neuesSpiel(naechsterZufall(zustand.zufall), { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel" });
+        // neuer Run: neuer Zufallsstand, sofort im Spiel
+        // (ein erzeugtes Stockwerk wird neu erzeugt, ein vorgegebenes bleibt)
+        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel" } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel" });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
