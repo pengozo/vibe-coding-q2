@@ -70,3 +70,4 @@ Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich ei
 |---|---|---|---|---|
 | 17.12. | 16 von 22 | 410 | 19 | > 70 |
 | 17.12. abends | 18 von 24 | 450 | 25 | > 80 |
+| 17.12. spät | 21 von 24 | 515 | 25 | > 90 |

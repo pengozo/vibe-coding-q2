@@ -374,7 +374,10 @@ const Zeichnen = {
     const umriss = "drop-shadow(1px 0 0 #101018) drop-shadow(-1px 0 0 #101018) drop-shadow(0 1px 0 #101018) drop-shadow(0 -1px 0 #101018)";
     const toenung = e.phase === "pausenklingel" ? "hue-rotate(-40deg) saturate(1.8) " : ""; // dritte Phase des Endgegners: rötlich getönt
     const schutz = e.schutz > 0 ? "drop-shadow(0 0 6px #ffd84a) drop-shadow(0 0 14px #ffc400) brightness(1.25) " : ""; // Schutzpause: goldenes Leuchten
-    ctx.filter = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0 ? "brightness(0) invert(1) " + umriss : schutz + toenung + umriss; // Treffer: weiß; sonst dunkler Umriss
+    const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
+    // Treffer: weiße Fläche. Beim Endgegner (Dauerbeschuss, er blinkt fast immer) nur heller mit weißem Umriss: die Phasenfarbe bleibt erkennbar.
+    const umrissHell = "drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)";
+    ctx.filter = blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (!this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) {
       ctx.fillStyle = typ.farbe;
@@ -451,41 +454,58 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Lebensbalken des Endgegners: unten mittig über der untersten Wand (oben liegen Tür, Meldung und Stockwerk-Anzeige), mit Namen
-  // und Phase. Farbe je Phase (gelb, rot, violett), Marken bei den Phasengrenzen (50 % und 25 %); in der Schutzpause goldener Rahmen.
+  // Lebensbalken des Endgegners: in der untersten Randwand (dem niedrigen Sockel unter dem Spielfeld), also über keiner Bodenkachel:
+  // Figur, Glocke und Geschosse bleiben sichtbar, und oben bleiben Tür, Meldung, Herzen und Mini-Karte frei. Eine Zeile:
+  // links Name und Phase, rechts der Balken. Farbe je Phase (gelb, rot, violett), Marken bei den Phasengrenzen (50 % und 25 %);
+  // in der Schutzpause goldener Rahmen. Steht in der untersten Wand eine Tür oder der Ausgang, weicht er auf die breiteste freie Strecke aus.
   PHASEN_ANZEIGE: { ruhig: { name: "", farbe: "#e0a82e" }, alarm: { name: "Alarm", farbe: "#e03c3c" }, pausenklingel: { name: "Pausenklingel", farbe: "#b45ae0" } },
   endgegnerBalken(ctx, zustand) {
     const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
     if (!g) return;
     const typ = Kern.GEGNERTYPEN[g.typ];
     const gr = this.groesse(zustand.raum);
-    const breite = Math.min(520, gr.breite * 0.4);
-    const x = (gr.breite - breite) / 2;
-    const y = gr.hoehe - this.SOCKEL_OBEN - this.SOCKEL_VORN - 46 - 6 + 4; // Kasten (46 hoch) endet 6 px über dem Sockel
+    const sockel = this.SOCKEL_OBEN + this.SOCKEL_VORN;
+    const kasten = sockel - 4; // Höhe des Kastens: passt in den Sockel
+    const y = gr.hoehe - sockel + 2;
     const anteil = Math.max(0, Math.min(1, g.leben / typ.leben));
     const anzeige = this.PHASEN_ANZEIGE[g.phase] || this.PHASEN_ANZEIGE.ruhig;
     const geschuetzt = g.schutz > 0;
+    const text = typ.name + (anzeige.name ? " – " + anzeige.name : "") + (geschuetzt ? " (geschützt)" : "");
     ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.65)";
-    ctx.fillRect(x - 4, y - 4, breite + 8, 46);
-    ctx.fillStyle = "#ffffff";
     ctx.font = "bold 16px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.fillText(typ.name + (anzeige.name ? " – " + anzeige.name : "") + (geschuetzt ? " (geschützt)" : ""), x + breite / 2, y);
+    const textBreite = Math.max(ctx.measureText(text).width, ctx.measureText(typ.name + " – Pausenklingel (geschützt)").width); // feste Breite: der Balken springt nicht
+    // freie Strecke der untersten Wand (ohne Türen und Ausgang)
+    const unten = zustand.raum.kacheln[zustand.raum.hoehe - 1];
+    let beste = { von: 0, bis: 0 };
+    for (let i = 0, von = 0; i <= unten.length; i++) {
+      if (i === unten.length || "TXt".includes(unten[i])) { if (i - von > beste.bis - beste.von) beste = { von, bis: i }; von = i + 1; }
+    }
+    const frei = (beste.bis - beste.von) * this.KACHEL_B - 24;
+    const balken = Math.max(100, Math.min(300, frei - textBreite - 28));
+    const gesamt = textBreite + 28 + balken;
+    const mitte = ((beste.von + beste.bis) / 2) * this.KACHEL_B;
+    const x0 = Math.max(4, Math.min(gr.breite - gesamt - 4, mitte - gesamt / 2));
+    ctx.fillStyle = "rgba(0,0,0,0.75)";
+    ctx.fillRect(x0 - 8, y, gesamt + 16, kasten);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x0, y + kasten / 2 + 1);
+    const bx = x0 + textBreite + 28;
+    const by = y + (kasten - 14) / 2;
     ctx.fillStyle = "#3a1c1c";
-    ctx.fillRect(x, y + 22, breite, 14);
+    ctx.fillRect(bx, by, balken, 14);
     ctx.fillStyle = geschuetzt ? "#ffd84a" : anzeige.farbe;
-    ctx.fillRect(x, y + 22, breite * anteil, 14);
+    ctx.fillRect(bx, by, balken * anteil, 14);
     ctx.strokeStyle = geschuetzt ? "#ffd84a" : "#ffffff";
     ctx.lineWidth = geschuetzt ? 3 : 2;
-    ctx.strokeRect(x, y + 22, breite, 14);
+    ctx.strokeRect(bx, by, balken, 14);
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
     for (const grenze of [typ.alarmUnter, typ.pausenklingelUnter]) { // Marken: ab hier die nächste Phase
       ctx.beginPath();
-      ctx.moveTo(x + breite * grenze, y + 20);
-      ctx.lineTo(x + breite * grenze, y + 38);
+      ctx.moveTo(bx + balken * grenze, by - 2);
+      ctx.lineTo(bx + balken * grenze, by + 16);
       ctx.stroke();
     }
     ctx.restore();
@@ -535,6 +555,36 @@ const Zeichnen = {
     }
   },
 
+  // Eigene Ersatzbilder für Dinge, die kein eigenes Bild haben (sie teilten sich eins mit einem anderen Ding: Pausenbrot = Apfel,
+  // Zirkel = Lineal, Radiergummi = Schild, Taschenrechner = Papierflieger). Gezeichnet im 16×16-Raster, Pixel für Pixel vergrößert.
+  // Gibt es später ein eigenes Bild, hier den Eintrag löschen und das Bild in `Bilder` eintragen.
+  ERSATZ_BILDER: {
+    pausenbrot(r) { // Brot mit Schnitten
+      r("#4a2c12", 1, 4, 14, 9); r("#d9a050", 2, 5, 12, 7); r("#b8742c", 2, 5, 12, 3);
+      for (const x of [4, 7, 10]) r("#f3d9a0", x, 6, 2, 3);
+    },
+    zirkel(r) { // zwei Schenkel mit Gelenk, ein Schenkel mit Spitze, einer mit Mine
+      for (let k = 0; k < 11; k++) { const d = Math.floor(k * 0.45); r("#333845", 6 - d, 4 + k, 4, 1); r("#333845", 8 + d, 4 + k, 4, 1); }
+      for (let k = 0; k < 11; k++) { const d = Math.floor(k * 0.45); r("#d4d8e4", 7 - d, 4 + k, 2, 1); r("#d4d8e4", 9 + d, 4 + k, 2, 1); }
+      r("#333845", 6, 0, 4, 5); r("#e8c24a", 7, 1, 2, 3); r("#e07b2c", 12, 13, 2, 2); r("#333845", 1, 14, 2, 1);
+    },
+    radiergummi(r) { // rosa Block mit blauer Hülse
+      r("#4a2430", 1, 4, 14, 9); r("#f09ab4", 2, 5, 7, 7); r("#3b6fc4", 9, 5, 5, 7); r("#ffffff", 3, 6, 3, 1); r("#c06484", 2, 11, 7, 1);
+    },
+    taschenrechner(r) { // Gerät mit Anzeige und Tasten
+      r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
+      for (const y of [8, 11]) for (const x of [4, 7, 10]) r("#d8dae0", x, y, 2, 2);
+    },
+  },
+  // Zeichnet das Ersatzbild zum Typ (oben links bei (x, y), Kantenlänge gr px); false, wenn es keins gibt.
+  ersatzBild(ctx, typ, x, y, gr) {
+    const bild = this.ERSATZ_BILDER[typ];
+    if (!bild) return false;
+    const k = gr / 16;
+    bild((farbe, i, j, b, h) => { ctx.fillStyle = farbe; ctx.fillRect(Math.round(x + i * k), Math.round(y + j * k), Math.round(b * k), Math.round(h * k)); });
+    return true;
+  },
+
   // Gegenstand: Schatten am Boden, das Bild (16×16, Mitte = Position) schwebt leicht auf und ab.
   // Ohne Bild: Raute in der Farbe des Gegenstands.
   gegenstand(ctx, d) {
@@ -547,6 +597,7 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y, 12 - schweben, (12 - schweben) * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
     const gr = 16 * this.SKALIERUNG;
+    if (this.ersatzBild(ctx, d.typ, p.x - gr / 2, p.y - hoehe - gr / 2, gr)) return;
     if (this.bild(ctx, typ.bild.split("/")[1], p.x - gr / 2, p.y - hoehe - gr / 2)) return;
     ctx.fillStyle = typ.farbe;
     ctx.strokeStyle = "#ffffff";
@@ -815,7 +866,8 @@ const Zeichnen = {
       ctx.stroke();
       const bild = Bilder.holen(d.bild.split("/")[1]);
       const gr = 64; // 16×16-Bild in vierfacher Größe
-      if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 36, gr, gr);
+      if (this.ersatzBild(ctx, typ, Math.round(mx - gr / 2), r.y + 36, gr)) { /* eigenes Ersatzbild */ }
+      else if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 36, gr, gr);
       else {
         ctx.fillStyle = d.farbe;
         ctx.beginPath();
@@ -846,8 +898,9 @@ const Zeichnen = {
     return String(Math.floor(sekunden / 60)).padStart(2, "0") + ":" + String(sekunden % 60).padStart(2, "0");
   },
 
-  // Meldung über dem Spiel: das Bild halbtransparent abdunkeln und Text mittig schreiben.
+  // Meldung über dem Spiel: das Bild abdunkeln und Text mittig schreiben.
   // Phase titel: Titel, Untertitel, Hinweis; pause: "Pause"; vorbei: "Run vorbei" und Hinweis; sieg: "Schulschluss!" mit Zeit und besiegten Gegnern.
+  // Auf Titel, vorbei und sieg folgt die Übersicht der Freischaltungen; dort dunkelt der Hintergrund stärker ab, damit nichts durchscheint.
   // huelle (optional): { frageZuruecksetzen } – die Hülle fragt gerade, ob alle Freischaltungen gelöscht werden sollen.
   zeichneMeldung(ctx, zustand, huelle) {
     // Auf dem Tablet heißt es „Tippen“, am Rechner „Klicken oder Enter“
@@ -858,25 +911,28 @@ const Zeichnen = {
       pause: [["Pause", 48]],
       // Der Hinweis erscheint erst, wenn die kurze Sperre nach dem Tod vorbei ist
       vorbei: zustand.sperre > 0 ? [["Run vorbei", 56]] : [["Run vorbei", 56], [los + ": neuer Versuch", 24]],
-      // Sieg: Zeit als mm:ss (aus den Ticks) und Zahl der besiegten Gegner
-      sieg: [["Schulschluss!", 72], ["Geschafft: Du bist raus aus der Schule", 26],
-             ["Zeit: " + this.zeitText(zustand.statistik.ticks), 40], ["Besiegte Gegner: " + zustand.statistik.besiegt, 40]]
+      // Sieg: Zeit als mm:ss (aus den Ticks) und Zahl der besiegten Gegner in einer Zeile
+      sieg: [["Schulschluss!", 64], ["Geschafft: Du bist raus aus der Schule", 26],
+             ["Zeit: " + this.zeitText(zustand.statistik.ticks) + "   Besiegte Gegner: " + zustand.statistik.besiegt, 34]]
              .concat(zustand.sperre > 0 ? [] : [[los + ": neuer Run", 24]]),
     }[zustand.phase];
     if (!zeilen) return;
+    const mitUebersicht = zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg";
     // Run-Ende: neue Freischaltungen einblenden (Namen aus der Tabelle)
     const neuNamen = (zustand.neuFreigeschaltet || []).map((t) => (Kern.FREISCHALTBAR.find((f) => f.typ === t) || { name: t }).name);
     const neuZeile = neuNamen.length > 0 && (zustand.phase === "vorbei" || zustand.phase === "sieg") ? "Neu freigeschaltet: " + neuNamen.join(", ") : null;
-    if (neuZeile) zeilen.splice(zustand.phase === "sieg" ? 2 : 1, 0, [neuZeile, 30]);
+    if (neuZeile) zeilen.splice(zustand.phase === "sieg" ? 2 : 1, 0, [neuZeile, 28]);
     const g = this.groesse(zustand.raum);
     ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillStyle = mitUebersicht ? "rgba(8,10,16,0.93)" : "rgba(0,0,0,0.5)";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const gesamt = zeilen.reduce((summe, z) => summe + z[1] * 1.6, 0);
-    let y = zustand.phase === "titel" ? 28 : g.hoehe / 2 - gesamt / 2; // auf dem Titel: oben, darunter die Übersicht
+    const mitHinweis = zustand.phase === "titel"; // Zurücksetzen gibt es nur auf dem Titel
+    const hoeheUebersicht = mitUebersicht ? 14 + this.uebersichtHoehe(mitHinweis) : 0;
+    let y = zustand.phase === "titel" ? 28 : Math.max(14, (g.hoehe - gesamt - hoeheUebersicht) / 2); // Titel: oben; sonst Text und Übersicht zusammen mittig
     for (const [text, groesse] of zeilen) {
       y += groesse * 0.8;
       ctx.font = "bold " + groesse + "px sans-serif";
@@ -884,13 +940,21 @@ const Zeichnen = {
       ctx.fillText(text, g.breite / 2, y);
       y += groesse * 0.8;
     }
-    if (zustand.phase === "titel") this.freischaltungsUebersicht(ctx, zustand, huelle, y + 14, g, touch);
+    if (mitUebersicht) this.freischaltungsUebersicht(ctx, zustand, huelle, y + 14, g, touch, mitHinweis);
     ctx.restore();
   },
 
-  // Titelbildschirm: was ist freigeschaltet (Name), was fehlt noch (Name und Bedingung), und der Hinweis zum Zurücksetzen.
-  freischaltungsUebersicht(ctx, zustand, huelle, y, g, touch) {
-    const frei = zustand.freigeschaltet || [];
+  // Höhe der Übersicht in px (Überschrift, je Freischaltung eine Zeile, bei mitHinweis die Zeile zum Zurücksetzen).
+  uebersichtHoehe(mitHinweis) {
+    return 46 + 30 * Kern.FREISCHALTBAR.length + (mitHinweis ? 32 : 0);
+  },
+
+  // Übersicht der Freischaltungen: freigeschaltet (grün, mit Wirkung aus dem Datensatz), neu in diesem Run (gelb), und was noch fehlt
+  // (grau, mit Bedingung). Zählt zusammen, was gespeichert ist und im Run neu dazukam. Mit mitHinweis (Titel) steht darunter der
+  // Hinweis zum Zurücksetzen.
+  freischaltungsUebersicht(ctx, zustand, huelle, y, g, touch, mitHinweis) {
+    const neu = zustand.neuFreigeschaltet || [];
+    const frei = (zustand.freigeschaltet || []).concat(neu.filter((t) => !(zustand.freigeschaltet || []).includes(t)));
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#cfd3dc";
@@ -900,10 +964,13 @@ const Zeichnen = {
     ctx.font = "22px sans-serif";
     for (const f of Kern.FREISCHALTBAR) {
       const offen = frei.includes(f.typ);
-      ctx.fillStyle = offen ? "#7be08a" : "#9aa1b0";
-      ctx.fillText(offen ? "\u2713 " + f.name : "\u25CB " + f.name + " \u2013 " + Kern.bedingungText(f.freischaltung), g.breite / 2, y);
+      const d = Kern.GEGENSTAENDE[f.typ] || Kern.FAEHIGKEITEN[f.typ] || {};
+      ctx.fillStyle = offen ? (neu.includes(f.typ) ? "#ffd84a" : "#7be08a") : "#9aa1b0";
+      ctx.fillText(offen ? "\u2713 " + f.name + (d.beschreibung ? " \u2013 " + d.beschreibung : "") + (neu.includes(f.typ) ? "  (neu)" : "")
+                         : "\u25CB " + f.name + " \u2013 " + Kern.bedingungText(f.freischaltung), g.breite / 2, y);
       y += 30;
     }
+    if (!mitHinweis) return;
     ctx.fillStyle = huelle && huelle.frageZuruecksetzen ? "#ff8a80" : "#9aa1b0";
     ctx.font = (huelle && huelle.frageZuruecksetzen ? "bold " : "") + "20px sans-serif";
     const hinweis = huelle && huelle.frageZuruecksetzen

@@ -32,15 +32,16 @@
     knopf.textContent = huelle.frageZuruecksetzen ? "Wirklich löschen?" : "Zurücksetzen";
   }
   window.addEventListener("keydown", (e) => {
-    if (e.code === "KeyR" && !e.repeat) zuruecksetzen();
+    if (e.code === "KeyR" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) zuruecksetzen(); // Strg+R lädt nur neu
     else if (["Enter", "NumpadEnter", "Space", "Escape"].includes(e.code)) huelle.frageZuruecksetzen = false;
   });
   if (knopf) knopf.addEventListener("click", zuruecksetzen);
 
-  // Am Ende eines Runs (Übergang nach "vorbei" oder "sieg") alles Freigeschaltete speichern.
-  const lauftAus = (z) => z.phase === "vorbei" || z.phase === "sieg";
-  function speichereBeiEnde(vorher, nachher) {
-    if (!lauftAus(vorher) && lauftAus(nachher)) Speicher.speichern(nachher.freigeschaltet.concat(nachher.neuFreigeschaltet));
+  // Sofort speichern, sobald eine Freischaltung dazukommt (nicht erst am Run-Ende): Wird das Fenster mitten im Run geschlossen,
+  // bleibt sie erhalten. Der Speicher vereinigt mit dem schon Gespeicherten (siehe Speicher.speichern).
+  function speichereNeues(vorher, nachher) {
+    const n = (nachher.neuFreigeschaltet || []).length;
+    if (n > (vorher.neuFreigeschaltet || []).length) Speicher.speichern(nachher.freigeschaltet.concat(nachher.neuFreigeschaltet));
   }
 
   let letzteZeit = null;
@@ -55,7 +56,7 @@
     while (rest >= TICK_MS && ticks < MAX_TICKS_PRO_FRAME) {
       const vorher = zustand;
       zustand = Kern.tick(zustand, eingaben(zustand));
-      speichereBeiEnde(vorher, zustand);
+      speichereNeues(vorher, zustand);
       rest -= TICK_MS;
       ticks++;
     }
