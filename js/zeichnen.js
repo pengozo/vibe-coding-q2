@@ -870,6 +870,11 @@ const Zeichnen = {
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 44px sans-serif";
       ctx.fillText("Mitspieler wählt noch …", g.breite / 2, g.hoehe / 2);
+      const rest = Kern.wahlRest(zustand);
+      if (rest !== null) {
+        ctx.font = "28px sans-serif";
+        ctx.fillText("Noch " + rest + " s, dann wird automatisch gewählt", g.breite / 2, g.hoehe / 2 + 50);
+      }
       ctx.restore();
       return;
     }
@@ -884,7 +889,8 @@ const Zeichnen = {
     ctx.font = "bold 44px sans-serif";
     ctx.fillText("Stufe " + zustand.spieler[nr].stufe + "!", g.breite / 2, karten[0].y - 70);
     ctx.font = "24px sans-serif";
-    ctx.fillText(touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick", g.breite / 2, karten[0].y - 28);
+    const rest = Kern.wahlRest(zustand); // nur im Koop (Zeitlimit)
+    ctx.fillText((touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick") + (rest !== null ? "  \u2013  noch " + rest + " s" : ""), g.breite / 2, karten[0].y - 28);
     karte.forEach((typ, k) => {
       const d = Kern.FAEHIGKEITEN[typ];
       const r = karten[k];
@@ -952,7 +958,8 @@ const Zeichnen = {
     if (!zeilen) return;
     const mitUebersicht = zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg";
     // Run-Ende: neue Freischaltungen einblenden (Namen aus der Tabelle)
-    const neuNamen = (zustand.neuFreigeschaltet || []).map((t) => (Kern.FREISCHALTBAR.find((f) => f.typ === t) || { name: t }).name);
+    // Im Koop nur, was für mich wirklich neu ist (nicht das, was ich selbst schon hatte): `huelle.eigene` sind meine gespeicherten Freischaltungen.
+    const neuNamen = this.neuListe(zustand, huelle).map((t) => (Kern.FREISCHALTBAR.find((f) => f.typ === t) || { name: t }).name);
     const neuZeile = neuNamen.length > 0 && (zustand.phase === "vorbei" || zustand.phase === "sieg") ? "Neu freigeschaltet: " + neuNamen.join(", ") : null;
     if (neuZeile) zeilen.splice(zustand.phase === "sieg" ? 2 : 1, 0, [neuZeile, 28]);
     const g = this.groesse(zustand.raum);
@@ -982,12 +989,17 @@ const Zeichnen = {
     return 46 + 30 * Kern.FREISCHALTBAR.length + (mitHinweis ? 32 : 0);
   },
 
+  // Neu freigeschaltete Typen für diesen Rechner: ohne Hülle (Tests) alle, sonst ohne die eigenen (Kern.neuFuerMich).
+  neuListe(zustand, huelle) {
+    return huelle && huelle.eigene ? Kern.neuFuerMich(huelle.eigene, zustand) : zustand.neuFreigeschaltet || [];
+  },
+
   // Übersicht der Freischaltungen: freigeschaltet (grün, mit Wirkung aus dem Datensatz), neu in diesem Run (gelb), und was noch fehlt
   // (grau, mit Bedingung). Zählt zusammen, was gespeichert ist und im Run neu dazukam. Mit mitHinweis (Titel) steht darunter der
   // Hinweis zum Zurücksetzen.
   freischaltungsUebersicht(ctx, zustand, huelle, y, g, touch, mitHinweis) {
-    const neu = zustand.neuFreigeschaltet || [];
-    const frei = (zustand.freigeschaltet || []).concat(neu.filter((t) => !(zustand.freigeschaltet || []).includes(t)));
+    const neu = this.neuListe(zustand, huelle);
+    const frei = (zustand.freigeschaltet || []).concat((zustand.neuFreigeschaltet || []).filter((t) => !(zustand.freigeschaltet || []).includes(t)));
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#cfd3dc";

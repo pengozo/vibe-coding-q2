@@ -287,7 +287,7 @@ test("Wenn die zweite Figur aufsteigt, dann zählt nur ihre Wahl (Koop: auswahl 
   assert.equal(z.phase, "levelup");
   assert.equal(z.auswahl[0], null);
   assert.deepEqual(z.gewaehlt, [true, false]);
-  assert.deepEqual(Kern.tick(z, [{ wahl: 0 }, {}]), z, "die Wahl der anderen Figur zählt nicht");
+  assert.deepEqual(Kern.tick(z, [{ wahl: 0 }, {}]), { ...z, wahlTicks: z.wahlTicks + 1 }, "die Wahl der anderen Figur zählt nicht (nur die Uhr der Wahlphase läuft)");
   const ende = Kern.tick(z, [{ wahl: 0 }, { wahl: 2 }]);
   assert.equal(ende.phase, "spiel");
   assert.deepEqual(ende.spieler[1].gesammelt, { [z.auswahl[1][2]]: 1 });

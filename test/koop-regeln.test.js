@@ -262,3 +262,202 @@ test("Wenn die Koop-Wahlphase gespielt wird, dann ist der Zustand reines JSON, u
   assert.deepEqual(a, b);
   assert.deepEqual(JSON.parse(JSON.stringify(a)), a);
 });
+
+// ===== Nacharbeiten (#20): Geist und Heilkarte, Zeitlimit, Unverwundbarkeit, neu freigeschaltet, Lücken =====
+
+const ohneKarten = (z, nr, ausser) => mit(z, nr, { gesammelt: Object.fromEntries(Object.entries(Kern.FAEHIGKEITEN).filter(([t]) => t !== ausser).map(([t, d]) => [t, d.maxStufe])) });
+const anzahlKarten = (s) => Object.values(s.gesammelt).reduce((a, b) => a + b, 0);
+const wahlphase = (nr1Geist = false) => {
+  const z = reif(reif(zwei(), 0), 1);
+  return Kern.tick(nr1Geist ? mit(z, 1, { herzen: 0 }) : z, [{}, {}]);
+};
+const warte = (z, n, eingaben = [{}, {}]) => { for (let k = 0; k < n; k++) z = Kern.tick(z, eingaben); return z; };
+
+test("Wenn ein Geist beim Level-up eine Karte mit Herzen wählt, dann steigt herzenMax, aber er bleibt bei 0 Herzen und steht erst beim nächsten Raum auf", () => {
+  const basis = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, stockwerk: ZWEI_RAEUME });
+  const start = Kern.tick(mit(reif(reif(basis, 0), 1), 1, { herzen: 0 }), [{}, {}]);
+  assert.equal(start.phase, "levelup");
+  const mitHerz = { ...start, auswahl: [start.auswahl[0], ["ausdauer", "spurt", "schnellwurf"]] };
+  const neu = Kern.tick(mitHerz, [{ wahl: 0 }, { wahl: 0 }]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.spieler[1].herzenMax, start.spieler[1].herzenMax + 1);
+  assert.equal(neu.spieler[1].herzen, 0, "weiter Geist");
+  assert.equal(warte(neu, 30).spieler[1].herzen, 0, "bleibt Geist, bis ein Raum kommt");
+  const raum2 = Kern.tick(anTuer(neu), [{}, {}]);
+  assert.equal(raum2.stockwerk.aktuell, 1, "Raumwechsel");
+  assert.equal(raum2.spieler[1].herzen, Math.ceil(neu.spieler[1].herzenMax / 2), "jetzt steht er auf");
+});
+
+test("Wenn eine lebende Figur beim Level-up eine Karte mit Herzen wählt, dann bekommt sie das Herz wie bisher", () => {
+  const start = wahlphase();
+  const mitHerz = { ...start, auswahl: [["ausdauer", "spurt", "schnellwurf"], start.auswahl[1]] };
+  const neu = Kern.tick(mitHerz, [{ wahl: 0 }, { wahl: 0 }]);
+  assert.equal(neu.spieler[0].herzen, start.spieler[0].herzen + 1);
+  assert.equal(neu.spieler[0].herzenMax, start.spieler[0].herzenMax + 1);
+});
+
+// ===== Zeitlimit der Wahlphase =====
+
+test("Wenn die Wahlphase im Koop 1199 Ticks dauert, dann wartet sie noch; beim 1200. bekommt jede Figur ohne Wahl automatisch Karte 0", () => {
+  assert.equal(Kern.WAHL_ZEITLIMIT, 1200);
+  const start = wahlphase();
+  const fast = warte(start, Kern.WAHL_ZEITLIMIT - 1);
+  assert.equal(fast.phase, "levelup");
+  assert.deepEqual(fast.gewaehlt, [false, false]);
+  assert.equal(Kern.wahlRest(fast), 1, "noch eine Sekunde angezeigt");
+  const neu = Kern.tick(fast, [{}, {}]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.auswahl, null);
+  assert.equal(neu.gewaehlt, null);
+  assert.equal(neu.spieler[0].gesammelt[start.auswahl[0][0]], 1);
+  assert.equal(neu.spieler[1].gesammelt[start.auswahl[1][0]], 1);
+});
+
+test("Wenn eine Figur gewählt hat und die andere nicht, dann wird nach Ablauf nur für die andere gewählt", () => {
+  const start = wahlphase();
+  const halb = Kern.tick(start, [{ wahl: 2 }, {}]);
+  const neu = warte(halb, Kern.WAHL_ZEITLIMIT);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.spieler[0].gesammelt[start.auswahl[0][2]], 1, "ihre eigene Wahl zählt");
+  assert.equal(anzahlKarten(neu.spieler[0]), 1);
+  assert.equal(neu.spieler[1].gesammelt[start.auswahl[1][0]], 1);
+});
+
+test("Wenn die Zeit abläuft, dann bleibt ein Geist bei einer automatisch gewählten Heilkarte ein Geist", () => {
+  const start = wahlphase(true);
+  const mitHerz = { ...start, auswahl: [start.auswahl[0], ["ausdauer", "spurt", "schnellwurf"]] };
+  const neu = warte(mitHerz, Kern.WAHL_ZEITLIMIT);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.spieler[1].herzen, 0);
+});
+
+test("Wenn nach einer Wahl ein Kettenaufstieg neue Karten bringt, dann beginnt die Uhr neu", () => {
+  const z = reif(reif(zwei(), 0, Kern.schwelle(2)), 1);
+  const start = Kern.tick(z, [{}, {}]);
+  const spaet = warte(start, 1000);
+  const kette = Kern.tick(spaet, [{ wahl: 0 }, {}]);
+  assert.equal(kette.auswahl[0].length, 3, "neue Karten");
+  assert.equal(Kern.wahlRest(kette), 20, "volle 20 Sekunden");
+  const fast = warte(kette, Kern.WAHL_ZEITLIMIT - 1);
+  assert.equal(fast.phase, "levelup", "die alte Uhr wäre längst abgelaufen");
+  assert.equal(Kern.tick(fast, [{}, {}]).phase, "spiel");
+});
+
+test("Wenn eine Karte automatisch gewählt wird und ein Kettenaufstieg folgt, dann gibt es neue Karten und die Uhr beginnt neu", () => {
+  const start = Kern.tick(reif(reif(zwei(), 0, Kern.schwelle(2)), 1), [{}, {}]);
+  const neu = warte(start, Kern.WAHL_ZEITLIMIT);
+  assert.equal(neu.phase, "levelup");
+  assert.equal(neu.auswahl[0].length, 3);
+  assert.equal(neu.gewaehlt[0], false);
+  assert.equal(neu.gewaehlt[1], true);
+  assert.equal(Kern.wahlRest(neu), 20);
+});
+
+test("Wenn im Einzelspiel aufgestiegen wird, dann gibt es kein Zeitlimit", () => {
+  const z = Kern.neuesSpiel(1, { phase: "spiel", raum: KLEIN });
+  let s = Kern.tick(mit(z, 0, { erfahrung: Kern.schwelle(1) }), [{}]);
+  for (let k = 0; k < 2 * Kern.WAHL_ZEITLIMIT; k++) s = Kern.tick(s, [{}]);
+  assert.equal(s.phase, "levelup");
+  assert.equal(Kern.wahlRest(s), null);
+});
+
+test("Wenn keine Wahlphase läuft, dann gibt es keine Restzeit; zu Beginn der Wahl sind es 20 Sekunden", () => {
+  assert.equal(Kern.wahlRest(zwei()), null);
+  assert.equal(Kern.wahlRest(wahlphase()), 20);
+  assert.equal(Kern.wahlRest(warte(wahlphase(), 61)), 19);
+});
+
+// ===== Unverwundbar nach dem Aufstehen =====
+
+test("Wenn ein Geist beim Raumwechsel aufsteht, dann ist er genau UNVERWUNDBAR_DAUER Ticks unverwundbar, wer lebte, behält seinen Wert", () => {
+  for (const alt of [0, 17]) {
+    let z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, stockwerk: ZWEI_RAEUME });
+    z = anTuer(mit(z, 1, { herzen: 0, unverwundbar: alt }));
+    const neu = Kern.tick(z, [{}, {}]);
+    assert.equal(neu.stockwerk.aktuell, 1, "Raumwechsel");
+    assert.equal(neu.spieler[1].unverwundbar, Kern.UNVERWUNDBAR_DAUER, `vorher ${alt}`);
+    assert.equal(neu.spieler[0].unverwundbar, 0);
+  }
+});
+
+test("Wenn ein Geist über die Treppe aufsteht, dann ist er ebenfalls unverwundbar", () => {
+  let z = Kern.neuesSpiel(5, { raum: ["##########", "#S......t#", "##########"], phase: "spiel", ebene: 1, spielerAnzahl: 2 });
+  z = mit(mit(z, 0, { x: 8.5, y: 1.5 }), 1, { herzen: 0, unverwundbar: 0 });
+  assert.equal(Kern.tick(z, [{}, {}]).spieler[1].unverwundbar, Kern.UNVERWUNDBAR_DAUER);
+});
+
+// ===== Anzeige: neu freigeschaltet nur für mich =====
+
+test("Wenn neuFuerMich gefragt wird, dann bleiben nur die Typen, die ich nicht selbst schon hatte (Reihenfolge bleibt)", () => {
+  assert.deepEqual(Kern.neuFuerMich(["zirkel"], { neuFreigeschaltet: ["zirkel", "taschenrechner"] }), ["taschenrechner"]);
+  assert.deepEqual(Kern.neuFuerMich([], { neuFreigeschaltet: ["zirkel", "taschenrechner"] }), ["zirkel", "taschenrechner"]);
+  assert.deepEqual(Kern.neuFuerMich(undefined, { neuFreigeschaltet: ["zirkel"] }), ["zirkel"]);
+  assert.deepEqual(Kern.neuFuerMich(["zirkel"], { neuFreigeschaltet: [] }), []);
+  assert.deepEqual(Kern.neuFuerMich(["zirkel"], {}), []);
+});
+
+test("Wenn der Mitspieler einen Typ mitbrachte und seine Bedingung im Run erfüllt wird, dann ist er für ihn nicht neu, für mich schon", () => {
+  const f = Kern.FREISCHALTBAR.find((e) => e.freischaltung.bedingung === "stufe");
+  const koop = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, raum: KLEIN, freigeschaltet: [f.typ] });
+  const neu = Kern.tick(mit(koop, 0, { stufe: f.freischaltung.stufe }), [{}, {}]);
+  assert.deepEqual(Kern.neuFuerMich([f.typ], neu), [], "der Mitbringer kannte ihn schon");
+  assert.deepEqual(Kern.neuFuerMich([], neu), [f.typ], "ich hatte ihn noch nicht");
+});
+
+// ===== Lücken aus dem Review =====
+
+test("Wenn ein Kettenaufstieg neue Karten bietet, dann gehören freigeschaltete Fähigkeiten zum Angebot", () => {
+  let z = ohneKarten(ohneKarten(zwei({ freigeschaltet: ["taschenrechner"] }), 0, "taschenrechner"), 1, "taschenrechner");
+  z = reif(reif(z, 0, Kern.schwelle(2)), 1);
+  const start = Kern.tick(z, [{}, {}]);
+  assert.deepEqual(start.auswahl[0], ["taschenrechner"]);
+  const kette = Kern.tick(start, [{ wahl: 0 }, {}]);
+  assert.deepEqual(kette.auswahl[0], ["taschenrechner"], "im Kettenaufstieg bleibt sie im Pool (Stufe 1 von 2)");
+  assert.equal(kette.gewaehlt[0], false);
+});
+
+test("Wenn ein Kettenaufstieg Karten zieht, dann drehen sie den Zufall weiter", () => {
+  const start = Kern.tick(reif(reif(zwei(), 0, Kern.schwelle(2)), 1), [{}, {}]);
+  const kette = Kern.tick(start, [{ wahl: 0 }, {}]);
+  assert.notDeepEqual(kette.zufall, start.zufall);
+  const weiter = Kern.tick(kette, [{ wahl: 0 }, { wahl: 0 }]);
+  assert.equal(weiter.phase, "spiel");
+  assert.notDeepEqual(kette.auswahl[0], start.auswahl[0], "andere Karten aus dem weitergedrehten Zufall");
+});
+
+test("Wenn beide aufsteigen, aber keine Fähigkeit mehr wirkt, dann steigen sie ohne Wahlphase auf und das Spiel läuft weiter", () => {
+  const z = reif(reif(ohneKarten(ohneKarten(zwei(), 0), 1), 0), 1);
+  const neu = Kern.tick(z, [{}, {}]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.auswahl, null);
+  assert.equal(neu.spieler[0].stufe, 2);
+  assert.equal(neu.spieler[1].stufe, 2);
+  assert.equal(neu.gewaehlt, null, "kein Rest einer Wahl im Zustand");
+});
+
+test("Wenn ein Koop-Spiel beginnt, dann steht die Wahlphase im Zustand bereit (gewaehlt null, Uhr 0); allein gibt es beides nicht", () => {
+  const z = zwei();
+  assert.equal(z.gewaehlt, null);
+  assert.equal(z.wahlTicks, 0);
+  const allein = Kern.neuesSpiel(1, { phase: "spiel", raum: KLEIN });
+  assert.equal("gewaehlt" in allein, false);
+  assert.equal("wahlTicks" in allein, false);
+});
+
+test("Wenn mehrere Schwellen auf einmal erreicht sind und nichts wählbar ist, dann steigt jede Figur im selben Tick über alle Schwellen", () => {
+  const viel = Kern.schwelle(1) + Kern.schwelle(2);
+  const z = ohneKarten(ohneKarten(zwei(), 0), 1);
+  const neu = Kern.tick(mit(mit(z, 0, { erfahrung: viel + 1 }), 1, { erfahrung: viel }), [{}, {}]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.spieler[0].stufe, 3);
+  assert.equal(neu.spieler[0].erfahrung, 1, "der Überschuss bleibt");
+  assert.equal(neu.spieler[1].stufe, 3);
+});
+
+test("Wenn eine Figur genau im letzten Tick selbst wählt, dann zählt ihre Wahl und nicht die automatische Karte 0", () => {
+  const start = wahlphase();
+  const fast = warte(start, Kern.WAHL_ZEITLIMIT - 1);
+  const neu = Kern.tick(fast, [{ wahl: 2 }, {}]);
+  assert.equal(neu.spieler[0].gesammelt[start.auswahl[0][2]], 1);
+  assert.equal(anzahlKarten(neu.spieler[0]), 1);
+});
