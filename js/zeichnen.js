@@ -3,19 +3,29 @@ const Zeichnen = {
   KACHEL_B: 48,   // Breite einer Kachel in px
   KACHEL_H: 36,   // Höhe der Grundfläche in px
   WAND_H: 24,     // sichtbare Höhe der Vorderseite von Wänden/Hindernissen in px
+  SOCKEL_OBEN: 10,  // unterste Randwand: Höhe der Oberseite in px (niedrig, damit die Figur sichtbar bleibt)
+  SOCKEL_VORN: 8,   // unterste Randwand: Höhe der Vorderseite in px
+
+  // Maße der Figur in px (vom Fußpunkt aus nach oben)
+  KOERPER_OBEN: 24,   // Oberkante des Körpers
+  KOERPER_H: 22,      // Höhe des Körpers
+  KOERPER_RUND: 6,    // Rundung der Körper-Ecken
+  KOPF_MITTE: 30,     // Mitte des Kopfes
 
   // Farben (Schul-Look): Linoleumboden, helle Wände, Holztische
   farben: {
     boden1: "#8fa7a3", boden2: "#98b0ac", fuge: "rgba(0,0,0,0.12)",
-    wandOben: "#ece8dc", wandVorn: "#c4bda8", wandKante: "#a39b84",
-    tischOben: "#c99a62", tischVorn: "#8f6538", tischKante: "#6e4c2a",
+    wand: { oben: "#ece8dc", vorn: "#c4bda8", kante: "#a39b84" },
+    tisch: { oben: "#c99a62", vorn: "#8f6538", kante: "#6e4c2a" },
     schatten: "rgba(0,0,0,0.35)",
     koerper: "#3b6fc4", koerperRand: "#24457f", kopf: "#f0c9a0", kopfRand: "#a97b4f",
   },
 
   // Benötigte Canvas-Größe für einen Raum.
+  // Die unterste Reihe ist nur ein niedriger Sockel (siehe `block`), nicht eine volle Kachel hoch.
   groesse(raum) {
-    return { breite: raum.breite * this.KACHEL_B, hoehe: raum.hoehe * this.KACHEL_H + this.WAND_H };
+    const sockel = this.SOCKEL_OBEN + this.SOCKEL_VORN;
+    return { breite: raum.breite * this.KACHEL_B, hoehe: (raum.hoehe - 1) * this.KACHEL_H + this.WAND_H + sockel };
   },
 
   // Stellt Canvas-Größe passend zum Raum ein; scharf auch auf hochauflösenden Bildschirmen.
@@ -49,8 +59,9 @@ const Zeichnen = {
     for (let j = 0; j < raum.hoehe; j++) {
       for (let i = 0; i < raum.breite; i++) {
         const zeichen = raum.kacheln[j][i];
-        if (zeichen === "#") this.block(ctx, i, j, "wand");
-        else if (zeichen === "o") this.block(ctx, i, j, "tisch");
+        const unterste = j === raum.hoehe - 1;
+        if (zeichen === "#") this.block(ctx, i, j, "wand", unterste);
+        else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
       }
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
         this.figur(ctx, sortiert[naechster++]);
@@ -75,23 +86,23 @@ const Zeichnen = {
   },
 
   // Quader auf einer Kachel: Oberseite (um WAND_H nach oben versetzt) + Vorderseite.
-  block(ctx, i, j, art) {
-    const f = this.farben;
+  // `niedrig` (unterste Randwand): nur ein schmaler Sockel ohne Versatz, sonst verdeckt er die Figur davor.
+  block(ctx, i, j, art, niedrig) {
+    const f = this.farben[art];
     const p = this.bildschirm(i, j);
-    const oben = art === "wand" ? f.wandOben : f.tischOben;
-    const vorn = art === "wand" ? f.wandVorn : f.tischVorn;
-    const kante = art === "wand" ? f.wandKante : f.tischKante;
-    const yOben = p.y - this.WAND_H;
-    ctx.fillStyle = oben;
-    ctx.fillRect(p.x, yOben, this.KACHEL_B, this.KACHEL_H);
-    ctx.fillStyle = vorn;
-    ctx.fillRect(p.x, yOben + this.KACHEL_H, this.KACHEL_B, this.WAND_H);
-    ctx.strokeStyle = kante;
+    const hoeheOben = niedrig ? this.SOCKEL_OBEN : this.KACHEL_H;
+    const hoeheVorn = niedrig ? this.SOCKEL_VORN : this.WAND_H;
+    const yOben = niedrig ? p.y : p.y - this.WAND_H;
+    ctx.fillStyle = f.oben;
+    ctx.fillRect(p.x, yOben, this.KACHEL_B, hoeheOben);
+    ctx.fillStyle = f.vorn;
+    ctx.fillRect(p.x, yOben + hoeheOben, this.KACHEL_B, hoeheVorn);
+    ctx.strokeStyle = f.kante;
     ctx.lineWidth = 1;
-    ctx.strokeRect(p.x + 0.5, yOben + 0.5, this.KACHEL_B - 1, this.KACHEL_H + this.WAND_H - 1);
+    ctx.strokeRect(p.x + 0.5, yOben + 0.5, this.KACHEL_B - 1, hoeheOben + hoeheVorn - 1);
     ctx.beginPath(); // Kante zwischen Oberseite und Vorderseite
-    ctx.moveTo(p.x, yOben + this.KACHEL_H + 0.5);
-    ctx.lineTo(p.x + this.KACHEL_B, yOben + this.KACHEL_H + 0.5);
+    ctx.moveTo(p.x, yOben + hoeheOben + 0.5);
+    ctx.lineTo(p.x + this.KACHEL_B, yOben + hoeheOben + 0.5);
     ctx.stroke();
   },
 
@@ -110,17 +121,15 @@ const Zeichnen = {
     ctx.strokeStyle = f.koerperRand;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(p.x - rx, p.y - 24, rx * 2, 22, 6);
+    ctx.roundRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H, this.KOERPER_RUND);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = f.kopf;
     ctx.strokeStyle = f.kopfRand;
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 30, rx * 0.85, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y - this.KOPF_MITTE, rx * 0.85, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   },
 };
-
-if (typeof module !== "undefined") module.exports = Zeichnen;

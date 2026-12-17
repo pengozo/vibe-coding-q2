@@ -6,27 +6,22 @@ const Eingabe = {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false };
 
-    fenster.addEventListener("keydown", (e) => {
+    // Merkt sich für eine Spieltaste, ob sie gedrückt (true) oder losgelassen (false) ist.
+    function taste(e, wert) {
       const richtung = spieltasten[e.code];
       if (!richtung) return;
-      gedrueckt[richtung] = true;
+      gedrueckt[richtung] = wert;
       e.preventDefault();
-    });
-    fenster.addEventListener("keyup", (e) => {
-      const richtung = spieltasten[e.code];
-      if (!richtung) return;
-      gedrueckt[richtung] = false;
-      e.preventDefault();
-    });
+    }
+    fenster.addEventListener("keydown", (e) => taste(e, true));
+    fenster.addEventListener("keyup", (e) => taste(e, false));
     // Fensterwechsel: alles loslassen, sonst läuft die Figur weiter.
     fenster.addEventListener("blur", () => {
       for (const r in gedrueckt) gedrueckt[r] = false;
     });
 
     return function eingaben() {
-      return [{ oben: gedrueckt.oben, unten: gedrueckt.unten, links: gedrueckt.links, rechts: gedrueckt.rechts }];
+      return [{ ...gedrueckt }];
     };
   },
 };
-
-if (typeof module !== "undefined") module.exports = Eingabe;
