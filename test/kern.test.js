@@ -1777,3 +1777,276 @@ test("Wenn die Figur in eine Ecke zu einem Heft läuft, das schon an beiden Wän
   const g = Kern.tick(z, []).gegner[0];
   assert.ok(g.x >= 1.3 - 1e-9 && g.y >= 1.3 - 1e-9, `(${g.x}, ${g.y})`);
 });
+
+// ===== Erfahrung und Level-up (#11) =====
+// Ein Heft mit 1 Leben steht vor der Figur; ein Schlag besiegt es. Ohne Spielerfelder = Startwerte.
+function besiegeHeft(spielerFelder, zustandsFelder) {
+  const z = mitZehnLeben(3.5, 2.5, spielerFelder);
+  const start = { ...z, ...(zustandsFelder || {}), gegner: [{ ...z.gegner[0], leben: 1 }] };
+  return Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+}
+
+test("Wenn ein neues Spiel beginnt, dann hat die Figur Erfahrung 0 und Stufe 1", () => {
+  const s = spiel(SCHADENRAUM).spieler[0];
+  assert.equal(s.erfahrung, 0);
+  assert.equal(s.stufe, 1);
+});
+
+test("Wenn ein Gegner besiegt wird, dann steigt die Erfahrung um seinen Erfahrungswert", () => {
+  assert.equal(Kern.GEGNERTYPEN.vokabelheft.erfahrung, 1);
+  assert.equal(besiegeHeft().spieler[0].erfahrung, 1);
+  Kern.GEGNERTYPEN.vokabelheft.erfahrung = 2;
+  try {
+    assert.equal(besiegeHeft().spieler[0].erfahrung, 2);
+  } finally {
+    Kern.GEGNERTYPEN.vokabelheft.erfahrung = 1;
+  }
+});
+
+test("Wenn ein Gegner nur getroffen, aber nicht besiegt wird, dann bleibt die Erfahrung gleich", () => {
+  const z = mitZehnLeben(3.5, 2.5);
+  const ende = Kern.tick(z, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+  assert.equal(ende.gegner.length, 1);
+  assert.equal(ende.spieler[0].erfahrung, 0);
+});
+
+test("Wenn ein Gegnertyp keinen Erfahrungswert hat, dann zählt er 1", () => {
+  const alt = Kern.GEGNERTYPEN.vokabelheft.erfahrung;
+  delete Kern.GEGNERTYPEN.vokabelheft.erfahrung;
+  try {
+    assert.equal(besiegeHeft().spieler[0].erfahrung, 1);
+  } finally {
+    Kern.GEGNERTYPEN.vokabelheft.erfahrung = alt;
+  }
+});
+
+test("Wenn die Erfahrung die Schwelle erreicht, dann ist das Spiel in der Wahlphase mit drei verschiedenen Fähigkeiten", () => {
+  const z = besiegeHeft({ erfahrung: 2 }); // Stufe 1 braucht 3
+  assert.equal(z.phase, "levelup");
+  assert.equal(z.auswahl.length, 3);
+  assert.equal(new Set(z.auswahl).size, 3);
+  for (const typ of z.auswahl) assert.ok(typ in Kern.FAEHIGKEITEN, typ);
+});
+
+test("Wenn die Erfahrung unter der Schwelle bleibt, dann läuft das Spiel weiter und es gibt keine Auswahl", () => {
+  const z = besiegeHeft({ erfahrung: 1 });
+  assert.equal(z.phase, "spiel");
+  assert.equal(z.auswahl, null);
+});
+
+test("Wenn die Stufe steigt, dann zählt der Überschuss weiter und die nächste Schwelle ist höher (Stufe n braucht 2n+1)", () => {
+  let z = besiegeHeft({ erfahrung: 3 }); // 3 + 1 = 4; Schwelle 3, Rest 1
+  assert.equal(z.spieler[0].stufe, 2);
+  assert.equal(z.spieler[0].erfahrung, 1);
+  // Stufe 2 braucht 5: mit 3 + 1 reicht es noch nicht, mit 4 + 1 schon
+  assert.equal(besiegeHeft({ stufe: 2, erfahrung: 3 }).phase, "spiel");
+  assert.equal(besiegeHeft({ stufe: 2, erfahrung: 4 }).phase, "levelup");
+});
+
+// Ein Zustand in der Wahlphase (Figur kurz vorm Aufstieg, Heft besiegt), samt laufendem Gegner und Geschoss zum Einfrieren
+function inWahlphase(spielerFelder, zufall) {
+  const z = besiegeHeft({ erfahrung: 2, ...(spielerFelder || {}) }, { zufall: zufall ?? 7 });
+  assert.equal(z.phase, "levelup");
+  return z;
+}
+const WAHL = (n) => [{ wahl: n }];
+
+test("Wenn das Spiel in der Wahlphase ist, dann ändert tick keine Positionen und nicht den Tickzähler", () => {
+  let z = inWahlphase();
+  z = { ...z, gegner: [{ id: 3, typ: "vokabelheft", x: 8.5, y: 2.5, leben: 3, blinken: 0 }],
+        geschosse: [{ x: 5, y: 2.5, vx: 0.25, vy: 0, radius: 0.12, schaden: 1 }] };
+  const ende = ticks(z, [{ rechts: true, werfen: true, schlagen: true, ziel: { x: 8, y: 2.5 }, pause: true }], 30);
+  assert.deepEqual(ende, z);
+});
+
+test("Wenn in der Wahlphase Esc gedrückt wird, dann bleibt es bei der Wahlphase", () => {
+  const z = inWahlphase();
+  assert.equal(Kern.tick(z, [{ pause: true }]).phase, "levelup");
+});
+
+test("Wenn der Spieler Fähigkeit 2 wählt, dann ist sie angewendet und das Spiel läuft weiter", () => {
+  const z = inWahlphase({ tempo: 0.08, herzenMax: 3, herzen: 3 });
+  const typ = z.auswahl[1];
+  const vorher = z.spieler[0];
+  const ende = Kern.tick(z, WAHL(1));
+  assert.equal(ende.phase, "spiel");
+  assert.equal(ende.auswahl, null);
+  assert.equal(ende.spieler[0].gesammelt[typ], 1);
+  const wirkung = Kern.FAEHIGKEITEN[typ].wirkung;
+  for (const feld in wirkung) if (feld !== "herzen") assert.ok(Math.abs(ende.spieler[0][feld] - (vorher[feld] + wirkung[feld])) < 1e-9, feld);
+});
+
+test("Wenn die Wahl 0, 1 oder 2 getroffen wird, dann wirkt genau die gewählte Fähigkeit", () => {
+  const z = inWahlphase();
+  for (const n of [0, 1, 2]) {
+    const ende = Kern.tick(z, WAHL(n));
+    assert.deepEqual(ende.spieler[0].gesammelt, { [z.auswahl[n]]: 1 });
+  }
+});
+
+test("Wenn in der Wahlphase keine oder eine ungültige Wahl kommt, dann bleibt alles, wie es ist", () => {
+  const z = inWahlphase();
+  for (const e of [[], undefined, [{}], [{ wahl: 3 }], [{ wahl: -1 }], [{ wahl: 1.5 }], [{ wahl: "1" }], [{ werfen: true }]]) {
+    assert.deepEqual(Kern.tick(z, e), z);
+  }
+});
+
+test("Wenn dieselbe Lage zweimal entsteht, dann ist die Auswahl dieselbe; bei anderem Zufall ist sie (meist) anders", () => {
+  assert.deepEqual(inWahlphase({}, 7).auswahl, inWahlphase({}, 7).auswahl);
+  const verschieden = new Set();
+  for (let seed = 1; seed <= 40; seed++) verschieden.add(inWahlphase({}, seed).auswahl.join());
+  assert.ok(verschieden.size > 5, `${verschieden.size}`);
+});
+
+test("Wenn viele Auswahlen entstehen, dann kommt jede Fähigkeit vor und keine doppelt in einer Auswahl", () => {
+  const vorgekommen = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
+    const a = inWahlphase({}, seed).auswahl;
+    assert.equal(new Set(a).size, 3);
+    a.forEach((t) => vorgekommen.add(t));
+  }
+  assert.deepEqual([...vorgekommen].sort(), Object.keys(Kern.FAEHIGKEITEN).sort());
+});
+
+test("Wenn eine Fähigkeit ihre maximale Stufe hat, dann wird sie nicht mehr angeboten", () => {
+  const alle = Object.keys(Kern.FAEHIGKEITEN);
+  const voll = Object.fromEntries(alle.map((t) => [t, Kern.FAEHIGKEITEN[t].maxStufe]));
+  const ohneSpurt = { ...voll };
+  delete ohneSpurt.spurt;
+  delete ohneSpurt.schnellwurf;
+  delete ohneSpurt.ausdauer;
+  for (let seed = 1; seed <= 40; seed++) {
+    const a = inWahlphase({ gesammelt: ohneSpurt }, seed).auswahl;
+    assert.deepEqual([...a].sort(), ["ausdauer", "schnellwurf", "spurt"]);
+    const b = inWahlphase({ gesammelt: { spurt: 3 } }, seed).auswahl;
+    assert.ok(!b.includes("spurt"));
+  }
+});
+
+test("Wenn weniger als drei Fähigkeiten noch wirken können, dann werden nur diese angeboten", () => {
+  const voll = Object.fromEntries(Object.keys(Kern.FAEHIGKEITEN).map((t) => [t, Kern.FAEHIGKEITEN[t].maxStufe]));
+  delete voll.spurt;
+  delete voll.ausdauer;
+  assert.deepEqual(inWahlphase({ gesammelt: voll }).auswahl.slice().sort(), ["ausdauer", "spurt"]);
+});
+
+test("Wenn alle Fähigkeiten voll ausgebaut sind, dann steigt die Stufe ohne Wahlphase", () => {
+  const voll = Object.fromEntries(Object.keys(Kern.FAEHIGKEITEN).map((t) => [t, Kern.FAEHIGKEITEN[t].maxStufe]));
+  const z = besiegeHeft({ erfahrung: 2, gesammelt: voll });
+  assert.equal(z.phase, "spiel");
+  assert.equal(z.spieler[0].stufe, 2);
+});
+
+test("Wenn eine Fähigkeit ihre Stufen erreicht, dann zählt gesammelt mit und die Wirkung addiert sich", () => {
+  let z = inWahlphase({ gesammelt: { schnellwurf: 1 }, abklingWurf: 16 }, 1);
+  const n = z.auswahl.indexOf("schnellwurf");
+  if (n >= 0) {
+    const ende = Kern.tick(z, WAHL(n));
+    assert.equal(ende.spieler[0].gesammelt.schnellwurf, 2);
+    assert.equal(ende.spieler[0].abklingWurf, 12);
+  }
+});
+
+test("Wenn zwei Aufstiege anstehen, dann wird nacheinander gewählt und danach läuft das Spiel", () => {
+  // 2 + 1 = 3 Erfahrung bei Stufe 1 (Schwelle 3) → Rest 0 ... daher mehr Erfahrung vorgeben: 7 + 1 = 8 → Stufe 2 (Rest 5) → Stufe 3 (Rest 0)
+  let z = besiegeHeft({ erfahrung: 7 }, { zufall: 5 });
+  assert.equal(z.phase, "levelup");
+  assert.equal(z.spieler[0].stufe, 2);
+  const erste = z.auswahl;
+  z = Kern.tick(z, WAHL(0));
+  assert.equal(z.phase, "levelup", "zweite Wahl steht an");
+  assert.equal(z.spieler[0].stufe, 3);
+  assert.equal(z.spieler[0].erfahrung, 0);
+  assert.equal(z.auswahl.length, 3);
+  assert.notDeepEqual(z.auswahl, erste);
+  z = Kern.tick(z, WAHL(2));
+  assert.equal(z.phase, "spiel");
+  assert.equal(Object.values(z.spieler[0].gesammelt).reduce((a, b) => a + b, 0), 2);
+});
+
+test("Wenn die Wahl im selben Tick wiederholt gedrückt wird, dann zählt sie nur einmal pro Aufstieg", () => {
+  const z = Kern.tick(inWahlphase(), WAHL(0));
+  assert.equal(z.phase, "spiel");
+  assert.equal(Kern.tick(z, WAHL(0)).spieler[0].gesammelt[Object.keys(z.spieler[0].gesammelt)[0]], 1);
+});
+
+test("Wenn ohne Fähigkeit geworfen wird, dann ist die Wurf-Abklingzeit unverändert 20 Ticks", () => {
+  let z = spiel(TESTRAUM);
+  const wurf = [{ werfen: true, ziel: { x: 8, y: 3.5 } }];
+  z = Kern.tick(z, wurf);
+  assert.equal(z.geschosse.length, 1);
+  assert.equal(z.spieler[0].abklingWurf, 20);
+  assert.equal(z.spieler[0].abklingzeitWurf, 20);
+  z = ticks(z, wurf, 19);
+  assert.equal(z.spieler[0].abklingzeitWurf, 1);
+});
+
+test("Wenn Schnellwurf gewählt ist, dann ist die Abklingzeit zwischen zwei Würfen kürzer", () => {
+  let z = spiel(TESTRAUM);
+  z = { ...z, spieler: [{ ...z.spieler[0], abklingWurf: 8 }] };
+  z = Kern.tick(z, [{ werfen: true, ziel: { x: 8, y: 3.5 } }]);
+  assert.equal(z.spieler[0].abklingzeitWurf, 8);
+});
+
+test("Wenn Kräftiger Schlag gewählt wird, dann macht der nächste Schlag mehr Schaden", () => {
+  const z = inWahlphase({}, 1);
+  const gewaehlt = { ...z, auswahl: ["kraftschlag", ...z.auswahl.slice(1)] };
+  const spiel2 = Kern.tick(gewaehlt, WAHL(0));
+  const gegner = [{ id: 0, typ: "vokabelheft", x: 3.5, y: 2.5, leben: 10, blinken: 0 }];
+  const frei = { ...spiel2.spieler[0], abklingzeitSchlag: 0, schlag: null }; // der Schlag, der das Heft besiegte, ist vorbei
+  const ende = Kern.tick({ ...spiel2, spieler: [frei], gegner }, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+  assert.equal(ende.gegner[0].leben, 10 - 3);
+});
+
+test("Wenn ein neuer Run beginnt, dann sind Erfahrung, Stufe und Auswahl zurückgesetzt", () => {
+  const z = besiegeHeft({ erfahrung: 2 });
+  const tot = { ...z, phase: "vorbei", sperre: 0, spieler: [{ ...z.spieler[0], herzen: 0 }] };
+  const neu = Kern.tick(tot, [{ bestaetigen: true }]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.spieler[0].stufe, 1);
+  assert.equal(neu.spieler[0].erfahrung, 0);
+  assert.equal(neu.auswahl, null);
+  assert.equal(neu.spieler[0].abklingWurf, 20);
+});
+
+test("Wenn die Figur im selben Tick stirbt, in dem sie aufsteigt, dann ist der Run vorbei", () => {
+  const z = mitZehnLeben(3.5, 2.5, { erfahrung: 2, herzen: 1 });
+  const start = { ...z, gegner: [{ ...z.gegner[0], leben: 1 }, { id: 1, typ: "vokabelheft", x: 2.1, y: 2.5, leben: 5, blinken: 0 }] };
+  const ende = Kern.tick({ ...start, spieler: [{ ...start.spieler[0], x: 2.5, y: 2.5 }] }, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+  assert.equal(ende.phase, "vorbei");
+});
+
+test("Wenn die Wahlphase läuft, dann ist der Zustand serialisierbar, bleibt unverändert und gibt gleiche Ergebnisse", () => {
+  const z = inWahlphase();
+  const kopie = JSON.parse(JSON.stringify(z));
+  assert.deepEqual(kopie, z);
+  const ergebnis = Kern.tick(z, WAHL(1));
+  assert.deepEqual(z, kopie);
+  assert.deepEqual(Kern.tick(kopie, WAHL(1)), ergebnis);
+  assert.deepEqual(JSON.parse(JSON.stringify(ergebnis)), ergebnis);
+});
+
+test("Wenn ein Gegner im Koop besiegt wird, dann bekommen alle lebenden Figuren die Erfahrung, die ausgeschiedene nicht", () => {
+  const z = mitZehnLeben(3.5, 2.5);
+  const a = z.spieler[0];
+  const start = { ...z, spieler: [a, { ...a, x: 8.5, y: 3.5 }, { ...a, x: 8.5, y: 1.5, herzen: 0 }], gegner: [{ ...z.gegner[0], leben: 1 }] };
+  const ende = Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
+  assert.deepEqual(ende.spieler.map((s) => s.erfahrung), [1, 1, 0]);
+});
+
+test("Wenn eine Fähigkeit nur als Datensatz neu angelegt wird, dann kann sie angeboten und gewählt werden", () => {
+  Kern.FAEHIGKEITEN.testkraft = { name: "Testkraft", beschreibung: "mehr Herzen-Maximum", wirkung: { herzenMax: 2 }, maxStufe: 1,
+                                  bild: "items/gibtesnicht", farbe: "#000000", freischaltung: null };
+  try {
+    let gefunden = null;
+    for (let seed = 1; seed <= 60 && !gefunden; seed++) {
+      const z = inWahlphase({}, seed);
+      if (z.auswahl.includes("testkraft")) gefunden = z;
+    }
+    assert.ok(gefunden);
+    const ende = Kern.tick(gefunden, WAHL(gefunden.auswahl.indexOf("testkraft")));
+    assert.equal(ende.spieler[0].herzenMax, 5);
+  } finally {
+    delete Kern.FAEHIGKEITEN.testkraft;
+  }
+});

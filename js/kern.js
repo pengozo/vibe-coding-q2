@@ -22,7 +22,7 @@ const Kern = (function () {
   // Gegnertypen: ein neuer Gegner ist ein neuer Eintrag hier (Muster: siehe MUSTER weiter unten).
   const GEGNERTYPEN = {
     vokabelheft: { name: "Vokabelheft", muster: "verfolger", leben: 3, tempo: 0.035, radius: 0.3,
-                   schaden: 1, farbe: "#c0392b", bild: "gegner/vokabelheft" },
+                   schaden: 1, farbe: "#c0392b", bild: "gegner/vokabelheft", erfahrung: 1 },
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
   const ZEICHEN_ZU_GEGNER = { v: "vokabelheft" };
@@ -42,6 +42,22 @@ const Kern = (function () {
     lineal: { name: "Lineal", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
               bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
   };
+  // Fähigkeiten: gleiches Format wie GEGENSTAENDE (und dieselbe Funktion `wende`), aber man wählt sie beim Stufenaufstieg.
+  // maxStufe: so oft kann man sie höchstens wählen; ist sie erreicht, wird sie nicht mehr angeboten.
+  // Die Schlüssel dürfen nicht zugleich Gegenstände sein (beide Zähler stehen in `gesammelt`).
+  // abklingWurf: Ticks zwischen zwei Würfen (Startwert ABKLINGZEIT_WURF, kleiner = schneller).
+  const FAEHIGKEITEN = {
+    schnellwurf: { name: "Schnellwurf", beschreibung: "Wurf öfter möglich", wirkung: { abklingWurf: -4 }, maxStufe: 3,
+                   bild: "items/xp", farbe: "#3fb0c9", freischaltung: null },
+    scharfwurf: { name: "Scharfer Wurf", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 3,
+                  bild: "items/stift", farbe: "#e6b422", freischaltung: null },
+    kraftschlag: { name: "Kräftiger Schlag", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 3,
+                   bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
+    ausdauer: { name: "Ausdauer", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 3,
+                bild: "items/herz", farbe: "#e0457b", freischaltung: null },
+    spurt: { name: "Spurt", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
+             bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
+  };
   const GEGENSTAND_RADIUS = 0.3; // so nah muss die Figur kommen, um ihn aufzuheben
   const MELDUNG_DAUER = 120; // Ticks, die die Meldung beim Aufheben sichtbar bleibt
   const DROP_CHANCE = 0.25; // Wahrscheinlichkeit, dass ein besiegter Gegner einen Gegenstand fallen lässt
@@ -52,6 +68,10 @@ const Kern = (function () {
   const START_HERZEN = 3;
   const START_WURF_SCHADEN = 1;
   const START_SCHLAG_SCHADEN = 2;
+  const START_STUFE = 1;
+  const AUSWAHL_ANZAHL = 3; // so viele Fähigkeiten zur Wahl beim Stufenaufstieg
+  // Erfahrung für die nächste Stufe: Stufe 1 braucht 3, Stufe 2 braucht 5, Stufe 3 braucht 7 ...
+  const schwelle = (stufe) => 2 * stufe + 1;
 
   // Nahkampf
   const SCHLAG_DAUER = 8; // Ticks, die der Trefferbereich besteht
@@ -65,7 +85,7 @@ const Kern = (function () {
 
   const GESCHOSS_TEMPO = 0.25; // Kacheln pro Tick
   const GESCHOSS_RADIUS = 0.12;
-  const ABKLINGZEIT_WURF = 20; // Ticks zwischen zwei Würfen
+  const ABKLINGZEIT_WURF = 20; // Ticks zwischen zwei Würfen (Startwert von abklingWurf)
 
   const WINZIG = 1e-9; // gegen Rundungsfehler beim Vergleich mit Kachelkanten
   const KAUM_FORTSCHRITT = 1e-6; // so wenig Bewegung in einem Tick zählt als "nicht vorangekommen"
@@ -219,7 +239,7 @@ const Kern = (function () {
       radius: GESCHOSS_RADIUS,
       schaden: s.wurfSchaden, // der Schaden steht beim Wurf fest
     };
-    return { spieler: { ...s, abklingzeitWurf: ABKLINGZEIT_WURF }, neu: [geschoss] };
+    return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu: [geschoss] };
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
@@ -353,16 +373,17 @@ const Kern = (function () {
 
   // Wirkt dieser Gegenstand bei dieser Figur? Nein, wenn die maximale Stufe erreicht ist
   // oder er nur Herzen heilt und sie schon voll sind.
-  function wirktBei(typ, s) {
-    const d = GEGENSTAENDE[typ];
+  // `tabelle` ist GEGENSTAENDE oder FAEHIGKEITEN.
+  function wirktBei(typ, s, tabelle = GEGENSTAENDE) {
+    const d = tabelle[typ];
     if (d.maxStufe !== null && (s.gesammelt[typ] || 0) >= d.maxStufe) return false;
     if (d.wirkung.herzen && !d.wirkung.herzenMax && s.herzen >= s.herzenMax) return false;
     return true;
   }
 
   // Wendet die Wirkung an: jedes Feld der Wirkung wird auf das Spielerfeld addiert (Herzen höchstens bis herzenMax).
-  function wende(typ, s) {
-    const wirkung = GEGENSTAENDE[typ].wirkung;
+  function wende(typ, s, tabelle = GEGENSTAENDE) {
+    const wirkung = tabelle[typ].wirkung;
     const neu = { ...s, gesammelt: { ...s.gesammelt, [typ]: (s.gesammelt[typ] || 0) + 1 } };
     for (const feld in wirkung) if (feld !== "herzen") neu[feld] = s[feld] + wirkung[feld];
     if (wirkung.herzen) neu.herzen = Math.min(neu.herzenMax, s.herzen + wirkung.herzen);
@@ -390,6 +411,44 @@ const Kern = (function () {
   // Die Meldung zählt pro Tick herunter und verschwindet bei 0.
   function meldungWeiter(meldung) {
     return meldung && meldung.ticksRest > 1 ? { ...meldung, ticksRest: meldung.ticksRest - 1 } : null;
+  }
+
+  // Schritt 7d im Tick: Jeder besiegte Gegner gibt Erfahrung. Im Koop teilen alle lebenden Figuren sie
+  // (jede bekommt den vollen Wert); ohne Angabe beim Gegnertyp zählt ein Gegner 1.
+  function erfahrungVerteilen(spieler, besiegte) {
+    const summe = besiegte.reduce((n, g) => n + (GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
+    return spieler.map((s) => (lebt(s) ? { ...s, erfahrung: s.erfahrung + summe } : s));
+  }
+
+  // Stufenaufstieg: Erreicht die erste lebende Figur mit genug Erfahrung die Schwelle, steigt ihre Stufe
+  // (der Überschuss bleibt) und es gibt drei verschiedene Fähigkeiten zur Wahl – nur solche, die noch wirken können.
+  // Gibt es keine, steigt sie trotzdem, ohne Wahl. Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl, wahlSpieler, zufall }.
+  function aufstieg(spieler, stand) {
+    const nr = spieler.findIndex((s) => lebt(s) && s.erfahrung >= schwelle(s.stufe));
+    if (nr < 0) return null;
+    const s = { ...spieler[nr], stufe: spieler[nr].stufe + 1, erfahrung: spieler[nr].erfahrung - schwelle(spieler[nr].stufe) };
+    const neu = spieler.map((x, k) => (k === nr ? s : x));
+    const typen = Object.keys(FAEHIGKEITEN).filter((t) => wirktBei(t, s, FAEHIGKEITEN));
+    if (typen.length === 0) return aufstieg(neu, stand) || { spieler: neu, auswahl: null, wahlSpieler: null, zufall: stand };
+    const auswahl = [];
+    while (auswahl.length < AUSWAHL_ANZAHL && typen.length > 0) {
+      const z = zufallszahl(stand);
+      stand = z.stand;
+      auswahl.push(typen.splice(Math.floor(z.wert * typen.length), 1)[0]);
+    }
+    return { spieler: neu, auswahl, wahlSpieler: nr, zufall: stand };
+  }
+
+  // Phase "levelup": nichts bewegt sich, bis die Figur, die aufgestiegen ist, wahl: 0, 1 oder 2 eingibt.
+  // Dann wirkt die Fähigkeit; steht noch ein Aufstieg an, geht es mit neuer Auswahl weiter, sonst zurück ins Spiel.
+  function levelupSchritt(zustand, eingaben) {
+    const e = eingaben && eingaben[zustand.wahlSpieler];
+    const wahl = e && e.wahl;
+    if (!Number.isInteger(wahl) || wahl < 0 || wahl >= zustand.auswahl.length) return { ...zustand };
+    const spieler = zustand.spieler.map((s, nr) => (nr === zustand.wahlSpieler ? wende(zustand.auswahl[wahl], s, FAEHIGKEITEN) : s));
+    const weiter = aufstieg(spieler, zustand.zufall);
+    if (weiter && weiter.auswahl) return { ...zustand, ...weiter };
+    return { ...zustand, spieler: weiter ? weiter.spieler : spieler, zufall: weiter ? weiter.zufall : zustand.zufall, phase: "spiel", auswahl: null, wahlSpieler: null };
   }
 
   // Schritt 8 im Tick: Berührt ein Gegner die Figur und ist sie nicht unverwundbar, verliert sie Herzen.
@@ -573,7 +632,8 @@ const Kern = (function () {
     const gegner = gegnerImRaum(kacheln);
     const spieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
-                       wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {} }];
+                       wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
+                       erfahrung: 0, stufe: START_STUFE }];
     const inRaum = gegenstaendeImRaum(kacheln, seed | 0, spieler);
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
@@ -586,6 +646,8 @@ const Kern = (function () {
       gegenstaende: inRaum.gegenstaende, // [{ id, typ, x, y }]
       naechsteGegenstandId: inRaum.gegenstaende.length,
       meldung: null, // null oder { text, ticksRest }: Einblendung beim Aufheben
+      auswahl: null, // in Phase "levelup": die drei Fähigkeiten zur Wahl (Schlüssel in FAEHIGKEITEN)
+      wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
     };
@@ -596,6 +658,8 @@ const Kern = (function () {
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
+    FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
+    schwelle, // Erfahrung für die nächste Stufe (fürs Zeichnen des Balkens)
     GEGENSTAND_RADIUS,
     DROP_CHANCE,
 
@@ -611,6 +675,8 @@ const Kern = (function () {
         // neuer Run: gleicher Raum, neuer Zufallsstand, sofort im Spiel
         return neuesSpiel(naechsterZufall(zustand.zufall), { raum: zustand.raum.kacheln, phase: "spiel" });
       }
+      // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
+      if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
       // 1. Pause
       const pause = pausenSchritt(zustand, eingaben);
       if (pause) return pause;
@@ -639,12 +705,15 @@ const Kern = (function () {
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
       const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(gesammelt.spieler, lebende);
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, nahkampf.gegner.filter((g) => g.leben <= 0)), lebende);
       const vorbei = spieler.every((s) => !lebt(s));
-      const phase = vorbei ? "vorbei" : zustand.phase;
+      const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall);
+      if (stufe) spieler = stufe.spieler;
+      const phase = vorbei ? "vorbei" : stufe && stufe.auswahl ? "levelup" : zustand.phase;
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
       return { ...zustand, phase, sperre, tick: zustand.tick + 1, spieler, geschosse: flug.geschosse, gegner: lebende,
-               gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: fallen.zufall, meldung: gesammelt.meldung };
+               gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
+               auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
     },
   };
 })();
