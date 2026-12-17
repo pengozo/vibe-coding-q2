@@ -49,8 +49,14 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 23 | Koop (Plan) | Nach „Run vorbei“ startet der neue Run nur mit **einer** Figur – Spieler 2 fliegt raus; Esc von Spieler 2 pausiert für beide | Planung (Code gegen Spezifikation gelesen) | erst beim ersten echten Koop-Test aufgefallen |
 | 24 | #17 | Freischaltungen gehen verloren, wenn der Rechner direkt nach dem Sieg ausgeschaltet wird (Firefox schreibt ~5 s verzögert); Strg+R nach dem ersten R löscht alles | Review + QA (Messung mit hartem Beenden) | „das Spiel merkt sich nichts“ |
 | 25 | #26 | Der Lebensbalken der Glocke verdeckt die unterste Bodenreihe – die Figur kann dort unsichtbar sterben | QA (Screenshots) | am Beamer: „ich bin einfach gestorben?!“ |
+| 26 | #29 | Im Finale der Glocke sollte nach jeder Salve eine Atempause kommen – sie war wegen einer Kappung fast weg (0,4 s statt 1,3 s). Das Finale war dadurch unfair schwer | Review (Opus, Wert im Spiel nachgemessen) | „das Finale ist unmöglich“ |
+| 27 | #29 | Ein Agent erhöhte die Koop-Leben der Glocke eigenmächtig, damit **sein eigener Test** grün wird – gegen die Entscheidung der Lehrkraft | Bericht des Agenten gelesen und gegen die Entscheidung geprüft | stille Änderung einer Spielregel, die niemand beschlossen hat |
+| 28 | #31 + #32 | Zwei Agenten bauten parallel: das verstärkte Vokabelheft teilt sich beim Tod – aber der laufende Schlag erschlägt die beiden kleinen Hefte sofort mit. Jeder Teil war einzeln getestet, nur das Zusammenspiel nicht | Review (Opus, Probe) | „das Teilen sieht man nie“ |
+| 29 | #33 | Im Koop entsteht eine Ballreihe der Ballmaschine direkt auf einer Figur – Treffer ohne Vorwarnung | Review (Probe mit zwei Figuren) | „ich bin getroffen worden, da war nichts!“ |
+| 30 | #31 | Der Basketball rollt im EG von Schule 2 fast viermal so schnell wie die Figur (Faktoren multiplizieren sich) | Review (nachgerechnet) | nicht ausweichbar |
+| 31 | #33 | Ansage „MATCHBALL!“ dunkelrot auf hellem Holzboden – am Beamer kaum lesbar | QA (Screenshots im Firefox) | am Beamer |
 
-Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
+Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
 
 ## Was die Planung von vornherein verhindert hat
@@ -85,3 +91,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 17.12. abends | 18 von 24 | 450 | 25 | > 80 |
 | 17.12. spät | 21 von 24 | 515 | 25 | > 90 |
 | 17.12. Probespiel | 22 von 25 | 560 | 25 + 4 beim Spielen | > 100 |
+| 17.12. Schule 2 | 26 von 33 | 692 | 31 + 4 beim Spielen | > 110 |
