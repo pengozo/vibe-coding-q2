@@ -64,6 +64,19 @@ Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich ei
 | Gegner, Gegenstände, Themen als **Datensätze** | jeder neue Gegner = neuer Code an vielen Stellen |
 | Kleine Tickets mit klaren Grenzen | mehrere Agenten konnten **gleichzeitig** arbeiten; Konflikte waren klein und lösbar |
 
+## Was erst echtes Spielen gefunden hat
+
+Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** und ob es im echten Browser nach vielen schnellen Änderungen hält, zeigt erst ein Mensch am Gerät. Gefunden beim Probespielen der Lehrkraft (17.12.):
+
+| Was | Warum die Prüfungen es nicht gefunden haben | Was wir daraus gemacht haben |
+|---|---|---|
+| Spiel friert beim Wechsel ins EG ein | Node-Bots und Firefox-Tests luden immer alle Dateien frisch. Im echten Browser lag vermutlich noch eine alte `kern.js` im Zwischenspeicher, die neue `spiel.js` rief eine Funktion auf, die es dort nicht gab | Versionskennung an allen Skripten (`?v=…`), Prüfung beim Start, und ein Absturz zeigt jetzt einen Fehlerkasten statt stillem Einfrieren |
+| Viel zu leicht, Wurf-Upgrades viel zu stark | Tests prüfen, *dass* ein Upgrade wirkt, nicht *wie stark* es sich anfühlt | Balance mit Messbot (Ziel-Anteile für EG und Sieg) |
+| Endgegner zu lang, erste Phasen langweilig | Das Ziel „mindestens 45 s“ war erfüllt – aber falsch gewählt | Leben halbiert, neue Phasenfolge, Bullet-Hell-Finale (#29) |
+| Glocke steckt in einem Tisch | Der Test prüfte nur die Mitte der Glocke gegen feste Kacheln | Bossraum immer leer (#29) |
+
+**Lehre:** Ein Akzeptanzkriterium kann erfüllt und trotzdem das falsche sein. Deshalb gehört Probespielen fest in den Ablauf – nach jedem größeren Schritt.
+
 ## Zähler
 
 | Stand | Tickets fertig | Tests | gefundene Fehler | geschlossene Testlücken |
@@ -71,3 +84,4 @@ Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich ei
 | 17.12. | 16 von 22 | 410 | 19 | > 70 |
 | 17.12. abends | 18 von 24 | 450 | 25 | > 80 |
 | 17.12. spät | 21 von 24 | 515 | 25 | > 90 |
+| 17.12. Probespiel | 22 von 25 | 560 | 25 + 4 beim Spielen | > 100 |
