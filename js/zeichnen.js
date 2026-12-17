@@ -460,7 +460,8 @@ const Zeichnen = {
     ctx.strokeStyle = "rgba(10,10,20,0.85)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y, rx * 1.2, ry * 1.2, 0, 0, Math.PI * 2);
+    const klein = e.klein ? 0.65 : 1; // kleine Hefte nach dem Teilen: kleiner gezeichnet, auch der Schatten
+    ctx.ellipse(p.x, p.y, rx * 1.2 * klein, ry * 1.2 * klein, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     if (e.elite) this.eliteRing(ctx, p, rx, ry);
@@ -473,9 +474,9 @@ const Zeichnen = {
     // Treffer: weiße Fläche. Beim Endgegner (Dauerbeschuss, er blinkt fast immer) nur heller mit weißem Umriss: die Phasenfarbe bleibt erkennbar.
     const umrissHell = "drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)";
     // Verstärkt: kein Filter (Safari kennt ctx.filter nicht), der goldene Umriss und die Tönung kommen aus vorgerenderten Flächen (eliteFlaeche)
-    ctx.filter = e.elite ? "none" : blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
+    const eliteBild = e.elite && Bilder.holen(bildName); // nur mit Bild kommt der Umriss aus vorgerenderten Flächen; ohne Bild blinkt die Form wie jeder Gegner
+    ctx.filter = eliteBild ? "none" : blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
-    const klein = e.klein ? 0.65 : 1; // kleine Hefte nach dem Teilen: kleiner gezeichnet
     if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
     const bx = p.x - gr / 2, by = p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG;
     const quelle = Bilder.holen(bildName);
@@ -487,6 +488,12 @@ const Zeichnen = {
         ctx.fillStyle = typ.farbe;
         ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
       }
+    }
+    if (e.elite && blinkt && !quelle) { // ohne Bild und ohne Filter (Safari): beim Treffer eine weiße Fläche über der Form
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y - this.KOERPER_OBEN + this.KOERPER_H / 2, rx * 1.15, this.KOERPER_H / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
     if (e.elite) this.krone(ctx, p.x, by + 2 * this.SKALIERUNG);
     ctx.restore();
@@ -845,16 +852,18 @@ const Zeichnen = {
       const frei = (y) => Math.min(...stehen.map((v) => Math.abs(v - y)));
       const yOben = feld * 0.2, yUnten = feld * 0.8;
       const y = frei(yOben) >= frei(yUnten) ? yOben : yUnten;
-      ctx.globalAlpha = Math.min(0.8, rest * 3); // halbtransparent, blendet am Ende aus
+      ctx.globalAlpha = Math.min(0.92, rest * 3); // blendet am Ende aus
       ctx.font = "bold " + Math.round(gross) + "px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 9;
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#101018";
       const text = anzeige.name.toUpperCase() + "!";
       ctx.strokeText(text, gr.breite / 2, y);
-      ctx.fillStyle = anzeige.farbe;
+      // Die Phasenfarbe, zur Hälfte mit Weiß gemischt, plus dunkle Kontur: auch dunkelrot (Matchball) liest sich auf hellem Holzboden
+      const rgb = [1, 3, 5].map((i) => parseInt(anzeige.farbe.slice(i, i + 2), 16));
+      ctx.fillStyle = "rgb(" + rgb.map((c) => Math.round(c + (255 - c) * 0.55)).join(",") + ")";
       ctx.fillText(text, gr.breite / 2, y);
     }
     ctx.restore();

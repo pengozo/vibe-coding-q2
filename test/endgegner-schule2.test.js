@@ -245,6 +245,17 @@ test("Wenn ein Ball eine Wand trifft, dann prallt er ab (Richtung dreht sich, Te
   assert.ok(lebt < 400);
 });
 
+test("Wenn ein Ball abprallt, dann steckt er nach keinem Tick mit seinem Radius in einer Wand (er geht auf die Stelle vor dem Schritt zurück)", () => {
+  for (const [x, y, vx, vy] of [[10.5, 5.5, 0.2, 0.005], [10.55, 5.5, 0.2, 0.03], [10.6, 5.5, -0.2, 0.05], [10.65, 5.5, 0.2, -0.07], [10.7, 5.2, 0.19, 0.15], [10.75, 5.2, -0.17, -0.2]]) {
+    const z0 = kampf(1, 99999, GESCHLOSSEN);
+    let z = { ...z0, gegner: [], spieler: z0.spieler.map((s) => ({ ...s, x: 3.5, y: 9.5 })), geschosse: [{ x, y, vx, vy, radius: 0.14, schaden: 1, von: "gegner", muster: "ball", prall: 6 }] };
+    for (let n = 0; n < 200 && z.geschosse.length > 0; n++) {
+      z = Kern.tick(z, [{}]);
+      for (const s of z.geschosse) assert.ok(s.x - s.radius >= 1 && s.x + s.radius <= 19 && s.y - s.radius >= 1 && s.y + s.radius <= 11, `Tick ${n}: (${s.x}, ${s.y}) steckt in der Wand (Start ${x}, ${y}, ${vx}, ${vy})`);
+    }
+  }
+});
+
 test("Wenn ein Geschoss kein Feld prall hat (alle Geschosse der Glocke), dann verschwindet es an der Wand wie bisher", () => {
   const z0 = kampf(1, 99999, GESCHLOSSEN);
   const z = { ...z0, gegner: [], spieler: z0.spieler.map((s) => ({ ...s, x: 3.5, y: 9.5 })), geschosse: [{ x: 17.5, y: 5.5, vx: 0.2, vy: 0, radius: 0.14, schaden: 1, von: "gegner" }] };
@@ -350,6 +361,28 @@ test("Wenn zwei Figuren kämpfen, dann zielt die Lücke eines Netzes reihum auf 
     s = { ...s, spieler: s.spieler.map((p, i) => ({ ...p, x: 3.5, y: i === 0 ? 2.5 : 9.5 })), gegner: s.gegner.map((g) => ({ ...g, x: 16.5, y: 5.5 })) }; // Figuren und Maschine bleiben stehen
   }
   assert.deepStrictEqual(ziele, [0, 1, 0, 1]);
+});
+
+test("Wenn ein Netz entsteht und eine Figur seitlich der Maschine in der Reihe steht, dann entsteht kein Ball in ihrer Nähe (keine Treffer ohne Vorwarnung, auch im Koop)", () => {
+  const k = NAMEN.findIndex((n) => T.phasen[n].folge.some((f) => f.art === "netz"));
+  const f = T.phasen[NAMEN[k]].folge.find((x) => x.art === "netz");
+  const nah = SPIELER_RADIUS + T.geschossRadius + 0.5; // so nah darf bei der Entstehung kein Ball an einer lebenden Figur sein
+  for (const abstand of [1.6, 2, 3, 4]) {
+    const z0 = kampf(2, 9);
+    const m = boss(z0);
+    const spieler = [{ ...z0.spieler[0], x: m.x - 4, y: m.y }, { ...z0.spieler[1], x: m.x, y: m.y - abstand }]; // Figur 0 vorn (Ziel der Lücke), Figur 1 steht in der Reihe
+    let s = { ...stehenPhase(z0, k, { abklingzeit: 1, rufIn: 99999, folgeNr: T.phasen[NAMEN[k]].folge.indexOf(f), angriffe: 0, serien: 0 }), spieler };
+    let gesehen = 0;
+    for (let n = 0; n < 12; n++) {
+      const v = s;
+      s = Kern.tick(s, [{}, {}]);
+      const neu = neueGeschosse(v, s).filter((x) => x.muster === "netz");
+      if (neu.length > 0) gesehen++;
+      for (const b of neu) for (const fig of s.spieler) assert.ok(Math.hypot(b.x - fig.x, b.y - fig.y) >= nah - Math.hypot(b.vx, b.vy) - 1e-9, `Abstand ${abstand}: Ball bei (${b.x}, ${b.y}) entsteht nah an (${fig.x}, ${fig.y})`);
+      assert.deepEqual(s.spieler.map((p) => p.herzen), [9, 9], `Abstand ${abstand}: kein Treffer im Entstehungs-Tick`);
+    }
+    assert.ok(gesehen >= 1, "das Netz entsteht");
+  }
 });
 
 // ---- Deterministisch, JSON ----

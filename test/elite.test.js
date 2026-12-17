@@ -171,6 +171,21 @@ test("Wenn ein verstärkter Spitzer stürmt, dann stürmt er so oft hintereinand
   assert.ok(Kern.GEGNERTYPEN.spitzer.elite.stuerme >= 2);
 });
 
+test("Wenn ein verstärkter Spitzer nach einem Doppelsturm wieder wartet, dann stürmt er im nächsten Angriff wieder doppelt (nicht nur einmal im Leben)", () => {
+  let z = mitElite("spitzer", 9.5, 4.5, { leben: 9999 });
+  z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 3.5, y: 4.5 })) };
+  const angriffe = []; // Anläufe (zielen) je Angriff; ein Angriff endet mit dem Erholen, dann steht die Figur 6 Kacheln entfernt (der Spitzer braucht Anlauf)
+  let aktuell = 0, vorher = "warten";
+  for (let t = 0; t < 2500 && angriffe.length < 2; t++) {
+    z = Kern.tick(z, [{}]);
+    const p = z.gegner[0].phase || "warten";
+    if (p === "zielen" && vorher !== "zielen") aktuell++;
+    if (p === "erholen" && vorher !== "erholen") { angriffe.push(aktuell); aktuell = 0; const sx = z.gegner[0].x; z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: sx > 10 ? sx - 6 : sx + 6, y: 4.5 })) }; }
+    vorher = p;
+  }
+  assert.deepEqual(angriffe, [1, 2].map(() => Kern.GEGNERTYPEN.spitzer.elite.stuerme));
+});
+
 test("Wenn ein verstärkter Spitzer zum zweiten Mal zielt, dann zielt er auf die Figur, wo sie jetzt steht", () => {
   let z = mitElite("spitzer", 9.5, 2.5, { leben: 999 });
   z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 3.5, y: 2.5 })) };
@@ -195,7 +210,24 @@ test("Wenn ein verstärktes Vokabelheft besiegt wird, dann bleiben so viele klei
   assert.equal(z.gegner.length, d.teilt);
   assert.equal(new Set(z.gegner.map((g) => g.id)).size, d.teilt);
   assert.ok(z.gegner.every((g) => g.id >= 1 && g.id < z.naechsteId), "ids ab naechsteId, naechsteId weitergezählt");
-  for (const g of z.gegner) { assert.equal(g.typ, "vokabelheft"); assert.ok(!g.elite); assert.ok(g.leben >= 1 && g.leben < Kern.GEGNERTYPEN.vokabelheft.leben); assert.ok(g.klein, "markiert als klein"); }
+  for (const g of z.gegner) { assert.equal(g.typ, "vokabelheft"); assert.ok(!g.elite); assert.equal(g.leben, 1, "ein Leben"); assert.ok(g.klein, "markiert als klein"); }
+});
+
+test("Wenn ein verstärktes Heft durch einen Schlag besiegt wird, dann überleben die kleinen den Rest desselben Schlags (auch wenn beide Figuren schlagen)", () => {
+  for (const anzahl of [1, 2]) {
+    const z0 = mitElite("vokabelheft", 3.3, 4.5, { leben: 1 }, { spielerAnzahl: anzahl });
+    let z = { ...z0, spieler: z0.spieler.map((s, k) => ({ ...s, x: 2.5, y: 4.5 + k * 0.1 })) };
+    const ein = z.spieler.map(() => ({ schlagen: true, ziel: { x: 3.3, y: 4.5 } }));
+    z = Kern.tick(z, ein);
+    const ids = z.gegner.map((g) => g.id);
+    assert.equal(ids.length, Kern.GEGNERTYPEN.vokabelheft.elite.teilt, anzahl + " Figur(en): geteilt");
+    for (let t = 0; t < 4; t++) {
+      assert.ok(z.spieler.every((s) => s.schlag), "der Schlag läuft noch");
+      z = Kern.tick(z, z.spieler.map(() => ({})));
+      assert.deepEqual(z.gegner.map((g) => g.id), ids, anzahl + " Figur(en): die kleinen leben nach " + (t + 2) + " Ticks noch");
+      assert.ok(z.gegner.every((g) => g.leben === 1));
+    }
+  }
 });
 
 test("Wenn ein normales Vokabelheft besiegt wird, dann teilt es sich nicht", () => {
