@@ -75,6 +75,16 @@ const Kern = (function () {
     return { ...s, x: p.x, y: p.y };
   }
 
+  // Schritt 1 im Tick: Pause. Esc (pause: true von irgendeinem Spieler) schaltet zwischen
+  // "spiel" und "pause" um. Gibt einen Zustand zurück, wenn der Tick hier endet, sonst null.
+  // In der Pause ändert sich sonst nichts, auch nicht tick.
+  function pausenSchritt(zustand, eingaben) {
+    const esc = (eingaben || []).some((e) => e && e.pause);
+    if (esc) return { ...zustand, phase: zustand.phase === "spiel" ? "pause" : "spiel" };
+    if (zustand.phase === "pause") return { ...zustand };
+    return null;
+  }
+
   // Mitte des Startfelds 'S'
   function startpunkt(kacheln) {
     for (let j = 0; j < kacheln.length; j++) {
@@ -92,6 +102,7 @@ const Kern = (function () {
       const kacheln = ((optionen && optionen.raum) || SPIELRAUM).slice();
       const start = startpunkt(kacheln);
       return {
+        phase: "spiel", // "spiel" oder "pause"
         tick: 0,
         zufall: seed | 0, // Stand des Zufalls; wird gebraucht, sobald etwas zufällig passiert
         raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
@@ -100,6 +111,8 @@ const Kern = (function () {
     },
 
     tick(zustand, eingaben) {
+      const pause = pausenSchritt(zustand, eingaben);
+      if (pause) return pause;
       return {
         ...zustand,
         tick: zustand.tick + 1,

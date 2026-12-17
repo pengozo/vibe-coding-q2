@@ -184,3 +184,34 @@ test("Wenn tick aufgerufen wird, dann bleibt der alte Zustand unverändert und t
   assert.equal(neu.tick, alt.tick + 1);
   assert.equal(Kern.tick(neu, RECHTS).tick, alt.tick + 2);
 });
+
+// Pause (Ticket #6): Esc kommt als pause: true in dem Tick, in dem es gedrückt wurde.
+const ESC = [{ pause: true }];
+
+test("Wenn Esc (pause: true) kommt, dann ist die Phase \"pause\"", () => {
+  const ende = Kern.tick(spiel(TESTRAUM), ESC);
+  assert.equal(ende.phase, "pause");
+});
+
+test("Wenn das Spiel pausiert ist und Bewegungstasten gedrückt werden, dann ändern sich die Positionen nicht und tick zählt nicht hoch", () => {
+  const pausiert = Kern.tick(ticks(spiel(TESTRAUM), RECHTS, 3), ESC);
+  const ende = ticks(pausiert, [{ rechts: true, unten: true }], 10);
+  assert.deepStrictEqual(ende.spieler, pausiert.spieler);
+  assert.equal(ende.tick, pausiert.tick);
+});
+
+test("Wenn in der Pause erneut pause: true kommt, dann ist die Phase wieder \"spiel\" und die Figur bewegt sich wieder", () => {
+  const pausiert = Kern.tick(spiel(TESTRAUM), ESC);
+  const weiter = Kern.tick(pausiert, ESC);
+  assert.equal(weiter.phase, "spiel");
+  const s = weiter.spieler[0];
+  const ende = Kern.tick(weiter, RECHTS).spieler[0];
+  nahe(ende.x, s.x + s.tempo);
+});
+
+test("Wenn pause nicht gesetzt ist, dann bleibt die Phase \"spiel\"", () => {
+  const start = spiel(TESTRAUM);
+  assert.equal(start.phase, "spiel");
+  assert.equal(Kern.tick(start, RECHTS).phase, "spiel");
+  assert.equal(Kern.tick(start, [{ pause: false }]).phase, "spiel");
+});
