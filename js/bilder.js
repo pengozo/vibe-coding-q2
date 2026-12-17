@@ -9,6 +9,7 @@ const Bilder = (function () {
     boden2: "kacheln/parkett-2.png",
     wand: "kacheln/wand.png",
     tisch: "raum/tisch.png",
+    treppe: "raum/treppe.png",
     "tuer-zu": "raum/tuer-zu.png",
     "tuer-auf": "raum/tuer-auf.png",
     papierkugel: "kampf/papierkugel.png",

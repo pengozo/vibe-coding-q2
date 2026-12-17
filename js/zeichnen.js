@@ -67,7 +67,10 @@ const Zeichnen = {
 
     // 1. Boden aller Kacheln (liegt unter allem anderen)
     for (let j = 0; j < raum.hoehe; j++) {
-      for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j);
+      for (let i = 0; i < raum.breite; i++) {
+        this.boden(ctx, i, j);
+        if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j); // Treppe liegt wie Boden unter den Figuren
+      }
     }
 
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
@@ -98,6 +101,7 @@ const Zeichnen = {
     this.herzen(ctx, spieler[0]);
     this.erfahrungsleiste(ctx, spieler[0]);
     this.minikarte(ctx, zustand);
+    this.ebenenAnzeige(ctx, zustand);
     this.gegenstandsMeldung(ctx, zustand);
     this.zeichneMeldung(ctx, zustand); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
     this.wahlkarten(ctx, zustand); // Stufenaufstieg: drei Karten zur Wahl
@@ -372,6 +376,45 @@ const Zeichnen = {
     ctx.stroke();
   },
 
+  // Treppe: Bild, sonst dunkle Stufen mit gelbem Pfeil nach unten.
+  treppe(ctx, i, j) {
+    const p = this.bildschirm(i, j);
+    if (this.bild(ctx, "treppe", p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG)) return;
+    ctx.fillStyle = "#3a3f55";
+    ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H);
+    ctx.fillStyle = "#222634";
+    for (let k = 1; k < 5; k++) ctx.fillRect(p.x, p.y + k * (this.KACHEL_H / 5), this.KACHEL_B, 3);
+    ctx.fillStyle = "#ffcf33";
+    const mx = p.x + this.KACHEL_B / 2, my = p.y + this.KACHEL_H / 2;
+    ctx.beginPath();
+    ctx.moveTo(mx - 12, my - 8);
+    ctx.lineTo(mx + 12, my - 8);
+    ctx.lineTo(mx, my + 10);
+    ctx.closePath();
+    ctx.fill();
+  },
+
+  // Name der Ebene fürs HUD: 2 = "2. OG", 1 = "1. OG", 0 = "EG".
+  ebenenName(ebene) {
+    return ebene > 0 ? ebene + ". OG" : "EG";
+  },
+
+  // Aktuelles Stockwerk unter dem Erfahrungsbalken (links oben).
+  ebenenAnzeige(ctx, zustand) {
+    if (zustand.ebene === undefined) return;
+    const x = 8, y = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10;
+    ctx.save();
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const text = "Stockwerk: " + this.ebenenName(zustand.ebene);
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(x - 2, y - 2, ctx.measureText(text).width + 12, 26);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, x + 4, y + 11);
+    ctx.restore();
+  },
+
   // Mini-Karte oben rechts: besuchte Räume hell, der aktuelle hervorgehoben (gelb), Nachbarn hinter einer Tür
   // eines besuchten Raums nur angedeutet (dunkel, noch unbekannt), Verbindungen als Striche dazwischen.
   // Die Daten kommen aus dem Kern (stockwerk.raeume[].gitter und .besucht); welche Seite eine Tür hat, steht in den Kacheln.
@@ -436,6 +479,13 @@ const Zeichnen = {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 3;
         ctx.strokeRect(p.x - 1.5, p.y - 1.5, B + 3, H + 3);
+      }
+      if (r.besucht && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
+        ctx.fillStyle = "#1a5c8a";
+        ctx.font = "bold 16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(r.typ === "treppe" ? "\u25BC" : "A", p.x + B / 2, p.y + H / 2 + 1);
       }
     }
     ctx.restore();
