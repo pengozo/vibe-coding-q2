@@ -243,6 +243,22 @@ const Kern = (function () {
   const WINZIG = 1e-9; // gegen Rundungsfehler beim Vergleich mit Kachelkanten
   const KAUM_FORTSCHRITT = 1e-6; // so wenig Bewegung in einem Tick zählt als "nicht vorangekommen"
 
+  // Gleichlauf (#27): Nur + - * / und Math.sqrt, Math.floor sind in jedem Browser bitgleich; Math.hypot, sin, cos, atan2 sind es nicht.
+  // Darum rechnet der Kern Längen und Winkel selbst (ein Test sucht nach den verbotenen Funktionen in dieser Datei).
+  const laengeXY = (x, y) => Math.sqrt(x * x + y * y);
+  const ZWEI_PI = 2 * Math.PI;
+  // Sinus als Reihe (Horner, bis x hoch 19) nach Falten auf [-pi/2, pi/2]; Abweichung zu Math.sin unter 1e-12
+  function sinus(x) {
+    x = x - ZWEI_PI * Math.floor(x / ZWEI_PI + 0.5); // [-pi, pi]
+    if (x > Math.PI / 2) x = Math.PI - x;
+    else if (x < -Math.PI / 2) x = -Math.PI - x;
+    const q = x * x;
+    let s = 1 / 121645100408832000; // 1/19!
+    for (const f of [355687428096000, 1307674368000, 6227020800, 39916800, 362880, 5040, 120, 6, 1]) s = 1 / f - q * s;
+    return x * s;
+  }
+  const kosinus = (x) => sinus(x + Math.PI / 2);
+
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
   function istFest(raum, i, j) {
     const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
@@ -290,7 +306,7 @@ const Kern = (function () {
     let rx = (e.rechts ? 1 : 0) - (e.links ? 1 : 0);
     let ry = (e.unten ? 1 : 0) - (e.oben ? 1 : 0);
     // Schräg normieren: die Strecke pro Tick ist immer "tempo"
-    const laenge = Math.hypot(rx, ry) || 1;
+    const laenge = laengeXY(rx, ry) || 1;
     rx /= laenge;
     ry /= laenge;
     // Erst x, dann y – so gleitet die Figur an Wänden entlang
@@ -364,7 +380,7 @@ const Kern = (function () {
     if (e.schlagen && e.ziel && abklingzeit === 0) {
       const dx = e.ziel.x - s.x;
       const dy = e.ziel.y - s.y;
-      const laenge = Math.hypot(dx, dy);
+      const laenge = laengeXY(dx, dy);
       if (laenge > 0) {
         const rx = dx / laenge;
         const ry = dy / laenge;
@@ -383,7 +399,7 @@ const Kern = (function () {
     if (!e.werfen || abkling > 0 || !e.ziel) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] };
     const dx = e.ziel.x - s.x;
     const dy = e.ziel.y - s.y;
-    const laenge = Math.hypot(dx, dy);
+    const laenge = laengeXY(dx, dy);
     if (laenge === 0) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] };
     const geschoss = {
       x: s.x,
@@ -410,7 +426,7 @@ const Kern = (function () {
 
   // Berühren sich zwei Kreise? (Kreis-Kreis-Überlappung)
   function beruehrt(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y) < a.radius + b.radius;
+    return laengeXY(a.x - b.x, a.y - b.y) < a.radius + b.radius;
   }
 
   // Geschosse bewegen sich um (vx, vy); berührt eines eine feste Kachel, verschwindet es.
@@ -627,7 +643,7 @@ const Kern = (function () {
       if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
       // Ein Gegner, der am Rand der Figur steht (Abstand = Summe der Radien), berührt sie noch
-      const gegenspieler = gegner.find((g) => Math.hypot(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6);
+      const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6);
       if (unverwundbar > 0 || !gegenspieler) return { ...s, unverwundbar };
       return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER };
     });
@@ -693,7 +709,7 @@ const Kern = (function () {
 
   // Ein Schritt von g auf den Punkt "ziel" zu: höchstens "laenge" weit, Wände halten ihn auf.
   function geheAuf(raum, g, typ, ziel, laenge) {
-    const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
+    const abstand = laengeXY(ziel.x - g.x, ziel.y - g.y);
     const schritt = Math.min(laenge, abstand);
     if (schritt <= 0) return { x: g.x, y: g.y };
     const p = schiebe(raum, g.x, g.y, typ.radius, ((ziel.x - g.x) / abstand) * schritt, 0);
@@ -708,18 +724,18 @@ const Kern = (function () {
   function verfolger(raum, g, typ, spieler) {
     let ziel = null;
     for (const s of spieler.filter(lebt)) {
-      if (!ziel || Math.hypot(s.x - g.x, s.y - g.y) < Math.hypot(ziel.x - g.x, ziel.y - g.y)) ziel = s;
+      if (!ziel || laengeXY(s.x - g.x, s.y - g.y) < laengeXY(ziel.x - g.x, ziel.y - g.y)) ziel = s;
     }
     if (!ziel) return { x: g.x, y: g.y };
     const von = { i: Math.floor(g.x), j: Math.floor(g.y) };
     const nach = { i: Math.floor(ziel.x), j: Math.floor(ziel.y) };
     if ((von.i === nach.i && von.j === nach.j) || freierWeg(raum, g, ziel, typ.radius)) {
-      const rest = Math.hypot(ziel.x - g.x, ziel.y - g.y) - (typ.radius + ziel.radius);
+      const rest = laengeXY(ziel.x - g.x, ziel.y - g.y) - (typ.radius + ziel.radius);
       if (rest <= 0) return { x: g.x, y: g.y };
       const gewollt = Math.min(typ.tempo, rest);
       const schritt = geheAuf(raum, g, typ, ziel, gewollt);
       // Kommt der Direktschritt nicht voran (etwas hält ihn auf), gilt im selben Tick der Weg der Breitensuche
-      if (gewollt <= KAUM_FORTSCHRITT || Math.hypot(schritt.x - g.x, schritt.y - g.y) > KAUM_FORTSCHRITT) return schritt;
+      if (gewollt <= KAUM_FORTSCHRITT || laengeXY(schritt.x - g.x, schritt.y - g.y) > KAUM_FORTSCHRITT) return schritt;
     }
     const weg = erstesWegstueck(raum, von, nach);
     if (!weg) return { x: g.x, y: g.y };
@@ -729,7 +745,7 @@ const Kern = (function () {
   function naechsteFigur(g, spieler) {
     let ziel = null;
     for (const s of spieler.filter(lebt)) {
-      if (!ziel || Math.hypot(s.x - g.x, s.y - g.y) < Math.hypot(ziel.x - g.x, ziel.y - g.y)) ziel = s;
+      if (!ziel || laengeXY(s.x - g.x, s.y - g.y) < laengeXY(ziel.x - g.x, ziel.y - g.y)) ziel = s;
     }
     return ziel;
   }
@@ -742,7 +758,7 @@ const Kern = (function () {
     const ziel = naechsteFigur(g, spieler);
     const abklingzeit = Math.max(0, (g.abklingzeit || 0) - 1);
     if (!ziel) return { x: g.x, y: g.y, abklingzeit };
-    const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
+    const abstand = laengeXY(ziel.x - g.x, ziel.y - g.y);
     const sicht = freieSicht(raum, g, ziel);
     let pos = { x: g.x, y: g.y };
     if (abstand < typ.abstand) {
@@ -767,7 +783,7 @@ const Kern = (function () {
   // Ein Schritt in Richtung r (Länge 1) mit dem Tempo des Typs; kommt er höchstens halb so weit wie gewollt, "stößt er an".
   function schrittInRichtung(raum, g, typ, r, tempo) {
     const pos = geheAuf(raum, g, typ, { x: g.x + r.x * tempo, y: g.y + r.y * tempo }, tempo); // Ziel genau ein Schritt weit: auch Tempo über 1 kommt voll an
-    return { pos, kommtVoran: Math.hypot(pos.x - g.x, pos.y - g.y) > tempo * 0.5 };
+    return { pos, kommtVoran: laengeXY(pos.x - g.x, pos.y - g.y) > tempo * 0.5 };
   }
 
   // Muster "wanderer": läuft geradeaus in eine der acht Richtungen. Die Richtung wechselt, wenn seine Zeit
@@ -812,7 +828,7 @@ const Kern = (function () {
     const ticks = (g.phaseTicks || 0) - 1;
     if (phase === "warten") {
       const ziel = naechsteFigur(g, spieler);
-      const abstand = ziel ? Math.hypot(ziel.x - g.x, ziel.y - g.y) : Infinity;
+      const abstand = ziel ? laengeXY(ziel.x - g.x, ziel.y - g.y) : Infinity;
       if (!ziel || abstand === 0 || abstand > typ.reichweite || !freieSicht(raum, g, ziel)) return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
       return { x: g.x, y: g.y, phase: "zielen", phaseTicks: typ.vorlauf, richtung: { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand } };
     }
@@ -823,8 +839,8 @@ const Kern = (function () {
     if (phase === "stuermen") {
       const r = g.richtung;
       const pos = geheAuf(raum, g, typ, { x: g.x + r.x * typ.ansturmTempo, y: g.y + r.y * typ.ansturmTempo }, typ.ansturmTempo);
-      const hinderlich = Math.hypot(pos.x - g.x, pos.y - g.y) < typ.ansturmTempo - KAUM_FORTSCHRITT // Wand
-        || spieler.some((s) => lebt(s) && Math.hypot(s.x - pos.x, s.y - pos.y) <= s.radius + typ.radius + 1e-6); // Figur
+      const hinderlich = laengeXY(pos.x - g.x, pos.y - g.y) < typ.ansturmTempo - KAUM_FORTSCHRITT // Wand
+        || spieler.some((s) => lebt(s) && laengeXY(s.x - pos.x, s.y - pos.y) <= s.radius + typ.radius + 1e-6); // Figur
       if (hinderlich || ticks <= 0) return { ...pos, phase: "erholen", phaseTicks: typ.erholung };
       return { ...pos, phase: "stuermen", phaseTicks: ticks };
     }
@@ -849,8 +865,9 @@ const Kern = (function () {
     const zieh = () => { const z = zufallszahl(zufall); zufall = z.stand; return z.wert; };
     const herunter = (wert, start, deckel) => Math.min(wert === undefined || wert === null ? start : Math.max(0, wert - 1), deckel); // beim Phasenwechsel gilt gleich die kürzere Wartezeit
     const geschosse = [];
-    const schuss = (winkel, tempo) => geschosse.push({ x: g.x, y: g.y, vx: Math.cos(winkel) * tempo, vy: Math.sin(winkel) * tempo,
+    const schussXY = (cx, cy, tempo) => geschosse.push({ x: g.x, y: g.y, vx: cx * tempo, vy: cy * tempo,
                                                        radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner" });
+    const schuss = (winkel, tempo) => schussXY(kosinus(winkel), sinus(winkel), tempo);
     const ring = (n, versatz, tempo) => { for (let k = 0; k < n; k++) schuss(((versatz + k) / n) * 2 * Math.PI, tempo); };
     let angriffe = g.angriffe || 0;
     let abklingzeit = herunter(g.abklingzeit, typ.ersterAngriff, p.abklingzeit);
@@ -884,7 +901,7 @@ const Kern = (function () {
       else {
         let platz = typ.maxHelfer - ctx.helfer; // der Platz kann sich seit der Ankündigung geändert haben, die Figur auch
         for (const ort of ruf.orte) {
-          if (platz > 0 && lebende.every((s) => Math.hypot(s.x - ort.x, s.y - ort.y) >= typ.helferAbstand)) { neueGegner.push(ort); platz--; }
+          if (platz > 0 && lebende.every((s) => laengeXY(s.x - ort.x, s.y - ort.y) >= typ.helferAbstand)) { neueGegner.push(ort); platz--; }
         }
         ruf = null;
       }
@@ -895,8 +912,8 @@ const Kern = (function () {
           const zeichen = raum.kacheln[j][i];
           const mitte = { x: i + 0.5, y: j + 0.5 };
           if (istFest(raum, i, j) || "TXt".includes(zeichen)) continue;
-          if (lebende.some((s) => Math.hypot(s.x - mitte.x, s.y - mitte.y) < typ.helferAbstand)) continue;
-          if (Math.hypot(g.x - mitte.x, g.y - mitte.y) < typ.radius + 1.5) continue; // nicht in der Glocke
+          if (lebende.some((s) => laengeXY(s.x - mitte.x, s.y - mitte.y) < typ.helferAbstand)) continue;
+          if (laengeXY(g.x - mitte.x, g.y - mitte.y) < typ.radius + 1.5) continue; // nicht in der Glocke
           frei.push(mitte);
         }
       }
@@ -914,19 +931,19 @@ const Kern = (function () {
       else if (stoss === "sturm") {
         const r = richtung;
         pos = geheAuf(raum, g, typ, { x: g.x + r.x * p.stossTempo, y: g.y + r.y * p.stossTempo }, p.stossTempo);
-        const gebremst = Math.hypot(pos.x - g.x, pos.y - g.y) < p.stossTempo - KAUM_FORTSCHRITT; // Wand
+        const gebremst = laengeXY(pos.x - g.x, pos.y - g.y) < p.stossTempo - KAUM_FORTSCHRITT; // Wand
         if (stossTicks <= 0 || gebremst) { stoss = "erholen"; stossTicks = p.stossErholung; }
       } else if (stossTicks <= 0) { stoss = null; stossTicks = 0; }
     } else if (ziel) {
       pos = verfolger(raum, g, { ...typ, tempo: p.tempo }, spieler);
-      const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
+      const abstand = laengeXY(ziel.x - g.x, ziel.y - g.y);
       if (schutz === 0 && schutzIn === 0 && !spirale) { // Schutzpause beginnt: unverwundbar, großer Ring
         schutz = typ.schutzDauer;
         schutzIn = p.schutzAlle;
         abklingzeit = Math.max(abklingzeit, p.abklingzeit);
         ring(p.schutzRing, zieh(), typ.schutzGeschossTempo);
       } else if (abklingzeit === 0 && schutz === 0 && !spirale) {
-        const winkelZiel = abstand > 0 ? Math.atan2(ziel.y - g.y, ziel.x - g.x) : 0;
+        const ux = abstand > 0 ? (ziel.x - g.x) / abstand : 1, uy = abstand > 0 ? (ziel.y - g.y) / abstand : 0; // Richtung zur Figur als Einheitsvektor (ohne Winkelfunktion)
         abklingzeit = p.abklingzeit;
         angriffe += 1;
         const nr = angriffe - 1; // Nummer dieses Angriffs, von 0 an
@@ -935,7 +952,7 @@ const Kern = (function () {
           stossTicks = p.stossVorlauf;
           richtung = { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand };
         } else if (nr % 2 === 1) { // Fächer auf die Figur
-          for (let k = 0; k < p.faecher; k++) schuss(winkelZiel + (k - (p.faecher - 1) / 2) * p.faecherWinkel, p.geschossTempo);
+          for (let k = 0; k < p.faecher; k++) { const a = (k - (p.faecher - 1) / 2) * p.faecherWinkel, c = kosinus(a), w = sinus(a); schussXY(ux * c - uy * w, ux * w + uy * c, p.geschossTempo); } // Einheitsvektor um a gedreht
         } else if (p.spiralZahl) { // Spirale mit zufälligem Startwinkel; die erste Salve folgt im nächsten Tick
           spirale = { rest: p.spiralZahl, takt: 1, winkel: zieh() * 2 * Math.PI };
         } else { // Ring mit zufälligem Drehwinkel
@@ -965,7 +982,7 @@ const Kern = (function () {
         const B = gegner[b];
         const ra = GEGNERTYPEN[A.typ].radius;
         const rb = GEGNERTYPEN[B.typ].radius;
-        const abstand = Math.hypot(B.x - A.x, B.y - A.y);
+        const abstand = laengeXY(B.x - A.x, B.y - A.y);
         if (abstand >= ra + rb) continue;
         const [rx, ry] = abstand > 0
           ? [(B.x - A.x) / abstand, (B.y - A.y) / abstand]
@@ -987,7 +1004,7 @@ const Kern = (function () {
     return gegner.map((g) => {
       const r = GEGNERTYPEN[g.typ].radius;
       for (const s of spieler.filter(lebt)) {
-        const abstand = Math.hypot(g.x - s.x, g.y - s.y);
+        const abstand = laengeXY(g.x - s.x, g.y - s.y);
         const soll = r + s.radius;
         if (abstand >= soll) continue;
         const [rx, ry] = abstand > 0 ? [(g.x - s.x) / abstand, (g.y - s.y) / abstand] : [1, 0];
@@ -1404,7 +1421,7 @@ const Kern = (function () {
   function setzeTreppe(zeilen, frei) {
     const raum = { breite: RAUM_BREITE, hoehe: RAUM_HOEHE, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
     const tuer = [].concat(...zeilen.map((zeile, j) => zeile.map((c, i) => (c === "T" ? { i, j } : null)))).find(Boolean);
-    const mitte = (k) => Math.hypot(k.i - RAUM_BREITE / 2 + 0.5, k.j - RAUM_HOEHE / 2 + 0.5);
+    const mitte = (k) => laengeXY(k.i - RAUM_BREITE / 2 + 0.5, k.j - RAUM_HOEHE / 2 + 0.5);
     const geordnet = frei.slice().sort((a, b) => mitte(a) - mitte(b) || a.j - b.j || a.i - b.i);
     const ort = geordnet.find((k) => wegZu(raum, tuer, k) !== null) || geordnet[0];
     if (ort) zeilen[ort.j][ort.i] = "t";
@@ -1554,6 +1571,7 @@ const Kern = (function () {
 
   return {
     TICKS_PRO_SEKUNDE: 60,
+    HILFEN: { laenge: laengeXY, sinus, kosinus }, // fürs Testen (#27)
     MINI_STOCKWERK, // festes Stockwerk für Tests und Beispiele: neuesSpiel(seed, { stockwerk: Kern.MINI_STOCKWERK })
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen

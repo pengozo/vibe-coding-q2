@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gleichlauf-Prüfung</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 2vw 4vw; background: #14161c; color: #f2f2f2; }
+  h1 { font-size: 3vw; margin: 0 0 1vw; }
+  #code { font: bold 14vw/1 monospace; letter-spacing: 0.08em; color: #ffd24a; margin: 2vw 0; min-height: 1em; }
+  #status { font-size: 2.2vw; margin-bottom: 2vw; }
+  ol { font-size: 2.2vw; line-height: 1.5; max-width: 90vw; }
+  table { border-collapse: collapse; font-size: 1.8vw; margin-top: 2vw; }
+  td, th { padding: 0.3em 1em; border-bottom: 1px solid #444; text-align: left; }
+  td.c { font-family: monospace; font-weight: bold; }
+  #geraet { font-size: 1.4vw; color: #aab; margin-top: 2vw; word-break: break-all; }
+  @media (max-width: 700px) { h1 { font-size: 7vw; } #code { font-size: 22vw; } #status, ol { font-size: 5vw; } table { font-size: 4vw; } #geraet { font-size: 3.5vw; } }
+</style>
+</head>
+<body>
+<h1>Gleichlauf-Prüfung</h1>
+<div id="code">...</div>
+<div id="status">Rechnet ...</div>
+<ol>
+  <li>Diese Seite auf jedem Gerät öffnen (Fedora, iPad, Windows).</li>
+  <li>Den Code oben vergleichen.</li>
+  <li>Gleicher Code = der Spielkern rechnet auf beiden Geräten gleich. Anderer Code = Online-Koop würde auseinanderlaufen.</li>
+</ol>
+<table id="tabelle"></table>
+<div id="geraet"></div>
+<script src="../js/kern.js"></script>
+<script src="gleichlauf.js"></script>
+<script>
+  // Die Rechnung dauert unter einer Sekunde; sie läuft gleich beim Laden der Seite.
+  (function () {
+    var t0 = Date.now(), e = Gleichlauf.alle(Kern);
+    document.getElementById("code").textContent = e.code;
+    document.getElementById("status").textContent = "Fertig in " + ((Date.now() - t0) / 1000).toFixed(1) + " Sekunden.";
+    var tab = document.getElementById("tabelle");
+    tab.innerHTML = "<tr><th>Lauf</th><th>Ticks</th><th>Raumwechsel</th><th>Code</th></tr>";
+    e.laeufe.forEach(function (l) {
+      var tr = document.createElement("tr");
+      [l.name, l.ticks, l.raumwechsel, l.code].forEach(function (w, i) { var td = document.createElement("td"); td.textContent = w; if (i === 3) td.className = "c"; tr.appendChild(td); });
+      tab.appendChild(tr);
+    });
+    document.getElementById("geraet").textContent = navigator.userAgent;
+  })();
+</script>
+</body>
+</html>

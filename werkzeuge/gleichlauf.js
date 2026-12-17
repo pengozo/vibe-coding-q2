@@ -1,0 +1,79 @@
+// Gleichlauf-Prüfung (#27): spielt einen festen Bot-Lauf und liefert einen 8-stelligen Code.
+// Gleicher Code auf zwei Geräten = der Kern rechnet auf beiden bitgleich.
+// Läuft in Node (`node werkzeuge/gleichlauf.js`) und im Browser (Seite gleichlauf.html, klassisches Skript).
+// Nur Ganzzahl-Rechnung für den Code (FNV-1a mit Math.imul), Eingaben des Bots aus einem eigenen Zufallsgenerator.
+var Gleichlauf = (function () {
+  function mulberry(a) { return function () { a = (a + 0x6d2b79f5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function fnv(h, text) { for (var i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return h >>> 0; }
+  function hex(h) { return ("00000000" + (h >>> 0).toString(16)).slice(-8).toUpperCase(); }
+
+  // Boss-Raum mit der Glocke (Start links, Ausgangstür rechts)
+  var BOSSRAUM = ["####################", "#..................#", "#....o.........o...#", "#..................#", "#..................#", "#..S.........B.....#", "#..................#", "#..................#", "#..........oo......#", "#..................#", "#..................#", "####################"];
+
+  // Läufe: { name, seed, ticks, spieler, raum, glockeLeben (Anteil, um Spirale früh zu zeigen) }
+  var LAEUFE = [
+    { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
+    { name: "Etage 2", seed: 2, ticks: 4000, spieler: 2 },
+    { name: "Etage 3", seed: 3, ticks: 4000, spieler: 2 },
+    { name: "Etage 4 (1 Figur)", seed: 4, ticks: 4000, spieler: 1 },
+    { name: "Glocke", seed: 5, ticks: 3000, spieler: 2, raum: BOSSRAUM },
+    { name: "Glocke, Spirale", seed: 6, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.2 }
+  ];
+
+  // Ein Bot-Lauf. Eingaben nur aus Zustand und eigenem Zufall. Liefert Code (Hash über den Zustand alle 100 Ticks) und Kennzahlen.
+  function lauf(Kern, def) {
+    var z = mulberry(def.seed * 7919 + 1);
+    var opt = { phase: "spiel" };
+    if (def.raum) opt.raum = def.raum;
+    var eins = Kern.neuesSpiel(def.seed, opt);
+    if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
+    var zustand = Kern.neuesSpiel(def.seed, opt);
+    if (def.glockeLeben) zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return g.typ === "schulglocke" ? Object.assign({}, g, { leben: Math.floor(g.leben * def.glockeLeben) }) : g; }) });
+    var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
+    for (var t = 0; t < def.ticks; t++) {
+      var ein = [];
+      for (var p = 0; p < zustand.spieler.length; p++) {
+        if (z() < 0.05) {
+          richtung[p] = { oben: z() < 0.3, unten: z() < 0.3, links: z() < 0.3, rechts: z() < 0.3 };
+          var f = zustand.spieler[p];
+          if (f && !zustand.raum.tuerenZu && z() < 0.7) { // zu einer Tür oder Treppe laufen
+            var ks = zustand.raum.kacheln, best = null;
+            for (var j = 0; j < ks.length; j++) for (var i = 0; i < ks[j].length; i++) if ("TtX".indexOf(ks[j][i]) >= 0) {
+              var d = Math.abs(i + 0.5 - f.x) + Math.abs(j + 0.5 - f.y) + ((i * 7 + j * 13 + (t >> 10)) % 5) * 6;
+              if (!best || d < best.d) best = { d: d, i: i, j: j };
+            }
+            if (best) richtung[p] = { oben: best.j + 0.5 < f.y - 0.1, unten: best.j + 0.5 > f.y + 0.1, links: best.i + 0.5 < f.x - 0.1, rechts: best.i + 0.5 > f.x + 0.1 };
+          }
+        }
+        var g = zustand.gegner[Math.floor(z() * zustand.gegner.length)];
+        var ziel = g && z() < 0.8 ? { x: Math.round(g.x * 256) / 256, y: Math.round(g.y * 256) / 256 } : { x: Math.floor(z() * 20 * 256) / 256, y: Math.floor(z() * 12 * 256) / 256 };
+        var e = { oben: richtung[p].oben, unten: richtung[p].unten, links: richtung[p].links, rechts: richtung[p].rechts, ziel: ziel, werfen: z() < 0.7, schlagen: z() < 0.2, bestaetigen: z() < 0.02 };
+        if (zustand.phase === "levelup" && z() < 0.2) e.wahl = Math.floor(z() * 3);
+        ein.push(e);
+      }
+      zustand = Kern.tick(zustand, ein);
+      if (zustand.stockwerk.aktuell !== vorher.stockwerk.aktuell) raumwechsel++;
+      if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
+      vorher = zustand;
+      if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));
+    }
+    return { name: def.name, code: hex(h), ticks: def.ticks, raumwechsel: raumwechsel, maxGeschosse: geschosse, ende: zustand.phase + ", Ebene " + zustand.ebene + ", " + zustand.spieler.length + " Figur(en)" };
+  }
+
+  // Alle Läufe; der Gesamtcode ist der Hash über die Einzelcodes.
+  function alle(Kern) {
+    var laeufe = LAEUFE.map(function (d) { return lauf(Kern, d); });
+    var h = 2166136261;
+    laeufe.forEach(function (l) { h = fnv(h, l.name + ":" + l.code + ";"); });
+    return { code: hex(h), laeufe: laeufe };
+  }
+  return { alle: alle, lauf: lauf, LAEUFE: LAEUFE };
+})();
+if (typeof module !== "undefined") {
+  module.exports = Gleichlauf;
+  if (require.main === module) {
+    var ergebnis = Gleichlauf.alle(require("../js/kern.js"));
+    if (process.argv.includes("--ausfuehrlich")) console.log(JSON.stringify(ergebnis, null, 1));
+    else console.log(ergebnis.code);
+  }
+}
