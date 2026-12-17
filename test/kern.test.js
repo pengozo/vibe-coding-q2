@@ -2310,12 +2310,12 @@ test("Wenn die Wahlphase läuft, dann ist der Zustand serialisierbar, bleibt unv
   assert.deepEqual(JSON.parse(JSON.stringify(ergebnis)), ergebnis);
 });
 
-test("Wenn ein Gegner im Koop besiegt wird, dann bekommen alle lebenden Figuren die Erfahrung, die ausgeschiedene nicht", () => {
+test("Wenn ein Gegner im Koop besiegt wird, dann bekommen alle Figuren die Erfahrung, auch die ausgeschiedene (#20)", () => {
   const z = mitZehnLeben(3.5, 2.5);
   const a = z.spieler[0];
   const start = { ...z, spieler: [a, { ...a, x: 8.5, y: 3.5 }, { ...a, x: 8.5, y: 1.5, herzen: 0 }], gegner: [{ ...z.gegner[0], leben: 1 }] };
   const ende = Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
-  assert.deepEqual(ende.spieler.map((s) => s.erfahrung), [1, 1, 0]);
+  assert.deepEqual(ende.spieler.map((s) => s.erfahrung), [1, 1, 1]);
 });
 
 test("Wenn eine Fähigkeit nur als Datensatz neu angelegt wird, dann kann sie angeboten und gewählt werden", () => {
@@ -3060,23 +3060,25 @@ function koopKampf(erfahrung0, herzen0, erfahrung1 = 2) {
   return Kern.tick(z, [{}, { schlagen: true, ziel: { x: 7.5, y: 1.5 } }]);
 }
 
-test("Wenn die zweite Figur aufsteigt, dann zählt nur ihre Wahl", () => {
+test("Wenn die zweite Figur aufsteigt, dann zählt nur ihre Wahl (Koop: auswahl je Figur, #20)", () => {
   const z = koopKampf(0, 3);
   assert.equal(z.phase, "levelup");
-  assert.equal(z.wahlSpieler, 1);
+  assert.equal(z.auswahl[0], null);
+  assert.deepEqual(z.gewaehlt, [true, false]);
   assert.deepEqual(Kern.tick(z, [{ wahl: 0 }, {}]), z, "die Wahl der anderen Figur zählt nicht");
   const ende = Kern.tick(z, [{ wahl: 0 }, { wahl: 2 }]);
   assert.equal(ende.phase, "spiel");
-  assert.deepEqual(ende.spieler[1].gesammelt, { [z.auswahl[2]]: 1 });
+  assert.deepEqual(ende.spieler[1].gesammelt, { [z.auswahl[1][2]]: 1 });
   assert.deepEqual(ende.spieler[0].gesammelt, {});
 });
 
-test("Wenn eine ausgeschiedene Figur genug Erfahrung hat, dann steigt sie nicht auf", () => {
+test("Wenn eine ausgeschiedene Figur im Koop genug Erfahrung hat, dann steigt sie auf und darf wählen (#20)", () => {
   const z = koopKampf(99, 0, 0);
   assert.equal(z.spieler[0].herzen, 0);
-  assert.equal(z.phase, "spiel");
-  assert.equal(z.spieler[0].stufe, 1);
-  assert.equal(z.spieler[0].erfahrung, 99, "und bekommt auch keine Erfahrung dazu");
+  assert.equal(z.phase, "levelup");
+  assert.ok(z.spieler[0].stufe > 1);
+  assert.equal(z.auswahl[0].length, 3);
+  assert.equal(z.gewaehlt[0], false);
   assert.equal(z.spieler[1].erfahrung, 1, "die lebende Figur bekommt die Erfahrung des Hefts");
 });
 
@@ -3909,12 +3911,12 @@ test("Wenn im Koop nur die ausgeschiedene Figur auf der Treppe steht, dann bleib
   assert.equal(Kern.tick(z0, [{}, {}]).ebene, 2);
 });
 
-test("Wenn im Koop eine Figur die Treppe nimmt, dann stehen beide mit ihren Werten im Startraum, auch die ausgeschiedene", () => {
+test("Wenn im Koop eine Figur die Treppe nimmt, dann stehen beide mit ihren Werten im Startraum, auch die ausgeschiedene (jetzt wieder aufgestanden)", () => {
   const z0 = zweiFiguren(aufTreppe(mitTreppe(TREPPENRAUM, 2)), { x: 2.5, herzen: 0, stufe: 3, erfahrung: 1, gesammelt: { stift: 1 } });
   const z = Kern.tick(z0, [{}, {}]);
   assert.equal(z.ebene, 1);
   assert.equal(z.spieler.length, 2);
-  assert.equal(z.spieler[1].herzen, 0);
+  assert.equal(z.spieler[1].herzen, 2, "steht mit aufgerundet halben Herzen wieder auf (#20)");
   assert.equal(z.spieler[1].stufe, 3);
   assert.deepStrictEqual(z.spieler[1].gesammelt, { stift: 1 });
   assert.equal(kachelAnFigur(z), "S");

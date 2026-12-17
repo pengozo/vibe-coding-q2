@@ -123,8 +123,10 @@ const Kern = (function () {
     //   zusammen 78 pro Sekunde (am Start: 1 / 20 * 60 + 2 / 30 * 60 = 7 pro Sekunde, also etwa 11-mal weniger).
     //   leben 3500: 3500 / 78 = 45 Sekunden reiner Schaden bei ununterbrochenem Treffen, dazu die Schutzpausen,
     //   also mindestens rund 50 Sekunden; mit Ausweichen rund 65–70 Sekunden. Mit Startwerten dauert es rund 8 Minuten.
+    //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75): zwei voll ausgebaute Figuren machen doppelten Schaden, so bleibt es
+    //   bei rund einer Minute. Das Maximum steht dann als "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf.
     //   Kommt ein neuer Schadens-Gegenstand dazu, schlägt der Test „Höchstwerte aus den Datensätzen“ an: dann hier nachrechnen.
-    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 3500, tempo: 0.012, radius: 0.8,
+    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 3500, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
                    schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
                    alarmUnter: 0.5, pausenklingelUnter: 0.25, geschossRadius: 0.14, ersterAngriff: 60,
                    schutzErste: 600, schutzDauer: 90, schutzGeschossTempo: 0.08,
@@ -204,11 +206,17 @@ const Kern = (function () {
   const bereinigt = (liste) => (liste || []).filter((t, k, a) => FREISCHALTBAR.some((f) => f.typ === t) && a.indexOf(t) === k);
   // Am Ende jedes Ticks: Wer die Bedingung jetzt erfüllt und noch nicht freigeschaltet ist, kommt in neuFreigeschaltet.
   function pruefeFreischaltungen(zustand) {
-    const frei = zustand.freigeschaltet || [];
+    // Im Koop zählt auch ein Typ, den der Mitspieler mitgebracht hat, als neu erspielt, sobald seine Bedingung im gemeinsamen Run erfüllt ist
+    // (so geht er nicht verloren, wenn der Rechner nur seine eigenen plus die neu erspielten speichert, siehe zuSpeichern).
+    const frei = zustand.spieler.length > 1 ? [] : zustand.freigeschaltet || [];
     const neu = zustand.neuFreigeschaltet || [];
     const dazu = FREISCHALTBAR.filter((f) => !frei.includes(f.typ) && !neu.includes(f.typ)
       && BEDINGUNGEN[f.freischaltung.bedingung] && BEDINGUNGEN[f.freischaltung.bedingung].erfuellt(zustand, f.freischaltung)).map((f) => f.typ);
     return dazu.length === 0 ? zustand : { ...zustand, neuFreigeschaltet: neu.concat(dazu) };
+  }
+  // Was die Hülle am Ende eines Runs speichert: die eigenen (beim Start geladenen) plus die neu erspielten; nichts, was nur der Mitspieler mitbrachte.
+  function zuSpeichern(eigene, zustand) {
+    return bereinigt((eigene || []).concat(zustand.neuFreigeschaltet || []));
   }
   const GEGENSTAND_RADIUS = 0.3; // so nah muss die Figur kommen, um ihn aufzuheben
   const MELDUNG_DAUER = 120; // Ticks, die die Meldung beim Aufheben sichtbar bleibt
@@ -603,13 +611,15 @@ const Kern = (function () {
   // (jede bekommt den vollen Wert); ohne Angabe beim Gegnertyp zählt ein Gegner 1.
   function erfahrungVerteilen(spieler, besiegte) {
     const summe = besiegte.reduce((n, g) => n + (GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
-    return spieler.map((s) => (lebt(s) ? { ...s, erfahrung: s.erfahrung + summe } : s));
+    // Im Koop bekommt auch ein Geist sie (sonst liefen die Stufen auseinander); allein ist eine Figur ohne Herzen ohnehin ausgeschieden.
+    return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe } : s));
   }
 
   // Stufenaufstieg: Erreicht die erste lebende Figur mit genug Erfahrung die Schwelle, steigt ihre Stufe
   // (der Überschuss bleibt) und es gibt drei verschiedene Fähigkeiten zur Wahl – nur solche, die noch wirken können.
   // Gibt es keine, steigt sie trotzdem, ohne Wahl. Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl, wahlSpieler, zufall }.
   function aufstieg(spieler, stand, frei) {
+    if (spieler.length > 1) return aufstiegKoop(spieler, stand, frei);
     const nr = spieler.findIndex((s) => lebt(s) && s.erfahrung >= schwelle(s.stufe));
     if (nr < 0) return null;
     const s = { ...spieler[nr], stufe: spieler[nr].stufe + 1, erfahrung: spieler[nr].erfahrung - schwelle(spieler[nr].stufe) };
@@ -625,9 +635,71 @@ const Kern = (function () {
     return { spieler: neu, auswahl, wahlSpieler: nr, zufall: stand };
   }
 
+  // Koop: Jede Figur (auch ein Geist) steigt für sich auf und bekommt eigene drei Karten, nacheinander aus dem Zufall (erst Figur 0).
+  // Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl: [Liste | null je Figur], gewaehlt: [true, wenn nichts zu wählen ist], wahlSpieler: null, zufall }.
+  // auswahl ist null, wenn keine Figur etwas zu wählen hat.
+  function aufstiegKoop(spieler, stand, frei) {
+    let neu = spieler;
+    let aufgestiegen = false;
+    const auswahl = [];
+    for (let nr = 0; nr < spieler.length; nr++) {
+      const f = figurAufsteigen(neu, nr, stand, frei);
+      if (f.stufeNeu) aufgestiegen = true;
+      neu = f.spieler;
+      stand = f.zufall;
+      auswahl.push(f.auswahl);
+    }
+    if (!aufgestiegen) return null;
+    return { spieler: neu, auswahl: auswahl.some((a) => a !== null) ? auswahl : null, gewaehlt: auswahl.map((a) => a === null), wahlSpieler: null, zufall: stand };
+  }
+
+  // Eine Figur steigt auf, solange sie die Schwelle erreicht, bis es Karten zur Wahl gibt (ohne wählbare Fähigkeit steigt sie gleich weiter).
+  // Liefert { spieler, auswahl (Liste von drei Karten oder null), zufall, stufeNeu (ob sie aufgestiegen ist) }.
+  function figurAufsteigen(spieler, nr, stand, frei) {
+    let s = spieler[nr];
+    let stufeNeu = false;
+    while (s.erfahrung >= schwelle(s.stufe)) {
+      s = { ...s, stufe: s.stufe + 1, erfahrung: s.erfahrung - schwelle(s.stufe) };
+      stufeNeu = true;
+      const typen = Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && wirktBei(t, s, FAEHIGKEITEN));
+      if (typen.length === 0) continue;
+      const auswahl = [];
+      while (auswahl.length < AUSWAHL_ANZAHL && typen.length > 0) {
+        const z = zufallszahl(stand);
+        stand = z.stand;
+        auswahl.push(typen.splice(Math.floor(z.wert * typen.length), 1)[0]);
+      }
+      return { spieler: spieler.map((x, k) => (k === nr ? s : x)), auswahl, zufall: stand, stufeNeu };
+    }
+    return { spieler: spieler.map((x, k) => (k === nr ? s : x)), auswahl: null, zufall: stand, stufeNeu };
+  }
+
+  // Koop, Phase "levelup": Jede Figur, die noch nicht gewählt hat, wählt mit ihrer eigenen Eingabe (Index = Figur) aus ihren eigenen
+  // Karten (Figur 0 zuerst, das legt die Reihenfolge der Zufallsziehungen fest, falls ein Kettenaufstieg neue Karten braucht).
+  // Weiter geht es, wenn alle fertig sind.
+  function levelupSchrittKoop(zustand, eingaben) {
+    let spieler = zustand.spieler;
+    let stand = zustand.zufall;
+    const auswahl = zustand.auswahl.slice();
+    const gewaehlt = zustand.gewaehlt.slice();
+    for (let nr = 0; nr < spieler.length; nr++) {
+      const wahl = eingaben && eingaben[nr] && eingaben[nr].wahl;
+      if (gewaehlt[nr] || !auswahl[nr] || !Number.isInteger(wahl) || wahl < 0 || wahl >= auswahl[nr].length) continue;
+      spieler = spieler.map((s, k) => (k === nr ? wende(auswahl[nr][wahl], s, FAEHIGKEITEN) : s));
+      const weiter = figurAufsteigen(spieler, nr, stand, zustand.freigeschaltet); // Kettenaufstieg
+      spieler = weiter.spieler;
+      stand = weiter.zufall;
+      auswahl[nr] = weiter.auswahl;
+      gewaehlt[nr] = weiter.auswahl === null;
+    }
+    if (gewaehlt.every((g) => g)) return { ...zustand, spieler, zufall: stand, phase: "spiel", auswahl: null, wahlSpieler: null, gewaehlt: null };
+    return { ...zustand, spieler, zufall: stand, auswahl, gewaehlt };
+  }
+
   // Phase "levelup": nichts bewegt sich, bis die Figur, die aufgestiegen ist, wahl: 0, 1 oder 2 eingibt.
   // Dann wirkt die Fähigkeit; steht noch ein Aufstieg an, geht es mit neuer Auswahl weiter, sonst zurück ins Spiel.
   function levelupSchritt(zustand, eingaben) {
+    if (zustand.gewaehlt) return levelupSchrittKoop(zustand, eingaben);
     const e = eingaben && eingaben[zustand.wahlSpieler];
     const wahl = e && e.wahl;
     if (!Number.isInteger(wahl) || wahl < 0 || wahl >= zustand.auswahl.length) return { ...zustand };
@@ -858,7 +930,8 @@ const Kern = (function () {
   // Helfer: alle rufAlle Ticks ("rufIn") kündigt er Helfer an ("ruf": { ticks, orte }), nach rufVorlauf Ticks kommen sie als
   // "neueGegner" ([{ typ, x, y }]; die ids vergibt bewegeGegner). ctx: zufall, thema (Schlüssel in THEMEN), helfer (Zahl lebender Helfer).
   function glocke(raum, g, typ, spieler, ctx) {
-    const phase = g.leben < typ.leben * typ.pausenklingelUnter ? "pausenklingel" : g.leben < typ.leben * typ.alarmUnter ? "alarm" : "ruhig";
+    const maximum = g.lebenMax === undefined ? typ.leben : g.lebenMax; // im Koop mehr Leben (koopFaktor)
+    const phase = g.leben < maximum * typ.pausenklingelUnter ? "pausenklingel" : g.leben < maximum * typ.alarmUnter ? "alarm" : "ruhig";
     const p = typ.phasen[phase];
     const ziel = naechsteFigur(g, spieler);
     let zufall = ctx.zufall;
@@ -1036,13 +1109,17 @@ const Kern = (function () {
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
-  function gegnerImRaum(kacheln) {
+  // figuren: Zahl der Figuren im Spiel; ab 2 bekommt ein Gegner mit koopFaktor mehr Leben (Maximum in lebenMax).
+  function gegnerImRaum(kacheln, figuren) {
     const gegner = [];
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         const typ = ZEICHEN_ZU_GEGNER[kacheln[j][i]];
-        if (typ) gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: GEGNERTYPEN[typ].leben, blinken: 0,
-                      ...(GEGNERTYPEN[typ].phasen ? { phase: "ruhig" } : {}) }); // der Endgegner beginnt in Phase 1
+        if (typ) {
+          const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor : null;
+          gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? GEGNERTYPEN[typ].leben : koop, blinken: 0,
+                        ...(koop === null ? {} : { lebenMax: koop }), ...(GEGNERTYPEN[typ].phasen ? { phase: "ruhig" } : {}) });
+        } // der Endgegner beginnt in Phase 1
       }
     }
     return gegner;
@@ -1129,7 +1206,7 @@ const Kern = (function () {
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
-      gegner = gegnerImRaum(ziel.kacheln).map((g) => ({ ...g, id: g.id + naechsteId }));
+      gegner = gegnerImRaum(ziel.kacheln, zustand.spieler.length).map((g) => ({ ...g, id: g.id + naechsteId }));
       const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet);
       gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
       zufall = neu.stand;
@@ -1148,6 +1225,11 @@ const Kern = (function () {
   // Steht eine lebende Figur in einer offenen Tür, die zu einem Nachbarraum führt? Dann Raumwechsel:
   // alle Figuren erscheinen im Nachbarraum an der Tür gegenüber, Geschosse und Schläge verschwinden.
   // Liefert den neuen Zustand oder null (kein Wechsel).
+  // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf.
+  function aufstehen(s) {
+    return lebt(s) ? s : { ...s, herzen: Math.max(1, Math.ceil(s.herzenMax / 2)) };
+  }
+
   function raumWechsel(zustand) {
     if (zustand.raum.tuerenZu) return null;
     for (const s of zustand.spieler.filter(lebt)) {
@@ -1157,7 +1239,7 @@ const Kern = (function () {
       const ziel = tuerZiel(zustand.stockwerk, zustand.raum, i, j);
       if (!ziel) continue;
       const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende);
-      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...f, x: ziel.x, y: ziel.y, schlag: null })) };
+      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ziel.x, y: ziel.y, schlag: null })) };
     }
     return null;
   }
@@ -1513,7 +1595,7 @@ const Kern = (function () {
     if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler, statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
     const thema = THEMEN[neu.stockwerk.thema].name;
     const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
@@ -1535,7 +1617,6 @@ const Kern = (function () {
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
-    const gegner = gegnerImRaum(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
@@ -1544,6 +1625,7 @@ const Kern = (function () {
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
+    const gegner = gegnerImRaum(kacheln, spieler.length);
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
     const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler, freigeschaltet);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
@@ -1564,7 +1646,8 @@ const Kern = (function () {
       naechsteGegenstandId: inRaum.gegenstaende.length,
       meldung: null, // null oder { text, ticksRest }: Einblendung beim Aufheben
       auswahl: null, // in Phase "levelup": die drei Fähigkeiten zur Wahl (Schlüssel in FAEHIGKEITEN)
-      wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt
+      wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt (nur Einzelspiel; im Koop wählen alle gleichzeitig)
+      ...(spieler.length > 1 ? { gewaehlt: null } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur)
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
@@ -1591,6 +1674,7 @@ const Kern = (function () {
     DROP_CHANCE,
 
     neuesSpiel,
+    zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
     erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
     RAUMVORLAGEN, // die Raumvorlagen (Zeilen aus '#', 'o', '.'), z. B. zum Ansehen oder Testen
     tuerSeiten, // tuerSeiten(kacheln) -> Seiten mit Tür, z. B. ["N", "O"]
@@ -1664,7 +1748,8 @@ const Kern = (function () {
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
-                    auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
+                    auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
+                    ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null } : {}) };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
       return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
   }

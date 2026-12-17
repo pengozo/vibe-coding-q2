@@ -9,7 +9,8 @@
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
   const optionen = (freigeschaltet) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet }); // index.html#muster: Raum mit allen Gegnermustern
-  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(Speicher.laden())); // Freischaltungen aus dem localStorage
+  let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
+  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene));
   const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
 
   // Zurücksetzen (nur auf dem Titelbildschirm): erst fragen (R oder Knopf), beim zweiten Mal löschen. Enter/Start bricht ab.
@@ -21,6 +22,7 @@
       huelle.frageZuruecksetzen = true;
     } else {
       Speicher.loeschen();
+      eigene = [];
       zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([]));
       huelle.frageZuruecksetzen = false;
     }
@@ -40,7 +42,10 @@
   // Am Ende eines Runs (Übergang nach "vorbei" oder "sieg") alles Freigeschaltete speichern.
   const lauftAus = (z) => z.phase === "vorbei" || z.phase === "sieg";
   function speichereBeiEnde(vorher, nachher) {
-    if (!lauftAus(vorher) && lauftAus(nachher)) Speicher.speichern(nachher.freigeschaltet.concat(nachher.neuFreigeschaltet));
+    if (!lauftAus(vorher) && lauftAus(nachher)) {
+      eigene = Kern.zuSpeichern(eigene, nachher);
+      Speicher.speichern(eigene);
+    }
   }
 
   let letzteZeit = null;

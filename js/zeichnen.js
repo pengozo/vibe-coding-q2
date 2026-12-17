@@ -112,13 +112,14 @@ const Zeichnen = {
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
     this.endgegnerBalken(ctx, zustand);
-    this.herzen(ctx, spieler[0]);
-    this.erfahrungsleiste(ctx, spieler[0]);
+    const meine = this.meineFigur(huelle);
+    this.herzen(ctx, spieler[meine] || spieler[0]);
+    this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
     this.gegenstandsMeldung(ctx, zustand);
     this.zeichneMeldung(ctx, zustand, huelle); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
-    this.wahlkarten(ctx, zustand); // Stufenaufstieg: drei Karten zur Wahl
+    this.wahlkarten(ctx, zustand, meine); // Stufenaufstieg: drei Karten zur Wahl
   },
 
   // Bildschirm-Koordinate der Bodenfläche einer Kachel (oben links).
@@ -310,8 +311,26 @@ const Zeichnen = {
   figur(ctx, s, nr) {
     ctx.save();
     if (s.unverwundbar > 0 && Math.floor(s.unverwundbar / 4) % 2 === 0) ctx.globalAlpha = 0.35; // blinkt nach einem Treffer
+    if (s.herzen <= 0) this.geistStil(ctx); // Koop: wer am Boden liegt, schaut als Geist zu
     this.figurZeichnen(ctx, s, nr);
     ctx.restore();
+  },
+
+  // Koop (#20): Ein Geist ist halbtransparent und bläulich (nur Darstellung; im Kern kann er weder treffen noch getroffen werden).
+  geistStil(ctx) {
+    ctx.globalAlpha = Math.min(ctx.globalAlpha, 0.5);
+    ctx.filter = "grayscale(1) brightness(1.4) sepia(1) hue-rotate(155deg) saturate(3)";
+  },
+
+  // Welche Figur ist meine? Aus der Hülle (später aus der Verbindung, #19); ohne Angabe Figur 0.
+  meineFigur(huelle) {
+    return (huelle && huelle.meineFigur) || 0;
+  },
+
+  // Die Karten zur Wahl, die diese Figur sieht: im Einzelspiel die Liste, im Koop (auswahl je Figur) ihre eigene – oder null, wenn sie schon gewählt hat.
+  eigeneAuswahl(zustand, meine) {
+    if (!zustand.auswahl) return null;
+    return zustand.gewaehlt ? zustand.auswahl[meine || 0] : zustand.auswahl;
   },
 
   figurZeichnen(ctx, s, nr) {
@@ -462,7 +481,7 @@ const Zeichnen = {
     const breite = Math.min(520, gr.breite * 0.4);
     const x = (gr.breite - breite) / 2;
     const y = gr.hoehe - this.SOCKEL_OBEN - this.SOCKEL_VORN - 46 - 6 + 4; // Kasten (46 hoch) endet 6 px über dem Sockel
-    const anteil = Math.max(0, Math.min(1, g.leben / typ.leben));
+    const anteil = Math.max(0, Math.min(1, g.leben / (g.lebenMax || typ.leben))); // im Koop hat die Glocke mehr Leben (lebenMax)
     const anzeige = this.PHASEN_ANZEIGE[g.phase] || this.PHASEN_ANZEIGE.ruhig;
     const geschuetzt = g.schutz > 0;
     ctx.save();
@@ -786,26 +805,40 @@ const Zeichnen = {
   },
 
   // Phase levelup: abdunkeln, Überschrift und drei Karten mit Bild (sonst eine Raute in der Farbe), Name, Beschreibung, Taste.
-  wahlkarten(ctx, zustand) {
+  wahlkarten(ctx, zustand, meine = 0) {
     if (zustand.phase !== "levelup" || !zustand.auswahl) return;
     const g = this.groesse(zustand.raum);
+    const karte = this.eigeneAuswahl(zustand, meine);
+    const nr = zustand.gewaehlt ? meine : zustand.wahlSpieler; // wer wählt (im Koop: meine Figur)
+    if (!karte) { // Koop: ich habe gewählt, der Mitspieler noch nicht
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(0, 0, g.breite, g.hoehe);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 44px sans-serif";
+      ctx.fillText("Mitspieler wählt noch …", g.breite / 2, g.hoehe / 2);
+      ctx.restore();
+      return;
+    }
     const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.6)";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const karten = this.wahlkartenRechtecke(zustand.raum, zustand.auswahl.length);
+    const karten = this.wahlkartenRechtecke(zustand.raum, karte.length);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 44px sans-serif";
-    ctx.fillText("Stufe " + zustand.spieler[zustand.wahlSpieler].stufe + "!", g.breite / 2, karten[0].y - 70);
+    ctx.fillText("Stufe " + zustand.spieler[nr].stufe + "!", g.breite / 2, karten[0].y - 70);
     ctx.font = "24px sans-serif";
     ctx.fillText(touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick", g.breite / 2, karten[0].y - 28);
-    zustand.auswahl.forEach((typ, k) => {
+    karte.forEach((typ, k) => {
       const d = Kern.FAEHIGKEITEN[typ];
       const r = karten[k];
       const mx = r.x + r.b / 2;
-      const gesammelt = zustand.spieler[zustand.wahlSpieler].gesammelt[typ] || 0;
+      const gesammelt = zustand.spieler[nr].gesammelt[typ] || 0;
       ctx.fillStyle = "#2b3040";
       ctx.strokeStyle = d.farbe;
       ctx.lineWidth = 5;
