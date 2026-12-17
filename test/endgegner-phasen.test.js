@@ -97,7 +97,9 @@ test("Wenn die Glocke von Phase zu Phase wechselt, dann steigt die Zahl ihrer Ge
   const rate = PHASEN.map((_, k) => geschosseProSekunde(k));
   for (let k = 1; k < rate.length; k++) assert.ok(rate[k] > rate[k - 1] * 1.1, `Phase ${PHASEN[k]} (${rate[k].toFixed(1)}/s) mindestens 10 % dichter als ${PHASEN[k - 1]} (${rate[k - 1].toFixed(1)}/s)`);
   assert.ok(rate[0] >= 5, "auch die erste Phase hat Geschosse: " + rate[0].toFixed(1));
-  assert.ok(rate[PHASEN.length - 1] >= 3 * rate[PHASEN.length - 2], "das Finale ist deutlich dichter (Bullet-Hell): " + rate.map((r) => r.toFixed(1)));
+  assert.ok(rate[PHASEN.length - 1] >= 2 * rate[PHASEN.length - 2], "das Finale ist deutlich dichter (Bullet-Hell): " + rate.map((r) => r.toFixed(1)));
+  // Die frühen Phasen sind nach der Rückmeldung der Lehrkraft („etwas schwerer“) dichter als zuvor (vorher 10, 13, 29 pro Sekunde).
+  assert.ok(rate[0] >= 12 && rate[1] >= 15 && rate[2] >= 35, "frühe Phasen dicht genug: " + rate.map((r) => r.toFixed(1)));
 });
 
 // ---- Finale: kurz, dicht, aber immer mit Lücke ----
@@ -197,4 +199,14 @@ test("Wenn eine Figur mit typischer Ausrüstung (Stufe 6-7: Wurf 3, alle 16 Tick
 test("Wenn die voll ausgebaute Figur ohne Pause trifft, dann gilt mindestSekunden aus dem Datensatz (und die Rechnung im Kommentar stimmt)", () => {
   const dauer = DATEN.leben / hoechstwerte().dps;
   assert.ok(dauer >= DATEN.mindestSekunden && dauer < DATEN.mindestSekunden + 1.5, "reiner Schaden: " + dauer.toFixed(1) + " s");
+});
+
+test("Wenn die frühen Phasen der Glocke gelesen werden, dann sind die Pausen kurz, die Geschosse nicht langsamer als in der Phase davor, und die Lücke der Ringe ist eng, aber erreichbar", () => {
+  const P = PHASEN.map((n) => DATEN.phasen[n]);
+  for (let k = 1; k < P.length; k++) {
+    assert.ok(P[k].geschossTempo >= P[k - 1].geschossTempo - 0.02, "Geschosse nicht viel langsamer: " + PHASEN[k]);
+  }
+  assert.ok(P[0].abklingzeit <= 90 && P[1].abklingzeit <= 80 && P[2].abklingzeit <= 85, "Pausen der frühen Phasen");
+  const ring = P[2].folge.find((f) => f.art === "luecken");
+  assert.ok(ring.luecke <= 7 && ring.luecke >= 4 && ring.luecke < ring.n / 2, "engere, aber erreichbare Lücke: " + ring.luecke);
 });
