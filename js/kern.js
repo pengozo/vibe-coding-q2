@@ -104,6 +104,25 @@ const Kern = (function () {
     spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
                schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
                reichweite: 7, vorlauf: 35, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
+    // Neue Gegner der Schule 2 (#31); nur in den Themen der Schule 2 (siehe THEMEN). "platzhalter" ist die Zeichnung, bis es Bilder gibt (form, buchstabe).
+    // Strahler: läuft langsam auf die Figur zu; hat er freie Sicht (höchstens reichweite), legt er einen Lichtkegel (zone, Radius zoneRadius) auf ihren Platz,
+    // zielt vorlauf Ticks (kein Schaden, der Kegel bleibt liegen) und strahlt dann strahlDauer Ticks (Schaden im Kegel); danach pause Ticks Ruhe.
+    beamer: { name: "Beamer", muster: "strahler", leben: 3, tempo: 0.02, radius: 0.3,
+              schaden: 1, farbe: "#f2c94c", bild: "gegner/beamer", erfahrung: 3,
+              platzhalter: { form: "kasten", buchstabe: "B" },
+              reichweite: 8, zoneRadius: 1.3, vorlauf: 50, strahlDauer: 20, pause: 70 },
+    // Hüpfer: wackelt vorlauf Ticks auf der Stelle (zeigt die Richtung), rollt dann los, wird bis zum vollen "tempo" schneller (anlauf = Anteil des
+    // Tempos am Start, beschleunigung = Ticks bis zum vollen Tempo), prallt an Wänden ab und ruht nach pralle Prallen erholung Ticks.
+    basketball: { name: "Basketball", muster: "huepfer", leben: 2, tempo: 0.15, radius: 0.3,
+                  schaden: 1, farbe: "#e67e22", bild: "gegner/basketball", erfahrung: 2,
+                  platzhalter: { form: "kugel", buchstabe: "U" },
+                  vorlauf: 40, anlauf: 0.3, beschleunigung: 45, pralle: 4, rollMax: 300, erholung: 70 },
+    // Kleckser: läuft auf die Figur zu und lässt alle kleckseAlle Ticks eine Lache (Radius lachenRadius, höchstens lachenMax) fallen:
+    // lachen = [{ x, y, vor, rest }]; vor Ticks Vorlauf (nur der Rand zeigt sich, kein Schaden), dann rest Ticks Schaden. Besiegt = die Lachen sind weg.
+    farbtopf: { name: "Farbtopf", muster: "kleckser", leben: 3, tempo: 0.028, radius: 0.3,
+                schaden: 1, farbe: "#27a3a3", bild: "gegner/farbtopf", erfahrung: 2,
+                platzhalter: { form: "topf", buchstabe: "F" },
+                kleckseAlle: 70, lachenVorlauf: 30, lachenDauer: 200, lachenMax: 4, lachenRadius: 0.55 },
     // Endgegner (Ausgangsraum, immer ein leerer Raum ohne Tische): läuft auf die Figur zu und greift in Abständen mit Mustern aus Geschossen an.
     // Der Kampf hat vier Phasen, bestimmt aus den Leben; "phasen" ist die Reihenfolge, "unter" der Anteil des Maximums, unter dem
     // die Phase beginnt (die erste hat keins: sie gilt ab dem Start). Je Phase:
@@ -162,7 +181,7 @@ const Kern = (function () {
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
   // 'B' = Endgegner, kommt nur im Ausgangsraum vor (der Generator setzt keine zufälligen 'B').
-  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", B: "schulglocke" };
+  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", e: "beamer", u: "basketball", f: "farbtopf", B: "schulglocke" };
 
   // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
   // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden).
@@ -764,7 +783,8 @@ const Kern = (function () {
       if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
       // Ein Gegner, der am Rand der Figur steht (Abstand = Summe der Radien), berührt sie noch
-      const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6);
+      const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
+        || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl oder Lache
       if (unverwundbar > 0 || !gegenspieler) return { ...s, unverwundbar };
       return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER };
     });
@@ -970,6 +990,91 @@ const Kern = (function () {
     return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
   }
 
+  // Muster "strahler" (Beamer): Ablauf über "phase" und "phaseTicks":
+  //   "warten" (Anfang): geht langsam auf die nächste Figur zu; ist die Pause vorbei und sieht er sie (freie Sicht, höchstens typ.reichweite),
+  //             legt er den Lichtkegel "zone" { x, y } auf ihren Platz und beginnt das Zielen.
+  //   "zielen" : typ.vorlauf Ticks Stillstand, der Kegel bleibt liegen (die Figur kann hinauslaufen), kein Schaden; dann
+  //   "strahl" : typ.strahlDauer Ticks Stillstand; wer im Kegel steht, verliert Herzen (siehe gefahrZonen); dann wieder "warten" mit typ.pause.
+  function strahler(raum, g, typ, spieler) {
+    const phase = g.phase || "warten";
+    const ticks = (g.phaseTicks || 0) - 1;
+    if (phase === "zielen") {
+      if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+      return { x: g.x, y: g.y, phase: "strahl", phaseTicks: typ.strahlDauer };
+    }
+    if (phase === "strahl") {
+      if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+      return { x: g.x, y: g.y, phase: "warten", phaseTicks: typ.pause, zone: null };
+    }
+    const ziel = naechsteFigur(g, spieler);
+    const abstand = ziel ? laengeXY(ziel.x - g.x, ziel.y - g.y) : Infinity;
+    const wartet = Math.max(0, ticks);
+    if (wartet === 0 && ziel && abstand <= typ.reichweite && freieSicht(raum, g, ziel)) {
+      return { x: g.x, y: g.y, phase: "zielen", phaseTicks: typ.vorlauf, zone: { x: ziel.x, y: ziel.y } };
+    }
+    const pos = ziel && abstand > typ.zoneRadius * 2 ? verfolger(raum, g, typ, spieler) : { x: g.x, y: g.y };
+    return { ...pos, phase: "warten", phaseTicks: wartet };
+  }
+
+  // Muster "huepfer" (Basketball): "warten" (Anfang): sieht er eine lebende Figur, merkt er sich die Richtung zu ihr und wackelt.
+  //   "wackeln": typ.vorlauf Ticks auf der Stelle (im Browser sichtbar, mit Richtungspfeil), dann
+  //   "rollen" : läuft in "richtung" (Einheitsvektor), wird je Tick schneller (rollTicks) bis zum vollen Tempo; an einer Wand dreht sich die
+  //             betroffene Richtung um und "huepfer" zählt herunter; bei 0 Prallen (oder nach typ.rollMax Ticks) folgt
+  //   "erholen": typ.erholung Ticks Stillstand, dann wieder "warten".
+  function huepfer(raum, g, typ, spieler) {
+    const phase = g.phase || "warten";
+    const ticks = (g.phaseTicks || 0) - 1;
+    if (phase === "warten") {
+      const ziel = naechsteFigur(g, spieler);
+      const abstand = ziel ? laengeXY(ziel.x - g.x, ziel.y - g.y) : 0;
+      if (!ziel || abstand === 0) return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
+      return { x: g.x, y: g.y, phase: "wackeln", phaseTicks: typ.vorlauf, richtung: { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand } };
+    }
+    if (phase === "wackeln") {
+      if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+      return huepfer(raum, { ...g, phase: "rollen", phaseTicks: 0, rollTicks: 0, huepfer: typ.pralle }, typ, spieler); // der erste Rollschritt folgt sofort
+    }
+    if (phase === "rollen") {
+      const rollTicks = (g.rollTicks || 0) + 1;
+      const tempo = typ.tempo * (typ.anlauf + (1 - typ.anlauf) * Math.min(1, rollTicks / typ.beschleunigung));
+      const dx = g.richtung.x * tempo;
+      const dy = g.richtung.y * tempo;
+      const px = schiebe(raum, g.x, g.y, typ.radius, dx, 0);
+      const py = schiebe(raum, px.x, px.y, typ.radius, 0, dy);
+      const stossX = Math.abs(px.x - g.x - dx) > KAUM_FORTSCHRITT;
+      const stossY = Math.abs(py.y - px.y - dy) > KAUM_FORTSCHRITT;
+      const richtung = { x: stossX ? -g.richtung.x : g.richtung.x, y: stossY ? -g.richtung.y : g.richtung.y };
+      const rest = g.huepfer - (stossX ? 1 : 0) - (stossY ? 1 : 0);
+      if (rest <= 0 || rollTicks >= typ.rollMax) return { x: py.x, y: py.y, phase: "erholen", phaseTicks: typ.erholung, richtung, rollTicks: 0, huepfer: 0 };
+      return { x: py.x, y: py.y, phase: "rollen", richtung, rollTicks, huepfer: rest };
+    }
+    // "erholen"
+    if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+    return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
+  }
+
+  // Muster "kleckser" (Farbtopf): läuft wie der Verfolger auf die nächste Figur zu und lässt Lachen fallen (Beschreibung bei GEGNERTYPEN.farbtopf).
+  // "kleckseIn" zählt bis zur nächsten Lache; jede Lache zählt erst "vor", dann "rest" herunter und verschwindet bei 0.
+  function kleckser(raum, g, typ, spieler) {
+    const lachen = (g.lachen || []).map((l) => (l.vor > 0 ? { ...l, vor: l.vor - 1 } : { ...l, rest: l.rest - 1 })).filter((l) => l.rest > 0);
+    let kleckseIn = (g.kleckseIn === undefined ? typ.kleckseAlle : g.kleckseIn) - 1;
+    if (kleckseIn <= 0 && spieler.some(lebt)) {
+      if (lachen.length < typ.lachenMax) lachen.push({ x: g.x, y: g.y, vor: typ.lachenVorlauf, rest: typ.lachenDauer });
+      kleckseIn = typ.kleckseAlle;
+    }
+    const pos = verfolger(raum, g, typ, spieler);
+    return { ...pos, lachen, kleckseIn: Math.max(0, kleckseIn) };
+  }
+
+  // Gefahrenzonen eines Gegners, die jetzt Schaden machen: [{ x, y, radius }] (Strahl des Beamers, aktive Lachen des Farbtopfs).
+  function gefahrZonen(g) {
+    const typ = GEGNERTYPEN[g.typ];
+    const zonen = [];
+    if (g.phase === "strahl" && g.zone) zonen.push({ x: g.zone.x, y: g.zone.y, radius: typ.zoneRadius });
+    for (const l of g.lachen || []) if (l.vor <= 0) zonen.push({ x: l.x, y: l.y, radius: typ.lachenRadius });
+    return zonen;
+  }
+
   // Welche Phase der Glocke gilt bei diesen Leben? Der Name der letzten Phase der Reihenfolge, deren Grenze ("unter", Anteil des Maximums) unterschritten ist.
   function glockenPhase(typ, leben, maximum) {
     let name = Object.keys(typ.phasen)[0];
@@ -1134,7 +1239,7 @@ const Kern = (function () {
   // Ein Muster bekommt (raum, gegner, typ, spieler, ctx) und liefert die neue Position { x, y }.
   // Es darf zusätzlich liefern: Felder für den Gegner (z. B. abklingzeit), "geschosse" (neue Geschosse)
   // und "zufall" (der weitergedrehte Zufallsstand; ctx.zufall ist der aktuelle).
-  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, glocke };
+  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, glocke };
 
   // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
   const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
@@ -1418,11 +1523,11 @@ const Kern = (function () {
     mathe: { name: "Mathe", gegner: { spitzer: 3, kopierer: 2, kolben: 1, vokabelheft: 1 },
              farben: { boden: "#3f6be0", wand: "#7f9ced", akzent: "#7fa0ff" } },
     // Themen der Schule 2 (siehe SCHULEN): Rosa, Rostbraun, dunkles Violett – deutlich anders als Blau, Grün und Gelb der Schule 1.
-    sport: { name: "Sport", gegner: { kopierer: 3, spitzer: 2, vokabelheft: 1, kolben: 1 },
+    sport: { name: "Sport", gegner: { kopierer: 3, spitzer: 2, vokabelheft: 1, kolben: 1, basketball: 3, beamer: 1 },
              farben: { boden: "#d0457a", wand: "#e47fa6", akzent: "#ff6fa0" } },
-    kunst: { name: "Kunst", gegner: { kolben: 3, kopierer: 2, spitzer: 2, vokabelheft: 1 },
+    kunst: { name: "Kunst", gegner: { kolben: 3, kopierer: 2, spitzer: 2, vokabelheft: 1, farbtopf: 3, basketball: 1 },
              farben: { boden: "#a8502c", wand: "#cc7a52", akzent: "#ff8a5a" } },
-    informatik: { name: "Informatik", gegner: { spitzer: 3, kopierer: 3, kolben: 2, vokabelheft: 1 },
+    informatik: { name: "Informatik", gegner: { spitzer: 3, kopierer: 3, kolben: 2, vokabelheft: 1, beamer: 3, farbtopf: 1 },
                   farben: { boden: "#4b3f6e", wand: "#7d70a8", akzent: "#c08cff" } },
   };
   // Ebene (Index; 0 = Erdgeschoss) -> Schlüssel in THEMEN. Das oberste Stockwerk (Ebene 2) ist zugleich das Standardthema.

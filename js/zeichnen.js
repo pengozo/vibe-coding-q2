@@ -83,6 +83,9 @@ const Zeichnen = {
       if (a) this.zielstreifen(ctx, e, a);
     }
 
+    // 1b2. Gefahrenflächen der neuen Gegner (Lichtkegel des Beamers, Lachen des Farbtopfs, Richtungspfeil des Basketballs) liegen auf dem Boden
+    for (const e of gegner) this.gefahrflaechen(ctx, e);
+
     // 1c. Helfer-Ankündigung der Glocke: Kreise auf dem Boden, die sich zuziehen, bis die Helfer erscheinen
     for (const e of gegner) {
       if (e.ruf) for (const ort of e.ruf.orte) this.helferKreis(ctx, ort, e.ruf.ticks, Kern.GEGNERTYPEN[e.typ].rufVorlauf);
@@ -451,13 +454,120 @@ const Zeichnen = {
     ctx.filter = blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (!this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) {
-      ctx.fillStyle = typ.farbe;
-      ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
+      if (typ.platzhalter) this.platzhalter(ctx, typ, p, rx);
+      else {
+        ctx.fillStyle = typ.farbe;
+        ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
+      }
     }
     ctx.restore();
     if (e.schutz > 0) this.schutzschild(ctx, e, p, typ);
     const a = this.anlaufVon(e);
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
+    else if ((e.phase === "zielen" && e.zone) || e.phase === "wackeln") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
+  },
+
+  // Platzhalter der neuen Gegner (bis es Bilder gibt): Form und Farbe aus typ.platzhalter / typ.farbe, dazu ein Buchstabe.
+  //   "kasten" (Beamer): flacher Kasten mit Linse; "kugel" (Basketball): Ball mit Naht; "topf" (Farbtopf): Topf mit Farbrand.
+  platzhalter(ctx, typ, p, rx) {
+    const form = typ.platzhalter.form;
+    const mitte = p.y - this.KOERPER_OBEN + this.KOERPER_H / 2;
+    const rand = "#101018";
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = rand;
+    ctx.fillStyle = typ.farbe;
+    if (form === "kugel") {
+      ctx.beginPath();
+      ctx.arc(p.x, mitte, rx * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.x - rx * 1.15, mitte);
+      ctx.lineTo(p.x + rx * 1.15, mitte);
+      ctx.moveTo(p.x, mitte - rx * 1.15);
+      ctx.lineTo(p.x, mitte + rx * 1.15);
+      ctx.stroke();
+    } else if (form === "topf") {
+      ctx.beginPath();
+      ctx.moveTo(p.x - rx, mitte - 12);
+      ctx.lineTo(p.x + rx, mitte - 12);
+      ctx.lineTo(p.x + rx * 0.8, mitte + 16);
+      ctx.lineTo(p.x - rx * 0.8, mitte + 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ff5aa0"; // Farbe im Topf
+      ctx.fillRect(p.x - rx + 2, mitte - 14, rx * 2 - 4, 7);
+      ctx.fillStyle = "#ffd84a"; // Tropfen
+      ctx.fillRect(p.x + rx * 0.35, mitte - 7, 5, 11);
+    } else { // kasten
+      ctx.fillRect(p.x - rx * 1.3, mitte - 14, rx * 2.6, 30);
+      ctx.strokeRect(p.x - rx * 1.3, mitte - 14, rx * 2.6, 30);
+      ctx.fillStyle = "#fffbe0"; // Linse
+      ctx.beginPath();
+      ctx.arc(p.x + rx * 0.6, mitte + 1, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#101018";
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(typ.platzhalter.buchstabe, p.x - (form === "kasten" ? rx * 0.5 : 0), mitte + (form === "topf" ? 6 : 1));
+    ctx.restore();
+  },
+
+  // Gefahrenflächen auf dem Boden (halbtransparente Ellipsen in Bodenperspektive):
+  //   Beamer: Lichtkegel (zone) beim Zielen blinkend und sich füllend, beim Strahl hell und voll;
+  //   Farbtopf: Lachen; im Vorlauf nur der gestrichelte Rand, danach gefüllt in der Farbe des Topfs;
+  //   Basketball: beim Wackeln ein Pfeil in die gemerkte Richtung.
+  gefahrflaechen(ctx, e) {
+    const typ = Kern.GEGNERTYPEN[e.typ];
+    if (e.typ === "beamer" && e.zone && (e.phase === "zielen" || e.phase === "strahl")) {
+      const strahl = e.phase === "strahl";
+      const fuell = strahl ? 1 : 1 - Math.min(1, (e.phaseTicks || 0) / typ.vorlauf); // Kegel füllt sich bis zum Strahl
+      const blinkt = Math.floor((e.phaseTicks || 0) / 5) % 2 === 0;
+      this.flaeche(ctx, e.zone, typ.zoneRadius, strahl ? "rgba(255, 250, 200, 0.85)" : "rgba(255, 220, 80, " + (0.12 + 0.3 * fuell).toFixed(2) + ")",
+        strahl ? "rgba(255, 255, 255, 0.95)" : blinkt ? "rgba(255, 70, 70, 0.9)" : "rgba(255, 210, 60, 0.8)", false);
+    }
+    if (e.typ === "farbtopf" && e.lachen) {
+      for (const l of e.lachen) {
+        if (l.vor > 0) this.flaeche(ctx, l, typ.lachenRadius, "rgba(255, 90, 160, 0.08)", "rgba(255, 90, 160, 0.9)", true);
+        else this.flaeche(ctx, l, typ.lachenRadius, l.rest < 40 && Math.floor(l.rest / 4) % 2 === 0 ? "rgba(255, 90, 160, 0.3)" : "rgba(255, 90, 160, 0.6)", "rgba(255, 216, 74, 0.9)", false);
+      }
+    }
+    if (e.typ === "basketball" && e.phase === "wackeln" && e.richtung) {
+      const a = this.bildschirm(e.x, e.y);
+      const b = this.bildschirm(e.x + e.richtung.x * 2.2, e.y + e.richtung.y * 2.2);
+      const winkel = Math.atan2(b.y - a.y, b.x - a.x);
+      ctx.save();
+      ctx.strokeStyle = Math.floor((e.phaseTicks || 0) / 5) % 2 === 0 ? "rgba(255, 70, 70, 0.9)" : "rgba(255, 190, 60, 0.9)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(b.x - Math.cos(winkel - 0.5) * 16, b.y - Math.sin(winkel - 0.5) * 16);
+      ctx.lineTo(b.x, b.y);
+      ctx.lineTo(b.x - Math.cos(winkel + 0.5) * 16, b.y - Math.sin(winkel + 0.5) * 16);
+      ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  // Eine Fläche (Kreis im Spiel, Ellipse auf dem Bildschirm) um den Spielpunkt "ort" mit Radius r Kacheln.
+  flaeche(ctx, ort, r, fuellung, rand, gestrichelt) {
+    const p = this.bildschirm(ort.x, ort.y);
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * this.KACHEL_B, r * this.KACHEL_H, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fuellung;
+    ctx.fill();
+    ctx.strokeStyle = rand;
+    ctx.lineWidth = 3;
+    if (gestrichelt) ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.restore();
   },
 
   // Schutzpause des Endgegners: goldener, pulsierender Schild um den Körper (kein Schaden möglich).

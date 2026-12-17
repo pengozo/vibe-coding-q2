@@ -125,7 +125,7 @@ test("Wenn Stockwerke erzeugt werden, dann hat Schule 2 im Mittel mehr Gegner je
     const summe = (schule) => SEEDS.slice(0, 60).reduce((n, seed) => n + gegnerZeichen(Kern.neuesSpiel(seed, { phase: "spiel", ebene, schule })).length, 0);
     assert.ok(summe(1) > summe(0) * 1.2, "Ebene " + ebene + ": " + summe(0) + " gegen " + summe(1));
   }
-  const ZEICHEN = { vokabelheft: "v", kopierer: "k", kolben: "w", spitzer: "a" };
+  const ZEICHEN = { vokabelheft: "v", kopierer: "k", kolben: "w", spitzer: "a", beamer: "e", basketball: "u", farbtopf: "f" };
   for (const ebene of [0, 1, 2]) {
     const erlaubt = Object.keys(Kern.THEMEN[Kern.SCHULEN[1].themen[ebene]].gegner).map((t) => ZEICHEN[t]);
     for (const seed of SEEDS.slice(0, 30)) for (const c of gegnerZeichen(Kern.neuesSpiel(seed, { phase: "spiel", ebene, schule: 1 }))) assert.ok(erlaubt.includes(c));

@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "F312C9B0";
+const FESTER_CODE = "FB1F1A37";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -150,6 +150,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in einer späteren Phase (nicht der ersten)");
   assert.ok(lauf("Glocke, Spirale").kenn.alarm > 100, "Glocke bis in die dritte Phase");
   assert.ok(lauf("Glocke, Finale").kenn.alarm > 100, "Glocke im Finale");
+  const neu = lauf("Neue Gegner").kenn;
+  assert.ok(neu.strahl > 20 && neu.rollen > 100 && neu.lachen > 100, "Beamer strahlt, Basketball rollt, Farbtopf hat Lachen: " + JSON.stringify(neu));
+  assert.ok(lauf("Schule 2, Etage").kenn.lachen > 20 || lauf("Schule 2, Etage").kenn.strahl > 5, "im erzeugten Stockwerk der Schule 2 kommen sie auch vor");
   assert.ok(laeufe.some((l) => l.maxGeschosse > 20), "die Glocke wirft Geschosse");
   assert.ok(summe("freischaltung") >= 1, "eine Freischaltung");
   assert.ok(lauf("Glocke, Sieg").kenn.sieg >= 1, "ein Sieg (am Ausgang der Schule 2)");
