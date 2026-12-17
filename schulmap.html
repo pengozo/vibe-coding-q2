@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schulschluss! · Schulmap</title>
+<style>
+*{box-sizing:border-box}
+body{background:#241c32;color:#fff0c1;margin:0;font:16px/1.5 system-ui,sans-serif}
+main{width:min(96vw, 960px, calc((100vh - 185px) * 1.36));min-width:min(96vw,560px);margin:18px auto}
+header,footer,nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(23px,3.2vw,36px);line-height:1.15;letter-spacing:-.04em;margin:0;color:#ffca43}
+p{margin:4px 0;color:#b3d4d5}
+canvas{display:block;image-rendering:pixelated}
+#raum{width:100%;margin:12px 0 16px;box-shadow:0 6px #160f22}
+#karte{width:120px}
+a,button{background:#382842;color:#fff0c1;font:600 14px system-ui;border:1px solid #81505b;border-radius:6px;padding:8px 12px;text-decoration:none;cursor:pointer}
+a:hover,button:hover{border-color:#ffca43}
+small{font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><h1 id="titel">Schulschluss!</h1><p id="ort"></p></div>
+<canvas id="karte" width="60" height="32" aria-label="Minikarte. Gelb zeigt den aktuellen Raum, Grün den Abstieg oder Ausgang."></canvas>
+</header>
+<canvas id="raum" width="480" height="352" aria-label="Schulmap"></canvas>
+<footer><small id="ziel">WASD zum Laufen · Folge den Türen bis zum grünen Raum.</small>
+<nav><button id="figur">Figur 1</button><button id="neu">Neue Karte</button><a href="vorschau.html">Alle Sprites</a></nav></footer>
+</main>
+<script src="js/kern.js"></script>
+<script src="assets/atlas.js"></script>
+<script src="js/schulmap.js"></script>
+<script src="js/schulmap-ansicht.js"></script>
+</body>
+</html>

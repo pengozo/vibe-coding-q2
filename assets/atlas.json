@@ -1,0 +1,1068 @@
+{
+  "image": "atlas.png",
+  "width": 512,
+  "height": 208,
+  "frames": {
+    "spieler-1-unten-0": {
+      "name": "Spieler 1 · unten 0",
+      "file": "figuren/spieler-1-unten-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 320,
+      "y": 0
+    },
+    "spieler-1": {
+      "name": "Spieler 1",
+      "file": "figuren/spieler-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 352,
+      "y": 0
+    },
+    "spieler-1-unten-1": {
+      "name": "Spieler 1 · unten 1",
+      "file": "figuren/spieler-1-unten-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 384,
+      "y": 0
+    },
+    "spieler-1-unten-2": {
+      "name": "Spieler 1 · unten 2",
+      "file": "figuren/spieler-1-unten-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 416,
+      "y": 0
+    },
+    "spieler-1-unten-3": {
+      "name": "Spieler 1 · unten 3",
+      "file": "figuren/spieler-1-unten-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 448,
+      "y": 0
+    },
+    "spieler-1-links-0": {
+      "name": "Spieler 1 · links 0",
+      "file": "figuren/spieler-1-links-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 480,
+      "y": 0
+    },
+    "spieler-1-links-1": {
+      "name": "Spieler 1 · links 1",
+      "file": "figuren/spieler-1-links-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 0,
+      "y": 64
+    },
+    "spieler-1-links-2": {
+      "name": "Spieler 1 · links 2",
+      "file": "figuren/spieler-1-links-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 32,
+      "y": 64
+    },
+    "spieler-1-links-3": {
+      "name": "Spieler 1 · links 3",
+      "file": "figuren/spieler-1-links-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 64,
+      "y": 64
+    },
+    "spieler-1-rechts-0": {
+      "name": "Spieler 1 · rechts 0",
+      "file": "figuren/spieler-1-rechts-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 96,
+      "y": 64
+    },
+    "spieler-1-rechts-1": {
+      "name": "Spieler 1 · rechts 1",
+      "file": "figuren/spieler-1-rechts-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 128,
+      "y": 64
+    },
+    "spieler-1-rechts-2": {
+      "name": "Spieler 1 · rechts 2",
+      "file": "figuren/spieler-1-rechts-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 160,
+      "y": 64
+    },
+    "spieler-1-rechts-3": {
+      "name": "Spieler 1 · rechts 3",
+      "file": "figuren/spieler-1-rechts-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 192,
+      "y": 64
+    },
+    "spieler-1-oben-0": {
+      "name": "Spieler 1 · oben 0",
+      "file": "figuren/spieler-1-oben-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 224,
+      "y": 64
+    },
+    "spieler-1-oben-1": {
+      "name": "Spieler 1 · oben 1",
+      "file": "figuren/spieler-1-oben-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 256,
+      "y": 64
+    },
+    "spieler-1-oben-2": {
+      "name": "Spieler 1 · oben 2",
+      "file": "figuren/spieler-1-oben-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 288,
+      "y": 64
+    },
+    "spieler-1-oben-3": {
+      "name": "Spieler 1 · oben 3",
+      "file": "figuren/spieler-1-oben-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 320,
+      "y": 64
+    },
+    "spieler-2-unten-0": {
+      "name": "Spieler 2 · unten 0",
+      "file": "figuren/spieler-2-unten-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 352,
+      "y": 64
+    },
+    "spieler-2": {
+      "name": "Spieler 2",
+      "file": "figuren/spieler-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 384,
+      "y": 64
+    },
+    "spieler-2-unten-1": {
+      "name": "Spieler 2 · unten 1",
+      "file": "figuren/spieler-2-unten-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 416,
+      "y": 64
+    },
+    "spieler-2-unten-2": {
+      "name": "Spieler 2 · unten 2",
+      "file": "figuren/spieler-2-unten-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 448,
+      "y": 64
+    },
+    "spieler-2-unten-3": {
+      "name": "Spieler 2 · unten 3",
+      "file": "figuren/spieler-2-unten-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 480,
+      "y": 64
+    },
+    "spieler-2-links-0": {
+      "name": "Spieler 2 · links 0",
+      "file": "figuren/spieler-2-links-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 0,
+      "y": 96
+    },
+    "spieler-2-links-1": {
+      "name": "Spieler 2 · links 1",
+      "file": "figuren/spieler-2-links-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 32,
+      "y": 96
+    },
+    "spieler-2-links-2": {
+      "name": "Spieler 2 · links 2",
+      "file": "figuren/spieler-2-links-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 64,
+      "y": 96
+    },
+    "spieler-2-links-3": {
+      "name": "Spieler 2 · links 3",
+      "file": "figuren/spieler-2-links-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 96,
+      "y": 96
+    },
+    "spieler-2-rechts-0": {
+      "name": "Spieler 2 · rechts 0",
+      "file": "figuren/spieler-2-rechts-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 128,
+      "y": 96
+    },
+    "spieler-2-rechts-1": {
+      "name": "Spieler 2 · rechts 1",
+      "file": "figuren/spieler-2-rechts-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 160,
+      "y": 96
+    },
+    "spieler-2-rechts-2": {
+      "name": "Spieler 2 · rechts 2",
+      "file": "figuren/spieler-2-rechts-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 192,
+      "y": 96
+    },
+    "spieler-2-rechts-3": {
+      "name": "Spieler 2 · rechts 3",
+      "file": "figuren/spieler-2-rechts-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 224,
+      "y": 96
+    },
+    "spieler-2-oben-0": {
+      "name": "Spieler 2 · oben 0",
+      "file": "figuren/spieler-2-oben-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 256,
+      "y": 96
+    },
+    "spieler-2-oben-1": {
+      "name": "Spieler 2 · oben 1",
+      "file": "figuren/spieler-2-oben-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 288,
+      "y": 96
+    },
+    "spieler-2-oben-2": {
+      "name": "Spieler 2 · oben 2",
+      "file": "figuren/spieler-2-oben-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 320,
+      "y": 96
+    },
+    "spieler-2-oben-3": {
+      "name": "Spieler 2 · oben 3",
+      "file": "figuren/spieler-2-oben-3.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 352,
+      "y": 96
+    },
+    "geist": {
+      "name": "Koop-Geist",
+      "file": "figuren/geist.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 384,
+      "y": 96
+    },
+    "vokabelheft": {
+      "name": "Vokabelheft · Verfolger",
+      "file": "gegner/vokabelheft.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 416,
+      "y": 96
+    },
+    "vokabelheft-schritt": {
+      "name": "Vokabelheft · Verfolger",
+      "file": "gegner/vokabelheft-schritt.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 448,
+      "y": 96
+    },
+    "kopierer": {
+      "name": "Kopierer · Fernkämpfer",
+      "file": "gegner/kopierer.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 480,
+      "y": 96
+    },
+    "kopierer-schuss": {
+      "name": "Kopierer · Fernkämpfer",
+      "file": "gegner/kopierer-schuss.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 0,
+      "y": 128
+    },
+    "kolben": {
+      "name": "Kolben · Wanderer",
+      "file": "gegner/kolben.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 32,
+      "y": 128
+    },
+    "kolben-blase": {
+      "name": "Kolben · Wanderer",
+      "file": "gegner/kolben-blase.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 64,
+      "y": 128
+    },
+    "spitzer": {
+      "name": "Anspitzer · Ansturm",
+      "file": "gegner/spitzer.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 96,
+      "y": 128
+    },
+    "spitzer-anlauf": {
+      "name": "Anspitzer · Warnung",
+      "file": "gegner/spitzer-anlauf.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 128,
+      "y": 128
+    },
+    "spitzer-sturm": {
+      "name": "Anspitzer · Sturm",
+      "file": "gegner/spitzer-sturm.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 160,
+      "y": 128
+    },
+    "schulglocke": {
+      "name": "Schulglocke · Phase 1",
+      "file": "boss/schulglocke.png",
+      "w": 64,
+      "h": 64,
+      "ax": 32,
+      "ay": 62,
+      "x": 0,
+      "y": 0
+    },
+    "schulglocke-alarm": {
+      "name": "Schulglocke · Phase 2",
+      "file": "boss/schulglocke-alarm.png",
+      "w": 64,
+      "h": 64,
+      "ax": 32,
+      "ay": 62,
+      "x": 64,
+      "y": 0
+    },
+    "herz": {
+      "name": "Herz",
+      "file": "items/herz.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 288,
+      "y": 160
+    },
+    "herz-leer": {
+      "name": "Leeres Herz",
+      "file": "hud/herz-leer.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 304,
+      "y": 160
+    },
+    "turnschuh": {
+      "name": "Turnschuh · Tempo",
+      "file": "items/turnschuh.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 320,
+      "y": 160
+    },
+    "lineal": {
+      "name": "Lineal · Reichweite",
+      "file": "items/lineal.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 336,
+      "y": 160
+    },
+    "doppelwurf": {
+      "name": "Doppelwurf",
+      "file": "items/doppelwurf.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 352,
+      "y": 160
+    },
+    "apfel": {
+      "name": "Pausenapfel",
+      "file": "items/apfel.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 368,
+      "y": 160
+    },
+    "schild": {
+      "name": "Schutz · Ranzen",
+      "file": "items/schild.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 384,
+      "y": 160
+    },
+    "stift": {
+      "name": "Bleistift · Schaden",
+      "file": "items/stift.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 400,
+      "y": 160
+    },
+    "xp": {
+      "name": "Erfahrung",
+      "file": "items/xp.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 416,
+      "y": 160
+    },
+    "papierkugel": {
+      "name": "Papierkugel",
+      "file": "kampf/papierkugel.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 432,
+      "y": 160
+    },
+    "papierflieger": {
+      "name": "Papierflieger →",
+      "file": "kampf/papierflieger.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 448,
+      "y": 160
+    },
+    "warnung": {
+      "name": "Warnung",
+      "file": "kampf/warnung.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 464,
+      "y": 160
+    },
+    "treffer-0": {
+      "name": "Treffer 0",
+      "file": "kampf/treffer-0.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 480,
+      "y": 160
+    },
+    "treffer-1": {
+      "name": "Treffer 1",
+      "file": "kampf/treffer-1.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 496,
+      "y": 160
+    },
+    "treffer-2": {
+      "name": "Treffer 2",
+      "file": "kampf/treffer-2.png",
+      "w": 16,
+      "h": 16,
+      "ax": 8,
+      "ay": 8,
+      "x": 0,
+      "y": 192
+    },
+    "schlag": {
+      "name": "Schlag →",
+      "file": "effekt/schlag.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 16,
+      "x": 192,
+      "y": 128
+    },
+    "parkett-0": {
+      "name": "Parkett 1",
+      "file": "kacheln/parkett-0.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 224,
+      "y": 128
+    },
+    "parkett-1": {
+      "name": "Parkett 2",
+      "file": "kacheln/parkett-1.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 256,
+      "y": 128
+    },
+    "parkett-2": {
+      "name": "Parkett 3",
+      "file": "kacheln/parkett-2.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 288,
+      "y": 128
+    },
+    "fliesen": {
+      "name": "Fliesen",
+      "file": "kacheln/fliesen.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 320,
+      "y": 128
+    },
+    "labor": {
+      "name": "Laborboden",
+      "file": "kacheln/labor.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 352,
+      "y": 128
+    },
+    "wand": {
+      "name": "Wand",
+      "file": "kacheln/wand.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 384,
+      "y": 128
+    },
+    "mauer": {
+      "name": "Brüstung",
+      "file": "kacheln/mauer.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 416,
+      "y": 128
+    },
+    "tisch": {
+      "name": "Schultisch",
+      "file": "raum/tisch.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 448,
+      "y": 128
+    },
+    "tisch-heft": {
+      "name": "Tisch mit Heft",
+      "file": "raum/tisch-heft.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 480,
+      "y": 128
+    },
+    "stuhl": {
+      "name": "Stuhl",
+      "file": "raum/stuhl.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 0,
+      "y": 160
+    },
+    "tuer-zu": {
+      "name": "Geschlossene Tür",
+      "file": "raum/tuer-zu.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 32,
+      "y": 160
+    },
+    "tuer-auf": {
+      "name": "Offene Tür",
+      "file": "raum/tuer-auf.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 64,
+      "y": 160
+    },
+    "treppe": {
+      "name": "Treppe",
+      "file": "raum/treppe.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 96,
+      "y": 160
+    },
+    "fenster": {
+      "name": "Fenster",
+      "file": "deko/fenster.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 128,
+      "y": 160
+    },
+    "uhr": {
+      "name": "Wanduhr",
+      "file": "deko/uhr.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 32,
+      "x": 160,
+      "y": 160
+    },
+    "spind": {
+      "name": "Spinde",
+      "file": "deko/spind.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 192,
+      "y": 160
+    },
+    "regal": {
+      "name": "Bücherregal",
+      "file": "deko/regal.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 224,
+      "y": 160
+    },
+    "pflanze": {
+      "name": "Zimmerpflanze",
+      "file": "deko/pflanze.png",
+      "w": 32,
+      "h": 32,
+      "ax": 16,
+      "ay": 30,
+      "x": 256,
+      "y": 160
+    },
+    "tafel-mathe": {
+      "name": "Tafel · Mathe",
+      "file": "tafeln/tafel-mathe.png",
+      "w": 64,
+      "h": 32,
+      "ax": 32,
+      "ay": 32,
+      "x": 128,
+      "y": 0
+    },
+    "tafel-labor": {
+      "name": "Tafel · Naturwissenschaften",
+      "file": "tafeln/tafel-labor.png",
+      "w": 64,
+      "h": 32,
+      "ax": 32,
+      "ay": 32,
+      "x": 192,
+      "y": 0
+    },
+    "tafel-sprachen": {
+      "name": "Tafel · Sprachen",
+      "file": "tafeln/tafel-sprachen.png",
+      "w": 64,
+      "h": 32,
+      "ax": 32,
+      "ay": 32,
+      "x": 256,
+      "y": 0
+    }
+  },
+  "animations": {
+    "spieler-1-unten": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-1-unten-0",
+        "spieler-1-unten-1",
+        "spieler-1-unten-2",
+        "spieler-1-unten-3"
+      ]
+    },
+    "spieler-1-links": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-1-links-0",
+        "spieler-1-links-1",
+        "spieler-1-links-2",
+        "spieler-1-links-3"
+      ]
+    },
+    "spieler-1-rechts": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-1-rechts-0",
+        "spieler-1-rechts-1",
+        "spieler-1-rechts-2",
+        "spieler-1-rechts-3"
+      ]
+    },
+    "spieler-1-oben": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-1-oben-0",
+        "spieler-1-oben-1",
+        "spieler-1-oben-2",
+        "spieler-1-oben-3"
+      ]
+    },
+    "spieler-2-unten": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-2-unten-0",
+        "spieler-2-unten-1",
+        "spieler-2-unten-2",
+        "spieler-2-unten-3"
+      ]
+    },
+    "spieler-2-links": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-2-links-0",
+        "spieler-2-links-1",
+        "spieler-2-links-2",
+        "spieler-2-links-3"
+      ]
+    },
+    "spieler-2-rechts": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-2-rechts-0",
+        "spieler-2-rechts-1",
+        "spieler-2-rechts-2",
+        "spieler-2-rechts-3"
+      ]
+    },
+    "spieler-2-oben": {
+      "fps": 8,
+      "loop": true,
+      "frames": [
+        "spieler-2-oben-0",
+        "spieler-2-oben-1",
+        "spieler-2-oben-2",
+        "spieler-2-oben-3"
+      ]
+    },
+    "vokabelheft": {
+      "fps": 5,
+      "loop": true,
+      "frames": [
+        "vokabelheft",
+        "vokabelheft-schritt"
+      ]
+    },
+    "kopierer": {
+      "fps": 3,
+      "loop": false,
+      "frames": [
+        "kopierer",
+        "kopierer-schuss"
+      ]
+    },
+    "kolben": {
+      "fps": 3,
+      "loop": true,
+      "frames": [
+        "kolben",
+        "kolben-blase"
+      ]
+    },
+    "spitzer": {
+      "fps": 3,
+      "loop": false,
+      "frames": [
+        "spitzer",
+        "spitzer-anlauf",
+        "spitzer-sturm"
+      ]
+    },
+    "treffer": {
+      "fps": 14,
+      "loop": false,
+      "frames": [
+        "treffer-0",
+        "treffer-1",
+        "treffer-2"
+      ]
+    }
+  },
+  "groups": {
+    "figuren": [
+      "spieler-1-unten-0",
+      "spieler-1",
+      "spieler-1-unten-1",
+      "spieler-1-unten-2",
+      "spieler-1-unten-3",
+      "spieler-1-links-0",
+      "spieler-1-links-1",
+      "spieler-1-links-2",
+      "spieler-1-links-3",
+      "spieler-1-rechts-0",
+      "spieler-1-rechts-1",
+      "spieler-1-rechts-2",
+      "spieler-1-rechts-3",
+      "spieler-1-oben-0",
+      "spieler-1-oben-1",
+      "spieler-1-oben-2",
+      "spieler-1-oben-3",
+      "spieler-2-unten-0",
+      "spieler-2",
+      "spieler-2-unten-1",
+      "spieler-2-unten-2",
+      "spieler-2-unten-3",
+      "spieler-2-links-0",
+      "spieler-2-links-1",
+      "spieler-2-links-2",
+      "spieler-2-links-3",
+      "spieler-2-rechts-0",
+      "spieler-2-rechts-1",
+      "spieler-2-rechts-2",
+      "spieler-2-rechts-3",
+      "spieler-2-oben-0",
+      "spieler-2-oben-1",
+      "spieler-2-oben-2",
+      "spieler-2-oben-3",
+      "geist"
+    ],
+    "gegner": [
+      "vokabelheft",
+      "vokabelheft-schritt",
+      "kopierer",
+      "kopierer-schuss",
+      "kolben",
+      "kolben-blase",
+      "spitzer",
+      "spitzer-anlauf",
+      "spitzer-sturm"
+    ],
+    "boss": [
+      "schulglocke",
+      "schulglocke-alarm"
+    ],
+    "items": [
+      "herz",
+      "turnschuh",
+      "lineal",
+      "doppelwurf",
+      "apfel",
+      "schild",
+      "stift",
+      "xp"
+    ],
+    "hud": [
+      "herz-leer"
+    ],
+    "kampf": [
+      "papierkugel",
+      "papierflieger",
+      "warnung",
+      "treffer-0",
+      "treffer-1",
+      "treffer-2"
+    ],
+    "effekt": [
+      "schlag"
+    ],
+    "kacheln": [
+      "parkett-0",
+      "parkett-1",
+      "parkett-2",
+      "fliesen",
+      "labor",
+      "wand",
+      "mauer"
+    ],
+    "raum": [
+      "tisch",
+      "tisch-heft",
+      "stuhl",
+      "tuer-zu",
+      "tuer-auf",
+      "treppe"
+    ],
+    "deko": [
+      "fenster",
+      "uhr",
+      "spind",
+      "regal",
+      "pflanze"
+    ],
+    "tafeln": [
+      "tafel-mathe",
+      "tafel-labor",
+      "tafel-sprachen"
+    ]
+  }
+}
