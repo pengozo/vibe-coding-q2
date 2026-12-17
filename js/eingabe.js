@@ -135,6 +135,12 @@ const Eingabe = {
         tippZiel = null;
       }
       klick = null;
+      // Wahlphase (auch beim Warten auf den Mitspieler): Maus, Knöpfe und Tippen werfen/schlagen nicht, und eine jetzt gehaltene
+      // Taste feuert nach der Wahlphase nicht sofort (wer weiter feuern will, drückt neu).
+      if (zustand && zustand.phase === "levelup") {
+        geklickt.werfen = geklickt.schlagen = gedrueckt.werfen = gedrueckt.schlagen = false;
+        tippZiel = null;
+      }
       const dx = (gedrueckt.rechts ? 1 : 0) - (gedrueckt.links ? 1 : 0);
       const dy = (gedrueckt.unten ? 1 : 0) - (gedrueckt.oben ? 1 : 0);
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };

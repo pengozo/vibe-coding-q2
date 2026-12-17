@@ -219,6 +219,11 @@ const Kern = (function () {
   function zuSpeichern(eigene, zustand) {
     return bereinigt((eigene || []).concat(zustand.neuFreigeschaltet || []));
   }
+  // Anzeige „Neu freigeschaltet“: nur Typen, die ich (mein Rechner, `eigene`) vorher nicht hatte. Im Koop zählt ein vom Mitspieler
+  // mitgebrachter Typ im Run als neu erspielt (siehe pruefeFreischaltungen), für den Mitbringer ist er aber nicht neu.
+  function neuFuerMich(eigene, zustand) {
+    return (zustand.neuFreigeschaltet || []).filter((t) => !(eigene || []).includes(t));
+  }
   const GEGENSTAND_RADIUS = 0.3; // so nah muss die Figur kommen, um ihn aufzuheben
   const MELDUNG_DAUER = 120; // Ticks, die die Meldung beim Aufheben sichtbar bleibt
   const DROP_CHANCE = 0.15; // Wahrscheinlichkeit, dass ein besiegter Gegner einen Gegenstand fallen lässt
@@ -242,7 +247,9 @@ const Kern = (function () {
 
   const GEGNER_BLINKEN = 10; // Ticks Aufblinken nach einem Treffer
   const ANKUNFT_RUHE = 40; // Ticks, die die Gegner eines neu betretenen Raums warten (keine Bewegung, kein Wurf, kein Schaden)
-  const UNVERWUNDBAR_DAUER = 60; // Ticks nach einem Treffer auf die Figur
+  const UNVERWUNDBAR_DAUER = 60; // Ticks nach einem Treffer auf die Figur (und nach dem Aufstehen eines Geistes im Koop)
+  const TICKS_PRO_SEKUNDE = 60;
+  const WAHL_ZEITLIMIT = 1200; // Koop: Ticks (20 s), nach denen die Wahlphase für alle, die noch nicht gewählt haben, automatisch Karte 0 nimmt
   const VORBEI_SPERRE = 45; // Ticks, in denen "Run vorbei" nicht bestätigt werden kann
 
   const GESCHOSS_TEMPO = 0.25; // Kacheln pro Tick
@@ -609,15 +616,15 @@ const Kern = (function () {
     return meldung && meldung.ticksRest > 1 ? { ...meldung, ticksRest: meldung.ticksRest - 1 } : null;
   }
 
-  // Schritt 7d im Tick: Jeder besiegte Gegner gibt Erfahrung. Im Koop teilen alle lebenden Figuren sie
-  // (jede bekommt den vollen Wert); ohne Angabe beim Gegnertyp zählt ein Gegner 1.
+  // Schritt 7d im Tick: Jeder besiegte Gegner gibt Erfahrung. Im Koop bekommen alle Figuren sie, auch ein Geist
+  // (jede den vollen Wert); allein nur die lebende. Ohne Angabe beim Gegnertyp zählt ein Gegner 1.
   function erfahrungVerteilen(spieler, besiegte) {
     const summe = besiegte.reduce((n, g) => n + (GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
     // Im Koop bekommt auch ein Geist sie (sonst liefen die Stufen auseinander); allein ist eine Figur ohne Herzen ohnehin ausgeschieden.
     return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe } : s));
   }
 
-  // Stufenaufstieg: Erreicht die erste lebende Figur mit genug Erfahrung die Schwelle, steigt ihre Stufe
+  // Stufenaufstieg: Erreicht die erste lebende Figur (im Koop jede Figur, auch ein Geist) mit genug Erfahrung die Schwelle, steigt ihre Stufe
   // (der Überschuss bleibt) und es gibt drei verschiedene Fähigkeiten zur Wahl – nur solche, die noch wirken können.
   // Gibt es keine, steigt sie trotzdem, ohne Wahl. Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl, wahlSpieler, zufall }.
   function aufstieg(spieler, stand, frei) {
@@ -678,24 +685,41 @@ const Kern = (function () {
 
   // Koop, Phase "levelup": Jede Figur, die noch nicht gewählt hat, wählt mit ihrer eigenen Eingabe (Index = Figur) aus ihren eigenen
   // Karten (Figur 0 zuerst, das legt die Reihenfolge der Zufallsziehungen fest, falls ein Kettenaufstieg neue Karten braucht).
-  // Weiter geht es, wenn alle fertig sind.
+  // Weiter geht es, wenn alle fertig sind. Die Uhr `wahlTicks` zählt im Zustand mit (der Kern-Tick steht in der Wahl sonst still):
+  // Nach WAHL_ZEITLIMIT Ticks nimmt jede Figur ohne Wahl Karte 0. Karte 0 ist schon zufällig (die Karten wurden aus dem Zufall gezogen);
+  // so braucht die Notwahl keine weitere Ziehung. Bringt ein Kettenaufstieg neue Karten, beginnt die Uhr neu.
+  // Ein Geist (0 Herzen) bleibt auch bei einer Karte mit Herzen ein Geist (nur herzenMax steigt): Aufgestanden wird nur beim Raum- oder Stockwerkwechsel.
   function levelupSchrittKoop(zustand, eingaben) {
     let spieler = zustand.spieler;
     let stand = zustand.zufall;
     const auswahl = zustand.auswahl.slice();
     const gewaehlt = zustand.gewaehlt.slice();
+    const uhr = (zustand.wahlTicks || 0) + 1;
+    const ablauf = uhr >= WAHL_ZEITLIMIT;
+    let neueKarten = false;
     for (let nr = 0; nr < spieler.length; nr++) {
-      const wahl = eingaben && eingaben[nr] && eingaben[nr].wahl;
-      if (gewaehlt[nr] || !auswahl[nr] || !Number.isInteger(wahl) || wahl < 0 || wahl >= auswahl[nr].length) continue;
-      spieler = spieler.map((s, k) => (k === nr ? wende(auswahl[nr][wahl], s, FAEHIGKEITEN) : s));
+      if (gewaehlt[nr] || !auswahl[nr]) continue;
+      const w = eingaben && eingaben[nr] && eingaben[nr].wahl;
+      const gueltig = Number.isInteger(w) && w >= 0 && w < auswahl[nr].length;
+      if (!gueltig && !ablauf) continue;
+      const wahl = gueltig ? w : 0;
+      const geist = !lebt(spieler[nr]);
+      spieler = spieler.map((s, k) => (k === nr ? (geist ? { ...wende(auswahl[nr][wahl], s, FAEHIGKEITEN), herzen: 0 } : wende(auswahl[nr][wahl], s, FAEHIGKEITEN)) : s));
       const weiter = figurAufsteigen(spieler, nr, stand, zustand.freigeschaltet); // Kettenaufstieg
       spieler = weiter.spieler;
       stand = weiter.zufall;
       auswahl[nr] = weiter.auswahl;
       gewaehlt[nr] = weiter.auswahl === null;
+      if (weiter.auswahl !== null) neueKarten = true;
     }
-    if (gewaehlt.every((g) => g)) return { ...zustand, spieler, zufall: stand, phase: "spiel", auswahl: null, wahlSpieler: null, gewaehlt: null };
-    return { ...zustand, spieler, zufall: stand, auswahl, gewaehlt };
+    if (gewaehlt.every((g) => g)) return { ...zustand, spieler, zufall: stand, phase: "spiel", auswahl: null, wahlSpieler: null, gewaehlt: null, wahlTicks: 0 };
+    return { ...zustand, spieler, zufall: stand, auswahl, gewaehlt, wahlTicks: neueKarten ? 0 : uhr };
+  }
+
+  // Restzeit der Wahlphase in ganzen Sekunden (aufgerundet) für die Anzeige; null außerhalb der Koop-Wahl.
+  function wahlRest(zustand) {
+    if (zustand.phase !== "levelup" || !zustand.gewaehlt) return null;
+    return Math.ceil((WAHL_ZEITLIMIT - (zustand.wahlTicks || 0)) / TICKS_PRO_SEKUNDE);
   }
 
   // Phase "levelup": nichts bewegt sich, bis die Figur, die aufgestiegen ist, wahl: 0, 1 oder 2 eingibt.
@@ -923,8 +947,8 @@ const Kern = (function () {
     return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
   }
 
-  // Muster "glocke" (Endgegner): Phase aus den Leben ("ruhig", ab leben < alarmUnter * typ.leben "alarm", ab leben < pausenklingelUnter *
-  // typ.leben "pausenklingel"), Werte je Phase in typ.phasen. Er geht auf die nächste Figur zu und greift alle abklingzeit Ticks an:
+  // Muster "glocke" (Endgegner): Phase aus den Leben ("ruhig", ab leben < alarmUnter * Höchstleben "alarm", ab leben < pausenklingelUnter *
+  // Höchstleben "pausenklingel"; Höchstleben = typ.leben, im Koop g.lebenMax), Werte je Phase in typ.phasen. Er geht auf die nächste Figur zu und greift alle abklingzeit Ticks an:
   // abwechselnd ein Ring aus Geschossen (mit zufälligem Drehwinkel aus ctx.zufall) und ein Fächer auf die Figur; in der Pausenklingel
   // beginnt statt des Rings eine Spirale (Feld "spirale": übrige Salven). Ab Alarm ersetzt jeder stossAlle-te Angriff einen Ansturm
   // ("stoss": "zielen" -> "sturm" -> "erholen" -> null, in der Richtung, die er beim Zielen gemerkt hat).
@@ -1248,14 +1272,16 @@ const Kern = (function () {
     };
   }
 
+  // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf
+  // und ist dann UNVERWUNDBAR_DAUER Ticks unverwundbar (ausdrücklich gesetzt: bei einem Geist steht der Zähler sonst irgendwo still).
+  function aufstehen(s) {
+    return lebt(s) ? s : { ...s, herzen: Math.max(1, Math.ceil(s.herzenMax / 2)), unverwundbar: UNVERWUNDBAR_DAUER };
+  }
+
   // Steht eine lebende Figur in einer offenen Tür, die zu einem Nachbarraum führt? Dann Raumwechsel:
   // alle Figuren erscheinen im Nachbarraum an der Tür gegenüber, Geschosse und Schläge verschwinden.
   // Liefert den neuen Zustand oder null (kein Wechsel).
-  // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf.
-  function aufstehen(s) {
-    return lebt(s) ? s : { ...s, herzen: Math.max(1, Math.ceil(s.herzenMax / 2)) };
-  }
-
+  // Koop: Wer am Boden liegt, steht dabei mit `aufstehen` wieder auf.
   function raumWechsel(zustand) {
     if (zustand.raum.tuerenZu) return null;
     for (const s of zustand.spieler.filter(lebt)) {
@@ -1678,7 +1704,7 @@ const Kern = (function () {
       meldung: null, // null oder { text, ticksRest }: Einblendung beim Aufheben
       auswahl: null, // in Phase "levelup": die drei Fähigkeiten zur Wahl (Schlüssel in FAEHIGKEITEN)
       wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt (nur Einzelspiel; im Koop wählen alle gleichzeitig)
-      ...(spieler.length > 1 ? { gewaehlt: null } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur)
+      ...(spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur); wahlTicks: Ticks der Wahlphase (Zeitlimit)
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
@@ -1686,7 +1712,11 @@ const Kern = (function () {
   }
 
   return {
-    TICKS_PRO_SEKUNDE: 60,
+    TICKS_PRO_SEKUNDE,
+    WAHL_ZEITLIMIT, // Koop: Ticks, bis die Wahlphase automatisch wählt (#20)
+    UNVERWUNDBAR_DAUER, // Ticks nach Treffer und nach dem Aufstehen
+    wahlRest, // wahlRest(zustand) -> Restsekunden der Koop-Wahl oder null (fürs Zeichnen)
+    neuFuerMich, // neuFuerMich(eigene, zustand) -> neu freigeschaltete Typen, die ich vorher nicht hatte
     AUSWAHL_ANZAHL, // Karten je Stufenaufstieg (fürs Testen, #28)
     HILFEN: { laenge: laengeXY, sinus, kosinus }, // fürs Testen (#27)
     MINI_STOCKWERK, // festes Stockwerk für Tests und Beispiele: neuesSpiel(seed, { stockwerk: Kern.MINI_STOCKWERK })
@@ -1781,7 +1811,7 @@ const Kern = (function () {
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
-                    ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null } : {}) };
+                    ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
       return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
   }

@@ -98,9 +98,11 @@
 
     if (zustand.phase !== "titel") huelle.frageZuruecksetzen = false;
     knopfAnzeigen();
+    huelle.eigene = eigene; // meine Freischaltungen (für „neu freigeschaltet“ nur für mich)
     Zeichnen.zeichne(ctx, zustand, dpr, huelle);
   }
   knopfAnzeigen();
+  huelle.eigene = eigene;
   Zeichnen.zeichne(ctx, zustand, dpr, huelle); // sofort ein erstes Bild
   requestAnimationFrame(frame);
 })();
