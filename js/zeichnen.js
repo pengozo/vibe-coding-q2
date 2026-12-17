@@ -12,12 +12,15 @@ const Zeichnen = {
   KOERPER_RUND: 6,    // Rundung der Körper-Ecken
   KOPF_MITTE: 30,     // Mitte des Kopfes
 
+  GESCHOSS_HOEHE: 12, // Flughöhe des Geschosses über dem Boden in px
+
   // Farben (Schul-Look): Linoleumboden, helle Wände, Holztische
   farben: {
     boden1: "#8fa7a3", boden2: "#98b0ac", fuge: "rgba(0,0,0,0.12)",
     wand: { oben: "#ece8dc", vorn: "#c4bda8", kante: "#a39b84" },
     tisch: { oben: "#c99a62", vorn: "#8f6538", kante: "#6e4c2a" },
     schatten: "rgba(0,0,0,0.35)",
+    papier: "#f7f4ea", papierRand: "#8a8576",
     koerper: "#3b6fc4", koerperRand: "#24457f", kopf: "#f0c9a0", kopfRand: "#a97b4f",
   },
 
@@ -42,6 +45,7 @@ const Zeichnen = {
   // Zeichnet den ganzen Zustand. `dpr` ist der Pixel-Faktor aus `anpassen`.
   zeichne(ctx, zustand, dpr) {
     const { raum, spieler } = zustand;
+    const geschosse = zustand.geschosse || [];
     const g = this.groesse(raum);
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
     ctx.fillStyle = "#14161c";
@@ -54,7 +58,10 @@ const Zeichnen = {
 
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
-    const sortiert = spieler.slice().sort((a, b) => a.y - b.y);
+    const sortiert = spieler
+      .map((s) => ({ y: s.y, zeichne: () => this.figur(ctx, s) }))
+      .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
+      .sort((a, b) => a.y - b.y);
     let naechster = 0;
     for (let j = 0; j < raum.hoehe; j++) {
       for (let i = 0; i < raum.breite; i++) {
@@ -64,10 +71,10 @@ const Zeichnen = {
         else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
       }
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
-        this.figur(ctx, sortiert[naechster++]);
+        sortiert[naechster++].zeichne();
       }
     }
-    while (naechster < sortiert.length) this.figur(ctx, sortiert[naechster++]); // außerhalb des Raums, zur Sicherheit
+    while (naechster < sortiert.length) sortiert[naechster++].zeichne(); // außerhalb des Raums, zur Sicherheit
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
@@ -127,6 +134,29 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, k.radius * this.KACHEL_B, k.radius * this.KACHEL_H, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+  },
+
+  // Geschoss: kleine Papierkugel mit Schatten am Boden; sie schwebt ein Stück über dem Boden.
+  geschoss(ctx, g) {
+    const f = this.farben;
+    const p = this.bildschirm(g.x, g.y);
+    const r = Math.max(4, g.radius * this.KACHEL_B);
+    ctx.fillStyle = f.schatten;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = f.papier;
+    ctx.strokeStyle = f.papierRand;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = f.papierRand; // Knitterfalte
+    ctx.beginPath();
+    ctx.moveTo(p.x - r * 0.5, p.y - this.GESCHOSS_HOEHE - r * 0.2);
+    ctx.lineTo(p.x + r * 0.2, p.y - this.GESCHOSS_HOEHE + r * 0.5);
     ctx.stroke();
   },
 
