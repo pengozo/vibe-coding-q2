@@ -160,6 +160,7 @@ const Kern = (function () {
   const SCHLAG_ABSTAND = 0.7; // Abstand seiner Mitte von der Figurmitte
 
   const GEGNER_BLINKEN = 10; // Ticks Aufblinken nach einem Treffer
+  const ANKUNFT_RUHE = 40; // Ticks, die die Gegner eines neu betretenen Raums warten (keine Bewegung, kein Wurf, kein Schaden)
   const UNVERWUNDBAR_DAUER = 60; // Ticks nach einem Treffer auf die Figur
   const VORBEI_SPERRE = 45; // Ticks, in denen "Run vorbei" nicht bestätigt werden kann
 
@@ -691,7 +692,7 @@ const Kern = (function () {
 
   // Ein Schritt in Richtung r (Länge 1) mit dem Tempo des Typs; kommt er höchstens halb so weit wie gewollt, "stößt er an".
   function schrittInRichtung(raum, g, typ, r, tempo) {
-    const pos = geheAuf(raum, g, typ, { x: g.x + r.x, y: g.y + r.y }, tempo);
+    const pos = geheAuf(raum, g, typ, { x: g.x + r.x * tempo, y: g.y + r.y * tempo }, tempo); // Ziel genau ein Schritt weit: auch Tempo über 1 kommt voll an
     return { pos, kommtVoran: Math.hypot(pos.x - g.x, pos.y - g.y) > tempo * 0.5 };
   }
 
@@ -747,7 +748,7 @@ const Kern = (function () {
     }
     if (phase === "stuermen") {
       const r = g.richtung;
-      const pos = geheAuf(raum, g, typ, { x: g.x + r.x, y: g.y + r.y }, typ.ansturmTempo);
+      const pos = geheAuf(raum, g, typ, { x: g.x + r.x * typ.ansturmTempo, y: g.y + r.y * typ.ansturmTempo }, typ.ansturmTempo);
       const hinderlich = Math.hypot(pos.x - g.x, pos.y - g.y) < typ.ansturmTempo - KAUM_FORTSCHRITT // Wand
         || spieler.some((s) => lebt(s) && Math.hypot(s.x - pos.x, s.y - pos.y) <= s.radius + typ.radius + 1e-6); // Figur
       if (hinderlich || ticks <= 0) return { ...pos, phase: "erholen", phaseTicks: typ.erholung };
@@ -879,9 +880,31 @@ const Kern = (function () {
     const gegenueber = SEITEN[seite].gegenueber;
     const tuer = tuerAmRand({ breite: nachbar[0].length, hoehe: nachbar.length, kacheln: nachbar }, gegenueber, seite === "N" || seite === "S" ? i : j);
     if (!tuer) return null;
-    // Ankunft: eine Kachel hinter der Tür, in der Mitte der Kachel
+    // Ankunft: eine Kachel hinter der Tür; ist sie nicht frei (Tisch), die nächste freie Bodenkachel (Mitte der Kachel)
     const hinein = SEITEN[gegenueber];
-    return { raum: nr, x: tuer.i + 0.5 - hinein.di, y: tuer.j + 0.5 - hinein.dj };
+    const kachel = naechsteBodenkachel(nachbar, { i: tuer.i - hinein.di, j: tuer.j - hinein.dj });
+    return kachel ? { raum: nr, x: kachel.i + 0.5, y: kachel.j + 0.5 } : null;
+  }
+
+  // Die nächste Kachel ab "start" (auch start selbst), auf der man stehen kann: weder Wand, Tisch noch Tür.
+  // Breitensuche wie bei wegZu (Reihenfolge rechts, links, unten, oben), aber durch alle Kacheln des Raums.
+  function naechsteBodenkachel(kacheln, start) {
+    if (!kacheln[start.j] || kacheln[start.j][start.i] === undefined) return null;
+    const besucht = new Set([start.j * 1000 + start.i]);
+    const warteschlange = [start];
+    for (let n = 0; n < warteschlange.length; n++) {
+      const k = warteschlange[n];
+      const zeichen = kacheln[k.j][k.i];
+      if (zeichen !== "#" && zeichen !== "o" && zeichen !== "T") return k;
+      for (const [di, dj] of NACHBARN.slice(0, 4)) {
+        const i = k.i + di;
+        const j = k.j + dj;
+        if (!kacheln[j] || kacheln[j][i] === undefined || besucht.has(j * 1000 + i)) continue;
+        besucht.add(j * 1000 + i);
+        warteschlange.push({ i, j });
+      }
+    }
+    return null;
   }
 
   // Raum betreten: Gegner und Gegenstände kommen aus den Kachelzeichen des Raums – außer der Raum
@@ -907,6 +930,7 @@ const Kern = (function () {
       raum: { breite: ziel.kacheln[0].length, hoehe: ziel.kacheln.length, kacheln: ziel.kacheln, tuerenZu: gegner.length > 0 },
       stockwerk: { aktuell: nr, raeume },
       gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
+      ruhe: gegner.length > 0 ? ANKUNFT_RUHE : 0,
     };
   }
 
@@ -960,6 +984,7 @@ const Kern = (function () {
       meldung: null, // null oder { text, ticksRest }: Einblendung beim Aufheben
       auswahl: null, // in Phase "levelup": die drei Fähigkeiten zur Wahl (Schlüssel in FAEHIGKEITEN)
       wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt
+      ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
     };
@@ -1006,7 +1031,10 @@ const Kern = (function () {
         return schlage(w.spieler, e);
       });
       // 4. Gegner bewegen
-      const gegnerSchritt = bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall);
+      const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
+      const gegnerSchritt = ruhe > 0
+        ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall }
+        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall);
       const gegner = gegnerSchritt.gegner;
       geschosse = geschosse.concat(gegnerSchritt.geschosse);
       // 5. Geschosse bewegen
@@ -1020,7 +1048,7 @@ const Kern = (function () {
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
       const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, nahkampf.gegner.filter((g) => g.leben <= 0)), lebende);
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, nahkampf.gegner.filter((g) => g.leben <= 0)), ruhe > 0 ? [] : lebende);
       const vorbei = spieler.every((s) => !lebt(s));
       const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall);
       if (stufe) spieler = stufe.spieler;
@@ -1028,7 +1056,7 @@ const Kern = (function () {
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
       // 9. Türen: offen, sobald kein Gegner mehr lebt
       const raum = zustand.raum.tuerenZu === (lebende.length > 0) ? zustand.raum : { ...zustand.raum, tuerenZu: lebende.length > 0 };
-      const neu = { ...zustand, phase, sperre, tick: zustand.tick + 1, raum, spieler, geschosse: flug.geschosse, gegner: lebende,
+      const neu = { ...zustand, phase, sperre, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
