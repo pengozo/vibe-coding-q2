@@ -196,20 +196,20 @@ const BOSS = ["##########", "#S.......B", "##########"];
 const glocke = (z) => z.gegner.find((g) => g.typ === "schulglocke");
 const BASIS = () => Kern.GEGNERTYPEN.schulglocke;
 
-test("Wenn zwei Figuren den Bossraum betreten, dann hat die Glocke 1,75-mal so viele Leben wie allein (aus dem Datensatz)", () => {
-  assert.equal(BASIS().koopFaktor, 1.75);
+test("Wenn zwei Figuren den Bossraum betreten, dann hat die Glocke doppelt so viele Leben wie allein (aus dem Datensatz)", () => {
+  assert.equal(BASIS().koopFaktor, 2);
   const koop = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, raum: BOSS });
-  assert.equal(glocke(koop).leben, BASIS().leben * 1.75);
-  assert.equal(glocke(koop).lebenMax, BASIS().leben * 1.75);
+  assert.equal(glocke(koop).leben, BASIS().leben * 2);
+  assert.equal(glocke(koop).lebenMax, BASIS().leben * 2);
   const allein = Kern.neuesSpiel(1, { phase: "spiel", raum: BOSS });
   assert.equal(glocke(allein).leben, BASIS().leben);
   assert.equal("lebenMax" in glocke(allein), false, "allein bleibt der Gegner unverändert");
 });
 
-test("Wenn zwei Figuren durch eine Tür in den Bossraum gehen, dann hat die Glocke auch dort 1,75-mal so viele Leben", () => {
+test("Wenn zwei Figuren durch eine Tür in den Bossraum gehen, dann hat die Glocke auch dort doppelt so viele Leben", () => {
   let z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, stockwerk: ZWEI_RAEUME });
   const neu = Kern.tick(anTuer(z), [{}, {}]);
-  assert.equal(glocke(neu).leben, BASIS().leben * 1.75);
+  assert.equal(glocke(neu).leben, BASIS().leben * 2);
   const allein = Kern.tick({ ...Kern.neuesSpiel(1, { phase: "spiel", stockwerk: ZWEI_RAEUME }), spieler: [{ ...Kern.neuesSpiel(1, { phase: "spiel", stockwerk: ZWEI_RAEUME }).spieler[0], x: 9.5, y: 1.5 }] }, [{}]);
   assert.equal(glocke(allein).leben, BASIS().leben);
 });

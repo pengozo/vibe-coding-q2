@@ -38,7 +38,7 @@ test("Wenn die Glocke in einem erzeugten Bossraum durch alle Phasen kämpft, dan
   let stuerme = 0, helferTicks = 0;
   for (const seed of SEEDS.slice(0, 10)) {
     const kacheln = ausgangsraum(seed).kacheln.map((zeile) => zeile.replace("X", "#").replace(/T/g, "#")); // geschlossene Tür = Wand; Figur startet nahe der Glocke
-    const roh = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0, raum: kacheln.map((zeile) => zeile.replace("B", ".")).map((zeile, j) => (j === 5 ? zeile.slice(0, 3) + "S" + zeile.slice(4) : zeile)) });
+    const roh = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0, thema: "mathe", raum: kacheln.map((zeile) => zeile.replace("B", ".")).map((zeile, j) => (j === 5 ? zeile.slice(0, 3) + "S" + zeile.slice(4) : zeile)) });
     const glockenKachel = kacheln.map((zeile, j) => [zeile.indexOf("B"), j]).find(([i]) => i >= 0);
     let z = ohneRuhe({ ...roh, gegner: [{ id: 1, typ: "schulglocke", x: glockenKachel[0] + 0.5, y: glockenKachel[1] + 0.5, leben: DATEN.leben, blinken: 0, phase: PHASEN[0] }], naechsteId: 2,
                        spieler: roh.spieler.map((s) => ({ ...s, herzen: 99999, herzenMax: 99999 })) });
