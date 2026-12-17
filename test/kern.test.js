@@ -1777,3 +1777,274 @@ test("Wenn die Figur in eine Ecke zu einem Heft läuft, das schon an beiden Wän
   const g = Kern.tick(z, []).gegner[0];
   assert.ok(g.x >= 1.3 - 1e-9 && g.y >= 1.3 - 1e-9, `(${g.x}, ${g.y})`);
 });
+
+// === Türen und Raumwechsel (#7) ===
+// Ein Stockwerk: Räume mit Gitterposition { x, y }; 'T' = Tür im Rand (N, O, S, W).
+// Eine Tür führt in den Nachbarraum an der gegenüberliegenden Seite.
+const RAUM_LEER = [
+  "##########",
+  "#........#",
+  "#.S......T", // Tür rechts bei (9, 2)
+  "#........#",
+  "##########",
+];
+const RAUM_HEFT = [
+  "##########",
+  "#.....v..#", // ein Gegner
+  "T........T", // Türen links und rechts bei (0, 2) und (9, 2)
+  "#........#",
+  "##########",
+];
+const RAUM_ENDE = [
+  "##########",
+  "#........#",
+  "T........#", // Tür links
+  "#...g....#", // ein Gegenstand abseits der Tür
+  "##########",
+];
+const HEFT_ZUERST = [
+  "##########",
+  "#.S...v..#", // Gegner schon im Startraum
+  "#........T",
+  "#........#",
+  "##########",
+];
+const stockwerk = (...raeume) => raeume.map((kacheln, x) => ({ gitter: { x, y: 0 }, kacheln }));
+const etage = (...raeume) => Kern.neuesSpiel(1, { stockwerk: stockwerk(...raeume), phase: "spiel" });
+const bis = (zustand, eingabe, bedingung, hoechstens = 600) => {
+  for (let n = 0; n < hoechstens && !bedingung(zustand); n++) zustand = Kern.tick(zustand, eingabe);
+  return zustand;
+};
+const IM_RAUM = (nr) => (z) => z.stockwerk.aktuell === nr;
+const LINKS = [{ links: true }];
+// Schlägt auf den ersten Gegner, bis keiner mehr lebt
+const besiege = (z) => {
+  for (let n = 0; n < 900 && z.gegner.length > 0; n++) {
+    const g = z.gegner[0];
+    z = Kern.tick(z, [{ schlagen: true, ziel: { x: g.x, y: g.y } }]);
+  }
+  return z;
+};
+// Läuft nach rechts bis in den nächsten Raum
+const nachRechts = (z) => bis(z, RECHTS, (s) => s.stockwerk.aktuell !== z.stockwerk.aktuell);
+const festeKachel = (z) => {
+  const s = z.spieler[0];
+  const r = s.radius;
+  for (const [dx, dy] of [[-r, -r], [r, -r], [-r, r], [r, r]]) {
+    const c = z.raum.kacheln[Math.floor(s.y + dy)][Math.floor(s.x + dx)];
+    if (c === "#" || c === "o" || (c === "T" && z.raum.tuerenZu)) return true;
+  }
+  return false;
+};
+
+test("Wenn der Spieler einen Raum mit lebenden Gegnern betritt, dann sind die Türen geschlossen", () => {
+  const z = nachRechts(etage(RAUM_LEER, RAUM_HEFT));
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.equal(z.gegner.length, 1);
+  assert.equal(z.raum.tuerenZu, true);
+});
+
+test("Wenn die Türen geschlossen sind, dann kommt der Spieler nicht zurück durch die Tür", () => {
+  const z = ticks(nachRechts(etage(RAUM_LEER, RAUM_HEFT)), LINKS, 200);
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.ok(z.spieler[0].x >= 1.3, `x = ${z.spieler[0].x}`);
+});
+
+test("Wenn der Startraum Gegner hat, dann sind seine Türen von Anfang an geschlossen", () => {
+  const z = etage(HEFT_ZUERST, RAUM_LEER);
+  assert.equal(z.raum.tuerenZu, true);
+  const spaeter = ticks(z, RECHTS, 200);
+  assert.equal(spaeter.stockwerk.aktuell, 0);
+});
+
+test("Wenn ein Einzelraum ohne Türen übergeben wird, dann gibt es ein Stockwerk aus genau diesem Raum", () => {
+  const z = spiel(TESTRAUM);
+  assert.equal(z.stockwerk.raeume.length, 1);
+  assert.equal(z.stockwerk.aktuell, 0);
+  assert.equal(z.raum.tuerenZu, false);
+});
+
+test("Wenn der letzte Gegner eines Raums besiegt ist, dann sind die Türen offen", () => {
+  let z = nachRechts(etage(RAUM_LEER, RAUM_HEFT));
+  assert.equal(z.raum.tuerenZu, true);
+  z = besiege(z);
+  assert.equal(z.gegner.length, 0);
+  assert.equal(z.raum.tuerenZu, false);
+});
+
+const OBEN = ["##########", "#........#", "#...S....#", "#........#", "####T#####"]; // Tür unten bei (4, 4)
+const UNTEN = ["####T#####", "#........#", "#........#", "#........#", "##########"]; // Tür oben bei (4, 0)
+const senkrecht = () => Kern.neuesSpiel(1, {
+  stockwerk: [{ gitter: { x: 0, y: 0 }, kacheln: OBEN }, { gitter: { x: 0, y: 1 }, kacheln: UNTEN }],
+  phase: "spiel",
+});
+const UNTEN_TASTE = [{ unten: true }];
+const OBEN_TASTE = [{ oben: true }];
+const wechselt = (eingabe) => (z) => bis(z, eingabe, (s) => s.stockwerk.aktuell !== z.stockwerk.aktuell);
+
+test("Wenn der Spieler durch die rechte Tür geht, dann ist er im rechten Nachbarraum an dessen linker Tür", () => {
+  const z = nachRechts(etage(RAUM_LEER, RAUM_ENDE));
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.deepEqual(z.raum.kacheln, RAUM_ENDE);
+  assert.equal(z.spieler[0].x, 1.5); // eine Kachel hinter der linken Tür (0, 2)
+  assert.equal(z.spieler[0].y, 2.5);
+});
+
+test("Wenn der Spieler durch die linke Tür zurückgeht, dann ist er im linken Nachbarraum an dessen rechter Tür", () => {
+  const z = wechselt(LINKS)(nachRechts(etage(RAUM_LEER, RAUM_ENDE)));
+  assert.equal(z.stockwerk.aktuell, 0);
+  assert.deepEqual(z.raum.kacheln, RAUM_LEER);
+  assert.equal(z.spieler[0].x, 8.5); // eine Kachel vor der rechten Tür (9, 2)
+  assert.equal(z.spieler[0].y, 2.5);
+});
+
+test("Wenn der Spieler durch die untere Tür geht, dann ist er im unteren Nachbarraum an dessen oberer Tür", () => {
+  const z = wechselt(UNTEN_TASTE)(senkrecht());
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.equal(z.spieler[0].x, 4.5);
+  assert.equal(z.spieler[0].y, 1.5);
+});
+
+test("Wenn der Spieler durch die obere Tür zurückgeht, dann ist er im oberen Nachbarraum an dessen unterer Tür", () => {
+  const z = wechselt(OBEN_TASTE)(wechselt(UNTEN_TASTE)(senkrecht()));
+  assert.equal(z.stockwerk.aktuell, 0);
+  assert.equal(z.spieler[0].x, 4.5);
+  assert.equal(z.spieler[0].y, 3.5);
+});
+
+test("Wenn die Figur den Raum wechselt, dann steht sie in keiner festen Kachel (in allen vier Richtungen)", () => {
+  const hin = nachRechts(etage(RAUM_LEER, RAUM_ENDE));
+  const zurueck = wechselt(LINKS)(hin);
+  const runter = wechselt(UNTEN_TASTE)(senkrecht());
+  const rauf = wechselt(OBEN_TASTE)(runter);
+  for (const z of [hin, zurueck, runter, rauf]) assert.equal(festeKachel(z), false);
+});
+
+test("Wenn der Spieler in einen bereits geleerten Raum zurückkehrt, dann ist er leer und die Türen sind offen", () => {
+  let z = besiege(nachRechts(etage(RAUM_LEER, RAUM_HEFT)));
+  z = wechselt(LINKS)(z);
+  assert.equal(z.stockwerk.aktuell, 0);
+  z = nachRechts(z);
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.equal(z.gegner.length, 0);
+  assert.equal(z.raum.tuerenZu, false);
+});
+
+test("Wenn der Spieler einen Raum mit Gegner das erste Mal betritt, dann erscheint dessen Gegner an seinem Platz mit voller Gesundheit", () => {
+  const z = nachRechts(etage(RAUM_LEER, RAUM_HEFT));
+  assert.equal(z.gegner[0].x, 6.5);
+  assert.equal(z.gegner[0].y, 1.5);
+  assert.equal(z.gegner.length, 1);
+  assert.equal(z.gegner[0].typ, "vokabelheft");
+  assert.equal(z.gegner[0].leben, Kern.GEGNERTYPEN.vokabelheft.leben);
+  assert.equal(z.naechsteId, 1);
+});
+
+test("Wenn der Spieler in einen Raum mit Gegenstand kommt, dann liegt dort der Gegenstand", () => {
+  const z = nachRechts(etage(RAUM_LEER, RAUM_ENDE));
+  assert.equal(z.gegenstaende.length, 1);
+  assert.equal(z.gegenstaende[0].x, 4.5);
+  assert.equal(z.gegenstaende[0].y, 3.5);
+});
+
+test("Wenn ein Gegenstand liegen bleibt und der Spieler später zurückkehrt, dann liegt er noch dort (und nur einmal)", () => {
+  let z = wechselt(LINKS)(nachRechts(etage(RAUM_LEER, RAUM_ENDE)));
+  assert.equal(z.gegenstaende.length, 0); // im Raum davor liegt nichts
+  z = nachRechts(z);
+  assert.equal(z.gegenstaende.length, 1);
+  assert.equal(z.gegenstaende[0].x, 4.5);
+});
+
+test("Wenn der Spieler einen Gegenstand aufhebt und zurückkehrt, dann ist er weg", () => {
+  let z = nachRechts(etage(RAUM_LEER, RAUM_ENDE));
+  z = bis(z, [{ unten: true, rechts: true }], (s) => s.gegenstaende.length === 0);
+  assert.equal(z.gegenstaende.length, 0);
+  z = bis(z, OBEN_TASTE, (s) => s.spieler[0].y <= 2.5);
+  z = wechselt(LINKS)(z);
+  assert.equal(z.stockwerk.aktuell, 0);
+  z = nachRechts(z);
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.equal(z.gegenstaende.length, 0);
+});
+
+test("Wenn im Startraum ein Gegner besiegt wurde und der Spieler zurückkehrt, dann ist der Startraum leer und offen", () => {
+  const start = RAUM_LEER.map((zeile, j) => (j === 1 ? "#.....v..#" : zeile));
+  let z = besiege(etage(start, RAUM_ENDE));
+  z = bis(z, [{ unten: true }], (s) => s.spieler[0].y >= 2.5);
+  z = wechselt(RECHTS)(z);
+  assert.equal(z.stockwerk.aktuell, 1);
+  z = wechselt(LINKS)(z);
+  assert.equal(z.stockwerk.aktuell, 0);
+  assert.equal(z.gegner.length, 0);
+  assert.equal(z.raum.tuerenZu, false);
+});
+
+test("Wenn im Startraum ein Gegenstand liegt und der Spieler hin und zurück geht, dann liegt derselbe Gegenstand noch da", () => {
+  const start = RAUM_LEER.map((zeile, j) => (j === 3 ? "#....g...#" : zeile));
+  const anfang = etage(start, RAUM_ENDE);
+  const z = wechselt(LINKS)(nachRechts(anfang));
+  assert.deepEqual(z.gegenstaende, anfang.gegenstaende);
+});
+
+test("Wenn der Spieler den Raum wechselt, dann verschwinden die Geschosse", () => {
+  let z = bis(etage(RAUM_LEER, RAUM_ENDE), RECHTS, (s) => s.spieler[0].x >= 8.6);
+  z = Kern.tick(z, [{ rechts: true, werfen: true, ziel: { x: 1.5, y: 2.5 } }]); // fliegt nach links, weg von der Tür
+  assert.equal(z.stockwerk.aktuell, 0);
+  assert.equal(z.geschosse.length, 1);
+  z = nachRechts(z);
+  assert.equal(z.stockwerk.aktuell, 1);
+  assert.equal(z.geschosse.length, 0);
+});
+
+test("Wenn die Pause an ist, dann ändert auch eine Eingabe nach rechts nichts am Raum", () => {
+  const z = bis(etage(RAUM_LEER, RAUM_ENDE), RECHTS, (s) => s.spieler[0].x >= 8.6);
+  const pause = Kern.tick(z, [{ pause: true }]);
+  assert.equal(pause.phase, "pause");
+  const spaeter = ticks(pause, RECHTS, 50);
+  assert.deepEqual(spaeter, pause);
+});
+
+test("Wenn der Run vorbei ist und neu gestartet wird, dann beginnt er im Startraum mit allen Gegnern wieder da", () => {
+  let z = nachRechts(etage(RAUM_LEER, RAUM_HEFT));
+  z = bis(z, [], (s) => s.phase === "vorbei", 3000);
+  assert.equal(z.phase, "vorbei");
+  z = ticks(z, [], 50);
+  const neu = Kern.tick(z, [{ bestaetigen: true }]);
+  assert.equal(neu.phase, "spiel");
+  assert.equal(neu.stockwerk.aktuell, 0);
+  assert.deepEqual(neu.raum.kacheln, RAUM_LEER);
+  assert.equal(neu.stockwerk.raeume[1].besucht, false);
+  const wieder = nachRechts(neu);
+  assert.equal(wieder.gegner.length, 1);
+  assert.equal(wieder.raum.tuerenZu, true);
+});
+
+test("Wenn die gleichen Eingaben zweimal ablaufen, dann ist das Ergebnis über Raumwechsel hinweg gleich und JSON-tauglich", () => {
+  const lauf = () => wechselt(LINKS)(besiege(nachRechts(etage(RAUM_LEER, RAUM_HEFT))));
+  const a = lauf();
+  assert.deepEqual(lauf(), a);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
+});
+
+test("Wenn ein Zustand beim Raumwechsel tief eingefroren ist, dann bleibt er unverändert und der Tick wirft nicht", () => {
+  const frieren = (o) => { Object.values(o).forEach((v) => v && typeof v === "object" && frieren(v)); return Object.freeze(o); };
+  const vorher = bis(etage(RAUM_LEER, RAUM_HEFT), RECHTS, (s) => s.spieler[0].x >= 8.95);
+  const kopie = JSON.stringify(vorher);
+  const eingefroren = frieren(JSON.parse(kopie));
+  const danach = Kern.tick(eingefroren, RECHTS);
+  assert.equal(danach.stockwerk.aktuell, 1);
+  assert.equal(JSON.stringify(eingefroren), kopie);
+});
+
+test("Wenn ein Raum eine Tür ohne Nachbarraum hat, dann bleibt die Figur im Raum", () => {
+  const z = ticks(spiel(RAUM_LEER), RECHTS, 200);
+  assert.equal(z.stockwerk.aktuell, 0);
+  assert.ok(z.spieler[0].x < 10);
+});
+
+test("Wenn das Spiel ohne Optionen startet, dann gibt es ein Mini-Stockwerk mit mehreren Räumen, die zusammenhängen", () => {
+  const z = Kern.neuesSpiel(1, IM_SPIEL);
+  assert.ok(z.stockwerk.raeume.length >= 3 && z.stockwerk.raeume.length <= 4);
+  const orte = z.stockwerk.raeume.map((r) => r.gitter.x + "," + r.gitter.y);
+  assert.equal(new Set(orte).size, orte.length);
+});

@@ -28,6 +28,8 @@ const Zeichnen = {
     boden1: "#8fa7a3", boden2: "#98b0ac", fuge: "rgba(0,0,0,0.12)",
     wand: { oben: "#ece8dc", vorn: "#c4bda8", kante: "#a39b84" },
     tisch: { oben: "#c99a62", vorn: "#8f6538", kante: "#6e4c2a" },
+    "tuer-zu": { oben: "#a8703c", vorn: "#7a4e28", kante: "#4d311a" },  // Ersatzform: braune Tür
+    "tuer-auf": { oben: "#2c2438", vorn: "#1c1626", kante: "#0f0b16" }, // Ersatzform: dunkler Durchgang
     schatten: "rgba(0,0,0,0.35)",
     papier: "#f7f4ea", papierRand: "#8a8576",
     koerper: "#3b6fc4", koerperRand: "#24457f", kopf: "#f0c9a0", kopfRand: "#a97b4f",
@@ -83,6 +85,7 @@ const Zeichnen = {
         const unterste = j === raum.hoehe - 1;
         if (zeichen === "#") this.block(ctx, i, j, "wand", unterste);
         else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
+        else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
       }
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
         sortiert[naechster++].zeichne();
