@@ -1,0 +1,65 @@
+# Fehlerbuch: Was Planung, Tests und Prüfung gefunden haben
+
+Diese Liste wird laufend ergänzt. Sie beantwortet die Frage:
+**„Wozu das ganze Grill-Me, Spezifikation, Tickets, Tests – ich lass die KI das doch einfach in einem Rutsch schreiben?“**
+
+Wichtig: Jeder Fehler unten steckte **wirklich im ersten Entwurf** eines KI-Agenten – also genau in dem Code,
+den man bei „One-Shot“ bekommen und abgegeben hätte. Gefunden wurde er erst durch einen der Schritte danach.
+
+## So wurde gearbeitet
+
+| Schritt | Was er tut |
+|---|---|
+| **Grill-Me** | Entscheidungen vorher klären (Echtzeit? Steuerung? Koop wie?) |
+| **Spezifikation (#1)** | alles Entschiedene aufschreiben, eine Test-Naht festlegen: `Zustand + Eingabe → neuer Zustand` |
+| **Tickets (#2–#25)** | kleine, fertigstellbare Stücke mit Akzeptanzkriterien „Wenn …, dann …“ |
+| **TDD** | erst ein Test, der fehlschlägt, dann der Code |
+| **Review durch ein zweites Modell** | sucht gezielt Fehler im Code, den ein anderes Modell geschrieben hat |
+| **Mutationstest** | baut absichtlich Fehler ein – merken die Tests das? Wenn nicht, fehlt ein Test |
+| **Browser-Test** | echtes Firefox, echte Tasten, Bildschirmfotos |
+
+## Gefundene Fehler
+
+Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre.
+
+| # | Ticket | Was passiert wäre | Gefunden durch | Ohne Prüfung … |
+|---|---|---|---|---|
+| 1 | #2 Laufen | Figur bleibt an Wandecken hängen; bei hohem Tempo läuft sie durch Wände | Review | sofort ärgerlich, Ursache (Kreis gegen Kacheln) schwer zu finden |
+| 2 | #2 | Unterste Wandreihe verdeckt die Figur | Browser-Test | sichtbar, aber erst beim Spielen |
+| 3 | #3/#4 | Sehr kurze Mausklicks (< 16 ms) gehen verloren – „Werfen geht manchmal nicht“ | Review | „manchmal“-Fehler: die schlimmste Sorte zum Suchen |
+| 4 | #5 | Nach dem Tod startet gehaltene Maustaste sofort den nächsten Run | Browser-Test | nervig im Unterricht |
+| 5 | #5 Gegner | Schlag trifft durch eine diagonale Lücke zwischen zwei Tischen | Review | kaum zu bemerken, wirkt „unfair“ |
+| 6 | #5 | Schlag trifft um eine Tischecke herum | Review | wie 5 |
+| 7 | #5 | Im Koop fallen Herzen unter 0 | Review | wäre erst mit Online-Koop aufgefallen – dann mit viel mehr Code drumherum |
+| 8 | #5 | Ein Wurf aus nächster Nähe trifft einen Gegner **hinter** der Figur | Review | selten, wirkt wie Zufall |
+| 9 | #25 Wegfindung | Heft bleibt in ca. 0,5 % der Fälle dauerhaft an einer Tischkante hängen (Rundung 0,01 statt 0,000001) | Review (Tausende Zufallsräume) | „läuft manchmal nicht weiter“ – fast unmöglich nachzustellen |
+| 10 | #25 | Im Gedränge werden Hefte **in** die Figur geschoben und verdecken sie | Browser-Test **und** Review unabhängig | sichtbar, Ursache unklar |
+| 11 | #10 Gegenstände | Es fallen Gegenstände, die man gar nicht mehr aufheben kann | Review | verwirrend für Spieler |
+| 12 | #7 Türen | Steht hinter einer Tür ein Tisch, landet die Figur **im** Tisch und springt hin und her | Review | im festen Testraum unsichtbar – wäre erst mit den Zufallsstockwerken (#8) aufgetreten, also ein Ticket später an anderer Stelle |
+| 13 | #11 Level-up | Klick auf eine Karte im ersten Moment geht verloren | Review | „manchmal“-Fehler |
+| 14 | #12–#14 | Gegner mit Tempo über 1 Kachel/Tick bleiben stehen | Review | erst, wenn jemand einen schnellen Gegner als Datensatz anlegt |
+| 15 | #7 | Gegner direkt an der Ankunftstür greifen sofort an | Browser-Test (Spielgefühl) | „unfair“ |
+| 16 | #9 Treppe | Steht man beim letzten Treffer auf der Treppe, verschwinden Drop und Meldung | Review | selten, ärgerlich |
+| 17 | #9 | Treppenbild falsch zugeschnitten; Treppe kaum erkennbar | Review + Browser-Test | sichtbar |
+| 18 | #15/#16 | Nach dem ersten Raumwechsel fehlen Themenfarben; **nach dem Tod startet der neue Run im alten Stockwerk – im EG direkt vor dem Ausgang, sofort gewinnbar** | Review (Bot spielte 280 Runs) **und** Browser-Test unabhängig | trat nur auf, wenn man stirbt **nachdem** man den Raum gewechselt hat; eine Zeile Code |
+| 19 | #15 | Gewichte mit Kommazahl (0.5) im Themen-Datensatz ergeben falsche Gegneranteile | Review | wenn Schüler eigene Themen anlegen |
+
+Dazu kamen bisher **über 60 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
+(Mutationstest). Jede wurde mit einem neuen Test geschlossen.
+
+## Was die Planung von vornherein verhindert hat
+
+| Entscheidung (Grill-Me / Spezifikation) | Was sonst passiert wäre |
+|---|---|
+| Klassische `<script>`-Dateien statt Module | Firefox lädt Module nicht aus einer Datei (`file://`) – offline im Klassenraum **leere Seite** |
+| Reiner Spielkern ohne Zufall/Uhr (`Zustand + Eingabe → neuer Zustand`) | ohne das keine wiederholbaren Tests – und kein Online-Koop im Gleichschritt möglich |
+| Fester Takt (60 Ticks/s) | Spiel läuft auf schnellen und langsamen Rechnern verschieden schnell |
+| WebRTC-Prototyp (#18) **vor** dem Koop | erst nach Wochen Arbeit gemerkt, ob das Schul-WLAN überhaupt mitspielt |
+| Gegner, Gegenstände, Themen als **Datensätze** | jeder neue Gegner = neuer Code an vielen Stellen |
+| Kleine Tickets mit klaren Grenzen | mehrere Agenten konnten **gleichzeitig** arbeiten; Konflikte waren klein und lösbar |
+
+## Zähler
+
+| Stand | Tickets fertig | Tests | gefundene Fehler | geschlossene Testlücken |
+|---|---|---|---|---|
+| 17.12. | 14 von 22 | 400 | 19 | > 60 |
