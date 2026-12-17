@@ -6,6 +6,8 @@ const Eingabe = {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
     let ziel = null; // Mauszeiger in Spielkoordinaten
+    let tippZiel = null; // angetippter Punkt, gilt nur für einen Tick
+    let blick = { x: 1, y: 0 }; // letzte Laufrichtung (am Anfang: nach rechts)
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
     const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
 
@@ -23,21 +25,85 @@ const Eingabe = {
     fenster.addEventListener("keyup", (e) => taste(e, false));
 
     // Maus: Position auf der Leinwand → Spielkoordinaten (auch wenn die Leinwand verkleinert angezeigt wird)
-    leinwand.addEventListener("mousemove", (e) => {
+    function auswerten(e) {
       const rand = leinwand.getBoundingClientRect();
       const massstab = parseFloat(leinwand.style.width) / rand.width;
-      ziel = Zeichnen.spielKoordinaten((e.clientX - rand.left) * massstab, (e.clientY - rand.top) * massstab);
+      return Zeichnen.spielKoordinaten((e.clientX - rand.left) * massstab, (e.clientY - rand.top) * massstab);
+    }
+    leinwand.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse") ziel = auswerten(e);
     });
-    // Linke Taste = werfen, rechte Taste = schlagen
+    // Linke Taste = werfen, rechte Taste = schlagen (nur echte Maus, nicht die Mausklicks, die Touch zusätzlich meldet)
     const maustasten = { 0: "werfen", 2: "schlagen" };
-    leinwand.addEventListener("mousedown", (e) => {
-      if (!maustasten[e.button]) return;
-      gedrueckt[maustasten[e.button]] = true;
-      geklickt[maustasten[e.button]] = true;
+    leinwand.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") {
+        if (!maustasten[e.button]) return;
+        ziel = auswerten(e);
+        gedrueckt[maustasten[e.button]] = true;
+        geklickt[maustasten[e.button]] = true;
+      } else {
+        // Finger auf dem Spielfeld: einmal zum angetippten Punkt werfen
+        tippZiel = auswerten(e);
+        geklickt.werfen = true;
+      }
     });
-    fenster.addEventListener("mouseup", (e) => {
-      if (maustasten[e.button]) gedrueckt[maustasten[e.button]] = false;
+    fenster.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "mouse" && maustasten[e.button]) gedrueckt[maustasten[e.button]] = false;
     });
+
+    // Touch: Knöpfe auf dem Bildschirm (im HTML mit data-knopf="werfen" usw.)
+    const dokument = leinwand.ownerDocument;
+    fenster.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse") dokument.body.classList.add("touch"); // Knöpfe zeigen
+    });
+    // Steuerkreuz: Der Finger bestimmt die Richtung; am Rand zwischen zwei Richtungen läuft die Figur schräg.
+    const kreuz = dokument.querySelector("[data-kreuz]");
+    function kreuzLesen(e) {
+      const r = kreuz.getBoundingClientRect();
+      const dx = (e.clientX - r.left) / r.width - 0.5;
+      const dy = (e.clientY - r.top) / r.height - 0.5;
+      const tot = 0.12; // kleine Mitte = keine Richtung
+      gedrueckt.links = dx < -tot;
+      gedrueckt.rechts = dx > tot;
+      gedrueckt.oben = dy < -tot;
+      gedrueckt.unten = dy > tot;
+    }
+    function kreuzLoslassen() {
+      gedrueckt.oben = gedrueckt.unten = gedrueckt.links = gedrueckt.rechts = false;
+    }
+    if (kreuz) {
+      kreuz.addEventListener("pointerdown", (e) => {
+        kreuz.setPointerCapture(e.pointerId);
+        kreuzLesen(e);
+      });
+      kreuz.addEventListener("pointermove", (e) => {
+        if (kreuz.hasPointerCapture(e.pointerId)) kreuzLesen(e);
+      });
+      for (const ereignis of ["pointerup", "pointercancel", "pointerleave"]) {
+        kreuz.addEventListener(ereignis, (e) => {
+          if (ereignis === "pointerleave" && kreuz.hasPointerCapture(e.pointerId)) return;
+          kreuzLoslassen();
+        });
+      }
+    }
+    // Werfen und Schlagen: gedrückt halten wie die Maustasten; Pause zählt einmal.
+    for (const knopf of dokument.querySelectorAll("[data-knopf]")) {
+      const name = knopf.dataset.knopf;
+      knopf.addEventListener("pointerdown", (e) => {
+        knopf.setPointerCapture(e.pointerId);
+        if (name === "pause") pause = true;
+        else {
+          gedrueckt[name] = true;
+          geklickt[name] = true;
+        }
+      });
+      for (const ereignis of ["pointerup", "pointercancel", "pointerleave"]) {
+        knopf.addEventListener(ereignis, (e) => {
+          if (ereignis === "pointerleave" && knopf.hasPointerCapture(e.pointerId)) return;
+          if (name !== "pause") gedrueckt[name] = false;
+        });
+      }
+    }
     leinwand.addEventListener("contextmenu", (e) => e.preventDefault()); // kein Menü bei Rechtsklick
 
     // Fensterwechsel: alles loslassen, sonst läuft die Figur weiter.
@@ -45,8 +111,15 @@ const Eingabe = {
       for (const r in gedrueckt) gedrueckt[r] = false;
     });
 
-    return function eingaben() {
-      const e = { ...gedrueckt, ziel, pause };
+    // `zustand` ist der aktuelle Spielzustand: Ohne Maus zielen Werfen/Schlagen von der Figur aus in Blickrichtung.
+    return function eingaben(zustand) {
+      const dx = (gedrueckt.rechts ? 1 : 0) - (gedrueckt.links ? 1 : 0);
+      const dy = (gedrueckt.unten ? 1 : 0) - (gedrueckt.oben ? 1 : 0);
+      if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
+      const figur = zustand && zustand.spieler && zustand.spieler[0];
+      const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
+      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause };
+      tippZiel = null;
       e.werfen = e.werfen || geklickt.werfen;
       e.schlagen = e.schlagen || geklickt.schlagen;
       pause = false; // Esc zählt nur für einen Tick

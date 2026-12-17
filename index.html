@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Roguelike im Klassenzimmer</title>
 <style>
   html, body { height: 100%; margin: 0; }
@@ -11,10 +12,38 @@
   }
   canvas { background: #000; max-width: 100%; image-rendering: pixelated; }
   p { margin: 0.8em 0 0; font-size: 1.1rem; }
+  /* Touch: nichts zoomen, scrollen oder markieren */
+  canvas, .knoepfe * { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .knoepfe { display: none; }
+  .touch .knoepfe { display: block; }
+  @media (pointer: coarse) {
+    .knoepfe { display: block; }
+    body > p { display: none; }
+    canvas { width: min(100vw, calc(100vh * 1280 / 576)) !important; height: auto !important; }
+  }
+  .knoepfe > * { position: fixed; z-index: 2; opacity: 0.55; color: #fff; background: #3a4150;
+    border: 3px solid #cfd3dc; box-sizing: border-box; font: bold 1.2rem sans-serif;
+    display: flex; align-items: center; justify-content: center; }
+  .kreuz { left: 16px; bottom: 16px; width: 180px; height: 180px; border-radius: 50%; font-size: 2.2rem; }
+  .kreuz::before { content: "▲\A◀   ▶\A▼"; white-space: pre; text-align: center; line-height: 1.1; pointer-events: none; }
+  .knopf { width: 92px; height: 92px; font-size: 1rem; border-radius: 50%; }
+  .werfen { right: 124px; bottom: 28px; }
+  .schlagen { right: 16px; bottom: 112px; }
+  .pause { right: 16px; top: 16px; width: 64px; height: 64px; border-radius: 12px; }
+  /* Auf Touch-Geräten: Spielfeld so groß wie möglich, ohne Hilfetext */
+  .touch canvas, .touch p { margin: 0; }
+  .touch p { display: none; }
+  .touch canvas { width: min(100vw, calc(100vh * 1280 / 576)) !important; height: auto !important; }
 </style>
 </head>
 <body>
 <canvas id="leinwand"></canvas>
+<div class="knoepfe">
+  <div class="kreuz" data-kreuz></div>
+  <div class="knopf werfen" data-knopf="werfen">Werfen</div>
+  <div class="knopf schlagen" data-knopf="schlagen">Schlagen</div>
+  <div class="pause" data-knopf="pause">Pause</div>
+</div>
 <p>WASD: laufen · Linksklick: werfen · Rechtsklick: schlagen · Esc: Pause</p>
 <script src="js/kern.js"></script>
 <script src="js/eingabe.js"></script>

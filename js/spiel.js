@@ -21,7 +21,7 @@
 
     let ticks = 0;
     while (rest >= TICK_MS && ticks < MAX_TICKS_PRO_FRAME) {
-      zustand = Kern.tick(zustand, eingaben());
+      zustand = Kern.tick(zustand, eingaben(zustand));
       rest -= TICK_MS;
       ticks++;
     }
