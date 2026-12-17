@@ -39,10 +39,10 @@ test("Wenn die Figur Stufe 8 erreicht, dann steht der Zirkel in neuFreigeschalte
   assert.deepStrictEqual(acht.neuFreigeschaltet, ["zirkel"]);
 });
 
-test("Wenn der Run mit einem Sieg endet, dann steht der Taschenrechner in neuFreigeschaltet; vorher nicht", () => {
-  const vorher = bossBesiegt();
+test("Wenn die Glocke in Schule 1 besiegt ist und die Figur durch den Ausgang geht, dann steht der Taschenrechner in neuFreigeschaltet; vorher nicht (#30: Bedingung schule1)", () => {
+  const vorher = { ...bossBesiegt(), schule: 0 };
   assert.equal(Kern.tick(vorher, [{}]).neuFreigeschaltet.includes("taschenrechner"), false);
-  const sieg = bis(vorher, RECHTS, (s) => s.phase === "sieg", 100);
+  const sieg = bis(vorher, RECHTS, (s) => s.schule === 1, 100);
   assert.ok(sieg.neuFreigeschaltet.includes("taschenrechner"));
 });
 

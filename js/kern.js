@@ -183,6 +183,8 @@ const Kern = (function () {
                    bild: "items/schild", farbe: "#e8a0b4", freischaltung: { bedingung: "besiegt", anzahl: 50 } },
     pausenbrot: { name: "Pausenbrot", beschreibung: "zwei Herzen heilen", wirkung: { herzen: 2 }, maxStufe: null,
                   bild: "items/apfel", farbe: "#c98a3c", freischaltung: { bedingung: "ebene", ebene: 0 } },
+    schulranzen: { name: "Schulranzen", beschreibung: "ein Herz mehr, etwas schneller", wirkung: { herzenMax: 1, herzen: 1, tempo: 0.005 }, maxStufe: 1,
+                   bild: "items/schild", farbe: "#8a5a3a", freischaltung: { bedingung: "schule2" } },
   };
   // Fähigkeiten: gleiches Format wie GEGENSTAENDE (und dieselbe Funktion `wende`), aber man wählt sie beim Stufenaufstieg.
   // maxStufe: so oft kann man sie höchstens wählen; ist sie erreicht, wird sie nicht mehr angeboten.
@@ -200,7 +202,7 @@ const Kern = (function () {
     spurt: { name: "Spurt", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
              bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
     taschenrechner: { name: "Taschenrechner", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
-                      bild: "items/doppelwurf", farbe: "#5aa469", freischaltung: { bedingung: "sieg" } },
+                      bild: "items/doppelwurf", farbe: "#5aa469", freischaltung: { bedingung: "schule1" } },
     zirkel: { name: "Zirkel", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 1,
               bild: "items/lineal", farbe: "#8a8f9c", freischaltung: { bedingung: "stufe", stufe: 8 } },
   };
@@ -211,6 +213,11 @@ const Kern = (function () {
     besiegt: { erfuellt: (z, f) => z.statistik.besiegt >= f.anzahl, text: (f) => "Besiege " + f.anzahl + " Gegner in einem Run" },
     ebene: { erfuellt: (z, f) => z.ebene <= f.ebene, text: (f) => (f.ebene === 0 ? "Erreiche das Erdgeschoss" : "Erreiche Ebene " + f.ebene) },
     stufe: { erfuellt: (z, f) => z.spieler.some((s) => s.stufe >= f.stufe), text: (f) => "Erreiche Stufe " + f.stufe },
+    // Entscheidung (#30): "sieg" (Phase sieg) ist jetzt der Sieg über Schule 2, also der ganze Run. Was früher am ersten Sieg hing (Taschenrechner),
+    // hängt weiter am Sieg über die Glocke in Schule 1: "schule1" gilt, sobald die Figur durch den Ausgang in Schule 2 gekommen ist.
+    // "schule2" gilt erst beim Sieg des Runs (Phase sieg).
+    schule1: { erfuellt: (z) => (z.schule || 0) >= 1, text: () => "Schaffe Schule 1" },
+    schule2: { erfuellt: (z) => z.phase === "sieg", text: () => "Schaffe Schule 2" },
     sieg: { erfuellt: (z) => z.phase === "sieg", text: () => "Gewinne einen Run" },
   };
   // Alle Typen (Gegenstände und Fähigkeiten) mit Bedingung: { typ, name, freischaltung }
@@ -1179,19 +1186,19 @@ const Kern = (function () {
   // Liefert { gegner, geschosse (neu), zufall, naechsteId }; der Zufall wird von Gegner zu Gegner weitergereicht.
   // Ruft ein Muster Gegner herbei ("neueGegner": [{ typ, x, y }]), kommen sie mit den ids ab naechsteId dazu (am Ende der Liste).
   // thema: Schlüssel in THEMEN (für die Helfer des Endgegners), ebene: Ebene des Stockwerks (Leben der Helfer, siehe lebenAufEbene).
-  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene) {
+  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene, schule) {
     let neu = [];
     let gerufen = [];
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
-      const typ = typAufEbene(GEGNERTYPEN[g.typ], ebene);
+      const typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       const { geschosse, neueGegner, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall, thema, helfer });
       if (geschosse) neu = neu.concat(geschosse);
       if (neueGegner) gerufen = gerufen.concat(neueGegner);
       if (stand !== undefined) zufall = stand;
       return { ...g, ...rest, blinken: Math.max(0, g.blinken - 1) };
     });
-    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene), blinken: 0 }));
+    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene, schule), blinken: 0 }));
     return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler).concat(dazu), geschosse: neu, zufall, naechsteId: naechsteId + dazu.length };
   }
 
@@ -1200,8 +1207,9 @@ const Kern = (function () {
 
   // Bewegungswerte eines Gegnertyps auf dieser Ebene: je Ebene tiefer um TEMPO_PLUS_JE_EBENE schneller (Laufen, Ansturm, Geschosse),
   // Fernkämpfer werfen im selben Maß öfter. Oben und für den Endgegner bleibt der Datensatz, wie er ist.
-  function typAufEbene(typ, ebene) {
-    const f = 1 + TEMPO_PLUS_JE_EBENE * tiefe(ebene);
+  // schule: Nummer der Schule (faktoren.tempo der Schule kommt als Faktor dazu).
+  function typAufEbene(typ, ebene, schule) {
+    const f = (1 + TEMPO_PLUS_JE_EBENE * tiefe(ebene)) * schuleDaten(schule).faktoren.tempo;
     if (typ.endgegner || f === 1) return typ;
     const neu = { ...typ, tempo: typ.tempo * f };
     if (typ.ansturmTempo !== undefined) neu.ansturmTempo = typ.ansturmTempo * f;
@@ -1212,28 +1220,31 @@ const Kern = (function () {
 
   // Leben eines Gegners auf dieser Ebene: im obersten Stockwerk die Grundleben aus GEGNERTYPEN, je Ebene tiefer
   // LEBEN_PLUS_JE_EBENE der Grundleben mehr (aufgerundet). Der Endgegner hat feste Leben (seine Rechnung steht bei GEGNERTYPEN).
-  function lebenAufEbene(typ, ebene) {
+  // schule: Nummer der Schule (faktoren.leben der Schule multipliziert; den Endgegner betrifft endgegnerLeben, siehe gegnerImRaum).
+  function lebenAufEbene(typ, ebene, schule) {
     const d = GEGNERTYPEN[typ];
     if (d.endgegner) return d.leben;
-    return Math.ceil(d.leben * (1 + LEBEN_PLUS_JE_EBENE * tiefe(ebene)));
+    return Math.ceil(d.leben * (1 + LEBEN_PLUS_JE_EBENE * tiefe(ebene)) * schuleDaten(schule).faktoren.leben);
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
   // figuren: Zahl der Figuren im Spiel; ab 2 bekommt ein Gegner mit koopFaktor mehr Leben (Maximum in lebenMax).
   // ebene: Ebene des Stockwerks (tiefer = mehr Leben, siehe lebenAufEbene).
-  function gegnerImRaum(kacheln, figuren, ebene) {
+  // schule: Nummer der Schule (Leben der Gegner mal faktoren.leben; der Endgegner mal faktoren.endgegnerLeben, auch sein Maximum lebenMax).
+  function gegnerImRaum(kacheln, figuren, ebene, schule) {
     const gegner = [];
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         const typ = ZEICHEN_ZU_GEGNER[kacheln[j][i]];
         if (typ) {
           const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor : null;
-          gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? lebenAufEbene(typ, ebene) : koop, blinken: 0,
+          gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? lebenAufEbene(typ, ebene, schule) : koop, blinken: 0,
                         ...(koop === null ? {} : { lebenMax: koop }), ...(GEGNERTYPEN[typ].phasen ? { phase: Object.keys(GEGNERTYPEN[typ].phasen)[0] } : {}) });
         } // der Endgegner beginnt in Phase 1
       }
     }
-    return gegner;
+    const bossFaktor = schuleDaten(schule).faktoren.endgegnerLeben;
+    return bossFaktor === 1 ? gegner : gegner.map((g) => (GEGNERTYPEN[g.typ].endgegner ? { ...g, leben: Math.ceil(g.leben * bossFaktor), lebenMax: Math.ceil((g.lebenMax || g.leben) * bossFaktor) } : g));
   }
 
 
@@ -1317,7 +1328,7 @@ const Kern = (function () {
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
-      gegner = gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene).map((g) => ({ ...g, id: g.id + naechsteId }));
+      gegner = gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule).map((g) => ({ ...g, id: g.id + naechsteId }));
       const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet);
       gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
       zufall = neu.stand;
@@ -1357,12 +1368,21 @@ const Kern = (function () {
     return null;
   }
 
-  // Steht eine lebende Figur in der offenen Ausgangstür 'X'? Dann ist der Run gewonnen (Phase "sieg", mit derselben Sperre wie bei "vorbei").
-  // Liefert den neuen Zustand oder null.
+  // Steht eine lebende Figur in der offenen Ausgangstür 'X'? In der letzten Schule ist der Run dann gewonnen (Phase "sieg", mit derselben
+  // Sperre wie bei "vorbei"); sonst geht es in die nächste Schule (schulWechsel). Liefert den neuen Zustand oder null.
   function ausgangDurchschritten(zustand) {
     if (zustand.raum.tuerenZu) return null;
     const drin = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "X");
-    return drin ? { ...zustand, phase: "sieg", sperre: VORBEI_SPERRE } : null;
+    if (!drin) return null;
+    return (zustand.schule || 0) < SCHULEN.length - 1 ? schulWechsel(zustand) : { ...zustand, phase: "sieg", sperre: VORBEI_SPERRE };
+  }
+
+  // Neue Schule wie ein Stockwerkwechsel: oberste Ebene der nächsten Schule (ohne Frage), die Figuren behalten alles und stehen (Koop) wieder auf,
+  // Statistik und neuFreigeschaltet laufen weiter. Die Meldung nennt Schule, Thema und Stockwerk.
+  function schulWechsel(zustand) {
+    const schule = (zustand.schule || 0) + 1;
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene: OBERSTE_EBENE, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text: SCHULEN[schule].name + " – " + THEMEN[neu.stockwerk.thema].name + " – " + ebenenName(neu.ebene), ticksRest: MELDUNG_DAUER } };
   }
 
   // === Zufälliges Stockwerk (#8) ===
@@ -1397,11 +1417,36 @@ const Kern = (function () {
                            farben: { boden: "#3fae8a", wand: "#6fc9a8", akzent: "#4fd1a1" } },
     mathe: { name: "Mathe", gegner: { spitzer: 3, kopierer: 2, kolben: 1, vokabelheft: 1 },
              farben: { boden: "#3f6be0", wand: "#7f9ced", akzent: "#7fa0ff" } },
+    // Themen der Schule 2 (siehe SCHULEN): Rosa, Rostbraun, dunkles Violett – deutlich anders als Blau, Grün und Gelb der Schule 1.
+    sport: { name: "Sport", gegner: { kopierer: 3, spitzer: 2, vokabelheft: 1, kolben: 1 },
+             farben: { boden: "#d0457a", wand: "#e47fa6", akzent: "#ff6fa0" } },
+    kunst: { name: "Kunst", gegner: { kolben: 3, kopierer: 2, spitzer: 2, vokabelheft: 1 },
+             farben: { boden: "#a8502c", wand: "#cc7a52", akzent: "#ff8a5a" } },
+    informatik: { name: "Informatik", gegner: { spitzer: 3, kopierer: 3, kolben: 2, vokabelheft: 1 },
+                  farben: { boden: "#4b3f6e", wand: "#7d70a8", akzent: "#c08cff" } },
   };
   // Ebene (Index; 0 = Erdgeschoss) -> Schlüssel in THEMEN. Das oberste Stockwerk (Ebene 2) ist zugleich das Standardthema.
   // Feste Zuordnung statt Zufall: das Thema ist am Stockwerk ablesbar, und jeder Test kennt es ohne den Seed zu kennen.
   const THEMA_JE_EBENE = ["mathe", "naturwissenschaften", "sprachen"];
   const STANDARD_THEMA = THEMA_JE_EBENE[OBERSTE_EBENE];
+
+  // Schulen (#30): Ein Run hat nacheinander diese Schulen (Kapitel). Eine neue Schule ist ein neuer Eintrag hier (und neue Themen in THEMEN).
+  //   name: Anzeige; themen: Schlüssel in THEMEN, Index = Ebene (0 = EG, 2 = oberstes Stockwerk, wie THEMA_JE_EBENE);
+  //   faktoren: zusätzlich zu den Zuschlägen je Ebene: leben (mal Leben normaler Gegner), tempo (mal Tempo normaler Gegner),
+  //   gegnerPlus (so viele Gegner mehr je Raum, auch das Höchstmaß), endgegnerLeben (mal Leben des Endgegners; im Koop kommt sein koopFaktor dazu);
+  //   endgegner: Schlüssel in GEGNERTYPEN, der im Ausgangsraum wartet (setzeAusgang setzt noch immer die Glocke; bis eigene Endgegner da sind, ist es die Glocke).
+  // Schule 1 behält alle Werte des Spiels vor #30 (Faktoren 1). Gegnermischungen der neuen Themen: nur vorhandene Typen.
+  const SCHULEN = [
+    { name: "Schule 1", themen: THEMA_JE_EBENE, faktoren: { leben: 1, tempo: 1, gegnerPlus: 0, endgegnerLeben: 1 }, endgegner: "schulglocke" },
+    { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, endgegner: "schulglocke" },
+  ];
+  const schuleDaten = (schule) => SCHULEN[schule || 0] || SCHULEN[0];
+  const ebenenName = (ebene) => (ebene > 0 ? ebene + ". OG" : "EG");
+  // Ort fürs HUD: "Schule 2 · 1. OG – Kunst"
+  function ortText(zustand) {
+    const thema = zustand.stockwerk && THEMEN[zustand.stockwerk.thema];
+    return schuleDaten(zustand.schule).name + " · " + ebenenName(zustand.ebene) + (thema ? " – " + thema.name : "");
+  }
 
   // Zieht aus { schluessel: gewicht } gewichtet einen Schlüssel (Reihenfolge der Einträge zählt, ein Zufallswurf je Ziehung).
   function ziehGewichtet(z, gewichte) {
@@ -1651,8 +1696,9 @@ const Kern = (function () {
   }
 
   // Das ganze Stockwerk der Ebene "ebene" aus einem Zufallsstand. Liefert { definition: [{ gitter, kacheln, typ }], stand }.
-  // "thema": Schlüssel in THEMEN (Standard: das Thema der Ebene); aus seiner Gegnerliste kommen alle Gegner.
-  function erzeugeStockwerk(stand, ebene = OBERSTE_EBENE, thema = THEMA_JE_EBENE[ebene] || STANDARD_THEMA) {
+  // "thema": Schlüssel in THEMEN (Standard: das Thema der Ebene in der Schule "schule", Standard 0); aus seiner Gegnerliste kommen alle Gegner.
+  function erzeugeStockwerk(stand, ebene = OBERSTE_EBENE, thema, schule = 0) {
+    thema = thema || schuleDaten(schule).themen[ebene] || STANDARD_THEMA;
     const z = zieher(stand);
     if (!THEMEN[thema]) throw new Error('Unbekanntes Thema "' + thema + '"; bekannt: ' + Object.keys(THEMEN).join(", "));
     const gegnerListe = THEMEN[thema].gegner;
@@ -1685,7 +1731,7 @@ const Kern = (function () {
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
       else if (!istAusgang) { // im Ausgangsraum wartet nur die Glocke
         const grundanzahl = 1 + Math.floor(abstand.get(n) / 2); // steigt mit dem Abstand vom Start
-        const plus = (OBERSTE_EBENE - ebene) * GEGNER_PLUS_JE_EBENE; // tiefere Stockwerke sind schwerer
+        const plus = (OBERSTE_EBENE - ebene) * GEGNER_PLUS_JE_EBENE + schuleDaten(schule).faktoren.gegnerPlus; // tiefere Stockwerke und spätere Schulen sind schwerer
         const anzahl = Math.min(MAX_GEGNER_PRO_RAUM + plus, grundanzahl + zahl(z, 2) + plus);
         for (let k = 0; k < anzahl; k++) {
           setzeZufaellig(z, zeilen, frei, GEGNER_ZEICHEN[ziehGewichtet(z, gegnerListe)]);
@@ -1714,7 +1760,7 @@ const Kern = (function () {
     if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule: zustand.schule || 0, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
     const thema = THEMEN[neu.stockwerk.thema].name;
     const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
@@ -1724,14 +1770,15 @@ const Kern = (function () {
   // (typ: "start", "normal", "gegenstand", "treppe" oder "ausgang"; fehlt er, wird der Startraum "start", alle anderen "normal")
   // optionen.thema: Schlüssel in THEMEN (Standard: das Thema der Ebene; feste Stockwerke: STANDARD_THEMA)
   // optionen.freigeschaltet: [Typ, ...] schon freigeschaltete Typen (Hülle: aus dem localStorage)
-  // optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
+  // optionen.schule: Nummer der Schule (Standard 0) | optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
   // optionen.spielerAnzahl: 1 (Standard) oder 2 (Koop): so viele neue Figuren am Start
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
     const ebene = optionen && optionen.ebene !== undefined ? optionen.ebene : OBERSTE_EBENE;
-    const thema = (optionen && optionen.thema) || (fest ? STANDARD_THEMA : THEMA_JE_EBENE[ebene] || STANDARD_THEMA);
-    const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene, thema);
+    const schule = optionen && optionen.schule ? optionen.schule : 0;
+    const thema = (optionen && optionen.thema) || (fest ? STANDARD_THEMA : schuleDaten(schule).themen[ebene] || STANDARD_THEMA);
+    const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene, thema, schule);
     const definition = fest || erzeugt.definition;
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
     const kacheln = definition[startNr].kacheln.slice();
@@ -1744,7 +1791,7 @@ const Kern = (function () {
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
-    const gegner = gegnerImRaum(kacheln, spieler.length, ebene);
+    const gegner = gegnerImRaum(kacheln, spieler.length, ebene, schule);
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
     const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler, freigeschaltet);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
@@ -1752,6 +1799,7 @@ const Kern = (function () {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
       tick: 0,
       statistik, // { ticks: Zeit im Spiel (ohne Pause und Wahl), besiegt: besiegte Gegner } seit dem Start des Runs
+      schule, // Nummer der Schule im Run: 0 = Schule 1, 1 = Schule 2 (siehe SCHULEN); der Neustart beginnt wieder bei 0
       ebene, // 2 = oberstes Stockwerk, 0 = Erdgeschoss
       freigeschaltet, // Typen mit Bedingung, die schon freigeschaltet sind (aus optionen.freigeschaltet); nur sie und Typen ohne Bedingung kommen in den Zufallspool
       neuFreigeschaltet: [], // in diesem Run neu erfüllte Bedingungen (Typen); beim Neustart kommen sie zu freigeschaltet
@@ -1785,7 +1833,10 @@ const Kern = (function () {
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     THEMEN, // Stockwerk-Themen (Name, Gegnerliste mit Gewichten, Farben)
-    THEMA_JE_EBENE, // Ebene -> Schlüssel in THEMEN
+    THEMA_JE_EBENE, // Ebene -> Schlüssel in THEMEN (Schule 1)
+    SCHULEN, // Schulen des Runs: [{ name, themen (je Ebene), faktoren: { leben, tempo, gegnerPlus, endgegnerLeben }, endgegner }]
+    ortText, // ortText(zustand) -> "Schule 2 · 1. OG – Kunst" (HUD)
+    ebenenName, // 2 -> "2. OG", 0 -> "EG"
     STANDARD_THEMA, // Thema fester Stockwerke und einzelner Räume
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
@@ -1844,7 +1895,7 @@ const Kern = (function () {
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
       const gegnerSchritt = ruhe > 0
         ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
-        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene);
+        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
       const gegner = gegnerSchritt.gegner;
       geschosse = geschosse.concat(gegnerSchritt.geschosse);
       // 5. Geschosse bewegen

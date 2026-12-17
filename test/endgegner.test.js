@@ -4,7 +4,7 @@ const { test, assert, Kern, RECHTS, ticks, TESTRAUM, spiel, BESTAETIGEN, lauf, a
 const BOSS_START = bossRaum([3, 5, "S"], [19, 5, "T"]);
 const BOSS_AUSGANG = bossRaum([0, 5, "T"], [16, 5, "B"], [19, 5, "X"]);
 const BOSS_ETAGE = [{ gitter: { x: 0, y: 0 }, kacheln: BOSS_START, typ: "start" }, { gitter: { x: 1, y: 0 }, kacheln: BOSS_AUSGANG, typ: "ausgang" }];
-const bossEtage = () => Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, stockwerk: BOSS_ETAGE });
+const bossEtage = () => Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, schule: 1, stockwerk: BOSS_ETAGE });
 test("Wenn der Spieler den Ausgangsraum betritt, dann ist die Schulglocke da, kein anderer Gegner, und die Türen sind zu", () => {
   const z = nachRechts(bossEtage());
   assert.equal(z.stockwerk.aktuell, 1);
@@ -243,7 +243,7 @@ function ausgangsBot(z) {
 }
 
 test("Wenn ein Bot durch den Ausgangsraum geht und die Glocke besiegt, dann endet der Run im Sieg mit Zeit und Zählung", () => {
-  let z = Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, stockwerk: BOSS_ETAGE });
+  let z = Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, schule: 1, stockwerk: BOSS_ETAGE });
   z = vollAusgebaut(z); // mit Startwerten dauert der Kampf Minuten; die Dauer des Kampfes testen die Tests zu #26
   const phasen = new Set();
   for (let n = 0; n < 9000 && z.phase !== "sieg"; n++) {

@@ -779,7 +779,7 @@ const Zeichnen = {
 
   // Name der Ebene fürs HUD: 2 = "2. OG", 1 = "1. OG", 0 = "EG".
   ebenenName(ebene) {
-    return ebene > 0 ? ebene + ". OG" : "EG";
+    return Kern.ebenenName(ebene);
   },
 
   // Aktuelles Stockwerk unter dem Erfahrungsbalken (links oben).
@@ -794,7 +794,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const thema = this.themaVon(zustand);
-    const text = "Stockwerk: " + this.ebenenName(zustand.ebene) + (thema ? " – " + thema.name : "");
+    const text = Kern.ortText(zustand); // z. B. "Schule 2 · 1. OG – Kunst"
     const breite = ctx.measureText(text).width + 16;
     ctx.globalAlpha = this.figurUnter(zustand, x - 2, y - 2, breite, 26) ? 0.25 : 1; // wie die Mini-Karte: bei Figur darunter fast weg
     ctx.fillStyle = "rgba(0,0,0,0.55)";
@@ -1048,8 +1048,8 @@ const Zeichnen = {
       // Der Hinweis erscheint erst, wenn die kurze Sperre nach dem Tod vorbei ist
       vorbei: zustand.sperre > 0 ? [["Run vorbei", 56]] : [["Run vorbei", 56], [los + ": neuer Versuch", 24]],
       // Sieg: Zeit als mm:ss (aus den Ticks) und Zahl der besiegten Gegner in einer Zeile
-      sieg: [["Schulschluss!", 64], ["Geschafft: Du bist raus aus der Schule", 26],
-             ["Zeit: " + this.zeitText(zustand.statistik.ticks) + "   Besiegte Gegner: " + zustand.statistik.besiegt, 34]]
+      sieg: [["Schulschluss!", 64], ["Geschafft: Du bist raus aus beiden Schulen", 26],
+             ["Gesamtzeit: " + this.zeitText(zustand.statistik.ticks) + "   Besiegte Gegner: " + zustand.statistik.besiegt, 34]]
              .concat(zustand.sperre > 0 ? [] : [[los + ": neuer Run", 24]]),
     }[zustand.phase];
     if (!zeilen) return;
