@@ -509,11 +509,7 @@ test("Wenn ein Geschoss sehr schnell ist, dann fliegt es trotzdem nicht durch ei
   assert.equal(Kern.tick(z, []).geschosse.length, 0);
 });
 
-test("Wenn der zweite Spieler Esc drückt, dann wird auch pausiert", () => {
-  const z = spiel(TESTRAUM);
-  z.spieler = [z.spieler[0], { ...z.spieler[0] }];
-  assert.equal(Kern.tick(z, [{}, { pause: true }]).phase, "pause");
-});
+// (Esc mit zwei Figuren pausiert nicht mehr: siehe test/koop.test.js, #28)
 
 test("Wenn eine gemischte Folge aus Laufen, Werfen, Schlagen und Pause zweimal läuft, dann sind die Zustände gleich und per JSON speicherbar", () => {
   const folge = [WERFEN_UND_SCHLAGEN, [{ unten: true, werfen: true, ziel: { x: 7.5, y: 5.5 } }], ESC, RECHTS, ESC,

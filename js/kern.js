@@ -361,7 +361,7 @@ const Kern = (function () {
   // "spiel" und "pause" um. Gibt einen Zustand zurück, wenn der Tick hier endet, sonst null.
   // In der Pause ändert sich sonst nichts, auch nicht tick.
   function pausenSchritt(zustand, eingaben) {
-    const esc = (eingaben || []).some((e) => e && e.pause);
+    const esc = zustand.spieler.length === 1 && (eingaben || []).some((e) => e && e.pause); // im Koop (zwei Figuren) gibt es keine Pause
     if (esc) return { ...zustand, phase: zustand.phase === "spiel" ? "pause" : "spiel" };
     if (zustand.phase === "pause") return { ...zustand };
     return null;
@@ -1524,6 +1524,7 @@ const Kern = (function () {
   // optionen.thema: Schlüssel in THEMEN (Standard: das Thema der Ebene; feste Stockwerke: STANDARD_THEMA)
   // optionen.freigeschaltet: [Typ, ...] schon freigeschaltete Typen (Hülle: aus dem localStorage)
   // optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
+  // optionen.spielerAnzahl: 1 (Standard) oder 2 (Koop): so viele neue Figuren am Start
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
@@ -1541,6 +1542,7 @@ const Kern = (function () {
                        erfahrung: 0, stufe: START_STUFE }];
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
+    for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
     const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler, freigeschaltet);
@@ -1610,7 +1612,8 @@ const Kern = (function () {
         // neuer Run: neuer Zufallsstand, sofort im Spiel
         // (ein erzeugtes Stockwerk wird neu erzeugt, ein vorgegebenes bleibt)
         const freigeschaltet = (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []);
-        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel", freigeschaltet } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel", freigeschaltet });
+        const spielerAnzahl = zustand.spieler.length; // der Neustart behält die Spielerzahl (Koop)
+        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel", freigeschaltet, spielerAnzahl } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel", freigeschaltet, spielerAnzahl });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
