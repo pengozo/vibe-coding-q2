@@ -4455,3 +4455,33 @@ test("Wenn der Ausgangsraum betreten wird, dann lässt sich die Ausgangstür von
     assert.ok(gesehen.has(ziel.j * 100 + ziel.i), "Seed " + seed);
   }
 });
+
+// ===== Hotfix: Stockwerk-Felder beim Raumwechsel (Review zu #15/#16) =====
+// Die Figur steht in einer Tür des Startraums (ohne Gegner, Türen offen); ein Tick führt in den Nachbarraum.
+function durchErsteTuer(seed, ebene) {
+  const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene });
+  const tuer = tuerenVon(z.raum.kacheln)[0];
+  const inTuer = { ...z, gegner: [], raum: { ...z.raum, tuerenZu: false }, spieler: z.spieler.map((s) => ({ ...s, x: tuer.i + 0.5, y: tuer.j + 0.5 })) };
+  return Kern.tick(inTuer, []);
+}
+
+test("Wenn die Figur durch eine Tür den Raum wechselt, dann bleiben Thema und Zufalls-Kennzeichen des Stockwerks erhalten", () => {
+  for (const ebene of [0, 1, 2]) {
+    const vorher = Kern.neuesSpiel(5, { phase: "spiel", ebene });
+    const nachher = durchErsteTuer(5, ebene);
+    assert.notEqual(nachher.stockwerk.aktuell, vorher.stockwerk.aktuell, "Raum gewechselt");
+    assert.equal(nachher.stockwerk.thema, Kern.THEMA_JE_EBENE[ebene]);
+    assert.equal(nachher.stockwerk.zufaellig, true);
+  }
+});
+
+test("Wenn ein Run nach einem Raumwechsel im EG endet und bestätigt wird, dann ist das neue Stockwerk frisch erzeugt (2. OG mit Treppe, ohne Glocke und Ausgangstür)", () => {
+  const z = durchErsteTuer(5, 0);
+  const tot = { ...z, phase: "vorbei", sperre: 0, spieler: z.spieler.map((s) => ({ ...s, herzen: 0 })) };
+  const neu = Kern.tick(tot, BESTAETIGEN);
+  assert.equal(neu.ebene, 2);
+  const alle = neu.stockwerk.raeume.map((r) => r.kacheln.join("")).join("");
+  assert.ok(alle.includes("t"), "Treppe vorhanden");
+  assert.ok(!alle.includes("B") && !alle.includes("X"), "keine Glocke, keine Ausgangstür");
+  assert.equal(neu.stockwerk.zufaellig, true);
+});

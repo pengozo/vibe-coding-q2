@@ -989,7 +989,7 @@ const Kern = (function () {
     raeume[nr] = { ...ziel, besucht: true, gegenstaende };
     return {
       raum: { breite: ziel.kacheln[0].length, hoehe: ziel.kacheln.length, kacheln: ziel.kacheln, tuerenZu: gegner.length > 0 },
-      stockwerk: { aktuell: nr, raeume },
+      stockwerk: { ...zustand.stockwerk, aktuell: nr, raeume }, // Thema und Zufalls-Kennzeichen bleiben
       gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
       ruhe: gegner.length > 0 ? ANKUNFT_RUHE : 0,
     };
