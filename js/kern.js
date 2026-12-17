@@ -5,6 +5,7 @@ const Kern = (function () {
   // Der Raum im Spiel: '#' = Wand, 'o' = Hindernis (Tisch), '.' = Boden, 'S' = Startfeld (Boden),
   // 'v' = Vokabelheft (Gegner, Boden darunter), 'k' = Kopierer, 'w' = Kolben, 'a' = Spitzer (Gegner), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed),
   // 'T' = Tür im Rand des Raums (geschlossen, solange Gegner leben; führt in den Nachbarraum)
+  // 'X' = Ausgangstür in der Wand des Ausgangsraums (zu wie 'T'; offen führt sie in den Sieg), 'B' = Endgegner (Boden darunter)
   const SPIELRAUM = [
     "####################",
     "#..................#",
@@ -103,9 +104,24 @@ const Kern = (function () {
     spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
                schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
                reichweite: 7, vorlauf: 45, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
+    // Endgegner (Ausgangsraum): läuft langsam auf die Figur zu und greift in Abständen mit Wellen aus Geschossen an
+    // (abwechselnd Ring in alle Richtungen und Fächer auf die Figur). Fällt sein Leben unter alarmUnter * leben, wechselt er
+    // von Phase "ruhig" in Phase "alarm": schneller, größere Wellen, und alle stossAlle Angriffe ein Ansturm (stossVorlauf Ticks
+    // sichtbar zielen, dann stossDauer Ticks mit stossTempo, dann stossErholung Ticks Pause statt eines Angriffs).
+    // Je Phase: tempo, abklingzeit (Ticks zwischen Angriffen), ring/faecher (Zahl der Geschosse), faecherWinkel (Bogenmaß zwischen
+    // zwei Geschossen des Fächers), geschossTempo.
+    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 30, tempo: 0.012, radius: 0.8,
+                   schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
+                   alarmUnter: 0.5, geschossRadius: 0.14, ersterAngriff: 60,
+                   phasen: {
+                     ruhig: { tempo: 0.012, abklingzeit: 140, ring: 8, faecher: 3, faecherWinkel: 0.35, geschossTempo: 0.07 },
+                     alarm: { tempo: 0.03, abklingzeit: 80, ring: 12, faecher: 5, faecherWinkel: 0.3, geschossTempo: 0.1,
+                              stossAlle: 3, stossVorlauf: 40, stossTempo: 0.18, stossDauer: 25, stossErholung: 30 },
+                   } },
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
-  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer" };
+  // 'B' = Endgegner, kommt nur im Ausgangsraum vor (der Generator setzt keine zufälligen 'B').
+  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", B: "schulglocke" };
 
   // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
   // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden).
@@ -174,7 +190,7 @@ const Kern = (function () {
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
   function istFest(raum, i, j) {
     const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
-    if (zeichen === "T") return !!raum.tuerenZu; // Tür: zu wie eine Wand, offen wie Boden
+    if (zeichen === "T" || zeichen === "X") return !!raum.tuerenZu; // Tür: zu wie eine Wand, offen wie Boden
     return zeichen === undefined || zeichen === "#" || zeichen === "o"; // 'v' und 'g' sind Boden
   }
 
@@ -759,11 +775,55 @@ const Kern = (function () {
     return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
   }
 
+  // Muster "glocke" (Endgegner): Phase aus den Leben ("ruhig" oder ab leben < alarmUnter * typ.leben "alarm"), Werte je Phase in typ.phasen.
+  // Er geht langsam auf die nächste Figur zu und greift alle abklingzeit Ticks an: abwechselnd ein Ring aus Geschossen (mit
+  // zufälligem Drehwinkel aus ctx.zufall) und ein Fächer auf die Figur. Im Alarm ersetzt jeder stossAlle-te Angriff einen Ansturm
+  // ("stoss": "zielen" -> "sturm" -> "erholen" -> null, in der Richtung, die er beim Zielen gemerkt hat).
+  function glocke(raum, g, typ, spieler, ctx) {
+    const phase = g.leben < typ.leben * typ.alarmUnter ? "alarm" : "ruhig";
+    const p = typ.phasen[phase];
+    const ziel = naechsteFigur(g, spieler);
+    const angriffe = g.angriffe || 0;
+    let abklingzeit = g.abklingzeit === undefined || g.abklingzeit === null ? typ.ersterAngriff : Math.max(0, g.abklingzeit - 1);
+    abklingzeit = Math.min(abklingzeit, p.abklingzeit); // beim Wechsel in den Alarm gilt gleich die kürzere Wartezeit
+    const stoss = g.stoss || null;
+    const rest = { phase, abklingzeit, angriffe, stoss, stossTicks: g.stossTicks || 0, richtung: g.richtung || null };
+    if (stoss) {
+      const ticks = rest.stossTicks - 1;
+      if (stoss === "zielen") return ticks > 0 ? { x: g.x, y: g.y, ...rest, stossTicks: ticks } : { x: g.x, y: g.y, ...rest, stoss: "sturm", stossTicks: p.stossDauer };
+      if (stoss === "sturm") {
+        const r = g.richtung;
+        const pos = geheAuf(raum, g, typ, { x: g.x + r.x * p.stossTempo, y: g.y + r.y * p.stossTempo }, p.stossTempo);
+        const gebremst = Math.hypot(pos.x - g.x, pos.y - g.y) < p.stossTempo - KAUM_FORTSCHRITT; // Wand
+        return ticks > 0 && !gebremst ? { ...pos, ...rest, stossTicks: ticks } : { ...pos, ...rest, stoss: "erholen", stossTicks: p.stossErholung };
+      }
+      return ticks > 0 ? { x: g.x, y: g.y, ...rest, stossTicks: ticks } : { x: g.x, y: g.y, ...rest, stoss: null, stossTicks: 0 };
+    }
+    if (!ziel) return { x: g.x, y: g.y, ...rest };
+    const pos = verfolger(raum, g, { ...typ, tempo: p.tempo }, spieler);
+    if (abklingzeit > 0) return { ...pos, ...rest };
+    const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
+    const winkelZiel = abstand > 0 ? Math.atan2(ziel.y - g.y, ziel.x - g.x) : 0;
+    const neu = { ...rest, abklingzeit: p.abklingzeit, angriffe: angriffe + 1 };
+    if (p.stossAlle && angriffe % p.stossAlle === p.stossAlle - 1 && abstand > 0) { // Ansturm statt Angriff
+      return { ...pos, ...neu, stoss: "zielen", stossTicks: p.stossVorlauf, richtung: { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand } };
+    }
+    const welle = (winkel) => ({ x: g.x, y: g.y, vx: Math.cos(winkel) * p.geschossTempo, vy: Math.sin(winkel) * p.geschossTempo,
+                                 radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner" });
+    if (angriffe % 2 === 1) { // Fächer auf die Figur
+      const geschosse = Array.from({ length: p.faecher }, (_, k) => welle(winkelZiel + (k - (p.faecher - 1) / 2) * p.faecherWinkel));
+      return { ...pos, ...neu, geschosse };
+    }
+    const z = zufallszahl(ctx.zufall); // Ring mit zufälligem Drehwinkel
+    const geschosse = Array.from({ length: p.ring }, (_, k) => welle(((z.wert + k) / p.ring) * 2 * Math.PI));
+    return { ...pos, ...neu, geschosse, zufall: z.stand };
+  }
+
   // Muster-Tabelle: Name im Gegnertyp -> Funktion. Spätere Muster kommen hier dazu.
   // Ein Muster bekommt (raum, gegner, typ, spieler, ctx) und liefert die neue Position { x, y }.
   // Es darf zusätzlich liefern: Felder für den Gegner (z. B. abklingzeit), "geschosse" (neue Geschosse)
   // und "zufall" (der weitergedrehte Zufallsstand; ctx.zufall ist der aktuelle).
-  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm };
+  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, glocke };
 
   // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
   const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
@@ -831,7 +891,8 @@ const Kern = (function () {
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         const typ = ZEICHEN_ZU_GEGNER[kacheln[j][i]];
-        if (typ) gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: GEGNERTYPEN[typ].leben, blinken: 0 });
+        if (typ) gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: GEGNERTYPEN[typ].leben, blinken: 0,
+                      ...(GEGNERTYPEN[typ].phasen ? { phase: "ruhig" } : {}) }); // der Endgegner beginnt in Phase 1
       }
     }
     return gegner;
@@ -949,6 +1010,14 @@ const Kern = (function () {
       return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...f, x: ziel.x, y: ziel.y, schlag: null })) };
     }
     return null;
+  }
+
+  // Steht eine lebende Figur in der offenen Ausgangstür 'X'? Dann ist der Run gewonnen (Phase "sieg", mit derselben Sperre wie bei "vorbei").
+  // Liefert den neuen Zustand oder null.
+  function ausgangDurchschritten(zustand) {
+    if (zustand.raum.tuerenZu) return null;
+    const drin = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "X");
+    return drin ? { ...zustand, phase: "sieg", sperre: VORBEI_SPERRE } : null;
   }
 
   // === Zufälliges Stockwerk (#8) ===
@@ -1208,6 +1277,29 @@ const Kern = (function () {
     if (ort) zeilen[ort.j][ort.i] = "t";
   }
 
+  // Ausgangsraum (Erdgeschoss): Die Ausgangstür 'X' kommt in die Randwand, möglichst gegenüber der ersten Tür (sonst an eine andere
+  // Seite ohne Tür, zuletzt oben links neben der Mitte); die Schulglocke 'B' steht AUSGANG_ABSTAND Kacheln davor in den Raum hinein.
+  // Um beide werden die Tische weggeräumt (Glocke und Weg zur Tür bleiben frei). Liefert die Kachel der Glocke { i, j }.
+  const AUSGANG_ABSTAND = 3;
+  const GLOCKE_FREI = 2; // so viele Kacheln rund um die Glocke bleiben frei von Tischen
+  function setzeAusgang(zeilen, seiten) {
+    const gegenueber = SEITEN[seiten[0] || "N"].gegenueber;
+    const frei = [gegenueber, "N", "O", "S", "W"].find((seite) => !seiten.includes(seite));
+    const ort = frei ? TUER_ORT[frei] : { i: 3, j: 0 };
+    const seite = frei || "N";
+    const hinein = SEITEN[SEITEN[seite].gegenueber];
+    const glocke = { i: ort.i + hinein.di * AUSGANG_ABSTAND, j: ort.j + hinein.dj * AUSGANG_ABSTAND };
+    zeilen[ort.j][ort.i] = "X";
+    for (let j = ort.j - TUER_FREI; j <= ort.j + TUER_FREI; j++) {
+      for (let i = ort.i - TUER_FREI; i <= ort.i + TUER_FREI; i++) if (zeilen[j] && zeilen[j][i] === "o") zeilen[j][i] = ".";
+    }
+    for (let j = glocke.j - GLOCKE_FREI; j <= glocke.j + GLOCKE_FREI; j++) {
+      for (let i = glocke.i - GLOCKE_FREI; i <= glocke.i + GLOCKE_FREI; i++) if (zeilen[j] && zeilen[j][i] === "o") zeilen[j][i] = ".";
+    }
+    zeilen[glocke.j][glocke.i] = "B";
+    return glocke;
+  }
+
   // Das ganze Stockwerk der Ebene "ebene" aus einem Zufallsstand. Liefert { definition: [{ gitter, kacheln, typ }], stand }.
   // "thema": Schlüssel in THEMEN (Standard: das Thema der Ebene); aus seiner Gegnerliste kommen alle Gegner.
   function erzeugeStockwerk(stand, ebene = OBERSTE_EBENE, thema = THEMA_JE_EBENE[ebene] || STANDARD_THEMA) {
@@ -1235,9 +1327,11 @@ const Kern = (function () {
       });
       let zeilen = raumAusVorlage(z, seiten);
       if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
-      const frei = freieKacheln(zeilen);
+      const istAusgang = n === treppe && ebene <= 0;
+      const glockenort = istAusgang ? setzeAusgang(zeilen, seiten) : null;
+      const frei = freieKacheln(zeilen).filter((k) => !glockenort || Math.max(Math.abs(k.i - glockenort.i), Math.abs(k.j - glockenort.j)) > GLOCKE_FREI);
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
-      else {
+      else if (!istAusgang) { // im Ausgangsraum wartet nur die Glocke
         const grundanzahl = 1 + Math.floor(abstand.get(n) / 2); // steigt mit dem Abstand vom Start
         const plus = (OBERSTE_EBENE - ebene) * GEGNER_PLUS_JE_EBENE; // tiefere Stockwerke sind schwerer
         const anzahl = Math.min(MAX_GEGNER_PRO_RAUM + plus, grundanzahl + zahl(z, 2) + plus);
@@ -1268,7 +1362,7 @@ const Kern = (function () {
     if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler, statistik: zustand.statistik });
     const thema = THEMEN[neu.stockwerk.thema].name;
     const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
     return { ...neu, tick: zustand.tick, meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
@@ -1294,12 +1388,14 @@ const Kern = (function () {
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE }];
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
+    const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
     const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
-      phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
+      phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
       tick: 0,
+      statistik, // { ticks: Zeit im Spiel (ohne Pause und Wahl), besiegt: besiegte Gegner } seit dem Start des Runs
       ebene, // 2 = oberstes Stockwerk, 0 = Erdgeschoss
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
@@ -1341,7 +1437,7 @@ const Kern = (function () {
     tick(zustand, eingaben) {
       // 0. Titelbildschirm und "Run vorbei": nichts bewegt sich, bis bestätigt wird
       if (zustand.phase === "titel") return { ...zustand, phase: bestaetigt(eingaben) ? "spiel" : "titel" };
-      if (zustand.phase === "vorbei") {
+      if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
         if (zustand.sperre > 0 || !bestaetigt(eingaben)) return { ...zustand, sperre };
@@ -1392,11 +1488,12 @@ const Kern = (function () {
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
       // 9. Türen: offen, sobald kein Gegner mehr lebt
       const raum = zustand.raum.tuerenZu === (lebende.length > 0) ? zustand.raum : { ...zustand.raum, tuerenZu: lebende.length > 0 };
-      const neu = { ...zustand, phase, sperre, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende,
+      const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + nahkampf.gegner.length - lebende.length };
+      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
-      return (phase === "spiel" && (raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
+      return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
     },
   };
 })();

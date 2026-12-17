@@ -90,6 +90,7 @@ const Zeichnen = {
         if (zeichen === "#") this.block(ctx, i, j, "wand", unterste);
         else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
         else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
+        else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste);
       }
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
         sortiert[naechster++].zeichne();
@@ -99,6 +100,7 @@ const Zeichnen = {
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
+    this.endgegnerBalken(ctx, zustand);
     this.herzen(ctx, spieler[0]);
     this.erfahrungsleiste(ctx, spieler[0]);
     this.minikarte(ctx, zustand);
@@ -341,8 +343,8 @@ const Zeichnen = {
     m.x = e.x;
     m.y = e.y;
     const basis = typ.bild.split("/")[1];
-    // Zustandsbild (Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
-    const zustandsBild = e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
+    // Zustandsbild (Alarm des Endgegners, Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
+    const zustandsBild = e.phase === "alarm" ? "-alarm" : e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
       : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
     const laufBild = Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : null;
     const bildName = [zustandsBild, laufBild].filter(Boolean).map((z) => basis + z).find((n) => Bilder.holen(n)) || basis;
@@ -355,13 +357,68 @@ const Zeichnen = {
     ctx.fill();
     ctx.save();
     if (e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0) ctx.filter = "brightness(0) invert(1)"; // weiß
-    const gr = 32 * this.SKALIERUNG;
+    const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (!this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) {
       ctx.fillStyle = typ.farbe;
       ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
     }
     ctx.restore();
     if (e.phase === "zielen") this.anlauf(ctx, e, p, typ);
+    if (e.stoss === "zielen") { // Endgegner kündigt seinen Ansturm an: derselbe Zielstreifen wie beim Spitzer
+      const alarm = typ.phasen.alarm;
+      this.anlauf(ctx, { ...e, phaseTicks: e.stossTicks }, p, { ansturmTempo: alarm.stossTempo, ansturmDauer: alarm.stossDauer });
+    }
+  },
+
+  // Ausgangstür 'X' in der Wand: wie eine Tür (zu = braun, offen = dunkler Durchgang), dazu ein grünes Schild
+  // "AUSGANG", das offen leuchtet und zu abgedunkelt ist.
+  ausgangstuer(ctx, i, j, zu, unterste) {
+    this.block(ctx, i, j, zu ? "tuer-zu" : "tuer-auf", unterste);
+    const p = this.bildschirm(i, j);
+    const breite = this.KACHEL_B - 8;
+    ctx.save();
+    ctx.fillStyle = zu ? "#2f5a3c" : "#2fbf5f";
+    ctx.strokeStyle = zu ? "#1c3324" : "#d8ffe2";
+    ctx.lineWidth = 2;
+    ctx.fillRect(p.x + 4, p.y + 2, breite, 16);
+    ctx.strokeRect(p.x + 4, p.y + 2, breite, 16);
+    ctx.fillStyle = zu ? "#9fbfa8" : "#ffffff";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("AUSGANG", p.x + this.KACHEL_B / 2, p.y + 10.5);
+    ctx.restore();
+  },
+
+  // Lebensbalken des Endgegners: oben mittig, mit Namen; ab Phase 2 rot.
+  endgegnerBalken(ctx, zustand) {
+    const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
+    if (!g) return;
+    const typ = Kern.GEGNERTYPEN[g.typ];
+    const breite = Math.min(520, this.groesse(zustand.raum).breite * 0.4);
+    const x = (this.groesse(zustand.raum).breite - breite) / 2;
+    const y = 10;
+    const anteil = Math.max(0, Math.min(1, g.leben / typ.leben));
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    ctx.fillRect(x - 4, y - 4, breite + 8, 46);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(typ.name, x + breite / 2, y);
+    ctx.fillStyle = "#3a1c1c";
+    ctx.fillRect(x, y + 22, breite, 14);
+    ctx.fillStyle = g.phase === "alarm" ? "#e03c3c" : "#e0a82e";
+    ctx.fillRect(x, y + 22, breite * anteil, 14);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y + 22, breite, 14);
+    ctx.beginPath(); // Strich bei der Hälfte: ab hier Alarm
+    ctx.moveTo(x + breite * typ.alarmUnter, y + 20);
+    ctx.lineTo(x + breite * typ.alarmUnter, y + 38);
+    ctx.stroke();
+    ctx.restore();
   },
 
   // Anlauf des Ansturm-Gegners: Zielstreifen auf dem Boden in Sturmrichtung und blinkendes "!" über dem Kopf.
@@ -694,8 +751,14 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  // Ticks als "mm:ss" (z. B. 3725 Ticks bei 60 Ticks pro Sekunde = 01:02).
+  zeitText(ticks) {
+    const sekunden = Math.floor(ticks / Kern.TICKS_PRO_SEKUNDE);
+    return String(Math.floor(sekunden / 60)).padStart(2, "0") + ":" + String(sekunden % 60).padStart(2, "0");
+  },
+
   // Meldung über dem Spiel: das Bild halbtransparent abdunkeln und Text mittig schreiben.
-  // Phase titel: Titel, Untertitel, Hinweis; pause: "Pause"; vorbei: "Run vorbei" und Hinweis.
+  // Phase titel: Titel, Untertitel, Hinweis; pause: "Pause"; vorbei: "Run vorbei" und Hinweis; sieg: "Schulschluss!" mit Zeit und besiegten Gegnern.
   zeichneMeldung(ctx, zustand) {
     // Auf dem Tablet heißt es „Tippen“, am Rechner „Klicken oder Enter“
     const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
@@ -705,6 +768,10 @@ const Zeichnen = {
       pause: [["Pause", 48]],
       // Der Hinweis erscheint erst, wenn die kurze Sperre nach dem Tod vorbei ist
       vorbei: zustand.sperre > 0 ? [["Run vorbei", 56]] : [["Run vorbei", 56], [los + ": neuer Versuch", 24]],
+      // Sieg: Zeit als mm:ss (aus den Ticks) und Zahl der besiegten Gegner
+      sieg: [["Schulschluss!", 72], ["Geschafft: Du bist raus aus der Schule", 26],
+             ["Zeit: " + this.zeitText(zustand.statistik.ticks), 40], ["Besiegte Gegner: " + zustand.statistik.besiegt, 40]]
+             .concat(zustand.sperre > 0 ? [] : [[los + ": neuer Run", 24]]),
     }[zustand.phase];
     if (!zeilen) return;
     const g = this.groesse(zustand.raum);
