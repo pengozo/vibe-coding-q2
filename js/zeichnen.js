@@ -440,6 +440,7 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y, rx * 1.2, ry * 1.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (e.elite) this.eliteRing(ctx, p, rx, ry);
     ctx.save();
     const umriss = "drop-shadow(1px 0 0 #101018) drop-shadow(-1px 0 0 #101018) drop-shadow(0 1px 0 #101018) drop-shadow(0 -1px 0 #101018)";
     const puls = phasenDaten && phasenDaten.puls ? 1 + 0.3 * Math.abs(Math.sin(this.jetzt / 6)) : 1; // Finale: pulsiert
@@ -448,16 +449,72 @@ const Zeichnen = {
     const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
     // Treffer: weiße Fläche. Beim Endgegner (Dauerbeschuss, er blinkt fast immer) nur heller mit weißem Umriss: die Phasenfarbe bleibt erkennbar.
     const umrissHell = "drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)";
-    ctx.filter = blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
+    // Verstärkt: kein Filter (Safari kennt ctx.filter nicht), der goldene Umriss und die Tönung kommen aus vorgerenderten Flächen (eliteFlaeche)
+    ctx.filter = e.elite ? "none" : blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
-    if (!this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) {
+    const klein = e.klein ? 0.65 : 1; // kleine Hefte nach dem Teilen: kleiner gezeichnet
+    if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
+    const bx = p.x - gr / 2, by = p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG;
+    const quelle = Bilder.holen(bildName);
+    if (e.elite && quelle) this.eliteZeichnen(ctx, bildName, quelle, bx, by, blinkt);
+    else if (!this.bild(ctx, bildName, bx, by)) {
       ctx.fillStyle = typ.farbe;
       ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
     }
+    if (e.elite) this.krone(ctx, p.x, by + 2 * this.SKALIERUNG);
     ctx.restore();
     if (e.schutz > 0) this.schutzschild(ctx, e, p, typ);
     const a = this.anlaufVon(e);
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
+  },
+
+  // Verstärkte Gegner (#32): roter Ring am Boden, goldener Umriss, rötliche Tönung und eine Krone. Alles ohne ctx.filter: Umriss und Tönung
+  // sind je Bild einmal vorgerenderte Flächen (wie getoent), der Umriss entsteht durch die goldene Fläche in acht Richtungen hinter dem Bild.
+  eliteFlaeche(name, b, farbe, alpha, nurUmriss) {
+    const schluessel = name + "|elite|" + farbe + "|" + alpha + (nurUmriss ? "|u" : "");
+    if (!this.eliteCache) this.eliteCache = {};
+    let c = this.eliteCache[schluessel];
+    if (!c || c.quelle !== b) {
+      const leinwand = document.createElement("canvas");
+      leinwand.width = b.width;
+      leinwand.height = b.height;
+      const k = leinwand.getContext("2d");
+      k.drawImage(b, 0, 0);
+      k.globalCompositeOperation = nurUmriss ? "source-in" : "source-atop"; // source-in: nur die Form in einer Farbe; source-atop: Farbe über dem Bild
+      k.globalAlpha = alpha;
+      k.fillStyle = farbe;
+      k.fillRect(0, 0, b.width, b.height);
+      c = this.eliteCache[schluessel] = { bild: leinwand, quelle: b };
+    }
+    return c.bild;
+  },
+  eliteZeichnen(ctx, name, b, x, y, blinkt) {
+    const s = this.SKALIERUNG;
+    const umriss = this.eliteFlaeche(name, b, blinkt ? "#ffffff" : "#ffd23a", 1, true);
+    const d = 2;
+    for (const [dx, dy] of [[-d, 0], [d, 0], [0, -d], [0, d], [-d, -d], [d, -d], [-d, d], [d, d]]) ctx.drawImage(umriss, Math.round(x) + dx, Math.round(y) + dy, b.width * s, b.height * s);
+    ctx.drawImage(blinkt ? umriss : this.eliteFlaeche(name, b, "#ff2a2a", 0.4, false), Math.round(x), Math.round(y), b.width * s, b.height * s);
+  },
+  // Pulsierender roter Ring um den Fuß des Gegners
+  eliteRing(ctx, p, rx, ry) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,60,40," + (0.65 + 0.3 * Math.abs(Math.sin(this.jetzt / 8))).toFixed(2) + ")";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx * 1.5, ry * 1.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  },
+  // Kleine goldene Krone mit dunklem Rand über dem Kopf (Mitte x, Oberkante y); aus Rechtecken, 14 mal 8 Bildpunkte
+  krone(ctx, x, y) {
+    const s = this.SKALIERUNG;
+    const links = Math.round(x - 7 * s), oben = Math.round(y - 9 * s);
+    const flaeche = (farbe, px, py, w, h) => { ctx.fillStyle = farbe; ctx.fillRect(links + px * s, oben + py * s, w * s, h * s); };
+    flaeche("#3a2400", -1, 0, 16, 10); // Rand
+    flaeche("#ffd23a", 0, 4, 14, 5); // Reif
+    for (const px of [0, 5, 10]) flaeche("#ffd23a", px, 1, 4, 4); // drei Zacken
+    flaeche("#ff2a2a", 6, 5, 2, 2); // Edelstein
+    flaeche("#fff1a8", 1, 5, 2, 1);
   },
 
   // Schutzpause des Endgegners: goldener, pulsierender Schild um den Körper (kein Schaden möglich).

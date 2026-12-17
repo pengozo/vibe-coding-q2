@@ -89,21 +89,30 @@ const Kern = (function () {
   ];
 
   // Gegnertypen: ein neuer Gegner ist ein neuer Eintrag hier (Muster: siehe MUSTER weiter unten).
+  // Verstärkte Variante (#32): "elite" am Typ; der Gegner trägt dann elite: true (gezogen beim Raumaufbau, Anteil: SCHULEN[i].eliteAnteil).
+  //   leben: Faktor auf die Leben (aufgerundet); erfahrung: Erfahrung beim Besiegen (statt erfahrung des Typs); dazu je Typ ein Zusatzmuster:
+  //   teilt (Vokabelheft): so viele kleine Hefte (1 Leben, ohne Verstärkung) bleiben beim Tod; faecher/winkel (Kopierer): so viele Geschosse
+  //   im Abstand winkel (Bogenmaß) statt einem; tempo (Kolben): Faktor auf das Tempo; stuerme/zweiterVorlauf (Spitzer): so viele Stürme
+  //   hintereinander, vor jedem weiteren zielt er zweiterVorlauf Ticks auf die Figur, wo sie dann steht. Ein Typ ohne "elite" wird nie verstärkt.
   const GEGNERTYPEN = {
     vokabelheft: { name: "Vokabelheft", muster: "verfolger", leben: 3, tempo: 0.035, radius: 0.3,
-                   schaden: 1, farbe: "#c0392b", bild: "gegner/vokabelheft", erfahrung: 1 },
+                   schaden: 1, farbe: "#c0392b", bild: "gegner/vokabelheft", erfahrung: 1,
+                   elite: { leben: 1.5, erfahrung: 2, teilt: 2 } },
     // Fernkämpfer: hält Abstand (abstand), wirft bei freier Sicht bis reichweite alle abklingzeit Ticks Geschosse.
     kopierer: { name: "Kopierer", muster: "fernkaempfer", leben: 2, tempo: 0.03, radius: 0.3,
                 schaden: 1, farbe: "#7f8c9a", bild: "gegner/kopierer", erfahrung: 2,
-                abstand: 3, reichweite: 6, abklingzeit: 40, geschossTempo: 0.13, geschossRadius: 0.12 },
+                abstand: 3, reichweite: 6, abklingzeit: 40, geschossTempo: 0.13, geschossRadius: 0.12,
+                elite: { leben: 1.5, erfahrung: 4, faecher: 3, winkel: 0.3 } },
     // Wanderer: läuft zufällig; wechselt die Richtung nach richtungsdauer + (0 bis richtungsspanne) Ticks oder an der Wand.
     kolben: { name: "Kolben", muster: "wanderer", leben: 2, tempo: 0.03, radius: 0.3,
               schaden: 1, farbe: "#2e9e6b", bild: "gegner/kolben", erfahrung: 1,
-              richtungsdauer: 40, richtungsspanne: 60 },
+              richtungsdauer: 40, richtungsspanne: 60,
+              elite: { leben: 1.5, erfahrung: 2, tempo: 1.6 } },
     // Ansturm: wartet, zielt vorlauf Ticks (sichtbar), stürmt mit ansturmTempo höchstens ansturmDauer Ticks, erholt sich erholung Ticks.
     spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
                schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
-               reichweite: 7, vorlauf: 35, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
+               reichweite: 7, vorlauf: 35, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60,
+               elite: { leben: 1.5, erfahrung: 5, stuerme: 2, zweiterVorlauf: 20 } },
     // Endgegner (Ausgangsraum, immer ein leerer Raum ohne Tische): läuft auf die Figur zu und greift in Abständen mit Mustern aus Geschossen an.
     // Der Kampf hat vier Phasen, bestimmt aus den Leben; "phasen" ist die Reihenfolge, "unter" der Anteil des Maximums, unter dem
     // die Phase beginnt (die erste hat keins: sie gilt ab dem Start). Je Phase:
@@ -644,7 +653,7 @@ const Kern = (function () {
   // Schritt 7d im Tick: Jeder besiegte Gegner gibt Erfahrung. Im Koop bekommen alle Figuren sie, auch ein Geist
   // (jede den vollen Wert); allein nur die lebende. Ohne Angabe beim Gegnertyp zählt ein Gegner 1.
   function erfahrungVerteilen(spieler, besiegte) {
-    const summe = besiegte.reduce((n, g) => n + (GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
+    const summe = besiegte.reduce((n, g) => n + (g.elite && GEGNERTYPEN[g.typ].elite ? GEGNERTYPEN[g.typ].elite.erfahrung : GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
     // Im Koop bekommt auch ein Geist sie (sonst liefen die Stufen auseinander); allein ist eine Figur ohne Herzen ohnehin ausgeschieden.
     return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe } : s));
   }
@@ -896,7 +905,13 @@ const Kern = (function () {
       vy: ((ziel.y - g.y) / abstand) * typ.geschossTempo,
       radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner",
     };
-    return { ...pos, abklingzeit: typ.abklingzeit, geschosse: [geschoss] };
+    const faecher = g.elite && typ.elite && typ.elite.faecher ? typ.elite.faecher : 1; // verstärkt: Fächer aus mehreren Geschossen um die Richtung zur Figur
+    const geschosse = [];
+    for (let k = 0; k < faecher; k++) {
+      const w = (k - (faecher - 1) / 2) * (faecher > 1 ? typ.elite.winkel : 0);
+      geschosse.push(w === 0 ? geschoss : { ...geschoss, vx: geschoss.vx * kosinus(w) - geschoss.vy * sinus(w), vy: geschoss.vx * sinus(w) + geschoss.vy * kosinus(w) });
+    }
+    return { ...pos, abklingzeit: typ.abklingzeit, geschosse };
   }
 
   // Acht Richtungen (Länge 1) für Wanderer.
@@ -964,7 +979,13 @@ const Kern = (function () {
       const pos = geheAuf(raum, g, typ, { x: g.x + r.x * typ.ansturmTempo, y: g.y + r.y * typ.ansturmTempo }, typ.ansturmTempo);
       const hinderlich = laengeXY(pos.x - g.x, pos.y - g.y) < typ.ansturmTempo - KAUM_FORTSCHRITT // Wand
         || spieler.some((s) => lebt(s) && laengeXY(s.x - pos.x, s.y - pos.y) <= s.radius + typ.radius + 1e-6); // Figur
-      if (hinderlich || ticks <= 0) return { ...pos, phase: "erholen", phaseTicks: typ.erholung };
+      if (hinderlich || ticks <= 0) {
+        const nr = (g.sturmNr || 0) + 1; // verstärkt: noch ein Sturm, mit neuem Zielen auf die Figur, wo sie jetzt steht
+        const ziel = g.elite && typ.elite && nr < typ.elite.stuerme ? naechsteFigur(pos, spieler) : null;
+        const abstand = ziel ? laengeXY(ziel.x - pos.x, ziel.y - pos.y) : 0;
+        if (abstand > 0) return { ...pos, phase: "zielen", phaseTicks: typ.elite.zweiterVorlauf, sturmNr: nr, richtung: { x: (ziel.x - pos.x) / abstand, y: (ziel.y - pos.y) / abstand } };
+        return { ...pos, phase: "erholen", phaseTicks: typ.erholung, ...(g.sturmNr ? { sturmNr: 0 } : {}) };
+      }
       return { ...pos, phase: "stuermen", phaseTicks: ticks };
     }
     // "erholen"
@@ -1203,7 +1224,8 @@ const Kern = (function () {
     let gerufen = [];
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
-      const typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
+      let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
+      if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
       const { geschosse, neueGegner, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall, thema, helfer });
       if (geschosse) neu = neu.concat(geschosse);
       if (neueGegner) gerufen = gerufen.concat(neueGegner);
@@ -1259,6 +1281,38 @@ const Kern = (function () {
     return bossFaktor === 1 ? gegner : gegner.map((g) => (GEGNERTYPEN[g.typ].endgegner ? { ...g, leben: Math.ceil(g.leben * bossFaktor), lebenMax: Math.ceil((g.lebenMax || g.leben) * bossFaktor) } : g));
   }
 
+
+  // Verstärkt einen Teil der Gegner (#32): je Gegner mit Typ-Eintrag "elite" eine Ziehung aus dem Zufall; liegt sie unter dem Anteil der Schule,
+  // bekommt er elite: true und mehr Leben. Ohne Anteil (Schule 1) wird nichts gezogen. Liefert { gegner, stand }.
+  function verstaerke(gegner, stand, schule) {
+    const anteil = schuleDaten(schule).eliteAnteil || 0;
+    if (anteil <= 0) return { gegner, stand };
+    return { gegner: gegner.map((g) => {
+      const d = GEGNERTYPEN[g.typ].elite;
+      if (!d) return g;
+      const z = zufallszahl(stand);
+      stand = z.stand;
+      return z.wert < anteil ? { ...g, elite: true, leben: Math.ceil(g.leben * d.leben) } : g;
+    }), stand };
+  }
+
+  // Beim Tod eines verstärkten Gegners mit "teilt": kleine Gegner (klein: true, 1 Leben) an seiner Stelle, ids ab naechsteId.
+  // Sie stehen nie in einer festen Kachel: das erste Paar Plätze neben ihm, das frei ist (sonst genau dort, wo er stand, das Abstoßen trennt sie).
+  const TEILUNG_PLAETZE = [[[-0.4, 0], [0.4, 0]], [[0, -0.4], [0, 0.4]], [[-0.3, -0.3], [0.3, 0.3]], [[-0.3, 0.3], [0.3, -0.3]], [[-0.2, 0], [0.2, 0]]];
+  function teilung(raum, besiegte, naechsteId) {
+    const neu = [];
+    for (const g of besiegte) {
+      const d = g.elite && GEGNERTYPEN[g.typ].elite;
+      if (!d || !d.teilt) continue;
+      const r = GEGNERTYPEN[g.typ].radius;
+      const plaetze = TEILUNG_PLAETZE.find((paar) => paar.slice(0, d.teilt).every(([dx, dy]) => !stoesstAn(raum, g.x + dx, g.y + dy, r))) || [];
+      for (let k = 0; k < d.teilt; k++) {
+        const [dx, dy] = plaetze[k] || [0, 0];
+        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: 1, blinken: 0, klein: true });
+      }
+    }
+    return neu;
+  }
 
   // === Stockwerk: Türen und Raumwechsel ===
   // Der aktuelle Raum steht in zustand.raum; zustand.stockwerk = { aktuell, raeume } kennt alle Räume:
@@ -1340,7 +1394,9 @@ const Kern = (function () {
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
-      gegner = gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule).map((g) => ({ ...g, id: g.id + naechsteId }));
+      const roh = verstaerke(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zufall, zustand.schule);
+      gegner = roh.gegner.map((g) => ({ ...g, id: g.id + naechsteId }));
+      zufall = roh.stand;
       const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet);
       gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
       zufall = neu.stand;
@@ -1446,11 +1502,12 @@ const Kern = (function () {
   //   name: Anzeige; themen: Schlüssel in THEMEN, Index = Ebene (0 = EG, 2 = oberstes Stockwerk, wie THEMA_JE_EBENE);
   //   faktoren: zusätzlich zu den Zuschlägen je Ebene: leben (mal Leben normaler Gegner), tempo (mal Tempo normaler Gegner),
   //   gegnerPlus (so viele Gegner mehr je Raum, auch das Höchstmaß), endgegnerLeben (mal Leben des Endgegners; im Koop kommt sein koopFaktor dazu);
+  //   eliteAnteil: Anteil der Gegner, die beim Raumaufbau verstärkt werden (#32; Typen mit "elite", siehe GEGNERTYPEN; Schule 1: 0, ohne Ziehung);
   //   endgegner: Schlüssel in GEGNERTYPEN, der im Ausgangsraum wartet (setzeAusgang setzt noch immer die Glocke; bis eigene Endgegner da sind, ist es die Glocke).
   // Schule 1 behält alle Werte des Spiels vor #30 (Faktoren 1). Gegnermischungen der neuen Themen: nur vorhandene Typen.
   const SCHULEN = [
-    { name: "Schule 1", themen: THEMA_JE_EBENE, faktoren: { leben: 1, tempo: 1, gegnerPlus: 0, endgegnerLeben: 1 }, endgegner: "schulglocke" },
-    { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, endgegner: "schulglocke" },
+    { name: "Schule 1", themen: THEMA_JE_EBENE, faktoren: { leben: 1, tempo: 1, gegnerPlus: 0, endgegnerLeben: 1 }, eliteAnteil: 0, endgegner: "schulglocke" },
+    { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, eliteAnteil: 0.25, endgegner: "schulglocke" },
   ];
   const schuleDaten = (schule) => SCHULEN[schule || 0] || SCHULEN[0];
   const ebenenName = (ebene) => (ebene > 0 ? ebene + ". OG" : "EG");
@@ -1803,9 +1860,10 @@ const Kern = (function () {
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
-    const gegner = gegnerImRaum(kacheln, spieler.length, ebene, schule);
+    const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
+    const gegner = roh.gegner;
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
-    const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler, freigeschaltet);
+    const inRaum = gegenstaendeImRaum(kacheln, roh.stand, spieler, freigeschaltet);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
@@ -1919,6 +1977,9 @@ const Kern = (function () {
       const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
       const lebende = nahkampf.gegner.filter((g) => g.leben > 0 && !(endgegnerTot && !GEGNERTYPEN[g.typ].endgegner));
       const besiegte = nahkampf.gegner.filter((g) => g.leben <= 0);
+      // 7a. Verstärkte Hefte teilen sich: die kleinen kommen zu den Lebenden (ohne Endgegner: dann verschwinden alle Helfer)
+      const kleine = endgegnerTot ? [] : teilung(zustand.raum, besiegte, gegnerSchritt.naechsteId);
+      lebende.push(...kleine);
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
       const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
@@ -1933,7 +1994,7 @@ const Kern = (function () {
       // 9. Türen: offen, sobald kein Gegner mehr lebt
       const raum = zustand.raum.tuerenZu === (lebende.length > 0) ? zustand.raum : { ...zustand.raum, tuerenZu: lebende.length > 0 };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
-      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId,
+      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
