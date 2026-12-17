@@ -35,6 +35,7 @@ const ECKRAUM = [
 ];
 const spiel = (raum) => Kern.neuesSpiel(1, { raum, phase: "spiel" });
 const IM_SPIEL = { phase: "spiel" }; // der Titelbildschirm ist übersprungen
+const MINI_IM_SPIEL = { phase: "spiel", stockwerk: Kern.MINI_STOCKWERK }; // das feste Mini-Stockwerk (Startraum = Spielraum), unabhängig vom Zufall
 
 test("Wenn ein eigener Raum übergeben wird, dann startet die Figur in der Mitte des Feldes S", () => {
   const s = spiel(TESTRAUM).spieler[0];
@@ -42,8 +43,8 @@ test("Wenn ein eigener Raum übergeben wird, dann startet die Figur in der Mitte
   assert.equal(s.y, 3.5);
 });
 
-test("Wenn kein Raum übergeben wird, dann hat die Figur im Spielraum mindestens 3 Kacheln freie Strecke nach rechts", () => {
-  const start = Kern.neuesSpiel(1, IM_SPIEL);
+test("Wenn das Mini-Stockwerk übergeben wird, dann hat die Figur im Spielraum mindestens 3 Kacheln freie Strecke nach rechts", () => {
+  const start = Kern.neuesSpiel(1, MINI_IM_SPIEL);
   const s = start.spieler[0];
   const ende = ticks(start, RECHTS, Math.floor(3 / s.tempo)).spieler[0];
   nahe(ende.x, s.x + Math.floor(3 / s.tempo) * s.tempo);
@@ -851,7 +852,7 @@ test("Wenn eine lange Folge mit Gegnern, Treffern, Run-Ende und Neustart zweimal
   const passiv = [[{}], [{}], [{}], ESC, ESC, [{}], BESTAETIGEN];
   const eingabe = (i) => (i < 100 ? aktiv : passiv[i % passiv.length]);
   const lauf = (log) => {
-    let z = Kern.neuesSpiel(5, {});
+    let z = Kern.neuesSpiel(5, { stockwerk: Kern.MINI_STOCKWERK });
     for (let i = 0; i < 1500; i++) {
       const kopie = JSON.stringify(z);
       const neu = Kern.tick(z, eingabe(i));
@@ -870,7 +871,7 @@ test("Wenn eine lange Folge mit Gegnern, Treffern, Run-Ende und Neustart zweimal
 });
 
 test("Wenn kein Raum übergeben wird, dann stehen im Spielraum 2 bis 3 Vokabelhefte mit mindestens 5 Kacheln Abstand zum Start", () => {
-  const z = Kern.neuesSpiel(1, IM_SPIEL);
+  const z = Kern.neuesSpiel(1, MINI_IM_SPIEL);
   assert.ok(z.gegner.length >= 2 && z.gegner.length <= 3, `Anzahl: ${z.gegner.length}`);
   for (const g of z.gegner) {
     assert.ok(Math.hypot(g.x - z.spieler[0].x, g.y - z.spieler[0].y) >= 5, `Gegner ${g.id} bei (${g.x}, ${g.y})`);
@@ -1176,7 +1177,7 @@ test("Wenn die Luftlinie nur knapp an einer Tischecke vorbeiführt, das Heft abe
 });
 
 test("Wenn die Figur hinter der Tischgruppe im Spielraum steht, dann wird sie binnen 10 Sekunden erreicht", () => {
-  const z = Kern.neuesSpiel(1, { phase: "spiel" });
+  const z = Kern.neuesSpiel(1, MINI_IM_SPIEL);
   // Figur (3.5, 6.5) steht still; das Heft auf (9.5, 6.5) liegt hinter dem Tisch (8, 6) in einer Linie mit der Figur
   z.spieler[0].herzen = 99;
   z.gegner = [{ id: 0, typ: "vokabelheft", x: 9.5, y: 6.5, leben: 3, blinken: 0 }];
@@ -1251,7 +1252,7 @@ test("Wenn das Heft am Rand der Figur steht, dann kostet die Berührung weiter H
 
 test("Wenn zwei Spiele mit demselben Seed mehrere Gegner im Spielraum haben, dann sind die Zustände nach 2000 Ticks gleich", () => {
   const lauf2000 = () => {
-    let z = Kern.neuesSpiel(7, { phase: "spiel" });
+    let z = Kern.neuesSpiel(7, MINI_IM_SPIEL);
     z.spieler[0].herzen = 999;
     for (let t = 0; t < 2000; t++) z = Kern.tick(z, [{ rechts: t % 300 < 150, unten: t % 200 < 100 }]);
     return z;
@@ -1308,7 +1309,7 @@ test("Wenn kein 'g' im Raum ist, dann liegt kein Gegenstand darin", () => {
 });
 
 test("Wenn der Spielraum erzeugt wird, dann liegen darin ein oder zwei Gegenstände auf Boden, und die Figur hat nichts gesammelt", () => {
-  const z = Kern.neuesSpiel(3, IM_SPIEL);
+  const z = Kern.neuesSpiel(3, MINI_IM_SPIEL);
   assert.ok(z.gegenstaende.length >= 1 && z.gegenstaende.length <= 2);
   for (const g of z.gegenstaende) assert.equal(z.raum.kacheln[Math.floor(g.y)][Math.floor(g.x)], "g");
   assert.deepEqual(z.spieler[0].gesammelt, {});
@@ -1592,7 +1593,7 @@ test("Wenn 3 oder 5 Hefte im offenen Raum auf die stillstehende Figur zulaufen, 
 
 test("Wenn 3 oder 5 Hefte im Spielraum auf die stillstehende Figur zulaufen, dann wird keines in die Figur geschoben", () => {
   for (const n of [3, 5]) {
-    const z = Kern.neuesSpiel(1, { phase: "spiel" });
+    const z = Kern.neuesSpiel(1, MINI_IM_SPIEL);
     z.gegner = [heft(0, 6.5, 5.5), heft(1, 6.5, 6.5), heft(2, 6.5, 7.5), heft(3, 5.5, 7.5), heft(4, 5.5, 5.5)].slice(0, n);
     abstandNachJedemTick(z, 600);
   }
@@ -2042,8 +2043,8 @@ test("Wenn ein Raum eine Tür ohne Nachbarraum hat, dann bleibt die Figur im Rau
   assert.ok(z.spieler[0].x < 10);
 });
 
-test("Wenn das Spiel ohne Optionen startet, dann gibt es ein Mini-Stockwerk mit mehreren Räumen, die zusammenhängen", () => {
-  const z = Kern.neuesSpiel(1, IM_SPIEL);
+test("Wenn das feste Mini-Stockwerk übergeben wird, dann hat es mehrere Räume, die zusammenhängen", () => {
+  const z = Kern.neuesSpiel(1, { ...IM_SPIEL, stockwerk: Kern.MINI_STOCKWERK });
   assert.ok(z.stockwerk.raeume.length >= 3 && z.stockwerk.raeume.length <= 4);
   const orte = z.stockwerk.raeume.map((r) => r.gitter.x + "," + r.gitter.y);
   assert.equal(new Set(orte).size, orte.length);
@@ -3182,4 +3183,338 @@ test("Wenn lebende Gegner im Raum sind, dann wechselt die Figur nicht, auch wenn
   const z = Kern.tick(inDerTuer(0, 2), []);
   assert.equal(z.stockwerk.aktuell, 0);
   assert.equal(z.raum.tuerenZu, true);
+});
+
+
+// ===== Zufälliges Stockwerk und Mini-Karte (#8) =====
+// Ohne optionen.stockwerk / optionen.raum erzeugt neuesSpiel das Stockwerk aus dem Seed.
+const SEEDS = Array.from({ length: 300 }, (_, n) => n * 7919 + 3);
+const zufallsEtage = (seed) => Kern.neuesSpiel(seed, IM_SPIEL);
+const SEITEN_ZU_DELTA = { N: [0, -1], O: [1, 0], S: [0, 1], W: [-1, 0] };
+// Welche Seiten eines Raums haben eine Tür? (nur aus den Kacheln gelesen)
+function tuerSeiten(kacheln) {
+  const h = kacheln.length;
+  const b = kacheln[0].length;
+  const seiten = [];
+  if (kacheln[0].includes("T")) seiten.push("N");
+  if (kacheln[h - 1].includes("T")) seiten.push("S");
+  if (kacheln.some((zeile) => zeile[0] === "T")) seiten.push("W");
+  if (kacheln.some((zeile) => zeile[b - 1] === "T")) seiten.push("O");
+  return seiten;
+}
+// Raum, der hinter der Tür der Seite liegt (Nummer) oder -1
+function hinterTuer(z, nr, seite) {
+  const g = z.stockwerk.raeume[nr].gitter;
+  const [dx, dy] = SEITEN_ZU_DELTA[seite];
+  return z.stockwerk.raeume.findIndex((r) => r.gitter.x === g.x + dx && r.gitter.y === g.y + dy);
+}
+// Entfernung (in Räumen) vom Startraum über die Türen; nicht erreichbar = undefined
+function entfernungen(z) {
+  const start = z.stockwerk.aktuell;
+  const weg = new Map([[start, 0]]);
+  const schlange = [start];
+  for (let n = 0; n < schlange.length; n++) {
+    for (const seite of tuerSeiten(z.stockwerk.raeume[schlange[n]].kacheln)) {
+      const nb = hinterTuer(z, schlange[n], seite);
+      if (nb >= 0 && !weg.has(nb)) { weg.set(nb, weg.get(schlange[n]) + 1); schlange.push(nb); }
+    }
+  }
+  return weg;
+}
+
+test("Wenn ein Spiel mit beliebigem Seed startet, dann ist jeder Raum vom Startraum aus erreichbar", () => {
+  for (const seed of SEEDS) {
+    const z = zufallsEtage(seed);
+    assert.equal(entfernungen(z).size, z.stockwerk.raeume.length, "Seed " + seed);
+  }
+});
+
+test("Wenn ein Stockwerk erzeugt wird, dann hat es 6 bis 9 Räume auf verschiedenen Gitterplätzen", () => {
+  for (const seed of SEEDS) {
+    const { raeume } = zufallsEtage(seed).stockwerk;
+    assert.ok(raeume.length >= 6 && raeume.length <= 9, `Seed ${seed}: ${raeume.length} Räume`);
+    assert.equal(new Set(raeume.map((r) => r.gitter.x + "," + r.gitter.y)).size, raeume.length, "Seed " + seed);
+  }
+});
+
+test("Wenn ein Stockwerk erzeugt wird, dann hat es genau einen Treppenraum und der ist nicht der Startraum", () => {
+  for (const seed of SEEDS) {
+    const { raeume, aktuell } = zufallsEtage(seed).stockwerk;
+    const treppen = raeume.filter((r) => r.typ === "treppe");
+    assert.equal(treppen.length, 1, "Seed " + seed);
+    assert.notEqual(raeume[aktuell].typ, "treppe");
+    assert.equal(raeume[aktuell].typ, "start");
+  }
+});
+
+test("Wenn ein Stockwerk erzeugt wird, dann liegt der Treppenraum am weitesten vom Startraum entfernt", () => {
+  for (const seed of SEEDS) {
+    const z = zufallsEtage(seed);
+    const weg = entfernungen(z);
+    const treppe = z.stockwerk.raeume.findIndex((r) => r.typ === "treppe");
+    assert.equal(weg.get(treppe), Math.max(...weg.values()), "Seed " + seed);
+  }
+});
+
+test("Wenn ein Raum eine Tür an einer Seite hat, dann liegt dort ein Nachbarraum mit der Gegentür", () => {
+  const GEGEN = { N: "S", O: "W", S: "N", W: "O" };
+  for (const seed of SEEDS) {
+    const z = zufallsEtage(seed);
+    z.stockwerk.raeume.forEach((r, nr) => {
+      for (const seite of tuerSeiten(r.kacheln)) {
+        const nb = hinterTuer(z, nr, seite);
+        assert.ok(nb >= 0, `Seed ${seed}: Tür ${seite} in Raum ${nr} führt ins Leere`);
+        assert.ok(tuerSeiten(z.stockwerk.raeume[nb].kacheln).includes(GEGEN[seite]), `Seed ${seed}: Gegentür fehlt`);
+      }
+    });
+  }
+});
+
+test("Wenn zwei Spiele mit demselben Seed starten, dann haben sie dasselbe Stockwerk", () => {
+  for (const seed of SEEDS.slice(0, 50)) assert.deepStrictEqual(zufallsEtage(seed), zufallsEtage(seed));
+});
+
+test("Wenn zwei Spiele mit verschiedenen Seeds starten, dann unterscheiden sich die Stockwerke in der Regel", () => {
+  const schluessel = (seed) => JSON.stringify(zufallsEtage(seed).stockwerk.raeume.map((r) => [r.gitter, r.kacheln]));
+  assert.ok(new Set(SEEDS.map(schluessel)).size >= SEEDS.length * 0.95);
+});
+
+// -- Räume: Aufbau --
+const kachelnVon = (z) => z.stockwerk.raeume.flatMap((r, nr) => r.kacheln.flatMap((zeile, j) => [...zeile].map((c, i) => ({ nr, i, j, c }))));
+// Türen eines Raums als Kacheln
+const tuerenVon = (kacheln) => kachelnVon({ stockwerk: { raeume: [{ kacheln }] } }).filter((k) => k.c === "T");
+// Unabhängige Flutung (4 Nachbarn) über alle Kacheln außer Wand und Tisch: Welche Kacheln erreicht man von (i, j)?
+function erreichbar(kacheln, i, j) {
+  const gesehen = new Set([j * 100 + i]);
+  const schlange = [[i, j]];
+  for (let n = 0; n < schlange.length; n++) {
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = schlange[n][0] + di;
+      const b = schlange[n][1] + dj;
+      const c = kacheln[b] && kacheln[b][a];
+      if (c === undefined || c === "#" || c === "o" || gesehen.has(b * 100 + a)) continue;
+      gesehen.add(b * 100 + a);
+      schlange.push([a, b]);
+    }
+  }
+  return gesehen;
+}
+
+test("Wenn ein Stockwerk erzeugt wird, dann sind alle Räume 20 mal 12 Kacheln groß und vom Rand aus Wand umschlossen (außer Türen)", () => {
+  for (const seed of SEEDS.slice(0, 100)) {
+    for (const r of zufallsEtage(seed).stockwerk.raeume) {
+      assert.equal(r.kacheln.length, 12);
+      r.kacheln.forEach((zeile, j) => {
+        assert.equal(zeile.length, 20);
+        [...zeile].forEach((c, i) => {
+          if (i === 0 || j === 0 || i === 19 || j === 11) assert.ok(c === "#" || c === "T", `Seed ${seed}: Randkachel ${c}`);
+        });
+      });
+    }
+  }
+});
+
+test("Wenn ein Raum Türen hat, dann ist jede Tür von jeder anderen Tür des Raums aus erreichbar", () => {
+  for (const seed of SEEDS) {
+    for (const r of zufallsEtage(seed).stockwerk.raeume) {
+      const tueren = tuerenVon(r.kacheln);
+      const vonErster = erreichbar(r.kacheln, tueren[0].i, tueren[0].j);
+      for (const t of tueren) assert.ok(vonErster.has(t.j * 100 + t.i), `Seed ${seed}: Tür (${t.i}, ${t.j}) nicht erreichbar`);
+    }
+  }
+});
+
+test("Wenn ein Stockwerk erzeugt wird, dann liegt die Tür immer in der Mitte des Rands und davor steht kein Tisch", () => {
+  for (const seed of SEEDS.slice(0, 100)) {
+    for (const r of zufallsEtage(seed).stockwerk.raeume) {
+      for (const t of tuerenVon(r.kacheln)) {
+        assert.ok((t.i === 10 && (t.j === 0 || t.j === 11)) || (t.j === 6 && (t.i === 0 || t.i === 19)), `Seed ${seed}: Tür (${t.i}, ${t.j})`);
+        const innen = { i: t.i + (t.i === 0 ? 1 : t.i === 19 ? -1 : 0), j: t.j + (t.j === 0 ? 1 : t.j === 11 ? -1 : 0) };
+        assert.notEqual(r.kacheln[innen.j][innen.i], "o");
+      }
+    }
+  }
+});
+
+test("Wenn ein Stockwerk erzeugt wird, dann liegen Start, Gegner und Gegenstände nie auf Wand, Tisch oder Tür und nie direkt an einer Tür", () => {
+  for (const seed of SEEDS) {
+    const z = zufallsEtage(seed);
+    z.stockwerk.raeume.forEach((r, nr) => {
+      const tueren = tuerenVon(r.kacheln);
+      r.kacheln.forEach((zeile, j) => [...zeile].forEach((c, i) => {
+        if (!"vkwag".includes(c) && c !== "S") return;
+        assert.ok(tueren.every((t) => Math.max(Math.abs(t.i - i), Math.abs(t.j - j)) >= 2), `Seed ${seed}: ${c} an einer Tür`);
+      }));
+      assert.equal(r.kacheln.join("").split("S").length - 1, nr === z.stockwerk.aktuell ? 1 : 0, "Startfeld nur im Startraum, genau einmal");
+    });
+    const s = z.spieler[0];
+    assert.equal(z.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)], "S");
+    for (const g of z.gegenstaende) assert.equal(z.raum.kacheln[Math.floor(g.y)][Math.floor(g.x)], "g");
+  }
+});
+
+test("Wenn ein Spiel startet, dann ist der Startraum ohne Gegner, die Türen sind offen und die Figur steht auf freiem Boden", () => {
+  for (const seed of SEEDS) {
+    const z = zufallsEtage(seed);
+    assert.deepStrictEqual(z.gegner, [], "Seed " + seed);
+    assert.equal(z.raum.tuerenZu, false);
+    assert.equal(z.stockwerk.raeume[z.stockwerk.aktuell].besucht, true);
+  }
+});
+
+test("Wenn ein Raum weiter vom Start liegt, dann stehen dort im Schnitt mehr Gegner, jeder Nebenraum hat 1 bis 5, alle vier Typen kommen vor", () => {
+  const anzahl = (r) => [...r.kacheln.join("")].filter((c) => "vkwa".includes(c)).length;
+  const summe = { 1: [0, 0], 2: [0, 0], 3: [0, 0] };
+  const typen = new Set();
+  for (const seed of SEEDS) {
+    const z = zufallsEtage(seed);
+    const weg = entfernungen(z);
+    z.stockwerk.raeume.forEach((r, nr) => {
+      if (nr === z.stockwerk.aktuell) return;
+      assert.ok(anzahl(r) >= 1 && anzahl(r) <= 5, `Seed ${seed}: ${anzahl(r)} Gegner`);
+      for (const c of r.kacheln.join("")) if ("vkwa".includes(c)) typen.add(c);
+      const stufe = Math.min(3, weg.get(nr));
+      summe[stufe][0] += anzahl(r);
+      summe[stufe][1]++;
+    });
+  }
+  const mittel = (k) => summe[k][0] / summe[k][1];
+  assert.ok(mittel(1) < mittel(2) && mittel(2) < mittel(3), `${mittel(1)}, ${mittel(2)}, ${mittel(3)}`);
+  assert.equal([...typen].sort().join(""), "akvw");
+});
+
+test("Wenn ein Stockwerk erzeugt wird, dann gibt es mehr als ein Raum mit Gegenstand und die Gegenstandsräume sind als solche gemerkt", () => {
+  let mit = 0;
+  for (const seed of SEEDS.slice(0, 100)) {
+    const { raeume } = zufallsEtage(seed).stockwerk;
+    raeume.forEach((r) => {
+      if (r.kacheln.join("").includes("g")) { mit++; assert.ok(r.typ === "gegenstand" || r.typ === "start" || r.typ === "treppe"); }
+      else assert.notEqual(r.typ, "gegenstand");
+    });
+  }
+  assert.ok(mit > 100, "Gegenstände kommen vor: " + mit);
+});
+
+// -- Karte: besucht --
+test("Wenn ein Spiel startet, dann gilt nur der Startraum als besucht", () => {
+  for (const seed of SEEDS.slice(0, 50)) {
+    const { raeume, aktuell } = zufallsEtage(seed).stockwerk;
+    assert.deepStrictEqual(raeume.map((r) => r.besucht), raeume.map((_, n) => n === aktuell));
+  }
+});
+
+test("Wenn der Spieler einen Raum betritt, dann gilt er als besucht und sonst kein weiterer", () => {
+  const A = ["##########", "#........#", "#.S......T", "#........#", "##########"];
+  const B = ["##########", "#........#", "T........T", "#........#", "##########"];
+  const C = ["##########", "#........#", "T........#", "#........#", "##########"];
+  const z = etage(A, B, C);
+  assert.deepStrictEqual(z.stockwerk.raeume.map((r) => r.besucht), [true, false, false]);
+  const imB = nachRechts(z);
+  assert.deepStrictEqual(imB.stockwerk.raeume.map((r) => r.besucht), [true, true, false]);
+  const imC = nachRechts(imB);
+  assert.deepStrictEqual(imC.stockwerk.raeume.map((r) => r.besucht), [true, true, true]);
+  const zurueck = bis(imC, LINKS, (s) => s.stockwerk.aktuell === 1);
+  assert.deepStrictEqual(zurueck.stockwerk.raeume.map((r) => r.besucht), [true, true, true], "bleibt besucht");
+});
+
+// -- Neustart und lange Läufe --
+test("Wenn nach dem Run bestätigt wird, dann beginnt ein neues, anderes Stockwerk, das wieder alle Bedingungen erfüllt", () => {
+  const tot = (z) => ({ ...z, phase: "vorbei", sperre: 0, spieler: z.spieler.map((s) => ({ ...s, herzen: 0 })) });
+  let z = zufallsEtage(11);
+  const gesehen = new Set([JSON.stringify(z.stockwerk.raeume.map((r) => r.kacheln))]);
+  for (let n = 0; n < 5; n++) {
+    z = Kern.tick(tot(z), BESTAETIGEN);
+    assert.equal(z.phase, "spiel");
+    assert.equal(z.stockwerk.raeume.filter((r) => r.typ === "treppe").length, 1);
+    assert.equal(entfernungen(z).size, z.stockwerk.raeume.length);
+    assert.deepStrictEqual(z.stockwerk.raeume.map((r) => r.besucht), z.stockwerk.raeume.map((_, k) => k === z.stockwerk.aktuell));
+    gesehen.add(JSON.stringify(z.stockwerk.raeume.map((r) => r.kacheln)));
+  }
+  assert.ok(gesehen.size >= 5, "meist neue Stockwerke: " + gesehen.size);
+});
+
+test("Wenn ein vorgegebenes Stockwerk neu gestartet wird, dann bleibt es dasselbe", () => {
+  const z0 = Kern.neuesSpiel(3, MINI_IM_SPIEL);
+  const tot = { ...z0, phase: "vorbei", sperre: 0, spieler: z0.spieler.map((s) => ({ ...s, herzen: 0 })) };
+  const neu = Kern.tick(tot, BESTAETIGEN);
+  assert.deepStrictEqual(neu.stockwerk.raeume.map((r) => r.kacheln), z0.stockwerk.raeume.map((r) => r.kacheln));
+});
+
+// Ein einfacher Spieler: besiegt alle Gegner im Raum (geht auf sie zu und schlägt) und geht dann durch eine Tür
+// zum nächsten noch nicht besuchten Raum. Wege über eine eigene Flutsuche.
+function autopilot(z) {
+  const s = z.spieler[0];
+  const hier = { i: Math.floor(s.x), j: Math.floor(s.y) };
+  let ziel;
+  if (z.gegner.length > 0) {
+    const g = z.gegner[0];
+    ziel = { i: Math.floor(g.x), j: Math.floor(g.y) };
+  } else {
+    // Breitensuche über die Räume zum nächsten unbesuchten; die erste Tür auf diesem Weg ist das Ziel
+    const seiteVon = (t) => (t.j === 0 ? "N" : t.j === 11 ? "S" : t.i === 0 ? "W" : "O");
+    const erste = new Map([[z.stockwerk.aktuell, null]]);
+    const reihe = [z.stockwerk.aktuell];
+    let gefunden = null;
+    for (let n = 0; n < reihe.length && gefunden === null; n++) {
+      for (const t of tuerenVon(z.stockwerk.raeume[reihe[n]].kacheln)) {
+        const nb = hinterTuer(z, reihe[n], seiteVon(t));
+        if (nb < 0 || erste.has(nb)) continue;
+        erste.set(nb, erste.get(reihe[n]) || t);
+        reihe.push(nb);
+        if (!z.stockwerk.raeume[nb].besucht) { gefunden = nb; break; }
+      }
+    }
+    ziel = gefunden === null ? tuerenVon(z.raum.kacheln)[0] : erste.get(gefunden);
+  }
+  // Flutung vom Ziel aus; die Figur geht auf die Nachbarkachel mit der kleinsten Entfernung zu
+  const dist = new Map([[ziel.j * 100 + ziel.i, 0]]);
+  const schlange = [ziel];
+  for (let n = 0; n < schlange.length; n++) {
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = schlange[n].i + di;
+      const b = schlange[n].j + dj;
+      const c = z.raum.kacheln[b] && z.raum.kacheln[b][a];
+      if (c === undefined || c === "#" || c === "o" || dist.has(b * 100 + a)) continue;
+      dist.set(b * 100 + a, dist.get(schlange[n].j * 100 + schlange[n].i) + 1);
+      schlange.push({ i: a, j: b });
+    }
+  }
+  let beste = hier;
+  for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const k = { i: hier.i + di, j: hier.j + dj };
+    if (dist.has(k.j * 100 + k.i) && dist.get(k.j * 100 + k.i) < (dist.get(beste.j * 100 + beste.i) ?? Infinity)) beste = k;
+  }
+  const mx = beste.i + 0.5;
+  const my = beste.j + 0.5;
+  const e = { rechts: mx > s.x + 0.1, links: mx < s.x - 0.1, unten: my > s.y + 0.1, oben: my < s.y - 0.1 };
+  if (z.gegner.length > 0) { e.schlagen = true; e.ziel = { x: z.gegner[0].x, y: z.gegner[0].y }; }
+  return [e];
+}
+function durchlauf(seed, ticksAnzahl, pruefe) {
+  let z = zufallsEtage(seed);
+  z = { ...z, spieler: z.spieler.map((s) => ({ ...s, herzen: 99, herzenMax: 99 })) };
+  for (let n = 0; n < ticksAnzahl; n++) {
+    const alt = JSON.stringify(z);
+    const eingabe = z.phase === "levelup" ? [{ wahl: 0 }] : autopilot(z);
+    const neu = Kern.tick(z, eingabe);
+    if (pruefe) assert.equal(JSON.stringify(z), alt, `Tick ${n} hat den alten Zustand verändert`);
+    z = neu;
+  }
+  return z;
+}
+
+test("Wenn der Spieler das Stockwerk durchläuft, dann werden mit der Zeit alle Räume besucht", () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const z = durchlauf(seed, 20000);
+    assert.ok(z.stockwerk.raeume.every((r) => r.besucht), `Seed ${seed}: ${z.stockwerk.raeume.filter((r) => r.besucht).length} von ${z.stockwerk.raeume.length} besucht`);
+  }
+});
+
+test("Wenn ein langer Lauf mit Raumwechseln zweimal läuft, dann sind die Zustände gleich, JSON-fähig und alte Zustände bleiben unverändert", () => {
+  for (const seed of [21, 22, 23]) {
+    const a = durchlauf(seed, 6000, true);
+    assert.deepStrictEqual(a, durchlauf(seed, 6000));
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
+    assert.ok(a.stockwerk.raeume.filter((r) => r.besucht).length >= 3, "mehrere Räume besucht");
+  }
 });
