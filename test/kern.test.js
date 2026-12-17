@@ -611,12 +611,11 @@ test("Wenn die Figur schräg liegt, dann läuft das Vokabelheft schräg und die 
   nahe((5.5 - g.x) / (3.5 - g.y), 3, 1e-6); // Richtung 3 : 1
 });
 
-test("Wenn zwischen Vokabelheft und Figur ein Tisch steht, dann bleibt es bündig davor hängen und ragt nicht hinein", () => {
+test("Wenn zwischen Vokabelheft und Figur ein Tisch steht, dann bleibt es nicht davor hängen (ab #25: es läuft um den Tisch herum)", () => {
   const z = spiel(["##########", "#........#", "#.S...o.v#", "#........#", "##########"]);
   // Tisch = Kachel (6, 2), reicht von x = 6 bis 7; das Vokabelheft startet rechts davon bei 8.5
-  const ende = ticks(z, [], 100).gegner[0];
-  nahe(ende.x, 7 + 0.3); // Kachelkante + Radius
-  nahe(ende.y, 2.5);
+  const ende = ticks(z, [], 60).gegner[0]; // 60 Ticks = 2.1 Kacheln Weg: es hat die Tischkante längst passiert
+  assert.ok(ende.y !== 2.5, `es ist aus der Tischreihe ausgewichen: (${ende.x}, ${ende.y})`);
 });
 
 test("Wenn sich Tempo und Leben des Typs ändern, dann folgt das Verhalten dem Datensatz", () => {
@@ -1019,19 +1018,18 @@ function mitStehendemGegner(f) {
   }
 }
 
-test("Wenn der Verfolger an der Unterseite einer Tischreihe schräg nach oben will, dann gleitet er daran entlang", () => {
+test("Wenn der Verfolger an der Unterseite einer Tischreihe schräg nach oben will, dann läuft er unten entlang bis zur Lücke und erreicht die Figur (ab #25)", () => {
   // Tische in Kachelreihe 2 (x von 2 bis 10); unter ihnen ist Reihe 3. Die Figur steht links oben bei (1.5, 2.5).
   const z = spiel(["############", "#..........#", "#.oooooooo.#", "#..........#", "#S........v#", "############"]);
   z.gegner[0].x = 8.5;
   z.gegner[0].y = 3.3; // bündig unter dem Tisch (Tischkante y = 3, dazu der Radius 0.3)
   z.spieler[0].x = 1.5;
   z.spieler[0].y = 2.5;
-  const nach1 = Kern.tick(z, []).gegner[0];
-  nahe(nach1.y, 3.3); // nach oben geht es nicht weiter
-  nahe(nach1.x, 8.5 - (0.035 * 7) / Math.sqrt(7 * 7 + 0.8 * 0.8)); // nur der x-Anteil der Richtung (-7, -0.8) bleibt
+  z.spieler[0].herzen = 99;
   const nach30 = ticks(z, [], 30).gegner[0];
-  nahe(nach30.y, 3.3);
-  assert.ok(nach30.x < 8.5 - 0.9, `x = ${nach30.x}`);
+  assert.ok(nach30.x < 8.5 - 0.9, `x = ${nach30.x}`); // es kommt voran, statt unter dem Tisch zu kleben
+  const { kleinster } = lauf(z, 600, [[2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2]]);
+  assert.ok(kleinster <= RADIUS_SUMME + 1e-6, `kleinster Abstand ${kleinster}`);
 });
 
 test("Wenn zwei Spieler leben, dann läuft der Verfolger zum näheren von beiden", () => {
@@ -1123,4 +1121,135 @@ test("Wenn die Strecke genau durch eine Kachelecke geht und nur eine der beiden 
       assert.equal(Kern.tick(z, [{ schlagen: true, ziel: { x: 3.3, y: 3.3 } }]).gegner[0].leben, 3);
     });
   }
+});
+
+// ---- Wegfindung, Abstand und Rand (#25) ----
+// Gegner werden direkt hingestellt; die Figur (Start S) steht still. Hilfen arbeiten nur mit Zustand und Tick.
+const RADIUS_SUMME = 0.6; // Gegnerradius 0.3 + Figurradius 0.3
+const abstandZurFigur = (z, k = 0) => Math.hypot(z.gegner[k].x - z.spieler[0].x, z.gegner[k].y - z.spieler[0].y);
+// Ragt das Quadrat des Gegners in die Kachel (i, j)?
+const ragtIn = (g, i, j, r = 0.3) => g.x + r > i + 1e-9 && g.x - r < i + 1 - 1e-9 && g.y + r > j + 1e-9 && g.y - r < j + 1 - 1e-9;
+// Läuft n Ticks; liefert den kleinsten Abstand zur Figur und prüft nebenbei, dass der Gegner nie in einer Kachel steckt.
+function lauf(z, n, fest = []) {
+  let kleinster = Infinity;
+  for (let t = 0; t < n; t++) {
+    z = Kern.tick(z, []);
+    for (const g of z.gegner) for (const [i, j] of fest) assert.ok(!ragtIn(g, i, j), `Tick ${t}: (${g.x}, ${g.y}) steckt in Kachel (${i}, ${j})`);
+    if (z.gegner.length) kleinster = Math.min(kleinster, abstandZurFigur(z));
+  }
+  return { z, kleinster };
+}
+// Figur still bei (2.5, 2.5); Tisch (6, 2) genau dazwischen; Heft rechts davon
+const TISCH_DAZWISCHEN = ["##########", "#........#", "#.S...o.v#", "#........#", "##########"];
+
+test("Wenn ein Tisch zwischen Heft und Figur steht, dann läuft das Heft um den Tisch herum und erreicht die Figur", () => {
+  const z = spiel(TISCH_DAZWISCHEN);
+  z.spieler[0].herzen = 99; // die Figur soll beim Warten nicht ausscheiden
+  const { kleinster } = lauf(z, 600, [[6, 2]]);
+  assert.ok(kleinster <= RADIUS_SUMME + 1e-6, `kleinster Abstand ${kleinster}`);
+});
+
+test("Wenn die Luftlinie frei ist, dann läuft das Heft pro Tick genau 0.035 direkt auf die Figur zu", () => {
+  const z = spiel(["##########", "#........#", "#.S.....v#", "#.....o..#", "#........#", "##########"]); // Tisch liegt nicht im Weg
+  z.gegner[0].y = 1.5; // Figur (2.5, 2.5), Heft (8.5, 1.5)
+  const g = Kern.tick(z, []).gegner[0];
+  nahe(Math.hypot(g.x - 8.5, g.y - 1.5), 0.035);
+  nahe((8.5 - g.x) / (g.y - 1.5), 6, 1e-6); // Richtung (-6, 1) genau zur Figurmitte
+});
+
+test("Wenn die Luftlinie nur knapp an einer Tischecke vorbeiführt, das Heft aber nicht vorbeipasst, dann bleibt es nicht an der Ecke hängen", () => {
+  // Tisch (4, 1). Figur (2.5, 3.5) und Heft (5.5, 0.5+...): die Mittellinie streift die Ecke (4, 2), das Quadrat des Hefts stößt an
+  const z = spiel(["#########", "#...o...#", "#.......#", "#.......#", "#.S.....#", "#########"]);
+  z.spieler[0].herzen = 99;
+  z.spieler[0].x = 2.5;
+  z.spieler[0].y = 3.5;
+  z.gegner = [{ id: 0, typ: "vokabelheft", x: 5.5, y: 1.3, leben: 3, blinken: 0 }];
+  const { kleinster } = lauf(z, 300, [[4, 1]]);
+  assert.ok(kleinster <= RADIUS_SUMME + 1e-6, `kleinster Abstand ${kleinster}`);
+});
+
+test("Wenn die Figur hinter der Tischgruppe im Spielraum steht, dann wird sie binnen 10 Sekunden erreicht", () => {
+  const z = Kern.neuesSpiel(1, { phase: "spiel" });
+  // Figur (3.5, 6.5) steht still; das Heft auf (9.5, 6.5) liegt hinter dem Tisch (8, 6) in einer Linie mit der Figur
+  z.spieler[0].herzen = 99;
+  z.gegner = [{ id: 0, typ: "vokabelheft", x: 9.5, y: 6.5, leben: 3, blinken: 0 }];
+  const { kleinster } = lauf(z, 600, [[7, 4], [8, 4], [8, 6], [11, 8], [12, 8]]);
+  assert.ok(kleinster <= RADIUS_SUMME + 1e-6, `kleinster Abstand ${kleinster}`);
+});
+
+test("Wenn es keinen Weg zur Figur gibt, dann bleibt das Heft stehen", () => {
+  // Die Figur ist von Tischen eingemauert
+  const z = spiel(["##########", "#..ooo...#", "#..oSo..v#", "#..ooo...#", "##########"]);
+  const vorher = { x: z.gegner[0].x, y: z.gegner[0].y };
+  const ende = ticks(z, [], 120).gegner[0];
+  assert.equal(ende.x, vorher.x);
+  assert.equal(ende.y, vorher.y);
+});
+
+test("Wenn zwei Hefte an derselben Stelle stehen, dann haben sie nach einigen Ticks mindestens ihre Radien Abstand", () => {
+  const z = spiel(["##############", "#............#", "#.S..........#", "#............#", "##############"]);
+  z.gegner = [0, 1].map((id) => ({ id, typ: "vokabelheft", x: 10.5, y: 2.5, leben: 3, blinken: 0 }));
+  z.spieler[0].herzen = 99;
+  const ende = ticks(z, [], 5);
+  const d = Math.hypot(ende.gegner[0].x - ende.gegner[1].x, ende.gegner[0].y - ende.gegner[1].y);
+  assert.ok(d >= RADIUS_SUMME - 1e-9, `Abstand ${d}`);
+});
+
+test("Wenn sich Hefte beim Laufen zur Figur drängen, dann stapeln sie sich nicht", () => {
+  const z = spiel(["##############", "#............#", "#.S..........#", "#............#", "##############"]);
+  z.gegner = [0, 1, 2].map((id) => ({ id, typ: "vokabelheft", x: 11.5, y: 2.5, leben: 3, blinken: 0 }));
+  z.spieler[0].herzen = 99;
+  const ende = ticks(z, [], 400);
+  for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) {
+    const d = Math.hypot(ende.gegner[a].x - ende.gegner[b].x, ende.gegner[a].y - ende.gegner[b].y);
+    assert.ok(d >= RADIUS_SUMME - 1e-6, `Abstand ${a}-${b}: ${d}`);
+  }
+});
+
+test("Wenn sich zwei Hefte in einem Gang an der Wand überlappen, dann wird keines in die Wand geschoben", () => {
+  const z = spiel(["##########", "#S.......#", "#.......v#", "##########"]);
+  // Zwei Hefte in der unteren Reihe, beide dicht an der unteren Wand (y = 3 - 0.3)
+  z.gegner = [
+    { id: 0, typ: "vokabelheft", x: 6.0, y: 2.7, leben: 3, blinken: 0 },
+    { id: 1, typ: "vokabelheft", x: 6.1, y: 2.7, leben: 3, blinken: 0 },
+  ];
+  z.spieler[0].herzen = 99;
+  for (let t = 0; t < 200; t++) {
+    const n = Kern.tick(z, []);
+    for (const g of n.gegner) {
+      assert.ok(g.y + 0.3 <= 3 + 1e-9 && g.y - 0.3 >= 1 - 1e-9, `y = ${g.y}`);
+      assert.ok(g.x - 0.3 >= 1 - 1e-9 && g.x + 0.3 <= 9 + 1e-9, `x = ${g.x}`);
+    }
+    z.gegner = n.gegner;
+    z.tick = n.tick;
+    z.spieler = n.spieler;
+  }
+});
+
+test("Wenn ein Heft die Figur berührt, dann bleibt es am Rand der Figur stehen statt in ihre Mitte zu laufen", () => {
+  const z = spiel(GEGNERRAUM);
+  z.spieler[0].herzen = 99;
+  const { z: ende } = lauf(z, 400);
+  nahe(abstandZurFigur(ende), RADIUS_SUMME, 1e-6);
+  nahe(ende.gegner[0].y, 2.5);
+});
+
+test("Wenn das Heft am Rand der Figur steht, dann kostet die Berührung weiter Herzen", () => {
+  const z = spiel(GEGNERRAUM);
+  const ende = ticks(z, [], 400);
+  assert.equal(ende.spieler[0].herzen, 0); // 3 Herzen, je 60 Ticks Unverwundbarkeit: nach 400 Ticks vorbei
+  assert.equal(ende.phase, "vorbei");
+});
+
+test("Wenn zwei Spiele mit demselben Seed mehrere Gegner im Spielraum haben, dann sind die Zustände nach 2000 Ticks gleich", () => {
+  const lauf2000 = () => {
+    let z = Kern.neuesSpiel(7, { phase: "spiel" });
+    z.spieler[0].herzen = 999;
+    for (let t = 0; t < 2000; t++) z = Kern.tick(z, [{ rechts: t % 300 < 150, unten: t % 200 < 100 }]);
+    return z;
+  };
+  const a = lauf2000();
+  assert.equal(a.gegner.length, 3);
+  assert.deepStrictEqual(a, lauf2000());
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
 });
