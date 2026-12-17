@@ -125,13 +125,15 @@ const Kern = (function () {
     basketball: { name: "Basketball", muster: "huepfer", leben: 2, tempo: 0.15, radius: 0.3,
                   schaden: 1, farbe: "#e67e22", bild: "gegner/basketball", erfahrung: 2,
                   platzhalter: { form: "kugel", buchstabe: "U" },
-                  vorlauf: 40, anlauf: 0.3, beschleunigung: 45, pralle: 4, rollMax: 300, erholung: 70 },
+                  vorlauf: 40, anlauf: 0.3, beschleunigung: 45, pralle: 4, rollMax: 300, erholung: 70,
+                  tempoMax: 0.2 }, // tempoMax: so schnell rollt er auch mit Ebenen- und Schul-Faktor höchstens (Kacheln je Tick; die Figur läuft etwa 0,08)
     // Kleckser: läuft auf die Figur zu und lässt alle kleckseAlle Ticks eine Lache (Radius lachenRadius, höchstens lachenMax) fallen:
     // lachen = [{ x, y, vor, rest }]; vor Ticks Vorlauf (nur der Rand zeigt sich, kein Schaden), dann rest Ticks Schaden. Besiegt = die Lachen sind weg.
     farbtopf: { name: "Farbtopf", muster: "kleckser", leben: 3, tempo: 0.028, radius: 0.3,
                 schaden: 1, farbe: "#27a3a3", bild: "gegner/farbtopf", erfahrung: 2,
                 platzhalter: { form: "topf", buchstabe: "F" },
-                kleckseAlle: 70, lachenVorlauf: 30, lachenDauer: 200, lachenMax: 4, lachenRadius: 0.55 },
+                kleckseAlle: 70, lachenVorlauf: 30, lachenDauer: 200, lachenMax: 4, // lachenMax greift im Spiel nie: je Lache vergehen 230 Ticks, es kommt alle 70 eine, also höchstens 4 gleichzeitig; es ist die Sicherung
+                lachenRadius: 0.55 },
     // Endgegner (Ausgangsraum, immer ein leerer Raum ohne Tische): läuft auf die Figur zu und greift in Abständen mit Mustern aus Geschossen an.
     // Der Kampf hat vier Phasen, bestimmt aus den Leben; "phasen" ist die Reihenfolge, "unter" der Anteil des Maximums, unter dem
     // die Phase beginnt (die erste hat keins: sie gilt ab dem Start). Je Phase:
@@ -329,6 +331,7 @@ const Kern = (function () {
   const schwelle = (stufe) => 2 * stufe + 1;
 
   // Nahkampf
+  const NETZ_SICHERHEIT = 0.5; // Kacheln Platz, die ein neuer Ball des Netzes mindestens zu einer Figur hält (zusätzlich zu beiden Radien)
   const SCHLAG_DAUER = 8; // Ticks, die der Trefferbereich besteht
   const SCHLAG_ABKLINGZEIT = 30; // Ticks bis zum nächsten möglichen Schlag
   const SCHLAG_RADIUS = 0.5; // Radius des Trefferbereichs
@@ -1108,7 +1111,8 @@ const Kern = (function () {
     }
     if (phase === "rollen") {
       const rollTicks = (g.rollTicks || 0) + 1;
-      const tempo = typ.tempo * (typ.anlauf + (1 - typ.anlauf) * Math.min(1, rollTicks / typ.beschleunigung));
+      const voll = typ.tempo * (typ.anlauf + (1 - typ.anlauf) * Math.min(1, rollTicks / typ.beschleunigung));
+      const tempo = typ.tempoMax === undefined ? voll : Math.min(voll, typ.tempoMax);
       const dx = g.richtung.x * tempo;
       const dy = g.richtung.y * tempo;
       const px = schiebe(raum, g.x, g.y, typ.radius, dx, 0);
@@ -1218,6 +1222,7 @@ const Kern = (function () {
             if (Math.abs(q - serie.luecke) < f.lueckeBreite / 2) continue;
             const x = g.x - serie.uy * q, y = g.y + serie.ux * q;
             if (stoesstAn(raum, x, y, typ.geschossRadius)) continue; // außerhalb des Raums oder in einer festen Kachel: dort startet kein Ball
+            if (lebende.some((l) => laengeXY(l.x - x, l.y - y) < l.radius + typ.geschossRadius + NETZ_SICHERHEIT)) continue; // nie direkt auf eine Figur: kein Treffer ohne Vorwarnung
             geschosse.push({ x, y, vx: serie.ux * p.geschossTempo * (f.tempo || 1), vy: serie.uy * p.geschossTempo * (f.tempo || 1), radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "netz" });
           }
           const hin = Math.floor(nr / f.lueckeUmkehr) % 2 === 0 ? 1 : -1;
@@ -1319,7 +1324,7 @@ const Kern = (function () {
             const l = lebende[serien % lebende.length], a = laengeXY(l.x - g.x, l.y - g.y);
             const dx = a > 0 ? (l.x - g.x) / a : 1, dy = a > 0 ? (l.y - g.y) / a : 0;
             serien += 1;
-            serie = { i, rest: f.zahl, takt: 1, winkel: 0, luecke: (l.x - g.x) * -dy + (l.y - g.y) * dx + (zieh() - 0.5) * 2 * f.streuung, ux: dx, uy: dy };
+            serie = { i, rest: f.zahl, takt: 1, winkel: 0, luecke: (zieh() - 0.5) * 2 * f.streuung, ux: dx, uy: dy }; // die Lücke beginnt auf der Linie zur Figur (quer gemessen 0), nur um die Streuung versetzt
           } else { // Serie mit zufälligem Startwinkel (Lücke); die erste Salve folgt im nächsten Tick
             const winkel = f.art === "luecken" ? 0 : zieh() * 2 * Math.PI;
             const luecke = f.art === "spirale" ? 0 : (zieh() - 0.5) * 2 * f.streuung; // die Lücke beginnt nahe der Figur: so kann sie sie erreichen
@@ -2154,6 +2159,9 @@ const Kern = (function () {
       // 7a. Verstärkte Hefte teilen sich: die kleinen kommen zu den Lebenden (ohne Endgegner: dann verschwinden alle Helfer)
       const kleine = endgegnerTot ? [] : teilung(zustand.raum, besiegte, gegnerSchritt.naechsteId);
       lebende.push(...kleine);
+      // Die kleinen gelten für jeden gerade laufenden Schlag als schon getroffen: der Schlag, der das Heft besiegt hat, trifft sie nicht mit.
+      const kleineIds = kleine.map((k) => k.id);
+      if (kleineIds.length > 0) nahkampf.spieler = nahkampf.spieler.map((s) => (s.schlag ? { ...s, schlag: { ...s.schlag, getroffen: s.schlag.getroffen.concat(kleineIds) } } : s));
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
       const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter

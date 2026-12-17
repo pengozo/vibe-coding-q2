@@ -110,11 +110,28 @@ test("Wenn die Figur den Kegel während des Vorlaufs verlässt, dann trifft der 
   assert.equal(gegner0(ende).zone, null);
 });
 
-test("Wenn der Beamer nicht freie Sicht hat oder zu weit weg ist, dann zielt er nicht", () => {
+test("Wenn der Beamer nicht freie Sicht hat oder zu weit weg ist, dann zielt er in keinem einzigen Tick", () => {
   const mauer = SAAL.map((zeile, j) => (j >= 1 && j <= 10 ? zeile.slice(0, 9) + "#" + zeile.slice(10) : zeile));
-  const z = ticks(szene("beamer", { x: 6.5, y: 5.5 }, [{ x: 12.5, y: 5.5 }], {}, mauer), [{}], 120);
-  assert.notEqual(gegner0(z).phase, "zielen");
-  assert.notEqual(gegner0(z).phase, "strahl");
+  const faelle = [
+    ["Wand dazwischen", szene("beamer", { x: 6.5, y: 5.5 }, [{ x: 12.5, y: 5.5 }], {}, mauer)],
+    ["zu weit weg", szene("beamer", { x: 1.5, y: 5.5 }, [{ x: 18.5, y: 5.5 }])],
+  ];
+  for (const [name, start] of faelle) {
+    let z = start;
+    for (let t = 0; t < 200; t++) {
+      z = Kern.tick(z, [{}]);
+      assert.ok(gegner0(z).phase !== "zielen" && gegner0(z).phase !== "strahl", name + ": Tick " + t + " Phase " + gegner0(z).phase);
+      assert.ok(!gegner0(z).zone, name + ": keine Zone");
+    }
+  }
+});
+
+test("Wenn der Strahl läuft, dann trifft er eine Figur, deren Rand die Zone berührt (Zonenradius plus Figurradius), und verfehlt eine knapp außerhalb", () => {
+  const { z } = bis(szene("beamer", BEAMER_ORT, [FIGUR_HIER]), kegelEnde, 300);
+  const zone = gegner0(z).zone, r = z.spieler[0].radius, davor = 99 - T("beamer").schaden; // die Figur im Kegel hat im ersten Strahl-Tick schon ein Herz verloren; die Probe setzt sie an den Rand
+  const rand = (abstand) => ({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: zone.x + abstand, y: zone.y, herzen: 99, unverwundbar: 0 })) });
+  assert.equal(Kern.tick(rand(T("beamer").zoneRadius + r - 0.05), [{}]).spieler[0].herzen, davor, "am Rand drin: Treffer");
+  assert.equal(Kern.tick(rand(T("beamer").zoneRadius + r + 0.05), [{}]).spieler[0].herzen, 99, "knapp draußen: kein Treffer");
 });
 
 test("Wenn der Beamer nach dem Strahl wartet, dann zielt er erst nach der Pause wieder", () => {
@@ -149,6 +166,21 @@ test("Wenn der Basketball rollt, dann wird er schneller bis zum Tempo aus dem Da
   }
   assert.ok(schritte[schritte.length - 1] > schritte[0] * 1.3, "wird schneller: " + schritte[0] + " -> " + schritte[schritte.length - 1]);
   for (const s of schritte) assert.ok(s <= T("basketball").tempo * 1.2 * 1.2 + 1e-9, "nie über dem Tempo (mit Schul-Faktor)");
+});
+
+test("Wenn der Basketball im Erdgeschoss von Schule 2 rollt, dann ist er nie schneller als tempoMax aus dem Datensatz (höchstens 0,2 Kacheln je Tick, also kaum über Figurtempo)", () => {
+  assert.ok(T("basketball").tempoMax > 0 && T("basketball").tempoMax <= 0.2, "tempoMax " + T("basketball").tempoMax);
+  const z0 = Kern.neuesSpiel(1, { phase: "spiel", raum: SAAL, schule: SCHULE_2, ebene: 0 });
+  const roll = { ...z0, ruhe: 0, naechsteId: 1, spieler: z0.spieler.map((s) => ({ ...s, x: 17.5, y: 1.5, herzen: 99, herzenMax: 99 })),
+    gegner: [{ id: 0, typ: "basketball", x: 3.5, y: 8.5, leben: 99, blinken: 0, phase: "rollen", phaseTicks: 0, rollTicks: 0, huepfer: 50, richtung: { x: 1, y: 0 } }] };
+  let z = roll, groesster = 0;
+  for (let t = 0; t < 200; t++) {
+    const v = gegner0(z);
+    z = Kern.tick(z, [{}]);
+    groesster = Math.max(groesster, Math.hypot(gegner0(z).x - v.x, gegner0(z).y - v.y));
+  }
+  assert.ok(groesster <= T("basketball").tempoMax + 1e-9, "größter Schritt " + groesster);
+  assert.ok(groesster > 0.15, "er rollt trotzdem zügig: " + groesster);
 });
 
 test("Wenn der Basketball an eine Wand stößt, dann prallt er ab (Richtung gespiegelt), bleibt im Raum und zählt den Pralll", () => {
@@ -206,6 +238,12 @@ test("Wenn eine Lache noch im Vorlauf ist, dann schadet sie nicht; danach verlie
   const weg = ticks(aktiv, [{}], 100);
   assert.deepStrictEqual(gegner0(weg).lachen, []);
   assert.equal(ticks({ ...weg, spieler: weg.spieler.map((s) => ({ ...s, unverwundbar: 0 })) }, [{}], 3).spieler[0].herzen, weg.spieler[0].herzen, "weg heißt: kein Schaden mehr");
+});
+
+test("Wenn eine Lache noch einen Tick Vorlauf hat, dann schadet sie noch nicht; im Tick danach (Vorlauf 0) verliert die Figur darin ein Herz", () => {
+  const z0 = szene("farbtopf", { x: 17.5, y: 9.5 }, [{ x: 10.5, y: 5.5 }], { lachen: [{ x: 10.5, y: 5.5, vor: 3, rest: 90 }], kleckseIn: 9999, tempo: 0 });
+  assert.equal(ticks(z0, [{}], 2).spieler[0].herzen, 99, "nach 2 Ticks ist der Vorlauf bei 1");
+  assert.equal(ticks(z0, [{}], 3).spieler[0].herzen, 99 - T("farbtopf").schaden, "nach 3 Ticks ist er bei 0");
 });
 
 test("Wenn die Figur außerhalb der Lache steht, dann passiert nichts", () => {
