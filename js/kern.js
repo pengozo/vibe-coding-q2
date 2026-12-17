@@ -137,6 +137,11 @@ const Kern = (function () {
              bild: "items/stift", farbe: "#e6b422", freischaltung: null },
     lineal: { name: "Lineal", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
               bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
+    // Gesperrt, bis die Bedingung in einem Run erfüllt war (siehe BEDINGUNGEN):
+    radiergummi: { name: "Radiergummi", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 1,
+                   bild: "items/schild", farbe: "#e8a0b4", freischaltung: { bedingung: "besiegt", anzahl: 50 } },
+    pausenbrot: { name: "Pausenbrot", beschreibung: "zwei Herzen heilen", wirkung: { herzen: 2 }, maxStufe: null,
+                  bild: "items/apfel", farbe: "#c98a3c", freischaltung: { bedingung: "ebene", ebene: 0 } },
   };
   // Fähigkeiten: gleiches Format wie GEGENSTAENDE (und dieselbe Funktion `wende`), aber man wählt sie beim Stufenaufstieg.
   // maxStufe: so oft kann man sie höchstens wählen; ist sie erreicht, wird sie nicht mehr angeboten.
@@ -153,7 +158,36 @@ const Kern = (function () {
                 bild: "items/herz", farbe: "#e0457b", freischaltung: null },
     spurt: { name: "Spurt", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
              bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
+    taschenrechner: { name: "Taschenrechner", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 2,
+                      bild: "items/doppelwurf", farbe: "#5aa469", freischaltung: { bedingung: "sieg" } },
+    zirkel: { name: "Zirkel", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
+              bild: "items/lineal", farbe: "#8a8f9c", freischaltung: { bedingung: "stufe", stufe: 8 } },
   };
+
+  // Freischaltungen (#17): Im Datensatz steht freischaltung: null (von Anfang an) oder { bedingung: "<Name>", ...Angaben }.
+  // Eine neue Bedingung ist ein neuer Eintrag hier: erfuellt(zustand, f) prüft Zustand (und Statistik) des Runs, text(f) ist die Anzeige.
+  const BEDINGUNGEN = {
+    besiegt: { erfuellt: (z, f) => z.statistik.besiegt >= f.anzahl, text: (f) => "Besiege " + f.anzahl + " Gegner in einem Run" },
+    ebene: { erfuellt: (z, f) => z.ebene <= f.ebene, text: (f) => (f.ebene === 0 ? "Erreiche das Erdgeschoss" : "Erreiche Ebene " + f.ebene) },
+    stufe: { erfuellt: (z, f) => z.spieler.some((s) => s.stufe >= f.stufe), text: (f) => "Erreiche Stufe " + f.stufe },
+    sieg: { erfuellt: (z) => z.phase === "sieg", text: () => "Gewinne einen Run" },
+  };
+  // Alle Typen (Gegenstände und Fähigkeiten) mit Bedingung: { typ, name, freischaltung }
+  const FREISCHALTBAR = [GEGENSTAENDE, FAEHIGKEITEN].flatMap((tabelle) =>
+    Object.keys(tabelle).filter((t) => tabelle[t].freischaltung !== null).map((t) => ({ typ: t, name: tabelle[t].name, freischaltung: tabelle[t].freischaltung })));
+  const bedingungText = (f) => (BEDINGUNGEN[f.bedingung] ? BEDINGUNGEN[f.bedingung].text(f) : f.bedingung);
+  // Zufallspool: nur Typen ohne Bedingung oder in der Liste `frei` (zustand.freigeschaltet)
+  const offen = (tabelle, typ, frei) => tabelle[typ].freischaltung === null || (frei || []).includes(typ);
+  // Gültige Liste: nur bekannte, bedingte Typen, ohne Doppelte, Reihenfolge bleibt
+  const bereinigt = (liste) => (liste || []).filter((t, k, a) => FREISCHALTBAR.some((f) => f.typ === t) && a.indexOf(t) === k);
+  // Am Ende jedes Ticks: Wer die Bedingung jetzt erfüllt und noch nicht freigeschaltet ist, kommt in neuFreigeschaltet.
+  function pruefeFreischaltungen(zustand) {
+    const frei = zustand.freigeschaltet || [];
+    const neu = zustand.neuFreigeschaltet || [];
+    const dazu = FREISCHALTBAR.filter((f) => !frei.includes(f.typ) && !neu.includes(f.typ)
+      && BEDINGUNGEN[f.freischaltung.bedingung] && BEDINGUNGEN[f.freischaltung.bedingung].erfuellt(zustand, f.freischaltung)).map((f) => f.typ);
+    return dazu.length === 0 ? zustand : { ...zustand, neuFreigeschaltet: neu.concat(dazu) };
+  }
   const GEGENSTAND_RADIUS = 0.3; // so nah muss die Figur kommen, um ihn aufzuheben
   const MELDUNG_DAUER = 120; // Ticks, die die Meldung beim Aufheben sichtbar bleibt
   const DROP_CHANCE = 0.25; // Wahrscheinlichkeit, dass ein besiegter Gegner einen Gegenstand fallen lässt
@@ -264,20 +298,20 @@ const Kern = (function () {
   // Zufälliger Gegenstandstyp, aber nur einer, den die erste lebende Figur noch bis zur maxStufe
   // aufheben könnte (der Apfel geht immer). Gibt es keine lebende Figur, zählen alle Typen.
   // Liefert { typ, stand }.
-  function zufallsTyp(stand, spieler) {
+  function zufallsTyp(stand, spieler, frei) {
     const z = zufallszahl(stand);
     const s = (spieler || []).find(lebt);
-    const typen = Object.keys(GEGENSTAENDE).filter((t) => !s || GEGENSTAENDE[t].maxStufe === null || (s.gesammelt[t] || 0) < GEGENSTAENDE[t].maxStufe);
+    const typen = Object.keys(GEGENSTAENDE).filter((t) => offen(GEGENSTAENDE, t, frei)).filter((t) => !s || GEGENSTAENDE[t].maxStufe === null || (s.gesammelt[t] || 0) < GEGENSTAENDE[t].maxStufe);
     return { typ: typen[Math.floor(z.wert * typen.length)], stand: z.stand };
   }
 
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
-  function gegenstaendeImRaum(kacheln, stand, spieler) {
+  function gegenstaendeImRaum(kacheln, stand, spieler, frei) {
     const gegenstaende = [];
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         if (kacheln[j][i] !== "g") continue;
-        const z = zufallsTyp(stand, spieler);
+        const z = zufallsTyp(stand, spieler, frei);
         stand = z.stand;
         gegenstaende.push({ id: gegenstaende.length, typ: z.typ, x: i + 0.5, y: j + 0.5 });
       }
@@ -476,7 +510,7 @@ const Kern = (function () {
       const wurf = zufallszahl(stand);
       stand = wurf.stand;
       if (wurf.wert >= DROP_CHANCE || istFest(raum, Math.floor(g.x), Math.floor(g.y))) continue;
-      const art = zufallsTyp(stand, zustand.spieler);
+      const art = zufallsTyp(stand, zustand.spieler, zustand.freigeschaltet);
       stand = art.stand;
       gegenstaende = gegenstaende.concat([{ id: id++, typ: art.typ, x: g.x, y: g.y }]);
     }
@@ -535,13 +569,13 @@ const Kern = (function () {
   // Stufenaufstieg: Erreicht die erste lebende Figur mit genug Erfahrung die Schwelle, steigt ihre Stufe
   // (der Überschuss bleibt) und es gibt drei verschiedene Fähigkeiten zur Wahl – nur solche, die noch wirken können.
   // Gibt es keine, steigt sie trotzdem, ohne Wahl. Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl, wahlSpieler, zufall }.
-  function aufstieg(spieler, stand) {
+  function aufstieg(spieler, stand, frei) {
     const nr = spieler.findIndex((s) => lebt(s) && s.erfahrung >= schwelle(s.stufe));
     if (nr < 0) return null;
     const s = { ...spieler[nr], stufe: spieler[nr].stufe + 1, erfahrung: spieler[nr].erfahrung - schwelle(spieler[nr].stufe) };
     const neu = spieler.map((x, k) => (k === nr ? s : x));
-    const typen = Object.keys(FAEHIGKEITEN).filter((t) => wirktBei(t, s, FAEHIGKEITEN));
-    if (typen.length === 0) return aufstieg(neu, stand) || { spieler: neu, auswahl: null, wahlSpieler: null, zufall: stand };
+    const typen = Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && wirktBei(t, s, FAEHIGKEITEN));
+    if (typen.length === 0) return aufstieg(neu, stand, frei) || { spieler: neu, auswahl: null, wahlSpieler: null, zufall: stand };
     const auswahl = [];
     while (auswahl.length < AUSWAHL_ANZAHL && typen.length > 0) {
       const z = zufallszahl(stand);
@@ -558,7 +592,7 @@ const Kern = (function () {
     const wahl = e && e.wahl;
     if (!Number.isInteger(wahl) || wahl < 0 || wahl >= zustand.auswahl.length) return { ...zustand };
     const spieler = zustand.spieler.map((s, nr) => (nr === zustand.wahlSpieler ? wende(zustand.auswahl[wahl], s, FAEHIGKEITEN) : s));
-    const weiter = aufstieg(spieler, zustand.zufall);
+    const weiter = aufstieg(spieler, zustand.zufall, zustand.freigeschaltet);
     if (weiter && weiter.auswahl) return { ...zustand, ...weiter };
     return { ...zustand, spieler: weiter ? weiter.spieler : spieler, zufall: weiter ? weiter.zufall : zustand.zufall, phase: "spiel", auswahl: null, wahlSpieler: null };
   }
@@ -980,7 +1014,7 @@ const Kern = (function () {
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
       gegner = gegnerImRaum(ziel.kacheln).map((g) => ({ ...g, id: g.id + naechsteId }));
-      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler);
+      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet);
       gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
       zufall = neu.stand;
       naechsteId += gegner.length;
@@ -1363,15 +1397,16 @@ const Kern = (function () {
     if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler, statistik: zustand.statistik });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler, statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
     const thema = THEMEN[neu.stockwerk.thema].name;
     const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
-    return { ...neu, tick: zustand.tick, meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
+    return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
   }
 
   // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln, typ? }, ...] | sonst zufällig aus dem Seed
   // (typ: "start", "normal", "gegenstand", "treppe" oder "ausgang"; fehlt er, wird der Startraum "start", alle anderen "normal")
   // optionen.thema: Schlüssel in THEMEN (Standard: das Thema der Ebene; feste Stockwerke: STANDARD_THEMA)
+  // optionen.freigeschaltet: [Typ, ...] schon freigeschaltete Typen (Hülle: aus dem localStorage)
   // optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
@@ -1391,13 +1426,16 @@ const Kern = (function () {
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
-    const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler);
+    const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
+    const inRaum = gegenstaendeImRaum(kacheln, erzeugt ? erzeugt.stand : seed | 0, spieler, freigeschaltet);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
       tick: 0,
       statistik, // { ticks: Zeit im Spiel (ohne Pause und Wahl), besiegt: besiegte Gegner } seit dem Start des Runs
       ebene, // 2 = oberstes Stockwerk, 0 = Erdgeschoss
+      freigeschaltet, // Typen mit Bedingung, die schon freigeschaltet sind (aus optionen.freigeschaltet); nur sie und Typen ohne Bedingung kommen in den Zufallspool
+      neuFreigeschaltet: [], // in diesem Run neu erfüllte Bedingungen (Typen); beim Neustart kommen sie zu freigeschaltet
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
       raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln, tuerenZu: gegner.length > 0 }, // Türen zu, solange Gegner leben
@@ -1426,6 +1464,9 @@ const Kern = (function () {
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
+    FREISCHALTBAR, // Typen mit Bedingung: [{ typ, name, freischaltung }] (Übersicht auf dem Titelbildschirm)
+    BEDINGUNGEN, // Name -> { erfuellt(zustand, freischaltung), text(freischaltung) }
+    bedingungText, // Bedingung als Satz, z. B. "Besiege 50 Gegner in einem Run"
     schwelle, // Erfahrung für die nächste Stufe (fürs Zeichnen des Balkens)
     GEGENSTAND_RADIUS,
     DROP_CHANCE,
@@ -1436,6 +1477,13 @@ const Kern = (function () {
     tuerSeiten, // tuerSeiten(kacheln) -> Seiten mit Tür, z. B. ["N", "O"]
 
     tick(zustand, eingaben) {
+      return pruefeFreischaltungen(tickOhnePruefung(zustand, eingaben));
+    },
+  };
+
+  // Der eigentliche Tick; `tick` prüft danach die Freischaltungen. Geprüft wird in jedem Tick (nicht nur am Run-Ende), denn Bedingungen
+  // wie "Ebene 0" oder "Stufe 8" gelten mitten im Run; so steht auch bei "vorbei" und "sieg" schon alles im Zustand.
+  function tickOhnePruefung(zustand, eingaben) {
       // 0. Titelbildschirm und "Run vorbei": nichts bewegt sich, bis bestätigt wird
       if (zustand.phase === "titel") return { ...zustand, phase: bestaetigt(eingaben) ? "spiel" : "titel" };
       if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
@@ -1444,7 +1492,8 @@ const Kern = (function () {
         if (zustand.sperre > 0 || !bestaetigt(eingaben)) return { ...zustand, sperre };
         // neuer Run: neuer Zufallsstand, sofort im Spiel
         // (ein erzeugtes Stockwerk wird neu erzeugt, ein vorgegebenes bleibt)
-        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel" } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel" });
+        const freigeschaltet = (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []);
+        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel", freigeschaltet } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel", freigeschaltet });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
@@ -1483,7 +1532,7 @@ const Kern = (function () {
       // 8. Berührung kostet Herzen
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, nahkampf.gegner.filter((g) => g.leben <= 0)), ruhe > 0 ? [] : lebende);
       const vorbei = spieler.every((s) => !lebt(s));
-      const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall);
+      const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall, zustand.freigeschaltet);
       if (stufe) spieler = stufe.spieler;
       const phase = vorbei ? "vorbei" : stufe && stufe.auswahl ? "levelup" : zustand.phase;
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
@@ -1495,8 +1544,7 @@ const Kern = (function () {
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
       return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
-    },
-  };
+  }
 })();
 
 if (typeof module !== "undefined") module.exports = Kern;

@@ -8,8 +8,40 @@
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
-  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, { raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined }); // index.html#muster: Raum mit allen Gegnermustern
+  const optionen = (freigeschaltet) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet }); // index.html#muster: Raum mit allen Gegnermustern
+  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(Speicher.laden())); // Freischaltungen aus dem localStorage
   const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
+
+  // Zurücksetzen (nur auf dem Titelbildschirm): erst fragen (R oder Knopf), beim zweiten Mal löschen. Enter/Start bricht ab.
+  const huelle = { frageZuruecksetzen: false };
+  const knopf = document.getElementById("zuruecksetzen");
+  function zuruecksetzen() {
+    if (zustand.phase !== "titel") return;
+    if (!huelle.frageZuruecksetzen) {
+      huelle.frageZuruecksetzen = true;
+    } else {
+      Speicher.loeschen();
+      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([]));
+      huelle.frageZuruecksetzen = false;
+    }
+    knopfAnzeigen();
+  }
+  function knopfAnzeigen() {
+    if (!knopf) return;
+    knopf.style.display = zustand.phase === "titel" ? "block" : "none";
+    knopf.textContent = huelle.frageZuruecksetzen ? "Wirklich löschen?" : "Zurücksetzen";
+  }
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyR" && !e.repeat) zuruecksetzen();
+    else if (["Enter", "NumpadEnter", "Space", "Escape"].includes(e.code)) huelle.frageZuruecksetzen = false;
+  });
+  if (knopf) knopf.addEventListener("click", zuruecksetzen);
+
+  // Am Ende eines Runs (Übergang nach "vorbei" oder "sieg") alles Freigeschaltete speichern.
+  const lauftAus = (z) => z.phase === "vorbei" || z.phase === "sieg";
+  function speichereBeiEnde(vorher, nachher) {
+    if (!lauftAus(vorher) && lauftAus(nachher)) Speicher.speichern(nachher.freigeschaltet.concat(nachher.neuFreigeschaltet));
+  }
 
   let letzteZeit = null;
   let rest = 0; // Akkumulator in ms
@@ -21,15 +53,20 @@
 
     let ticks = 0;
     while (rest >= TICK_MS && ticks < MAX_TICKS_PRO_FRAME) {
+      const vorher = zustand;
       zustand = Kern.tick(zustand, eingaben(zustand));
+      speichereBeiEnde(vorher, zustand);
       rest -= TICK_MS;
       ticks++;
     }
     if (rest >= TICK_MS) rest = 0; // Rückstand verwerfen
 
-    Zeichnen.zeichne(ctx, zustand, dpr);
+    if (zustand.phase !== "titel") huelle.frageZuruecksetzen = false;
+    knopfAnzeigen();
+    Zeichnen.zeichne(ctx, zustand, dpr, huelle);
     requestAnimationFrame(frame);
   }
-  Zeichnen.zeichne(ctx, zustand, dpr); // sofort ein erstes Bild
+  knopfAnzeigen();
+  Zeichnen.zeichne(ctx, zustand, dpr, huelle); // sofort ein erstes Bild
   requestAnimationFrame(frame);
 })();

@@ -54,7 +54,7 @@ const Zeichnen = {
   },
 
   // Zeichnet den ganzen Zustand. `dpr` ist der Pixel-Faktor aus `anpassen`.
-  zeichne(ctx, zustand, dpr) {
+  zeichne(ctx, zustand, dpr, huelle) {
     const { raum, spieler } = zustand;
     const geschosse = zustand.geschosse || [];
     const gegenstaende = zustand.gegenstaende || [];
@@ -112,7 +112,7 @@ const Zeichnen = {
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
     this.gegenstandsMeldung(ctx, zustand);
-    this.zeichneMeldung(ctx, zustand); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
+    this.zeichneMeldung(ctx, zustand, huelle); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
     this.wahlkarten(ctx, zustand); // Stufenaufstieg: drei Karten zur Wahl
   },
 
@@ -798,7 +798,8 @@ const Zeichnen = {
 
   // Meldung über dem Spiel: das Bild halbtransparent abdunkeln und Text mittig schreiben.
   // Phase titel: Titel, Untertitel, Hinweis; pause: "Pause"; vorbei: "Run vorbei" und Hinweis; sieg: "Schulschluss!" mit Zeit und besiegten Gegnern.
-  zeichneMeldung(ctx, zustand) {
+  // huelle (optional): { frageZuruecksetzen } – die Hülle fragt gerade, ob alle Freischaltungen gelöscht werden sollen.
+  zeichneMeldung(ctx, zustand, huelle) {
     // Auf dem Tablet heißt es „Tippen“, am Rechner „Klicken oder Enter“
     const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
     const los = touch ? "Tippen" : "Klicken oder Enter";
@@ -813,6 +814,10 @@ const Zeichnen = {
              .concat(zustand.sperre > 0 ? [] : [[los + ": neuer Run", 24]]),
     }[zustand.phase];
     if (!zeilen) return;
+    // Run-Ende: neue Freischaltungen einblenden (Namen aus der Tabelle)
+    const neuNamen = (zustand.neuFreigeschaltet || []).map((t) => (Kern.FREISCHALTBAR.find((f) => f.typ === t) || { name: t }).name);
+    const neuZeile = neuNamen.length > 0 && (zustand.phase === "vorbei" || zustand.phase === "sieg") ? "Neu freigeschaltet: " + neuNamen.join(", ") : null;
+    if (neuZeile) zeilen.splice(zustand.phase === "sieg" ? 2 : 1, 0, [neuZeile, 30]);
     const g = this.groesse(zustand.raum);
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.5)";
@@ -821,13 +826,39 @@ const Zeichnen = {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const gesamt = zeilen.reduce((summe, z) => summe + z[1] * 1.6, 0);
-    let y = g.hoehe / 2 - gesamt / 2;
+    let y = zustand.phase === "titel" ? 28 : g.hoehe / 2 - gesamt / 2; // auf dem Titel: oben, darunter die Übersicht
     for (const [text, groesse] of zeilen) {
       y += groesse * 0.8;
       ctx.font = "bold " + groesse + "px sans-serif";
+      ctx.fillStyle = text === neuZeile ? "#ffd84a" : "#ffffff";
       ctx.fillText(text, g.breite / 2, y);
       y += groesse * 0.8;
     }
+    if (zustand.phase === "titel") this.freischaltungsUebersicht(ctx, zustand, huelle, y + 14, g, touch);
     ctx.restore();
+  },
+
+  // Titelbildschirm: was ist freigeschaltet (Name), was fehlt noch (Name und Bedingung), und der Hinweis zum Zurücksetzen.
+  freischaltungsUebersicht(ctx, zustand, huelle, y, g, touch) {
+    const frei = zustand.freigeschaltet || [];
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#cfd3dc";
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillText("Freischaltungen: " + frei.length + " von " + Kern.FREISCHALTBAR.length, g.breite / 2, y + 14);
+    y += 46;
+    ctx.font = "22px sans-serif";
+    for (const f of Kern.FREISCHALTBAR) {
+      const offen = frei.includes(f.typ);
+      ctx.fillStyle = offen ? "#7be08a" : "#9aa1b0";
+      ctx.fillText(offen ? "\u2713 " + f.name : "\u25CB " + f.name + " \u2013 " + Kern.bedingungText(f.freischaltung), g.breite / 2, y);
+      y += 30;
+    }
+    ctx.fillStyle = huelle && huelle.frageZuruecksetzen ? "#ff8a80" : "#9aa1b0";
+    ctx.font = (huelle && huelle.frageZuruecksetzen ? "bold " : "") + "20px sans-serif";
+    const hinweis = huelle && huelle.frageZuruecksetzen
+      ? (touch ? "Wirklich alles löschen? Knopf noch einmal tippen" : "Wirklich alles löschen? R noch einmal drücken (Enter: nein, starten)")
+      : (touch ? "Zurücksetzen: Knopf oben links" : "R: Freischaltungen zurücksetzen");
+    ctx.fillText(hinweis, g.breite / 2, y + 16);
   },
 };
