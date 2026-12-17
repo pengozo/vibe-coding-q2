@@ -104,17 +104,23 @@ const Kern = (function () {
     spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
                schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
                reichweite: 7, vorlauf: 35, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
-    // Endgegner (Ausgangsraum): läuft auf die Figur zu und greift in Abständen mit Wellen aus Geschossen an
-    // (abwechselnd Ring in alle Richtungen und Fächer auf die Figur). Drei Phasen, bestimmt aus den Leben:
-    //   "ruhig" (ab alarmUnter * leben aufwärts), "alarm" (darunter: schneller, größere Wellen, alle stossAlle Angriffe ein Ansturm:
-    //   stossVorlauf Ticks sichtbar zielen, stossDauer Ticks mit stossTempo, stossErholung Ticks Pause) und
-    //   "pausenklingel" (unter pausenklingelUnter * leben: noch schneller; statt des Rings eine rotierende Spirale).
-    // Je Phase: tempo, abklingzeit (Ticks zwischen Angriffen), ring/faecher (Zahl der Geschosse), faecherWinkel (Bogenmaß zwischen zwei
-    // Geschossen des Fächers), geschossTempo; Spirale: spiralZahl Salven im Abstand spiralTakt Ticks mit spiralArme Geschossen, je Salve
-    // um spiralWinkel gedreht; Schutzpause alle schutzAlle Ticks mit einem Ring aus schutzRing Geschossen; Helfer alle rufAlle Ticks, rufZahl Stück.
-    // Schutzpause: schutzDauer Ticks lang unverwundbar (Feld "schutz" am Gegner), zu Beginn und zur Hälfte ein großer Ring.
-    // Helfer: erscheinen nach rufVorlauf Ticks Ankündigung (Feld "ruf"), höchstens maxHelfer gleichzeitig, mindestens helferAbstand
-    // Kacheln von jeder Figur entfernt; ihr Typ kommt gewichtet aus der Gegnerliste des Stockwerk-Themas.
+    // Endgegner (Ausgangsraum, immer ein leerer Raum ohne Tische): läuft auf die Figur zu und greift in Abständen mit Mustern aus Geschossen an.
+    // Der Kampf hat vier Phasen, bestimmt aus den Leben; "phasen" ist die Reihenfolge, "unter" der Anteil des Maximums, unter dem
+    // die Phase beginnt (die erste hat keins: sie gilt ab dem Start). Je Phase:
+    //   name, farbe (Balken), toenung (CSS-Filter für das Bild der Glocke), puls (pulsierende Anzeige) – nur fürs Zeichnen;
+    //   tempo (Gehtempo), abklingzeit (Ticks zwischen zwei Angriffen), geschossTempo (Tempo der Geschosse);
+    //   folge: die Muster, reihum ("art", siehe unten); stossAlle: jeder stossAlle-te Angriff ist ein Ansturm (stossVorlauf Ticks sichtbar
+    //   zielen, stossDauer Ticks mit stossTempo, stossErholung Ticks Pause); rufAlle/rufZahl: Helfer (nur wo angegeben);
+    //   eintrittRing: beim Wechsel IN die Phase ist die Glocke schutzDauer Ticks lang unverwundbar (Feld "schutz") und wirft zu Beginn
+    //   und zur Hälfte einen großen Ring: kurze Atempause und Ansage, kein Dauerschutz.
+    // Muster ("art") in der Folge: "ring" (n Geschosse), "faecher" (n Geschosse im Abstand winkel auf die Figur),
+    //   "spirale" (zahl Salven im Abstand takt Ticks mit arme Geschossen, je Salve um drehung gedreht; mit gegenlauf kommt eine zweite,
+    //   gegenläufige Spirale dazu), "luecken" (zahl Ringe aus n Geschossen im Abstand takt Ticks; je Ring fehlen luecke Geschosse an einer
+    //   Stelle, die je Ring um drehung wandert), "finale" (Bullet-Hell: zahl Salven im Abstand takt Ticks; je Salve arme Geschosse einer
+    //   Spirale und die der Gegenspirale, jede ringAlle-te Salve ein Ring aus n Geschossen; alle Ebenen lassen eine gemeinsame Lücke von
+    //   lueckeHalb Bogenmaß nach jeder Seite frei, die je Salve um lueckeSchritt wandert und alle lueckeUmkehr Salven die Richtung wechselt; ringTempo:
+    //   Anteil des Geschosstempos für den Ring; die Lücke beginnt bei der Richtung zur Figur, versetzt um höchstens streuung Bogenmaß, das
+    //   gilt auch für "luecken"; pause: Ticks Ruhe nach der Serie, in der die Figur zur neuen Lücke wechseln kann).
     //
     // Rechnung zu "leben" (Kampfdauer, aus den Datensätzen GEGENSTAENDE und FAEHIGKEITEN; ein Test rechnet sie selbst nach):
     //   voll ausgebaute Figur (inkl. Freischaltungen aus #17):
@@ -122,26 +128,36 @@ const Kern = (function () {
     //   (am Start 1 / 20 * 60 = 3, also höchstens 5-mal so viel, siehe test/balance.test.js);
     //   Schlagschaden 2 + 2 (Lineal) + 2 (Kräftiger Schlag) + 1 (Zirkel) = 7, Schlag alle 30 Ticks -> 7 / 30 * 60 = 14 pro Sekunde;
     //   zusammen 29 pro Sekunde (am Start: 3 + 4 = 7 pro Sekunde, also gut 4-mal weniger).
-    //   leben 650: 650 / 29 = 22,4 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die Schutzpausen.
-    //   Mit Startwerten dauert es rund zwei Minuten. (Die Phasen werden in einem eigenen Ticket neu gebaut.)
+    //   leben 650: 650 / 29 = 22,4 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die kurzen Schutzpausen
+    //   beim Phasenwechsel (3 mal 90 Ticks). Mit typischer Ausrüstung (Stufe 6-7, Wurf 3, Schlag 6, halbe Trefferquote) 60 bis 120 Sekunden.
     //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75): zwei voll ausgebaute Figuren machen doppelten Schaden, so dauert es
     //   etwa gleich lang. Das Maximum steht dann als "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf.
     //   Kommt ein neuer Schadens-Gegenstand dazu, schlägt der Test „Höchstwerte aus den Datensätzen“ an: dann hier nachrechnen.
+    // Helfer: erscheinen nach rufVorlauf Ticks Ankündigung (Feld "ruf"), höchstens maxHelfer gleichzeitig, mindestens helferAbstand
+    // Kacheln von jeder Figur entfernt; ihr Typ kommt gewichtet aus der Gegnerliste des Stockwerk-Themas.
     schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 650, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
                    schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
-                   alarmUnter: 0.5, pausenklingelUnter: 0.25, geschossRadius: 0.14, ersterAngriff: 60,
-                   schutzErste: 600, schutzDauer: 90, schutzGeschossTempo: 0.08,
+                   geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                    rufErste: 480, rufVorlauf: 30, maxHelfer: 4, helferAbstand: 4,
                    phasen: {
-                     ruhig: { tempo: 0.012, abklingzeit: 140, ring: 8, faecher: 3, faecherWinkel: 0.35, geschossTempo: 0.07,
-                              schutzAlle: 720, schutzRing: 16, rufAlle: 900, rufZahl: 2 },
-                     alarm: { tempo: 0.03, abklingzeit: 80, ring: 12, faecher: 5, faecherWinkel: 0.3, geschossTempo: 0.1,
-                              stossAlle: 3, stossVorlauf: 40, stossTempo: 0.18, stossDauer: 25, stossErholung: 30,
-                              schutzAlle: 600, schutzRing: 20, rufAlle: 720, rufZahl: 2 },
-                     pausenklingel: { tempo: 0.035, abklingzeit: 60, ring: 14, faecher: 7, faecherWinkel: 0.25, geschossTempo: 0.11,
-                                      stossAlle: 4, stossVorlauf: 35, stossTempo: 0.2, stossDauer: 25, stossErholung: 25,
-                                      spiralZahl: 20, spiralArme: 3, spiralTakt: 3, spiralWinkel: 0.35,
-                                      schutzAlle: 480, schutzRing: 24, rufAlle: 600, rufZahl: 3 },
+                     pausenklingel: { name: "Pausenklingel", farbe: "#e0a82e", toenung: "",
+                                      tempo: 0.008, abklingzeit: 110, geschossTempo: 0.08,
+                                      folge: [{ art: "spirale", zahl: 14, arme: 3, takt: 4, drehung: 0.05 }, { art: "faecher", n: 3, winkel: 0.6 }],
+                                      stossAlle: 4, stossVorlauf: 45, stossTempo: 0.2, stossDauer: 25, stossErholung: 25,
+                                      rufAlle: 900, rufZahl: 1 },
+                     gegenlauf: { name: "Gegenlauf", unter: 0.7, farbe: "#e8742a", toenung: "hue-rotate(-20deg) saturate(1.5) ",
+                                  tempo: 0.01, abklingzeit: 85, geschossTempo: 0.085, eintrittRing: 10,
+                                  folge: [{ art: "spirale", zahl: 14, arme: 2, takt: 4, drehung: 0.035, gegenlauf: true }, { art: "faecher", n: 3, winkel: 0.6 }, { art: "ring", n: 14 }],
+                                  stossAlle: 4, stossVorlauf: 45, stossTempo: 0.2, stossDauer: 25, stossErholung: 25 },
+                     luecken: { name: "Lückenringe", unter: 0.4, farbe: "#e03c3c", toenung: "hue-rotate(-40deg) saturate(1.8) ",
+                                tempo: 0.012, abklingzeit: 90, geschossTempo: 0.085, eintrittRing: 10,
+                                folge: [{ art: "luecken", zahl: 5, n: 36, luecke: 8, takt: 36, drehung: 0.2, streuung: 0.3 }, { art: "faecher", n: 3, winkel: 0.6 },
+                                        { art: "spirale", zahl: 14, arme: 2, takt: 4, drehung: 0.035, gegenlauf: true }],
+                                stossAlle: 4, stossVorlauf: 40, stossTempo: 0.22, stossDauer: 25, stossErholung: 25 },
+                     finale: { name: "Finale", unter: 0.12, farbe: "#ff2a6d", toenung: "hue-rotate(-60deg) saturate(2.2) ", puls: true,
+                               tempo: 0.006, abklingzeit: 20, geschossTempo: 0.075, eintrittRing: 10,
+                               folge: [{ art: "finale", zahl: 36, takt: 6, arme: 3, drehung: 0.06, ringAlle: 4, n: 36, ringTempo: 0.8,
+                                         lueckeHalb: 0.35, lueckeSchritt: 0.05, lueckeUmkehr: 12, streuung: 0.6, pause: 80 }] },
                    } },
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
@@ -923,52 +939,96 @@ const Kern = (function () {
     return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
   }
 
-  // Muster "glocke" (Endgegner): Phase aus den Leben ("ruhig", ab leben < alarmUnter * typ.leben "alarm", ab leben < pausenklingelUnter *
-  // typ.leben "pausenklingel"), Werte je Phase in typ.phasen. Er geht auf die nächste Figur zu und greift alle abklingzeit Ticks an:
-  // abwechselnd ein Ring aus Geschossen (mit zufälligem Drehwinkel aus ctx.zufall) und ein Fächer auf die Figur; in der Pausenklingel
-  // beginnt statt des Rings eine Spirale (Feld "spirale": übrige Salven). Ab Alarm ersetzt jeder stossAlle-te Angriff einen Ansturm
-  // ("stoss": "zielen" -> "sturm" -> "erholen" -> null, in der Richtung, die er beim Zielen gemerkt hat).
-  // Schutzpause: alle schutzAlle Ticks ("schutzIn" zählt herunter) ist er schutzDauer Ticks lang unverwundbar ("schutz" zählt herunter).
+  // Welche Phase der Glocke gilt bei diesen Leben? Der Name der letzten Phase der Reihenfolge, deren Grenze ("unter", Anteil des Maximums) unterschritten ist.
+  function glockenPhase(typ, leben, maximum) {
+    let name = Object.keys(typ.phasen)[0];
+    for (const n of Object.keys(typ.phasen)) if (typ.phasen[n].unter !== undefined && leben < maximum * typ.phasen[n].unter) name = n;
+    return name;
+  }
+  // Muster "glocke" (Endgegner): Phase aus den Leben (glockenPhase), Werte je Phase in typ.phasen (Beschreibung dort). Er geht auf die
+  // nächste Figur zu und greift alle abklingzeit Ticks an: reihum das nächste Muster der "folge" (Feld "folgeNr" zählt mit). Ein Muster
+  // aus mehreren Salven läuft als "serie" ({ i: Stelle in der Folge, rest: übrige Salven, takt, winkel, luecke }). Jeder stossAlle-te
+  // Angriff ersetzt das Muster durch einen Ansturm ("stoss": "zielen" -> "sturm" -> "erholen" -> null, in der Richtung, die er beim
+  // Zielen gemerkt hat). Beim Wechsel in eine neue Phase bricht die Serie ab, er ist schutzDauer Ticks unverwundbar ("schutz" zählt
+  // herunter) und wirft große Ringe. Jedes Geschoss trägt die Art seines Musters ("muster", fürs Zeichnen).
   // Helfer: alle rufAlle Ticks ("rufIn") kündigt er Helfer an ("ruf": { ticks, orte }), nach rufVorlauf Ticks kommen sie als
   // "neueGegner" ([{ typ, x, y }]; die ids vergibt bewegeGegner). ctx: zufall, thema (Schlüssel in THEMEN), helfer (Zahl lebender Helfer).
   function glocke(raum, g, typ, spieler, ctx) {
     const maximum = g.lebenMax === undefined ? typ.leben : g.lebenMax; // im Koop mehr Leben (koopFaktor)
-    const phase = g.leben < maximum * typ.pausenklingelUnter ? "pausenklingel" : g.leben < maximum * typ.alarmUnter ? "alarm" : "ruhig";
+    const phase = glockenPhase(typ, g.leben, maximum);
     const p = typ.phasen[phase];
     const ziel = naechsteFigur(g, spieler);
     let zufall = ctx.zufall;
     const zieh = () => { const z = zufallszahl(zufall); zufall = z.stand; return z.wert; };
     const herunter = (wert, start, deckel) => Math.min(wert === undefined || wert === null ? start : Math.max(0, wert - 1), deckel); // beim Phasenwechsel gilt gleich die kürzere Wartezeit
     const geschosse = [];
-    const schussXY = (cx, cy, tempo) => geschosse.push({ x: g.x, y: g.y, vx: cx * tempo, vy: cy * tempo,
-                                                       radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner" });
-    const schuss = (winkel, tempo) => schussXY(kosinus(winkel), sinus(winkel), tempo);
-    const ring = (n, versatz, tempo) => { for (let k = 0; k < n; k++) schuss(((versatz + k) / n) * 2 * Math.PI, tempo); };
+    const schussXY = (cx, cy, tempo, muster) => geschosse.push({ x: g.x, y: g.y, vx: cx * tempo, vy: cy * tempo,
+                                                               radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster });
+    const schuss = (winkel, tempo, muster) => schussXY(kosinus(winkel), sinus(winkel), tempo, muster);
+    const ring = (n, versatz, tempo, muster) => { for (let k = 0; k < n; k++) schuss(((versatz + k) / n) * 2 * Math.PI, tempo, muster); };
     let angriffe = g.angriffe || 0;
+    let folgeNr = g.folgeNr || 0;
     let abklingzeit = herunter(g.abklingzeit, typ.ersterAngriff, p.abklingzeit);
-    let schutzIn = herunter(g.schutzIn, typ.schutzErste, p.schutzAlle);
-    let rufIn = herunter(g.rufIn, typ.rufErste, p.rufAlle);
+    let rufIn = p.rufAlle ? herunter(g.rufIn, typ.rufErste, p.rufAlle) : 0;
     let schutz = Math.max(0, (g.schutz || 0) - 1);
     let stoss = g.stoss || null;
     let stossTicks = g.stossTicks || 0;
     let richtung = g.richtung || null;
-    let spirale = g.spirale || null;
+    let serie = g.serie || null;
     let ruf = g.ruf || null;
     let neueGegner = [];
     let pos = { x: g.x, y: g.y };
     const lebende = spieler.filter(lebt);
 
-    // Spirale: alle spiralTakt Ticks eine Salve, jede um spiralWinkel weitergedreht
-    if (spirale) {
-      const takt = spirale.takt - 1;
-      if (takt > 0) spirale = { ...spirale, takt };
+    // Neue Phase: Serie und Ansturm enden, kurze Schutzpause mit großem Ring
+    if (g.phase !== undefined && g.phase !== phase) {
+      serie = null;
+      stoss = null;
+      stossTicks = 0;
+      schutz = typ.schutzDauer;
+      if (p.eintrittRing) ring(p.eintrittRing, zieh(), typ.schutzGeschossTempo, "eintritt");
+    }
+    // Serie: alle takt Ticks eine Salve; Spirale, Ringe mit Lücke und Finale unterscheiden sich in dem, was eine Salve wirft
+    if (serie) {
+      const takt = serie.takt - 1;
+      if (takt > 0) serie = { ...serie, takt };
       else {
-        for (let k = 0; k < p.spiralArme; k++) schuss(spirale.winkel + (k / p.spiralArme) * 2 * Math.PI, p.geschossTempo);
-        spirale = spirale.rest > 1 ? { rest: spirale.rest - 1, takt: p.spiralTakt, winkel: spirale.winkel + p.spiralWinkel } : null;
+        const f = p.folge[serie.i];
+        const nr = f.zahl - serie.rest; // Nummer dieser Salve, von 0 an
+        let weiter = { ...serie, rest: serie.rest - 1, takt: f.takt };
+        if (f.art === "spirale") {
+          for (let k = 0; k < f.arme; k++) schuss(serie.winkel + (k / f.arme) * 2 * Math.PI, p.geschossTempo, "spirale");
+          if (f.gegenlauf) for (let k = 0; k < f.arme; k++) schuss(-serie.winkel + ((k + 0.5) / f.arme) * 2 * Math.PI, p.geschossTempo, "gegenlauf");
+          weiter = { ...weiter, winkel: serie.winkel + f.drehung };
+        } else {
+          // Ringe und Finale richten sich nach der Lücke: die Richtung zur Figur beim Start, gedreht um "luecke" (Bogenmaß)
+          const drehe = (ux, uy, a) => { const c = kosinus(a), w = sinus(a); return { x: ux * c - uy * w, y: ux * w + uy * c }; };
+          const mitte = drehe(serie.ux, serie.uy, serie.luecke);
+          const geschoss = (v, tempo, muster) => schussXY(v.x, v.y, tempo, muster);
+          if (f.art === "luecken") {
+            const schritt = (2 * Math.PI) / f.n; // fehlen luecke Geschosse nebeneinander: die Nachbarn der Lücke stehen (luecke + 1) / 2 Schritte neben ihrer Mitte
+            for (let k = 0; k < f.n - f.luecke; k++) geschoss(drehe(mitte.x, mitte.y, ((f.luecke + 1) / 2 + k) * schritt), p.geschossTempo, "luecken");
+            weiter = { ...weiter, luecke: serie.luecke + f.drehung };
+          } else { // "finale": alle Ebenen lassen dieselbe Lücke frei (Skalarprodukt mit der Mitte der Lücke gegen den Kosinus der halben Breite)
+            const grenze = kosinus(f.lueckeHalb);
+            const frei = (v) => v.x * mitte.x + v.y * mitte.y <= grenze;
+            for (let k = 0; k < f.arme; k++) {
+              const a = serie.winkel + (k / f.arme) * 2 * Math.PI, b = -serie.winkel + ((k + 0.5) / f.arme) * 2 * Math.PI;
+              const va = { x: kosinus(a), y: sinus(a) }, vb = { x: kosinus(b), y: sinus(b) };
+              if (frei(va)) geschoss(va, p.geschossTempo, "spirale");
+              if (frei(vb)) geschoss(vb, p.geschossTempo, "gegenlauf");
+            }
+            if (nr % f.ringAlle === 0) for (let k = 0; k < f.n; k++) { const v = drehe(mitte.x, mitte.y, (k / f.n) * 2 * Math.PI); if (frei(v)) geschoss(v, p.geschossTempo * f.ringTempo, "luecken"); }
+            const hin = Math.floor(nr / f.lueckeUmkehr) % 2 === 0 ? 1 : -1; // wandert erst in die eine, dann in die andere Richtung
+            weiter = { ...weiter, winkel: serie.winkel + f.drehung, luecke: serie.luecke + hin * f.lueckeSchritt };
+          }
+        }
+        serie = weiter.rest > 0 ? weiter : null;
+        if (!serie && f.pause) abklingzeit = Math.max(abklingzeit, f.pause); // Pause nach der Serie: Zeit, zur neuen Lücke zu wechseln
       }
     }
     // Schutzpause: zur Hälfte ein zweiter großer Ring (versetzt)
-    if (schutz > 0 && schutz === Math.floor(typ.schutzDauer / 2)) ring(p.schutzRing, 0.5, typ.schutzGeschossTempo);
+    if (schutz > 0 && schutz === Math.floor(typ.schutzDauer / 2) && p.eintrittRing) ring(p.eintrittRing, 0.5, typ.schutzGeschossTempo, "eintritt");
     // Helfer: erst ankündigen, dann erscheinen lassen
     if (ruf) {
       const ticks = ruf.ticks - 1;
@@ -980,7 +1040,7 @@ const Kern = (function () {
         }
         ruf = null;
       }
-    } else if (rufIn === 0 && ctx.helfer < typ.maxHelfer) {
+    } else if (p.rufAlle && rufIn === 0 && ctx.helfer < typ.maxHelfer) {
       const frei = [];
       for (let j = 0; j < raum.hoehe; j++) {
         for (let i = 0; i < raum.breite; i++) {
@@ -1012,30 +1072,31 @@ const Kern = (function () {
     } else if (ziel) {
       pos = verfolger(raum, g, { ...typ, tempo: p.tempo }, spieler);
       const abstand = laengeXY(ziel.x - g.x, ziel.y - g.y);
-      if (schutz === 0 && schutzIn === 0 && !spirale) { // Schutzpause beginnt: unverwundbar, großer Ring
-        schutz = typ.schutzDauer;
-        schutzIn = p.schutzAlle;
-        abklingzeit = Math.max(abklingzeit, p.abklingzeit);
-        ring(p.schutzRing, zieh(), typ.schutzGeschossTempo);
-      } else if (abklingzeit === 0 && schutz === 0 && !spirale) {
+      if (abklingzeit === 0 && schutz === 0 && !serie) {
         const ux = abstand > 0 ? (ziel.x - g.x) / abstand : 1, uy = abstand > 0 ? (ziel.y - g.y) / abstand : 0; // Richtung zur Figur als Einheitsvektor (ohne Winkelfunktion)
         abklingzeit = p.abklingzeit;
         angriffe += 1;
-        const nr = angriffe - 1; // Nummer dieses Angriffs, von 0 an
-        if (p.stossAlle && nr % p.stossAlle === p.stossAlle - 1 && abstand > 0) { // Ansturm statt Angriff
+        if (p.stossAlle && angriffe % p.stossAlle === 0 && abstand > 0) { // Ansturm statt Muster
           stoss = "zielen";
           stossTicks = p.stossVorlauf;
           richtung = { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand };
-        } else if (nr % 2 === 1) { // Fächer auf die Figur
-          for (let k = 0; k < p.faecher; k++) { const a = (k - (p.faecher - 1) / 2) * p.faecherWinkel, c = kosinus(a), w = sinus(a); schussXY(ux * c - uy * w, ux * w + uy * c, p.geschossTempo); } // Einheitsvektor um a gedreht
-        } else if (p.spiralZahl) { // Spirale mit zufälligem Startwinkel; die erste Salve folgt im nächsten Tick
-          spirale = { rest: p.spiralZahl, takt: 1, winkel: zieh() * 2 * Math.PI };
-        } else { // Ring mit zufälligem Drehwinkel
-          ring(p.ring, zieh(), p.geschossTempo);
+        } else {
+          const i = folgeNr % p.folge.length;
+          const f = p.folge[i];
+          folgeNr += 1;
+          if (f.art === "faecher") { // Fächer auf die Figur
+            for (let k = 0; k < f.n; k++) { const a = (k - (f.n - 1) / 2) * f.winkel, c = kosinus(a), w = sinus(a); schussXY(ux * c - uy * w, ux * w + uy * c, p.geschossTempo, "faecher"); } // Einheitsvektor um a gedreht
+          } else if (f.art === "ring") { // Ring mit zufälligem Drehwinkel
+            ring(f.n, zieh(), p.geschossTempo, "ring");
+          } else { // Serie mit zufälligem Startwinkel (Lücke); die erste Salve folgt im nächsten Tick
+            const winkel = f.art === "luecken" ? 0 : zieh() * 2 * Math.PI;
+            const luecke = f.art === "spirale" ? 0 : (zieh() - 0.5) * 2 * f.streuung; // die Lücke beginnt nahe der Figur: so kann sie sie erreichen
+            serie = { i, rest: f.zahl, takt: 1, winkel, luecke, ux, uy };
+          }
         }
       }
     }
-    return { ...pos, phase, abklingzeit, angriffe, stoss, stossTicks, richtung, schutz, schutzIn, rufIn, ruf, spirale, geschosse, neueGegner, zufall };
+    return { ...pos, phase, abklingzeit, angriffe, folgeNr, stoss, stossTicks, richtung, schutz, rufIn, ruf, serie, geschosse, neueGegner, zufall };
   }
 
   // Muster-Tabelle: Name im Gegnertyp -> Funktion. Spätere Muster kommen hier dazu.
@@ -1144,7 +1205,7 @@ const Kern = (function () {
         if (typ) {
           const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor : null;
           gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? lebenAufEbene(typ, ebene) : koop, blinken: 0,
-                        ...(koop === null ? {} : { lebenMax: koop }), ...(GEGNERTYPEN[typ].phasen ? { phase: "ruhig" } : {}) });
+                        ...(koop === null ? {} : { lebenMax: koop }), ...(GEGNERTYPEN[typ].phasen ? { phase: Object.keys(GEGNERTYPEN[typ].phasen)[0] } : {}) });
         } // der Endgegner beginnt in Phase 1
       }
     }
@@ -1542,7 +1603,7 @@ const Kern = (function () {
 
   // Ausgangsraum (Erdgeschoss): Die Ausgangstür 'X' kommt in die Randwand, möglichst gegenüber der ersten Tür (sonst an eine andere
   // Seite ohne Tür, zuletzt oben links neben der Mitte); die Schulglocke 'B' steht AUSGANG_ABSTAND Kacheln davor in den Raum hinein.
-  // Um beide werden die Tische weggeräumt (Glocke und Weg zur Tür bleiben frei). Liefert die Kachel der Glocke { i, j }.
+  // Der ganze Raum ist schon leer (siehe erzeugeStockwerk); die Räumung um beide bleibt als Sicherung. Liefert die Kachel der Glocke { i, j }.
   const AUSGANG_ABSTAND = 3;
   const GLOCKE_FREI = 2; // so viele Kacheln rund um die Glocke bleiben frei von Tischen
   function setzeAusgang(zeilen, seiten) {
@@ -1592,6 +1653,7 @@ const Kern = (function () {
       let zeilen = raumAusVorlage(z, seiten);
       if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
       const istAusgang = n === treppe && ebene <= 0;
+      if (istAusgang) zeilen = zeilen.map((zeile, j) => zeile.map((c, i) => (c === "o" && j > 0 && j < zeilen.length - 1 && i > 0 && i < zeile.length - 1 ? "." : c))); // Bossraum leer: keine Tische (die Glocke bleibt nie hängen, Ausweichen ist ehrlich)
       const glockenort = istAusgang ? setzeAusgang(zeilen, seiten) : null;
       const frei = freieKacheln(zeilen).filter((k) => !glockenort || Math.max(Math.abs(k.i - glockenort.i), Math.abs(k.j - glockenort.j)) > GLOCKE_FREI);
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");

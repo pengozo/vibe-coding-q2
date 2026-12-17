@@ -1,5 +1,5 @@
 // Tests für den Spielkern (endgegner). Nahtstelle: nur Kern.neuesSpiel und Kern.tick. Gemeinsame Helfer: test/hilfen.js
-const { test, assert, Kern, RECHTS, ticks, TESTRAUM, spiel, BESTAETIGEN, lauf, auf, heft, stockwerk, bis, besiege, nachRechts, wechselt, mit, SEEDS, tuerenVon, TREPPENRAUM, mitTreppe, aufTreppe, alleKacheln, gegnerZeichen, mitTestthema, bossRaum, bossKampf, glocke, mitLeben, ohneRuhe, ALARM_LEBEN, vollAusgebaut, vorDerTuer, bossBesiegt } = require("./hilfen.js");
+const { test, assert, Kern, RECHTS, ticks, TESTRAUM, spiel, BESTAETIGEN, lauf, auf, heft, stockwerk, bis, besiege, nachRechts, wechselt, mit, SEEDS, tuerenVon, TREPPENRAUM, mitTreppe, aufTreppe, alleKacheln, gegnerZeichen, mitTestthema, bossRaum, bossKampf, glocke, mitLeben, ohneRuhe, PHASEN, DATEN, phasenGrenze, lebenInPhase, vollAusgebaut, vorDerTuer, bossBesiegt } = require("./hilfen.js");
 
 const BOSS_START = bossRaum([3, 5, "S"], [19, 5, "T"]);
 const BOSS_AUSGANG = bossRaum([0, 5, "T"], [16, 5, "B"], [19, 5, "X"]);
@@ -38,43 +38,23 @@ test("Wenn die Schulglocke in der ruhigen Phase angreift, dann entstehen Geschos
   assert.equal(glocke(z).leben, glocke(bossKampf()).leben, "eigene Geschosse verletzen sie nicht");
 });
 
-test("Wenn die Leben der Glocke genau die Hälfte sind, dann bleibt sie in Phase 1; darunter wechselt sie in Phase 2 'alarm'", () => {
+test("Wenn die Leben der Glocke genau auf der ersten Phasengrenze sind, dann bleibt sie in Phase 1; darunter wechselt sie in Phase 2", () => {
   const voll = glocke(bossKampf()).leben;
-  const halb = Kern.tick(mitLeben(ohneRuhe(bossKampf()), voll / 2), [{}]);
-  const drunter = Kern.tick(mitLeben(ohneRuhe(bossKampf()), voll / 2 - 1), [{}]);
-  assert.notEqual(glocke(halb).phase, "alarm");
-  assert.equal(glocke(drunter).phase, "alarm");
-  assert.equal(glocke(Kern.tick(ohneRuhe(bossKampf()), [{}])).phase, "ruhig");
+  const grenze = voll * phasenGrenze(1);
+  const auf = Kern.tick(mitLeben(ohneRuhe(bossKampf()), grenze), [{}]);
+  const drunter = Kern.tick(mitLeben(ohneRuhe(bossKampf()), grenze - 1), [{}]);
+  assert.equal(glocke(auf).phase, PHASEN[0]);
+  assert.equal(glocke(drunter).phase, PHASEN[1]);
+  assert.equal(glocke(Kern.tick(ohneRuhe(bossKampf()), [{}])).phase, PHASEN[0]);
 });
 
-test("Wenn ein Treffer die Glocke unter die Hälfte bringt, dann ist sie im nächsten Tick im Alarm", () => {
+test("Wenn ein Treffer die Glocke unter die erste Phasengrenze bringt, dann ist sie im nächsten Tick in Phase 2", () => {
   const voll = glocke(bossKampf()).leben;
-  let z = mitLeben(ohneRuhe(bossKampf()), voll / 2 + 1);
+  const grenze = voll * phasenGrenze(1);
+  let z = mitLeben(ohneRuhe(bossKampf()), grenze + 1);
   z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 15, y: 5.5 })) };
-  z = bis(z, [{ schlagen: true, ziel: { x: 16.5, y: 5.5 } }], (s) => glocke(s).leben <= voll / 2 - 1, 60);
-  assert.equal(glocke(Kern.tick(z, [{}])).phase, "alarm");
-});
-
-test("Wenn die Glocke im Alarm ist, dann greift sie öfter und mit mindestens so großen Wellen an wie in Phase 1", () => {
-  // Eine Welle = der Tick, in dem mindestens 3 Geschosse mehr in der Luft sind als im Tick davor
-  const zaehle = (leben) => {
-    let z = mitLeben(ohneRuhe(bossKampf()), leben);
-    let wellen = 0;
-    let summe = 0;
-    for (let n = 0; n < 600; n++) {
-      const naechst = Kern.tick(z, [{}]);
-      const dazu = naechst.geschosse.length - z.geschosse.length;
-      if (dazu >= 3) { wellen++; summe += dazu; }
-      z = naechst;
-    }
-    return { wellen, summe };
-  };
-  const voll = glocke(bossKampf()).leben;
-  const ruhig = zaehle(voll);
-  const alarm = zaehle(Math.floor(voll / 2) - 1);
-  assert.ok(ruhig.wellen >= 2, "Phase 1 greift in Abständen an");
-  assert.ok(alarm.wellen > ruhig.wellen, "mehr Wellen");
-  assert.ok(alarm.summe / alarm.wellen >= ruhig.summe / ruhig.wellen, "mindestens so große Wellen");
+  z = bis(z, [{ schlagen: true, ziel: { x: 16.5, y: 5.5 } }], (s) => glocke(s).leben <= grenze - 1, 60);
+  assert.equal(glocke(Kern.tick(z, [{}])).phase, PHASEN[1]);
 });
 
 test("Wenn die Glocke besiegt ist, dann ist die Ausgangstür offen und die Figur kommt hindurch", () => {
@@ -188,7 +168,7 @@ test("Wenn die Figur im Koop durch die Ausgangstür geht, dann gewinnt die Grupp
 });
 
 test("Wenn die Glocke kämpft, dann liegt sie nie in einer festen Kachel (auch nicht im Ansturm gegen die Wand)", () => {
-  let z = mitLeben(ohneRuhe(bossKampf()), ALARM_LEBEN);
+  let z = mitLeben(ohneRuhe(bossKampf()), lebenInPhase(1));
   z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 18.5, y: 1.5 })) };
   for (let n = 0; n < 1500; n++) {
     z = Kern.tick(z, [{}]);
@@ -202,8 +182,8 @@ test("Wenn die Glocke kämpft, dann liegt sie nie in einer festen Kachel (auch n
   }
 });
 
-test("Wenn die Glocke im Alarm ist, dann stürmt sie in Abständen (sie wechselt dabei den Ort schneller als sonst)", () => {
-  let z = mitLeben(ohneRuhe(bossKampf()), ALARM_LEBEN);
+test("Wenn die Glocke in Phase 2 ist, dann stürmt sie in Abständen (sie wechselt dabei den Ort schneller als sonst)", () => {
+  let z = mitLeben(ohneRuhe(bossKampf()), lebenInPhase(1));
   let schnell = 0;
   for (let n = 0; n < 600; n++) {
     const alt = glocke(z);
@@ -274,7 +254,7 @@ test("Wenn ein Bot durch den Ausgangsraum geht und die Glocke besiegt, dann ende
     if (glocke(z)) phasen.add(glocke(z).phase);
   }
   assert.equal(z.phase, "sieg");
-  assert.deepStrictEqual([...phasen].sort(), ["alarm", "pausenklingel", "ruhig"], "alle drei Phasen wurden durchlaufen");
+  assert.deepStrictEqual([...phasen].sort(), [...PHASEN].sort(), "alle Phasen wurden durchlaufen");
   assert.ok(z.statistik.besiegt >= 1, "die Glocke zählt (und gerufene Helfer, die der Bot besiegt hat)");
   assert.ok(z.statistik.ticks > 100 && z.statistik.ticks === z.tick, "Zeit = alle Ticks (kein Pausieren)");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(z)), z);
@@ -426,21 +406,24 @@ test("Wenn die Glocke einen Ring wirft, dann hat sich der Zufallsstand geändert
   assert.notEqual(z.zufall, z0.zufall);
 });
 
-test("Wenn die Glocke wiederholt angreift, dann wechseln sich Ring (ruhig: 8) und Fächer (3) ab", () => {
-  let z = ohneRuhe(bossKampf());
-  const wellen = [];
-  for (let n = 0; n < 700 && wellen.length < 4; n++) {
-    const neu = Kern.tick(z, [{}]);
-    const dazu = neu.geschosse.length - z.geschosse.length;
-    if (dazu >= 3) wellen.push(dazu);
-    z = neu;
+test("Wenn die Glocke wiederholt angreift, dann kommen die Muster der Folge reihum dran (Ansturm ersetzt jeden stossAlle-ten Angriff)", () => {
+  const p = DATEN.phasen[PHASEN[0]];
+  let z = ohneRuhe(bossKampf(99999));
+  const arten = [];
+  for (let n = 0; n < 60 * 60 && arten.length < 6; n++) {
+    const alt = glocke(z);
+    z = Kern.tick(z, [{}]);
+    const neu = glocke(z);
+    if (neu.angriffe > alt.angriffe) arten.push(neu.stoss === "zielen" ? "stoss" : p.folge[(neu.folgeNr - 1) % p.folge.length].art);
   }
-  assert.deepStrictEqual(wellen, [8, 3, 8, 3]);
+  const erwartet = [];
+  for (let a = 1, f = 0; erwartet.length < 6; a++) erwartet.push(a % p.stossAlle === 0 ? "stoss" : p.folge[f++ % p.folge.length].art);
+  assert.deepStrictEqual(arten, erwartet);
 });
 
 test("Wenn der Ansturm der Glocke gegen eine Wand stößt, dann ist sie im nächsten Tick in 'erholen'", () => {
   const voll = glocke(bossKampf()).leben;
-  let z = { ...mitLeben(ohneRuhe(bossKampf()), 5), spieler: bossKampf().spieler.map((s) => ({ ...s, x: 3.5, y: 5.5 })) };
+  let z = { ...mitLeben(ohneRuhe(bossKampf()), lebenInPhase(1)), spieler: bossKampf().spieler.map((s) => ({ ...s, x: 3.5, y: 5.5 })) };
   z = { ...z, gegner: z.gegner.map((g) => ({ ...g, x: 17.5, y: 5.5, stoss: "sturm", stossTicks: 25, richtung: { x: 1, y: 0 }, abklingzeit: 50 })) };
   assert.ok(voll > 5);
   let erholt = false;
@@ -454,19 +437,19 @@ test("Wenn der Ansturm der Glocke gegen eine Wand stößt, dann ist sie im näch
   assert.ok(erholt);
 });
 
-test("Wenn die Glocke in den Alarm wechselt, dann gilt gleich die Wartezeit der Alarm-Phase", () => {
-  const typ = Kern.GEGNERTYPEN.schulglocke;
-  const z0 = mitLeben(ohneRuhe(bossKampf()), ALARM_LEBEN);
-  const z = { ...z0, gegner: z0.gegner.map((g) => ({ ...g, abklingzeit: typ.phasen.ruhig.abklingzeit, phase: "ruhig" })) };
+test("Wenn die Glocke in die nächste Phase wechselt, dann gilt gleich deren (kürzere) Wartezeit", () => {
+  const typ = DATEN;
+  const z0 = mitLeben(ohneRuhe(bossKampf()), lebenInPhase(1));
+  const z = { ...z0, gegner: z0.gegner.map((g) => ({ ...g, abklingzeit: typ.phasen[PHASEN[0]].abklingzeit, phase: PHASEN[0] })) };
   const neu = Kern.tick(z, [{}]);
-  assert.equal(glocke(neu).phase, "alarm");
-  assert.ok(glocke(neu).abklingzeit <= typ.phasen.alarm.abklingzeit, "Alarm-Wartezeit statt " + typ.phasen.ruhig.abklingzeit + ": " + glocke(neu).abklingzeit);
+  assert.equal(glocke(neu).phase, PHASEN[1]);
+  assert.ok(glocke(neu).abklingzeit <= typ.phasen[PHASEN[1]].abklingzeit, "Wartezeit der neuen Phase statt " + typ.phasen[PHASEN[0]].abklingzeit + ": " + glocke(neu).abklingzeit);
 });
 
 test("Wenn die Glocke kämpft (Raum mit Tischen), dann liegt kein Punkt ihres ganzen Quadrats (auch die Mitte) in einer festen Kachel", () => {
   const raum = bossRaum([3, 5, "S"], [16, 5, "B"], [19, 5, "X"], [10, 2, "o"], [10, 8, "o"], [13, 5, "o"], [7, 3, "o"], [14, 8, "o"], [17, 2, "o"]);
   let z = Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, raum });
-  z = mitLeben(ohneRuhe({ ...z, spieler: z.spieler.map((s) => ({ ...s, herzen: 99, herzenMax: 99 })) }), 5);
+  z = mitLeben(ohneRuhe({ ...z, spieler: z.spieler.map((s) => ({ ...s, herzen: 99999, herzenMax: 99999 })) }), lebenInPhase(1));
   let stuerme = 0;
   for (let n = 0; n < 1500; n++) {
     z = Kern.tick(z, [{ rechts: n % 300 < 150, links: n % 300 >= 150, oben: n % 200 < 100, unten: n % 200 >= 100 }]);

@@ -220,11 +220,13 @@ test("Wenn die Glocke im Koop mehr Leben hat, dann beziehen sich die Phasengrenz
   const koop = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, raum: BOSS });
   const allein = Kern.neuesSpiel(1, { phase: "spiel", raum: BOSS });
   const max = T.leben * T.koopFaktor;
-  assert.equal(glocke(Kern.tick(mitLeben(koop, max * T.alarmUnter - 1), [{}, {}])).phase, "alarm");
-  assert.equal(glocke(Kern.tick(mitLeben(koop, max * T.alarmUnter + 1), [{}, {}])).phase, "ruhig", "darüber noch ruhig, obwohl mehr als T.leben * alarmUnter");
-  assert.equal(glocke(Kern.tick(mitLeben(koop, max * T.pausenklingelUnter - 1), [{}, {}])).phase, "pausenklingel");
-  assert.equal(glocke(Kern.tick(mitLeben(allein, T.leben * T.alarmUnter - 1), [{}])).phase, "alarm");
-  assert.equal(glocke(Kern.tick(mitLeben(allein, T.leben * T.alarmUnter + 1), [{}])).phase, "ruhig");
+  const N = Object.keys(T.phasen), grenze = (k) => T.phasen[N[k]].unter; // Phasen und Grenzen aus dem Datensatz
+  for (let k = 1; k < N.length; k++) {
+    assert.equal(glocke(Kern.tick(mitLeben(koop, max * grenze(k) - 1), [{}, {}])).phase, N[k], "Koop unter der Grenze " + k);
+    assert.equal(glocke(Kern.tick(mitLeben(koop, max * grenze(k) + 1), [{}, {}])).phase, N[k - 1], "Koop darüber noch " + N[k - 1] + ", obwohl unter T.leben * Anteil");
+    assert.equal(glocke(Kern.tick(mitLeben(allein, T.leben * grenze(k) - 1), [{}])).phase, N[k], "allein unter der Grenze " + k);
+    assert.equal(glocke(Kern.tick(mitLeben(allein, T.leben * grenze(k) + 1), [{}])).phase, N[k - 1]);
+  }
 });
 
 // ===== Freischaltungen =====
