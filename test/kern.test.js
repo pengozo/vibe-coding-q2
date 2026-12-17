@@ -33,7 +33,8 @@ const ECKRAUM = [
   "#..........#",
   "############",
 ];
-const spiel = (raum) => Kern.neuesSpiel(1, { raum });
+const spiel = (raum) => Kern.neuesSpiel(1, { raum, phase: "spiel" });
+const IM_SPIEL = { phase: "spiel" }; // der Titelbildschirm ist übersprungen
 
 test("Wenn ein eigener Raum übergeben wird, dann startet die Figur in der Mitte des Feldes S", () => {
   const s = spiel(TESTRAUM).spieler[0];
@@ -42,7 +43,7 @@ test("Wenn ein eigener Raum übergeben wird, dann startet die Figur in der Mitte
 });
 
 test("Wenn kein Raum übergeben wird, dann hat die Figur im Spielraum mindestens 3 Kacheln freie Strecke nach rechts", () => {
-  const start = Kern.neuesSpiel(1, {});
+  const start = Kern.neuesSpiel(1, IM_SPIEL);
   const s = start.spieler[0];
   const ende = ticks(start, RECHTS, Math.floor(3 / s.tempo)).spieler[0];
   nahe(ende.x, s.x + Math.floor(3 / s.tempo) * s.tempo);
@@ -141,9 +142,10 @@ test("Wenn das Tempo größer als eine Kachel ist, dann springt die Figur trotzd
 
 test("Wenn zufällig lange herumgelaufen wird, dann ragt die Figur nie in eine Wand oder ein Hindernis", () => {
   const raum = Kern.neuesSpiel(1, {}).raum.kacheln;
+  const ohneGegner = raum.map((zeile) => zeile.replace(/v/g, ".")); // hier geht es nur um Wände, nicht um Gegner
   const tasten = ["oben", "unten", "links", "rechts"];
   for (let seed = 1; seed <= 5; seed++) {
-    let z = Kern.neuesSpiel(seed, {});
+    let z = Kern.neuesSpiel(seed, { raum: ohneGegner, phase: "spiel" });
     let zahl = seed; // eigener kleiner Zufall nur für den Test
     for (let t = 0; t < 2000; t++) {
       zahl = (zahl * 1103515245 + 12345) % 2147483648;
@@ -166,13 +168,13 @@ test("Wenn zufällig lange herumgelaufen wird, dann ragt die Figur nie in eine W
 
 test("Wenn zwei Spiele mit demselben Seed dieselben Eingaben bekommen, dann sind die Zustände gleich", () => {
   const folge = [[{ rechts: true }], [{ oben: true, rechts: true }], [{ links: true }], [], [{ unten: true }]];
-  const lauf = (seed) => folge.reduce((z, e) => Kern.tick(z, e), Kern.neuesSpiel(seed, {}));
+  const lauf = (seed) => folge.reduce((z, e) => Kern.tick(z, e), Kern.neuesSpiel(seed, IM_SPIEL));
   assert.deepStrictEqual(lauf(42), lauf(42));
   assert.notDeepStrictEqual(Kern.neuesSpiel(42, {}), Kern.neuesSpiel(43, {}), "anderer Seed, anderer Zufallsstand");
 });
 
 test("Wenn der Zustand per JSON gespeichert und geladen wird, dann ist er unverändert", () => {
-  const zustand = ticks(Kern.neuesSpiel(7, {}), [{ rechts: true, unten: true }], 25);
+  const zustand = ticks(Kern.neuesSpiel(7, IM_SPIEL), [{ rechts: true, unten: true }], 25);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(zustand)), zustand);
 });
 
@@ -523,4 +525,353 @@ test("Wenn eine gemischte Folge aus Laufen, Werfen, Schlagen und Pause zweimal l
   const a = lauf();
   assert.deepStrictEqual(a, lauf());
   assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
+});
+
+// ---- Erster Gegner: Verfolger (#5) ----
+// 'v' = Vokabelheft (Boden darunter). Start (2.5, 2.5), Vokabelheft (10.5, 2.5).
+const GEGNERRAUM = [
+  "############",
+  "#..........#",
+  "#.S.......v#",
+  "#..........#",
+  "############",
+];
+const BESTAETIGEN = [{ bestaetigen: true }];
+
+test("Wenn ein Spiel ohne Option phase beginnt, dann zeigt es den Titelbildschirm", () => {
+  assert.equal(Kern.neuesSpiel(1, { raum: GEGNERRAUM }).phase, "titel");
+});
+
+test("Wenn im Titelbildschirm gelaufen und geschlagen wird, dann ändert sich nichts", () => {
+  const titel = Kern.neuesSpiel(1, { raum: GEGNERRAUM });
+  const ende = ticks(titel, [{ rechts: true, schlagen: true, ziel: { x: 8.5, y: 2.5 } }], 5);
+  assert.deepStrictEqual(ende.spieler, titel.spieler);
+  assert.equal(ende.phase, "titel");
+});
+
+test("Wenn im Titelbildschirm bestätigt wird, dann beginnt das Spiel und die Figur läuft erst danach", () => {
+  const titel = Kern.neuesSpiel(1, { raum: GEGNERRAUM });
+  const los = Kern.tick(titel, BESTAETIGEN);
+  assert.equal(los.phase, "spiel");
+  assert.equal(los.spieler[0].x, titel.spieler[0].x, "in diesem Tick wird noch nicht gelaufen");
+  const s = los.spieler[0];
+  nahe(Kern.tick(los, RECHTS).spieler[0].x, s.x + s.tempo);
+});
+
+test("Wenn im Titelbildschirm ein Klick (werfen) kommt, dann beginnt das Spiel ohne Wurf", () => {
+  const los = Kern.tick(Kern.neuesSpiel(1, { raum: GEGNERRAUM }), [{ werfen: true, ziel: { x: 8.5, y: 2.5 } }]);
+  assert.equal(los.phase, "spiel");
+  assert.equal(los.geschosse.length, 0);
+});
+
+const imGegnerraum = () => Kern.neuesSpiel(1, { raum: GEGNERRAUM, phase: "spiel" });
+
+test("Wenn der Raum ein v enthält, dann steht dort ein Vokabelheft mit 3 Leben", () => {
+  const z = imGegnerraum();
+  assert.deepStrictEqual(z.gegner, [{ id: 0, typ: "vokabelheft", x: 10.5, y: 2.5, leben: 3, blinken: 0 }]);
+  assert.equal(z.naechsteId, 1);
+});
+
+test("Wenn die Figur neu startet, dann hat sie 3 von 3 Herzen und ist nicht unverwundbar", () => {
+  const s = imGegnerraum().spieler[0];
+  assert.equal(s.herzen, 3);
+  assert.equal(s.herzenMax, 3);
+  assert.equal(s.unverwundbar, 0);
+});
+
+test("Wenn der Raum kein v enthält, dann gibt es keine Gegner", () => {
+  assert.deepStrictEqual(spiel(TESTRAUM).gegner, []);
+});
+
+// ---- Verfolger läuft zur Figur ----
+// Gegner werden im Test direkt hingestellt; die Figur steht still bei (2.5, 2.5).
+function mitGegner(x, y) {
+  const z = imGegnerraum();
+  z.gegner[0].x = x;
+  z.gegner[0].y = y;
+  return z;
+}
+
+test("Wenn die Figur links vom Vokabelheft steht, dann läuft es pro Tick 0.035 nach links", () => {
+  const g = Kern.tick(mitGegner(8.5, 2.5), []).gegner[0];
+  nahe(g.x, 8.5 - 0.035);
+  nahe(g.y, 2.5);
+});
+
+test("Wenn die Figur rechts vom Vokabelheft steht, dann läuft es nach rechts", () => {
+  const z = mitGegner(1.5, 2.5);
+  z.spieler[0].x = 6.5;
+  nahe(Kern.tick(z, []).gegner[0].x, 1.5 + 0.035);
+});
+
+test("Wenn die Figur schräg liegt, dann läuft das Vokabelheft schräg und die Strecke pro Tick ist genau 0.035", () => {
+  const g = Kern.tick(mitGegner(5.5, 3.5), []).gegner[0]; // Figur liegt (-3, -1) entfernt
+  nahe(Math.hypot(g.x - 5.5, g.y - 3.5), 0.035);
+  assert.ok(g.x < 5.5 && g.y < 3.5);
+  nahe((5.5 - g.x) / (3.5 - g.y), 3, 1e-6); // Richtung 3 : 1
+});
+
+test("Wenn zwischen Vokabelheft und Figur ein Tisch steht, dann bleibt es bündig davor hängen und ragt nicht hinein", () => {
+  const z = spiel(["##########", "#........#", "#.S...o.v#", "#........#", "##########"]);
+  // Tisch = Kachel (6, 2), reicht von x = 6 bis 7; das Vokabelheft startet rechts davon bei 8.5
+  const ende = ticks(z, [], 100).gegner[0];
+  nahe(ende.x, 7 + 0.3); // Kachelkante + Radius
+  nahe(ende.y, 2.5);
+});
+
+test("Wenn das Vokabelheft schräg an einer Wand entlangläuft, dann gleitet es weiter und ragt nie in die Wand", () => {
+  const z = mitGegner(10.5, 1.4); // Wand oben endet bei y = 1; Figur liegt links unten
+  const nachher = ticks(z, [], 50).gegner[0];
+  assert.ok(nachher.y >= 1 + 0.3 - 1e-9, `y = ${nachher.y}`);
+  assert.ok(nachher.x < 10.5, "läuft trotzdem Richtung Figur");
+});
+
+test("Wenn sich Tempo und Leben des Typs ändern, dann folgt das Verhalten dem Datensatz", () => {
+  const typ = Kern.GEGNERTYPEN.vokabelheft;
+  const alt = { tempo: typ.tempo, leben: typ.leben };
+  try {
+    typ.tempo = 0.1;
+    typ.leben = 5;
+    nahe(Kern.tick(mitGegner(8.5, 2.5), []).gegner[0].x, 8.4);
+    assert.equal(Kern.neuesSpiel(1, { raum: GEGNERRAUM }).gegner[0].leben, 5);
+  } finally {
+    Object.assign(typ, alt);
+  }
+});
+
+// ---- Treffer durch Wurf ----
+const WURF_NACH_RECHTS = [{ werfen: true, ziel: { x: 11.5, y: 2.5 } }];
+
+test("Wenn ein Geschoss das Vokabelheft berührt, dann verliert es 1 Leben, blinkt 10 Ticks und das Geschoss verschwindet", () => {
+  const z = imGegnerraum();
+  z.gegner[0].x = 4.5; // Figur (2.5, 2.5); das Geschoss erreicht das Heft nach wenigen Ticks
+  const ende = ticks(z, WURF_NACH_RECHTS, 8);
+  assert.equal(ende.gegner[0].leben, 2);
+  assert.equal(ende.geschosse.length, 0);
+  assert.ok(ende.gegner[0].blinken > 0, "blinkt");
+});
+
+test("Wenn das Geschoss trifft, dann blinkt das Vokabelheft genau im Treffertick 10 und zählt danach herunter", () => {
+  const z = imGegnerraum();
+  z.gegner[0].x = 4.5;
+  let t = z;
+  let treffer = null;
+  for (let n = 1; n <= 40 && treffer === null; n++) {
+    t = Kern.tick(t, n === 1 ? WURF_NACH_RECHTS : [{}]);
+    if (t.gegner[0].leben < 3) treffer = n;
+  }
+  assert.ok(treffer, "Treffer gefunden");
+  assert.equal(t.gegner[0].blinken, 10);
+  assert.equal(Kern.tick(t, [{}]).gegner[0].blinken, 9);
+  assert.equal(ticks(t, [{}], 20).gegner[0].blinken, 0);
+});
+
+test("Wenn das Geschoss an einem Gegner vorbeifliegt, dann passiert diesem nichts", () => {
+  const z = imGegnerraum();
+  z.gegner[0].x = 4.5;
+  z.gegner[0].y = 1.5; // eine Kachel über der Flugbahn, mehr als beide Radien zusammen
+  const ende = ticks(z, WURF_NACH_RECHTS, 4);
+  assert.equal(ende.gegner[0].leben, 3);
+  assert.equal(ende.gegner[0].blinken, 0);
+});
+
+test("Wenn ein Geschoss das letzte Leben nimmt, dann verschwindet das Vokabelheft", () => {
+  const z = imGegnerraum();
+  z.gegner[0].x = 4.5;
+  z.gegner[0].leben = 1;
+  const ende = ticks(z, WURF_NACH_RECHTS, 8);
+  assert.deepStrictEqual(ende.gegner, []);
+});
+
+test("Wenn drei Geschosse nacheinander treffen, dann ist das Vokabelheft mit 3 Leben weg, vorher nicht", () => {
+  let z = imGegnerraum();
+  z.gegner[0].x = 7.5;
+  const leben = [];
+  for (let n = 0; n < 80; n++) {
+    z = Kern.tick(z, WURF_NACH_RECHTS);
+    leben.push(z.gegner.length ? z.gegner[0].leben : 0);
+  }
+  assert.ok(leben.includes(2) && leben.includes(1), "erst 2, dann 1 Leben");
+  assert.equal(leben[leben.length - 1], 0);
+  assert.equal(z.gegner.length, 0);
+});
+
+// ---- Treffer durch Schlag ----
+const SCHLAG_NACH_RECHTS = [{ schlagen: true, ziel: { x: 8.5, y: 2.5 } }];
+
+test("Wenn der Schlag das Vokabelheft trifft, dann verliert es 2 Leben und blinkt", () => {
+  const z = mitGegner(3.4, 2.5); // der Trefferbereich liegt bei (3.2, 2.5) mit Radius 0.5
+  const g = Kern.tick(z, SCHLAG_NACH_RECHTS).gegner[0];
+  assert.equal(g.leben, 1);
+  assert.equal(g.blinken, 10);
+});
+
+test("Wenn der Schlag das Vokabelheft nicht berührt, dann bleibt es unverletzt", () => {
+  const g = Kern.tick(mitGegner(6.5, 2.5), SCHLAG_NACH_RECHTS).gegner[0];
+  assert.equal(g.leben, 3);
+});
+
+test("Wenn derselbe Schlag acht Ticks lang das Vokabelheft berührt, dann trifft er es nur einmal", () => {
+  const ende = ticks(mitGegner(3.4, 2.5), SCHLAG_NACH_RECHTS, 8);
+  assert.equal(ende.gegner[0].leben, 1);
+});
+
+test("Wenn nach der Abklingzeit erneut geschlagen wird, dann trifft der neue Schlag wieder", () => {
+  const z = mitGegner(3.4, 2.5);
+  z.gegner[0].leben = 5;
+  const ende = ticks(z, SCHLAG_NACH_RECHTS, 31); // Schläge in Tick 1 und 31
+  assert.equal(ende.gegner[0].leben, 1);
+});
+
+test("Wenn der Schlag das letzte Leben nimmt, dann verschwindet das Vokabelheft", () => {
+  const z = mitGegner(3.4, 2.5);
+  z.gegner[0].leben = 2;
+  assert.deepStrictEqual(Kern.tick(z, SCHLAG_NACH_RECHTS).gegner, []);
+});
+
+// Tisch bei Kachel (4, 2) = x 4 bis 5, y 2 bis 3. Figur links neben dem Tisch, Vokabelheft schräg über seiner Ecke.
+const TISCHRAUM = ["##########", "#........#", "#...o....#", "#........#", "#S......v#", "##########"];
+const TISCHRAUM_LEER = TISCHRAUM.map((zeile) => zeile.replace("o", "."));
+const SCHLAG_SCHRAEG = [{ schlagen: true, ziel: { x: 4.5, y: 1.7 } }];
+function ueberDerTischecke(raum) {
+  const z = spiel(raum);
+  z.spieler[0].x = 3.7;
+  z.spieler[0].y = 2.5;
+  z.gegner[0].x = 4.5;
+  z.gegner[0].y = 1.7;
+  return z;
+}
+
+test("Wenn kein Tisch dazwischen liegt, dann trifft der Schlag das Vokabelheft schräg über der Figur", () => {
+  assert.equal(Kern.tick(ueberDerTischecke(TISCHRAUM_LEER), SCHLAG_SCHRAEG).gegner[0].leben, 1);
+});
+
+test("Wenn ein Tisch zwischen Figur und Vokabelheft liegt, dann trifft der Schlag nicht durch den Tisch", () => {
+  const z = ueberDerTischecke(TISCHRAUM);
+  const s = Kern.tick(z, SCHLAG_SCHRAEG);
+  assert.ok(s.spieler[0].schlag, "der Schlag findet statt");
+  assert.equal(s.gegner[0].leben, 3);
+  assert.equal(s.gegner[0].blinken, 0);
+});
+
+// ---- Berührung kostet Herzen ----
+test("Wenn das Vokabelheft die Figur berührt, dann verliert sie 1 Herz und ist 60 Ticks unverwundbar", () => {
+  const s = Kern.tick(mitGegner(2.9, 2.5), []).spieler[0]; // Abstand 0.4 < 0.3 + 0.3
+  assert.equal(s.herzen, 2);
+  assert.equal(s.unverwundbar, 60);
+});
+
+test("Wenn das Vokabelheft noch nicht berührt, dann bleiben alle Herzen", () => {
+  const s = Kern.tick(mitGegner(3.2, 2.5), []).spieler[0]; // Abstand 0.7, nach seinem Schritt 0.665
+  assert.equal(s.herzen, 3);
+  assert.equal(s.unverwundbar, 0);
+});
+
+test("Wenn die Figur unverwundbar ist, dann verliert sie bei weiterer Berührung kein Herz, danach wieder", () => {
+  let z = Kern.tick(mitGegner(2.9, 2.5), []); // Tick 1: Treffer, unverwundbar = 60
+  const herzen = [z.spieler[0].herzen];
+  for (let n = 2; n <= 61; n++) {
+    z = Kern.tick(z, []);
+    herzen.push(z.spieler[0].herzen);
+  }
+  assert.deepStrictEqual(herzen.slice(0, 60), new Array(60).fill(2), "Tick 1 bis 60: ein Herz weniger, sonst nichts");
+  assert.equal(herzen[60], 1, "Tick 61: unverwundbar ist abgelaufen, das nächste Herz geht verloren");
+  assert.equal(z.spieler[0].unverwundbar, 60);
+});
+
+test("Wenn die Figur nach dem Treffer wegläuft, dann zählt unverwundbar pro Tick um 1 herunter bis 0 und kein weiteres Herz geht verloren", () => {
+  const weit = spiel(["############################", "#v.S.......................#", "############################"]);
+  weit.gegner[0].x = 3.1; // Abstand 0.4 zur Figur bei (3.5, 1.5)
+  weit.gegner[0].y = 1.5;
+  let z = Kern.tick(weit, []);
+  z = Kern.tick(z, RECHTS);
+  assert.equal(z.spieler[0].unverwundbar, 59);
+  z = ticks(z, RECHTS, 25); // die Figur ist schneller als das Vokabelheft (0.08 gegen 0.035)
+  assert.equal(z.spieler[0].unverwundbar, 34);
+  z = ticks(z, RECHTS, 34);
+  assert.equal(z.spieler[0].unverwundbar, 0);
+  assert.equal(z.spieler[0].herzen, 2);
+});
+
+// ---- Run vorbei und neuer Versuch ----
+function letztesHerz() {
+  const z = mitGegner(2.9, 2.5);
+  z.spieler[0].herzen = 1;
+  return Kern.tick(z, []); // Berührung nimmt das letzte Herz
+}
+
+test("Wenn das letzte Herz verloren geht, dann ist die Phase \"vorbei\" und es gibt 0 Herzen", () => {
+  const z = letztesHerz();
+  assert.equal(z.spieler[0].herzen, 0);
+  assert.equal(z.phase, "vorbei");
+});
+
+test("Wenn der Run vorbei ist und keine Bestätigung kommt, dann ändert sich nichts", () => {
+  const z = letztesHerz();
+  assert.deepStrictEqual(ticks(z, [{ rechts: true, schlagen: true, ziel: { x: 5.5, y: 2.5 } }], 10), z);
+});
+
+test("Wenn nach dem Run bestätigt wird, dann beginnt sofort ein neuer Run mit vollen Herzen, Startposition und allen Gegnern", () => {
+  const z = Kern.tick(letztesHerz(), BESTAETIGEN);
+  const neu = imGegnerraum();
+  assert.equal(z.phase, "spiel");
+  assert.equal(z.spieler[0].herzen, 3);
+  assert.equal(z.spieler[0].unverwundbar, 0);
+  assert.equal(z.spieler[0].x, 2.5);
+  assert.deepStrictEqual(z.gegner, neu.gegner);
+  assert.deepStrictEqual(z.geschosse, []);
+  assert.equal(z.tick, 0);
+  assert.deepStrictEqual(z.raum, neu.raum);
+});
+
+test("Wenn der neue Run beginnt, dann ist der Zufall weitergedreht, aber bei gleichem Verlauf immer gleich", () => {
+  const a = Kern.tick(letztesHerz(), BESTAETIGEN);
+  const b = Kern.tick(letztesHerz(), BESTAETIGEN);
+  assert.notEqual(a.zufall, letztesHerz().zufall);
+  assert.equal(a.zufall, b.zufall);
+});
+
+test("Wenn der Run vorbei ist und ein Klick (werfen) kommt, dann beginnt ebenfalls ein neuer Run", () => {
+  const z = Kern.tick(letztesHerz(), [{ werfen: true, ziel: { x: 5.5, y: 2.5 } }]);
+  assert.equal(z.phase, "spiel");
+  assert.equal(z.spieler[0].herzen, 3);
+});
+
+test("Wenn bestätigt wird, solange gespielt wird, dann ändert das nichts am Spiel", () => {
+  const z = mitGegner(8.5, 2.5);
+  assert.deepStrictEqual(Kern.tick(z, BESTAETIGEN), Kern.tick(z, []));
+});
+
+// ---- Zusammenspiel ----
+test("Wenn eine lange Folge mit Gegnern, Treffern, Run-Ende und Neustart zweimal läuft, dann sind die Zustände gleich, JSON-fähig, und alte Zustände bleiben unverändert", () => {
+  // Erst 100 Ticks werfen und schlagen (es gibt Treffer), dann nur noch stehen, pausieren und bestätigen.
+  const aktiv = [{ werfen: true, schlagen: true, ziel: { x: 12.5, y: 6.5 } }];
+  const passiv = [[{}], [{}], [{}], ESC, ESC, [{}], BESTAETIGEN];
+  const eingabe = (i) => (i < 100 ? aktiv : passiv[i % passiv.length]);
+  const lauf = (log) => {
+    let z = Kern.neuesSpiel(5, {});
+    for (let i = 0; i < 1500; i++) {
+      const kopie = JSON.stringify(z);
+      const neu = Kern.tick(z, eingabe(i));
+      assert.equal(JSON.stringify(z), kopie, `Tick ${i} hat den alten Zustand verändert`);
+      if (log && neu.phase !== z.phase) log.push(neu.phase);
+      z = neu;
+    }
+    return z;
+  };
+  const phasen = [];
+  const a = lauf(phasen);
+  assert.deepStrictEqual(a, lauf());
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), a);
+  assert.ok(phasen.includes("vorbei"), "der Run endet irgendwann: " + phasen.join(","));
+  assert.ok(phasen.filter((p) => p === "spiel").length >= 2, "und beginnt neu");
+});
+
+test("Wenn kein Raum übergeben wird, dann stehen im Spielraum 2 bis 3 Vokabelhefte mit mindestens 5 Kacheln Abstand zum Start", () => {
+  const z = Kern.neuesSpiel(1, IM_SPIEL);
+  assert.ok(z.gegner.length >= 2 && z.gegner.length <= 3, `Anzahl: ${z.gegner.length}`);
+  for (const g of z.gegner) {
+    assert.ok(Math.hypot(g.x - z.spieler[0].x, g.y - z.spieler[0].y) >= 5, `Gegner ${g.id} bei (${g.x}, ${g.y})`);
+    assert.equal(z.raum.kacheln[Math.floor(g.y)][Math.floor(g.x)], "v");
+  }
 });

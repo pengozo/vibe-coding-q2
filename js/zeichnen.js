@@ -21,6 +21,7 @@ const Zeichnen = {
 
   // Merker der Zeichen-Schicht (nicht im Kern): Richtung und Laufweg je Figur
   merker: [],
+  merkerGegner: {}, // dasselbe für Gegner (nach id)
 
   // Farben (Schul-Look): Linoleumboden, helle Wände, Holztische
   farben: {
@@ -54,6 +55,7 @@ const Zeichnen = {
   zeichne(ctx, zustand, dpr) {
     const { raum, spieler } = zustand;
     const geschosse = zustand.geschosse || [];
+    const gegner = zustand.gegner || [];
     const g = this.groesse(raum);
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
     ctx.imageSmoothingEnabled = false; // Pixel-Art scharf lassen
@@ -69,6 +71,7 @@ const Zeichnen = {
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
       .map((s, nr) => ({ y: s.y, zeichne: () => this.figur(ctx, s, nr) }))
+      .concat(gegner.map((e) => ({ y: e.y, zeichne: () => this.gegner(ctx, e) })))
       .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
@@ -87,7 +90,8 @@ const Zeichnen = {
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
-    this.zeichnePause(ctx, zustand); // in der Pause: Abdunklung und Schrift darüber
+    this.herzen(ctx, spieler[0]);
+    this.zeichneMeldung(ctx, zustand); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
   },
 
   // Bildschirm-Koordinate der Bodenfläche einer Kachel (oben links).
@@ -224,6 +228,13 @@ const Zeichnen = {
 
   // Figur: Schatten am Boden (Fußpunkt = x/y), Bild bzw. Körper und Kopf darüber.
   figur(ctx, s, nr) {
+    ctx.save();
+    if (s.unverwundbar > 0 && Math.floor(s.unverwundbar / 4) % 2 === 0) ctx.globalAlpha = 0.35; // blinkt nach einem Treffer
+    this.figurZeichnen(ctx, s, nr);
+    ctx.restore();
+  },
+
+  figurZeichnen(ctx, s, nr) {
     const bildName = "spieler-" + (nr % 2 + 1) + "-" + this.laufbild(s, nr || 0);
     const f = this.farben;
     const p = this.bildschirm(s.x, s.y);
@@ -254,18 +265,70 @@ const Zeichnen = {
     ctx.stroke();
   },
 
-  // Pause: das Bild halbtransparent abdunkeln und groß „Pause“ mittig schreiben.
-  zeichnePause(ctx, zustand) {
-    if (zustand.phase !== "pause") return;
+  // Gegner: Schatten am Boden, Bild mit zwei Laufbildern im Wechsel (sonst eine Form in der Farbe des Typs).
+  // Nach einem Treffer blinkt er: jedes zweite Bild als weiße Fläche.
+  gegner(ctx, e) {
+    const typ = Kern.GEGNERTYPEN[e.typ];
+    const m = this.merkerGegner[e.id] || (this.merkerGegner[e.id] = { x: e.x, y: e.y, weg: 0 });
+    m.weg += Math.hypot(e.x - m.x, e.y - m.y);
+    m.x = e.x;
+    m.y = e.y;
+    const bildName = typ.bild.split("/")[1] + (Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : "");
+    const p = this.bildschirm(e.x, e.y);
+    const rx = typ.radius * this.KACHEL_B;
+    const ry = typ.radius * this.KACHEL_H;
+    ctx.fillStyle = this.farben.schatten;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx * 1.1, ry * 1.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    if (e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0) ctx.filter = "brightness(0) invert(1)"; // weiß
+    const gr = 32 * this.SKALIERUNG;
+    if (!this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) {
+      ctx.fillStyle = typ.farbe;
+      ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
+    }
+    ctx.restore();
+  },
+
+  // Herzen oben links: volle Herzen, dahinter leere bis zum Höchstwert.
+  herzen(ctx, s) {
+    if (!s || s.herzenMax === undefined) return;
+    for (let k = 0; k < s.herzenMax; k++) {
+      const name = k < s.herzen ? "herz" : "herz-leer";
+      const x = 8 + k * (16 * this.SKALIERUNG + 4);
+      if (this.bild(ctx, name, x, 8)) continue;
+      ctx.fillStyle = k < s.herzen ? "#d9344a" : "#4a3a52";
+      ctx.beginPath();
+      ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  },
+
+  // Meldung über dem Spiel: das Bild halbtransparent abdunkeln und Text mittig schreiben.
+  // Phase titel: Titel, Untertitel, Hinweis; pause: "Pause"; vorbei: "Run vorbei" und Hinweis.
+  zeichneMeldung(ctx, zustand) {
+    const zeilen = {
+      titel: [["Schulschluss!", 64], ["Flucht aus der Schule", 28], ["Klicken oder Enter zum Starten", 22]],
+      pause: [["Pause", 48]],
+      vorbei: [["Run vorbei", 56], ["Klicken oder Enter: neuer Versuch", 24]],
+    }[zustand.phase];
+    if (!zeilen) return;
     const g = this.groesse(zustand.raum);
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.5)";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 48px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Pause", g.breite / 2, g.hoehe / 2);
+    const gesamt = zeilen.reduce((summe, z) => summe + z[1] * 1.6, 0);
+    let y = g.hoehe / 2 - gesamt / 2;
+    for (const [text, groesse] of zeilen) {
+      y += groesse * 0.8;
+      ctx.font = "bold " + groesse + "px sans-serif";
+      ctx.fillText(text, g.breite / 2, y);
+      y += groesse * 0.8;
+    }
     ctx.restore();
   },
 };
