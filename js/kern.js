@@ -3,7 +3,7 @@
 // Alles steckt in einer Funktion, damit Hilfsnamen im Browser nicht global werden.
 const Kern = (function () {
   // Der Raum im Spiel: '#' = Wand, 'o' = Hindernis (Tisch), '.' = Boden, 'S' = Startfeld (Boden),
-  // 'v' = Vokabelheft (Gegner, Boden darunter), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed)
+  // 'v' = Vokabelheft (Gegner, Boden darunter), 'k' = Kopierer, 'w' = Kolben, 'a' = Spitzer (Gegner), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed)
   const SPIELRAUM = [
     "####################",
     "#..................#",
@@ -19,13 +19,41 @@ const Kern = (function () {
     "####################",
   ];
 
+  // Zweiter Raum zum Ausprobieren der Gegnermuster (Browser: index.html#muster): je ein Gegner jedes Musters.
+  const MUSTERRAUM = [
+    "####################",
+    "#..................#",
+    "#....o.........o...#",
+    "#.....k............#",
+    "#......oo......w...#",
+    "#..................#",
+    "#..S....o....v.....#",
+    "#..................#",
+    "#..........oo......#",
+    "#.............a....#",
+    "#..................#",
+    "####################",
+  ];
+
   // Gegnertypen: ein neuer Gegner ist ein neuer Eintrag hier (Muster: siehe MUSTER weiter unten).
   const GEGNERTYPEN = {
     vokabelheft: { name: "Vokabelheft", muster: "verfolger", leben: 3, tempo: 0.035, radius: 0.3,
-                   schaden: 1, farbe: "#c0392b", bild: "gegner/vokabelheft" },
+                   schaden: 1, farbe: "#c0392b", bild: "gegner/vokabelheft", erfahrung: 1 },
+    // Fernkämpfer: hält Abstand (abstand), wirft bei freier Sicht bis reichweite alle abklingzeit Ticks Geschosse.
+    kopierer: { name: "Kopierer", muster: "fernkaempfer", leben: 2, tempo: 0.03, radius: 0.3,
+                schaden: 1, farbe: "#7f8c9a", bild: "gegner/kopierer", erfahrung: 2,
+                abstand: 3, reichweite: 6, abklingzeit: 100, geschossTempo: 0.1, geschossRadius: 0.12 },
+    // Wanderer: läuft zufällig; wechselt die Richtung nach richtungsdauer + (0 bis richtungsspanne) Ticks oder an der Wand.
+    kolben: { name: "Kolben", muster: "wanderer", leben: 2, tempo: 0.03, radius: 0.3,
+              schaden: 1, farbe: "#2e9e6b", bild: "gegner/kolben", erfahrung: 1,
+              richtungsdauer: 40, richtungsspanne: 60 },
+    // Ansturm: wartet, zielt vorlauf Ticks (sichtbar), stürmt mit ansturmTempo höchstens ansturmDauer Ticks, erholt sich erholung Ticks.
+    spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
+               schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
+               reichweite: 7, vorlauf: 45, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
-  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft" };
+  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer" };
 
   // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
   // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden).
@@ -238,12 +266,15 @@ const Kern = (function () {
   }
 
   // Geschosse bewegen sich um (vx, vy); berührt eines eine feste Kachel, verschwindet es.
-  // Berührt es einen Gegner, verschwindet es auch und der Gegner wird getroffen.
+  // Spieler-Geschosse (ohne Feld "von" oder von: "spieler") treffen nur Gegner, Gegner-Geschosse (von: "gegner")
+  // nur lebende Figuren: Ist die Figur nicht unverwundbar, verliert sie schaden Herzen und wird unverwundbar.
+  // Ein Treffer verbraucht das Geschoss.
   // In Schritten von höchstens einem Radius, damit auch dünne Hindernisse nicht übersprungen werden.
-  // Liefert { geschosse, gegner }.
-  function bewegeGeschosse(raum, geschosse, gegner) {
+  // Liefert { geschosse, gegner, spieler }.
+  function bewegeGeschosse(raum, geschosse, gegner, spieler) {
     const uebrig = [];
     gegner = gegner.slice();
+    spieler = (spieler || []).slice();
     for (const g of geschosse) {
       const schritte = Math.max(1, Math.ceil(Math.max(Math.abs(g.vx), Math.abs(g.vy)) / g.radius));
       let x = g.x;
@@ -253,6 +284,17 @@ const Kern = (function () {
         x += g.vx / schritte;
         y += g.vy / schritte;
         weg = stoesstAn(raum, x, y, g.radius);
+        if (g.von === "gegner") {
+          for (let k = 0; k < spieler.length && !weg; k++) {
+            if (!lebt(spieler[k]) || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue;
+            // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
+            if (spieler[k].unverwundbar <= 1) {
+              spieler[k] = { ...spieler[k], herzen: Math.max(0, spieler[k].herzen - g.schaden), unverwundbar: UNVERWUNDBAR_DAUER };
+            }
+            weg = true;
+          }
+          continue;
+        }
         for (let k = 0; k < gegner.length && !weg; k++) {
           const typ = GEGNERTYPEN[gegner[k].typ];
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
@@ -265,7 +307,7 @@ const Kern = (function () {
       }
       if (!weg) uebrig.push({ ...g, x, y });
     }
-    return { geschosse: uebrig, gegner };
+    return { geschosse: uebrig, gegner, spieler };
   }
 
   // Liegt zwischen den Punkten a und b keine feste Kachel?
@@ -496,8 +538,119 @@ const Kern = (function () {
     if (!weg) return { x: g.x, y: g.y };
     return geheAuf(raum, g, typ, { x: weg.i + 0.5, y: weg.j + 0.5 }, typ.tempo);
   }
+  // Die nächste lebende Figur (oder null).
+  function naechsteFigur(g, spieler) {
+    let ziel = null;
+    for (const s of spieler.filter(lebt)) {
+      if (!ziel || Math.hypot(s.x - g.x, s.y - g.y) < Math.hypot(ziel.x - g.x, ziel.y - g.y)) ziel = s;
+    }
+    return ziel;
+  }
+
+  // Muster "fernkaempfer": Ist die Figur näher als typ.abstand, weicht er zurück; ist sie weiter weg als
+  // typ.reichweite oder ohne freie Sicht, nähert er sich (wie der Verfolger); dazwischen steht er und wirft.
+  // Ist die Abklingzeit abgelaufen und die Sicht frei (und nah genug), entsteht ein Geschoss auf die Figur.
+  // Rückgabe: Position, neue Felder (abklingzeit) und die neuen Geschosse.
+  function fernkaempfer(raum, g, typ, spieler) {
+    const ziel = naechsteFigur(g, spieler);
+    const abklingzeit = Math.max(0, (g.abklingzeit || 0) - 1);
+    if (!ziel) return { x: g.x, y: g.y, abklingzeit };
+    const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
+    const sicht = freieSicht(raum, g, ziel);
+    let pos = { x: g.x, y: g.y };
+    if (abstand < typ.abstand) {
+      pos = geheAuf(raum, g, typ, { x: g.x + (g.x - ziel.x), y: g.y + (g.y - ziel.y) }, typ.tempo);
+    } else if (abstand > typ.reichweite || !sicht) {
+      pos = verfolger(raum, g, typ, spieler);
+    }
+    if (abklingzeit > 0 || !sicht || abstand > typ.reichweite || abstand === 0) return { ...pos, abklingzeit };
+    const geschoss = {
+      x: g.x, y: g.y,
+      vx: ((ziel.x - g.x) / abstand) * typ.geschossTempo,
+      vy: ((ziel.y - g.y) / abstand) * typ.geschossTempo,
+      radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner",
+    };
+    return { ...pos, abklingzeit: typ.abklingzeit, geschosse: [geschoss] };
+  }
+
+  // Acht Richtungen (Länge 1) für Wanderer.
+  const ACHT_RICHTUNGEN = [[1, 0], [Math.SQRT1_2, Math.SQRT1_2], [0, 1], [-Math.SQRT1_2, Math.SQRT1_2],
+                           [-1, 0], [-Math.SQRT1_2, -Math.SQRT1_2], [0, -1], [Math.SQRT1_2, -Math.SQRT1_2]];
+
+  // Ein Schritt in Richtung r (Länge 1) mit dem Tempo des Typs; kommt er höchstens halb so weit wie gewollt, "stößt er an".
+  function schrittInRichtung(raum, g, typ, r, tempo) {
+    const pos = geheAuf(raum, g, typ, { x: g.x + r.x, y: g.y + r.y }, tempo);
+    return { pos, kommtVoran: Math.hypot(pos.x - g.x, pos.y - g.y) > tempo * 0.5 };
+  }
+
+  // Muster "wanderer": läuft geradeaus in eine der acht Richtungen. Die Richtung wechselt, wenn seine Zeit
+  // (richtungsdauer + 0 bis richtungsspanne Ticks) abläuft oder er an eine Wand stößt; die neue Richtung ist
+  // zufällig (aus ctx.zufall), aber nie die alte und nie eine, in die er gleich wieder anstößt.
+  function wanderer(raum, g, typ, spieler, ctx) {
+    let zufall = ctx.zufall;
+    let richtung = g.richtung;
+    let richtungTicks = (g.richtungTicks || 0) - 1;
+    const waehle = () => {
+      const a = zufallszahl(zufall);
+      const b = zufallszahl(a.stand);
+      zufall = b.stand;
+      richtungTicks = typ.richtungsdauer + Math.floor(b.wert * (typ.richtungsspanne + 1));
+      const start = Math.floor(a.wert * ACHT_RICHTUNGEN.length);
+      for (let n = 0; n < ACHT_RICHTUNGEN.length; n++) {
+        const [x, y] = ACHT_RICHTUNGEN[(start + n) % ACHT_RICHTUNGEN.length];
+        if (richtung && Math.abs(richtung.x - x) + Math.abs(richtung.y - y) < 1e-9) continue;
+        if (schrittInRichtung(raum, g, typ, { x, y }, typ.tempo).kommtVoran) { richtung = { x, y }; return; }
+      }
+      richtung = { x: 0, y: 0 }; // eingesperrt: bleibt stehen und versucht es beim nächsten Tick wieder
+      richtungTicks = 0;
+    };
+    if (!richtung || richtungTicks <= 0) waehle();
+    let schritt = schrittInRichtung(raum, g, typ, richtung, typ.tempo);
+    if (!schritt.kommtVoran && (richtung.x !== 0 || richtung.y !== 0)) { // Wand: neue Richtung, gleich weiterlaufen
+      waehle();
+      schritt = schrittInRichtung(raum, g, typ, richtung, typ.tempo);
+    }
+    return { ...schritt.pos, richtung, richtungTicks, zufall };
+  }
+
+  // Muster "ansturm": Ablauf über das Feld "phase" des Gegners:
+  //   "warten"  (Anfang): steht still; sieht er die nächste lebende Figur (freie Sicht, höchstens typ.reichweite),
+  //             merkt er sich die Richtung zu ihr und beginnt den Anlauf.
+  //   "zielen"  : typ.vorlauf Ticks Stillstand (im Browser sichtbar), dann
+  //   "stuermen": läuft mit typ.ansturmTempo geradeaus in die gemerkte Richtung, höchstens typ.ansturmDauer Ticks;
+  //             Wand oder Figur beenden den Sturm früher.
+  //   "erholen" : typ.erholung Ticks Stillstand, dann wieder "warten".
+  function ansturm(raum, g, typ, spieler) {
+    const phase = g.phase || "warten";
+    const ticks = (g.phaseTicks || 0) - 1;
+    if (phase === "warten") {
+      const ziel = naechsteFigur(g, spieler);
+      const abstand = ziel ? Math.hypot(ziel.x - g.x, ziel.y - g.y) : Infinity;
+      if (!ziel || abstand === 0 || abstand > typ.reichweite || !freieSicht(raum, g, ziel)) return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
+      return { x: g.x, y: g.y, phase: "zielen", phaseTicks: typ.vorlauf, richtung: { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand } };
+    }
+    if (phase === "zielen") {
+      if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+      return ansturm(raum, { ...g, phase: "stuermen", phaseTicks: typ.ansturmDauer }, typ, spieler); // der erste Sturmschritt folgt sofort
+    }
+    if (phase === "stuermen") {
+      const r = g.richtung;
+      const pos = geheAuf(raum, g, typ, { x: g.x + r.x, y: g.y + r.y }, typ.ansturmTempo);
+      const hinderlich = Math.hypot(pos.x - g.x, pos.y - g.y) < typ.ansturmTempo - KAUM_FORTSCHRITT // Wand
+        || spieler.some((s) => lebt(s) && Math.hypot(s.x - pos.x, s.y - pos.y) <= s.radius + typ.radius + 1e-6); // Figur
+      if (hinderlich || ticks <= 0) return { ...pos, phase: "erholen", phaseTicks: typ.erholung };
+      return { ...pos, phase: "stuermen", phaseTicks: ticks };
+    }
+    // "erholen"
+    if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+    return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
+  }
+
   // Muster-Tabelle: Name im Gegnertyp -> Funktion. Spätere Muster kommen hier dazu.
-  const MUSTER = { verfolger };
+  // Ein Muster bekommt (raum, gegner, typ, spieler, ctx) und liefert die neue Position { x, y }.
+  // Es darf zusätzlich liefern: Felder für den Gegner (z. B. abklingzeit), "geschosse" (neue Geschosse)
+  // und "zufall" (der weitergedrehte Zufallsstand; ctx.zufall ist der aktuelle).
+  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm };
 
   // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
   const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
@@ -546,12 +699,17 @@ const Kern = (function () {
   }
 
   // Schritt 4 im Tick: alle Gegner bewegen, auseinanderschieben und Abstand zur Figur halten.
-  function bewegeGegner(raum, gegner, spieler) {
+  // Liefert { gegner, geschosse (neu), zufall }; der Zufall wird von Gegner zu Gegner weitergereicht.
+  function bewegeGegner(raum, gegner, spieler, zufall) {
+    let neu = [];
     const bewegt = gegner.map((g) => {
       const typ = GEGNERTYPEN[g.typ];
-      return { ...g, ...MUSTER[typ.muster](raum, g, typ, spieler), blinken: Math.max(0, g.blinken - 1) };
+      const { geschosse, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall });
+      if (geschosse) neu = neu.concat(geschosse);
+      if (stand !== undefined) zufall = stand;
+      return { ...g, ...rest, blinken: Math.max(0, g.blinken - 1) };
     });
-    return halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler);
+    return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler), geschosse: neu, zufall };
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
@@ -593,6 +751,7 @@ const Kern = (function () {
 
   return {
     TICKS_PRO_SEKUNDE: 60,
+    MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
@@ -627,15 +786,17 @@ const Kern = (function () {
         return schlage(w.spieler, e);
       });
       // 4. Gegner bewegen
-      const gegner = bewegeGegner(zustand.raum, zustand.gegner, spieler);
+      const gegnerSchritt = bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall);
+      const gegner = gegnerSchritt.gegner;
+      geschosse = geschosse.concat(gegnerSchritt.geschosse);
       // 5. Geschosse bewegen
-      const flug = bewegeGeschosse(zustand.raum, geschosse, gegner);
+      const flug = bewegeGeschosse(zustand.raum, geschosse, gegner, spieler);
       // 6. Schlag trifft
-      const nahkampf = schlagTrifft(zustand.raum, spieler, flug.gegner);
+      const nahkampf = schlagTrifft(zustand.raum, flug.spieler, flug.gegner);
       // 7. Besiegte verschwinden
       const lebende = nahkampf.gegner.filter((g) => g.leben > 0);
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
-      const fallen = drops(zustand.raum, nahkampf.gegner.filter((g) => g.leben <= 0), zustand);
+      const fallen = drops(zustand.raum, nahkampf.gegner.filter((g) => g.leben <= 0), { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
       const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
       // 8. Berührung kostet Herzen

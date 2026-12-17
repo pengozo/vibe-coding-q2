@@ -1777,3 +1777,419 @@ test("Wenn die Figur in eine Ecke zu einem Heft läuft, das schon an beiden Wän
   const g = Kern.tick(z, []).gegner[0];
   assert.ok(g.x >= 1.3 - 1e-9 && g.y >= 1.3 - 1e-9, `(${g.x}, ${g.y})`);
 });
+
+// ---- Gegnermuster: Fernkämpfer, Wanderer, Ansturm (#12, #13, #14) ----
+// Die Gegner werden direkt in den Zustand gestellt; die Figur (S) steht still.
+const gegnerDa = (typ, x, y, mehr = {}) => ({ id: 0, typ, x, y, leben: GEGNERLEBEN(typ), blinken: 0, ...mehr });
+function GEGNERLEBEN(typ) { return Kern.GEGNERTYPEN[typ].leben; }
+const SAAL = [
+  "##############",
+  "#............#",
+  "#............#",
+  "#............#",
+  "#.S..........#",
+  "#............#",
+  "#............#",
+  "##############",
+];
+// Spielstand mit genau einem Gegner; die Figur hält viel aus, damit Treffer den Lauf nicht beenden
+function mit(typ, x, y, mehr = {}, raum = SAAL) {
+  const z = spiel(raum);
+  z.gegner = [gegnerDa(typ, x, y, mehr)];
+  z.naechsteId = 1;
+  z.spieler[0].herzen = 99;
+  z.spieler[0].herzenMax = 99;
+  return z;
+}
+const abst = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+test("Wenn der Spieler nah am Fernkämpfer ist, dann entfernt sich der Fernkämpfer", () => {
+  const z = mit("kopierer", 4.5, 4.5); // Figur (2.5, 4.5): Abstand 2
+  const danach = Kern.tick(z, []).gegner[0];
+  assert.ok(abst(danach, z.spieler[0]) > 2, `Abstand ${abst(danach, z.spieler[0])}`);
+});
+
+test("Wenn der Fernkämpfer weit genug weg ist und freie Sicht hat, dann bleibt er stehen", () => {
+  const z = mit("kopierer", 7.5, 4.5, { abklingzeit: 50 }); // Abstand 5: zwischen abstand (3) und reichweite (6)
+  const danach = Kern.tick(z, []).gegner[0];
+  assert.deepEqual([danach.x, danach.y], [7.5, 4.5]);
+});
+
+test("Wenn der Spieler weiter als die Reichweite entfernt ist, dann nähert sich der Fernkämpfer", () => {
+  const z = mit("kopierer", 11.5, 4.5, { abklingzeit: 50 }); // Abstand 9
+  const danach = Kern.tick(z, []).gegner[0];
+  assert.ok(abst(danach, z.spieler[0]) < 9);
+});
+
+test("Wenn die Abklingzeit des Fernkämpfers abgelaufen ist, dann wirft er ein Geschoss in Richtung Spieler", () => {
+  const z = mit("kopierer", 7.5, 4.5, { abklingzeit: 0 });
+  const danach = Kern.tick(z, []);
+  assert.equal(danach.geschosse.length, 1);
+  const g = danach.geschosse[0];
+  assert.equal(g.von, "gegner");
+  assert.ok(g.vx < 0 && Math.abs(g.vy) < 1e-9, "fliegt nach links auf die Figur (2.5, 4.5) zu");
+  assert.ok(g.x < 7.5, "und ist schon ein Stück unterwegs");
+});
+
+test("Wenn die Abklingzeit des Fernkämpfers noch läuft, dann wirft er nicht", () => {
+  const z = mit("kopierer", 7.5, 4.5, { abklingzeit: 5 });
+  assert.equal(Kern.tick(z, []).geschosse.length, 0);
+});
+
+test("Wenn der Fernkämpfer geworfen hat, dann beginnt seine Abklingzeit von vorn und er wirft erst danach wieder", () => {
+  let z = mit("kopierer", 7.5, 4.5, { abklingzeit: 0 });
+  const abkling = Kern.GEGNERTYPEN.kopierer.abklingzeit;
+  z = Kern.tick(z, []);
+  assert.equal(z.gegner[0].abklingzeit, abkling);
+  z.spieler[0].unverwundbar = 0;
+  const neueWuerfe = (zustand, n) => { let c = 0; for (let i = 0; i < n; i++) { const vor = zustand.geschosse.length; zustand = Kern.tick(zustand, []); c += Math.max(0, zustand.geschosse.length - vor); } return c; };
+  assert.equal(neueWuerfe(z, abkling - 2), 0);
+});
+
+test("Wenn zwischen Fernkämpfer und Spieler ein Tisch steht, dann wirft er nicht", () => {
+  const z = mit("kopierer", 7.5, 2.5, { abklingzeit: 0 }, ["##########", "#........#", "#.S....o.#", "#........#", "##########"]);
+  z.gegner[0].x = 8.5; z.gegner[0].y = 2.5;
+  z.spieler[0].herzen = 99;
+  assert.equal(Kern.tick(z, []).geschosse.length, 0, "Tisch (7, 2) verdeckt die Figur (2.5, 2.5)");
+});
+
+test("Wenn ein Gegnergeschoss den Spieler trifft, dann verliert der Spieler ein Herz", () => {
+  const z = mit("kopierer", 11.5, 1.5);
+  z.spieler[0].herzen = 3;
+  z.spieler[0].herzenMax = 3;
+  z.gegner = [];
+  z.geschosse = [{ x: 2.9, y: 4.5, vx: -0.1, vy: 0, radius: 0.12, schaden: 1, von: "gegner" }];
+  const danach = Kern.tick(z, []);
+  assert.equal(danach.spieler[0].herzen, 2);
+  assert.equal(danach.geschosse.length, 0, "das Geschoss ist verbraucht");
+});
+
+test("Wenn der Spieler gerade unverwundbar ist, dann nimmt ein Gegnergeschoss ihm kein Herz", () => {
+  const z = mit("kopierer", 11.5, 1.5);
+  z.spieler[0].herzen = 3;
+  z.spieler[0].unverwundbar = 30;
+  z.gegner = [];
+  z.geschosse = [{ x: 2.9, y: 4.5, vx: -0.1, vy: 0, radius: 0.12, schaden: 1, von: "gegner" }];
+  assert.equal(Kern.tick(z, []).spieler[0].herzen, 3);
+});
+
+test("Wenn ein Gegnergeschoss trifft, dann ist der Spieler danach unverwundbar", () => {
+  const z = mit("kopierer", 11.5, 1.5);
+  z.gegner = [];
+  z.geschosse = [{ x: 2.9, y: 4.5, vx: -0.1, vy: 0, radius: 0.12, schaden: 1, von: "gegner" }];
+  const danach = Kern.tick(z, []);
+  assert.ok(danach.spieler[0].unverwundbar > 0);
+});
+
+test("Wenn ein Gegnergeschoss eine Wand trifft, dann verschwindet es", () => {
+  const z = mit("kopierer", 11.5, 1.5);
+  z.gegner = [];
+  z.geschosse = [{ x: 12.8, y: 4.5, vx: 0.2, vy: 0, radius: 0.12, schaden: 1, von: "gegner" }];
+  assert.equal(Kern.tick(z, []).geschosse.length, 0, "rechte Wand beginnt bei x = 13");
+});
+
+test("Wenn ein Gegnergeschoss an einem Gegner vorbeifliegt, dann trifft es ihn nicht", () => {
+  const z = mit("vokabelheft", 5.5, 4.5);
+  z.spieler[0].x = 1.5; z.spieler[0].y = 1.5;
+  z.geschosse = [{ x: 8.5, y: 4.5, vx: -0.2, vy: 0, radius: 0.12, schaden: 1, von: "gegner" }];
+  let g = z;
+  for (let i = 0; i < 25; i++) g = Kern.tick(g, []);
+  assert.equal(g.gegner[0].leben, Kern.GEGNERTYPEN.vokabelheft.leben);
+});
+
+test("Wenn ein Spielergeschoss die Figur schneidet, dann bleibt es ohne Folgen für die Figur (Geschosse ohne von zählen als Spieler)", () => {
+  const z = mit("vokabelheft", 11.5, 1.5);
+  z.gegner = [];
+  z.spieler[0].herzen = 3;
+  z.geschosse = [{ x: 2.9, y: 4.5, vx: -0.1, vy: 0, radius: 0.12, schaden: 1 }];
+  assert.equal(Kern.tick(z, []).spieler[0].herzen, 3);
+});
+
+test("Wenn der Spieler tot ist, dann wirft der Fernkämpfer nicht mehr", () => {
+  const z = mit("kopierer", 7.5, 4.5, { abklingzeit: 0 });
+  z.spieler[0].herzen = 0;
+  assert.equal(Kern.tick(z, []).geschosse.length, 0);
+});
+
+test("Wenn der Fernkämpfer in einer Ecke bedrängt wird, dann steckt er nie in der Wand", () => {
+  const z = mit("kopierer", 12.5, 6.5);
+  z.spieler[0].x = 10.5; z.spieler[0].y = 5.5;
+  const { z: ende } = lauf(z, 200, [[13, 6], [12, 7]]);
+  assert.ok(ende.gegner.length === 1);
+});
+
+test("Wenn einige Ticks vergangen sind, dann hat der Wanderer seine Position verändert", () => {
+  const z = mit("kolben", 8.5, 3.5);
+  const danach = ticks(z, [], 30).gegner[0];
+  assert.ok(abst(danach, { x: 8.5, y: 3.5 }) > 0.1, `bewegt um ${abst(danach, { x: 8.5, y: 3.5 })}`);
+});
+
+test("Wenn zwei Spiele mit demselben Seed laufen, dann läuft der Wanderer in beiden gleich", () => {
+  const start = (seed) => { const z = Kern.neuesSpiel(seed, { raum: SAAL, phase: "spiel" }); z.gegner = [gegnerDa("kolben", 8.5, 3.5)]; z.spieler[0].herzen = 99; return z; };
+  const weg = (seed) => { let z = start(seed); const w = []; for (let i = 0; i < 400; i++) { z = Kern.tick(z, []); w.push([z.gegner[0].x, z.gegner[0].y]); } return w; };
+  assert.deepEqual(weg(5), weg(5));
+  assert.notDeepEqual(weg(5), weg(6), "ein anderer Seed führt zu einem anderen Weg");
+});
+
+test("Wenn der Wanderer an eine Wand stößt, dann wählt er eine neue Richtung", () => {
+  // Er steht bündig an der rechten Wand und will nach rechts
+  const z = mit("kolben", 12.7, 3.5, { richtung: { x: 1, y: 0 }, richtungTicks: 100 });
+  const danach = ticks(z, [], 3).gegner[0];
+  assert.ok(danach.richtung.x < 1, "die Richtung ist nicht mehr nach rechts");
+  assert.ok(abst(danach, { x: 12.7, y: 3.5 }) > 0, "er läuft in die neue Richtung weiter");
+  assert.ok(danach.x <= 12.7 + 1e-9);
+});
+
+test("Wenn die Richtungszeit des Wanderers abläuft, dann wählt er eine neue Richtung", () => {
+  const z = mit("kolben", 8.5, 3.5, { richtung: { x: 1, y: 0 }, richtungTicks: 1 });
+  const danach = Kern.tick(z, []);
+  assert.ok(danach.gegner[0].richtungTicks > 1, "eine neue Zeit läuft");
+  assert.ok(danach.zufall !== z.zufall, "der Zufallsstand hat sich weitergedreht");
+});
+
+test("Wenn der Wanderer läuft, dann berührt er die Figur und nimmt ihr ein Herz", () => {
+  const z = mit("kolben", 3.4, 4.5, { richtung: { x: -1, y: 0 }, richtungTicks: 100 });
+  z.spieler[0].herzen = 3;
+  assert.equal(ticks(z, [], 10).spieler[0].herzen, 2);
+});
+
+test("Wenn der Wanderer lange läuft, dann bleibt er im Raum und schaut nie in eine Wand", () => {
+  const z = mit("kolben", 6.5, 3.5);
+  z.spieler[0].x = 1.5; z.spieler[0].y = 1.5; z.spieler[0].herzen = 99;
+  let zz = z;
+  for (let t = 0; t < 2000; t++) {
+    zz = Kern.tick(zz, []);
+    const g = zz.gegner[0];
+    assert.ok(g.x - 0.3 >= 1 - 1e-9 && g.x + 0.3 <= 13 + 1e-9 && g.y - 0.3 >= 1 - 1e-9 && g.y + 0.3 <= 7 + 1e-9, `Tick ${t}: (${g.x}, ${g.y})`);
+  }
+});
+
+// Ansturm: Spitzer. Werte aus dem Datensatz, damit die Tests nicht an Zahlen hängen.
+const SPITZER = Kern.GEGNERTYPEN.spitzer;
+test("Wenn der Ansturm-Gegner die Figur sieht, dann beginnt er Anlauf zu nehmen (phase zielen)", () => {
+  const z = mit("spitzer", 9.5, 4.5);
+  const g = Kern.tick(z, []).gegner[0];
+  assert.equal(g.phase, "zielen");
+});
+
+test("Wenn der Ansturm-Gegner Anlauf nimmt, dann bewegt er sich einige Ticks nicht", () => {
+  let z = mit("spitzer", 9.5, 4.5);
+  for (let i = 0; i < SPITZER.vorlauf - 1; i++) {
+    z = Kern.tick(z, []);
+    assert.deepEqual([z.gegner[0].x, z.gegner[0].y], [9.5, 4.5], `Tick ${i}`);
+    assert.equal(z.gegner[0].phase, "zielen");
+  }
+});
+
+test("Wenn der Anlauf vorbei ist, dann stürmt er schnell geradeaus in die Richtung, in der der Spieler zu Beginn stand", () => {
+  let z = mit("spitzer", 9.5, 4.5); // Figur links davon bei (2.5, 4.5)
+  z = ticks(z, [], SPITZER.vorlauf);
+  z.spieler[0].y = 6.0; // die Figur weicht nach unten aus: er stürmt trotzdem nach links
+  z.spieler[0].x = 2.5;
+  const vor = z.gegner[0];
+  const danach = Kern.tick(z, []).gegner[0];
+  assert.equal(danach.phase, "stuermen");
+  nahe(vor.x - danach.x, SPITZER.ansturmTempo, 1e-9);
+  nahe(danach.y, vor.y, 1e-9);
+  assert.ok(SPITZER.ansturmTempo > 3 * Kern.GEGNERTYPEN.vokabelheft.tempo, "viel schneller als ein Verfolger");
+});
+
+// Ansturm-Gegner (6.5, 1.5) sieht die Figur (3.5, 1.5) links; nach dem Anlauf steht die Figur nicht mehr im Weg
+function nachAnlauf() {
+  let z = mit("spitzer", 6.5, 1.5);
+  z.spieler[0].x = 3.5; z.spieler[0].y = 1.5;
+  z = ticks(z, [], SPITZER.vorlauf);
+  z.spieler[0].y = 6.5;
+  return z;
+}
+
+test("Wenn er beim Stürmen eine Wand trifft, dann bleibt er stehen und beginnt von vorn", () => {
+  let z = nachAnlauf();
+  z = ticks(z, [], 30); // 3 Kacheln Weg bis zur Wand bei x = 1 (Mitte dann 1.3): bei Tempo 0.2 reichen 30 Ticks nicht ganz nötig
+  const g = z.gegner[0];
+  nahe(g.x, 1.3, 1e-9);
+  assert.equal(g.phase, "erholen");
+  z = ticks(z, [], SPITZER.erholung + 1);
+  assert.ok(["warten", "zielen"].includes(z.gegner[0].phase));
+  assert.equal(z.gegner[0].phase, "zielen", "die Figur ist in Sicht: er nimmt wieder Anlauf");
+});
+
+test("Wenn der Ansturm-Gegner sich erholt, dann bewegt er sich nicht", () => {
+  let z = ticks(nachAnlauf(), [], 30);
+  assert.equal(z.gegner[0].phase, "erholen");
+  const vor = z.gegner[0];
+  z = ticks(z, [], 10);
+  assert.deepEqual([z.gegner[0].x, z.gegner[0].y], [vor.x, vor.y]);
+});
+
+test("Wenn er die Figur beim Stürmen trifft, dann verliert sie ein Herz und er erholt sich", () => {
+  let z = mit("spitzer", 6.5, 1.5);
+  z.spieler[0].x = 3.5; z.spieler[0].y = 1.5; z.spieler[0].herzen = 3;
+  z = ticks(z, [], SPITZER.vorlauf + 20);
+  assert.equal(z.spieler[0].herzen, 2);
+  assert.equal(z.gegner[0].phase, "erholen");
+});
+
+test("Wenn die Ansturm-Zeit abläuft, bevor er eine Wand trifft, dann hört er auf zu stürmen", () => {
+  const z = mit("spitzer", 12.5, 4.5, {}, ["##########################", "#........................#", "#........................#", "#........................#", "#.S......................#", "#........................#", "#........................#", "##########################"]);
+  z.spieler[0].x = 6.5; z.spieler[0].y = 4.5; // Abstand 6, in Reichweite
+  let zz = ticks(z, [], SPITZER.vorlauf);
+  zz.spieler[0].y = 6.5; // die Figur steht dem Sturm nicht im Weg
+  zz = ticks(zz, [], SPITZER.ansturmDauer);
+  assert.equal(zz.gegner[0].phase, "erholen");
+  nahe(zz.gegner[0].x, 12.5 - SPITZER.ansturmDauer * SPITZER.ansturmTempo, 1e-9);
+  assert.ok(zz.gegner[0].x > 1.3 + 1e-6, "ohne Wand gestoppt: noch nicht an der Wand");
+});
+
+test("Wenn die Figur außer Reichweite oder verdeckt ist, dann wartet der Ansturm-Gegner", () => {
+  const z = mit("spitzer", 12.5, 6.5); // Abstand zu (2.5, 4.5) > 7
+  const g = Kern.tick(z, []).gegner[0];
+  assert.notEqual(g.phase, "zielen");
+  const verdeckt = mit("spitzer", 6.5, 2.5, {}, ["##########", "#........#", "#.S..o.s.#", "#........#", "##########"].map((r) => r.replace("s", ".")));
+  verdeckt.gegner[0].y = 2.5;
+  assert.notEqual(Kern.tick(verdeckt, []).gegner[0].phase, "zielen");
+});
+
+test("Wenn der Spieler tot ist, dann nimmt der Ansturm-Gegner keinen Anlauf", () => {
+  const z = mit("spitzer", 6.5, 4.5);
+  z.spieler[0].herzen = 0;
+  assert.notEqual(Kern.tick(z, []).gegner[0].phase, "zielen");
+});
+
+test("Wenn ein neuer Gegner nur als Datensatz mit vorhandenem Muster eingetragen wird, dann funktioniert er ohne Codeänderung", () => {
+  const typen = Kern.GEGNERTYPEN;
+  try {
+    typen.testschwamm = { name: "Testschwamm", muster: "fernkaempfer", leben: 1, tempo: 0.05, radius: 0.3, schaden: 2, farbe: "#fff",
+                          bild: "gegner/kopierer", erfahrung: 5, abstand: 2, reichweite: 8, abklingzeit: 10, geschossTempo: 0.2, geschossRadius: 0.1 };
+    typen.testlaeufer = { name: "Testläufer", muster: "wanderer", leben: 1, tempo: 0.1, radius: 0.3, schaden: 1, farbe: "#fff",
+                          bild: "gegner/kolben", erfahrung: 1, richtungsdauer: 5, richtungsspanne: 0 };
+    typen.teststurm = { name: "Teststurm", muster: "ansturm", leben: 1, tempo: 0, radius: 0.3, schaden: 1, farbe: "#fff",
+                        bild: "gegner/spitzer", erfahrung: 1, reichweite: 9, vorlauf: 3, ansturmTempo: 0.3, ansturmDauer: 10, erholung: 4 };
+    const schwamm = Kern.tick(mit("testschwamm", 8.5, 4.5), []);
+    assert.equal(schwamm.geschosse.length, 1, "wirft sofort (Abklingzeit 10 läuft erst danach)");
+    assert.equal(schwamm.geschosse[0].schaden, 2, "Schaden stammt aus dem Datensatz");
+    nahe(Math.hypot(schwamm.geschosse[0].vx, schwamm.geschosse[0].vy), 0.2, 1e-9);
+    const laeufer = ticks(mit("testlaeufer", 8.5, 3.5), [], 3).gegner[0];
+    nahe(Math.hypot(laeufer.x - 8.5, laeufer.y - 3.5), 0.3, 1e-9);
+    const sturm = ticks(mit("teststurm", 8.5, 4.5), [], 5).gegner[0];
+    assert.equal(sturm.phase, "stuermen");
+    nahe(8.5 - sturm.x, 0.3 * 2, 1e-9);
+  } finally {
+    delete typen.testschwamm; delete typen.testlaeufer; delete typen.teststurm;
+  }
+});
+
+test("Wenn die Gegnertypen aufgelistet werden, dann hat jeder eine Erfahrung (Zahl) und ein vorhandenes Muster, die neuen Typen je eines der drei Muster", () => {
+  const muster = new Set();
+  for (const name in Kern.GEGNERTYPEN) {
+    const t = Kern.GEGNERTYPEN[name];
+    assert.equal(typeof t.erfahrung, "number", name);
+    assert.ok(t.erfahrung >= 1, name);
+    muster.add(t.muster);
+  }
+  assert.equal(Kern.GEGNERTYPEN.vokabelheft.erfahrung, 1);
+  for (const m of ["verfolger", "fernkaempfer", "wanderer", "ansturm"]) assert.ok(muster.has(m), m);
+});
+
+test("Wenn der Musterraum geladen wird, dann stehen darin Gegner aller vier Muster mit Abstand zum Start", () => {
+  const z = Kern.neuesSpiel(1, { raum: Kern.MUSTERRAUM });
+  for (const g of z.gegner) assert.ok(abst(g, z.spieler[0]) >= 4, `${g.typ} zu nah am Start`);
+  const typen = z.gegner.map((g) => Kern.GEGNERTYPEN[g.typ].muster);
+  for (const m of ["verfolger", "fernkaempfer", "wanderer", "ansturm"]) assert.ok(typen.includes(m), m);
+});
+
+// Langer Lauf mit allen Mustern in einem Raum mit Tischen; die Figur läuft eine feste Runde und wirft/schlägt.
+const MISCHRAUM = [
+  "################",
+  "#..............#",
+  "#.o...v....k...#",
+  "#.........o....#",
+  "#..S...ow......#",
+  "#..............#",
+  "#.....o.....a..#",
+  "#..............#",
+  "################",
+];
+const RUNDE = [{ rechts: true }, { rechts: true, unten: true }, { unten: true, werfen: true, ziel: { x: 8.5, y: 4.5 } }, { links: true, schlagen: true, ziel: { x: 5.5, y: 4.5 } },
+               { links: true, oben: true }, { oben: true }];
+function langerLauf(seed, n, pruefe) {
+  let z = Kern.neuesSpiel(seed, { raum: MISCHRAUM, phase: "spiel" });
+  z.spieler[0].herzen = z.spieler[0].herzenMax = 999;
+  for (let t = 0; t < n; t++) {
+    const e = [RUNDE[Math.floor(t / 20) % RUNDE.length]];
+    z = Kern.tick(z, e);
+    if (pruefe) pruefe(z, t, e);
+  }
+  return z;
+}
+
+test("Wenn alle Muster lange laufen, dann ragt nie ein Gegner in eine feste Kachel", () => {
+  const kacheln = MISCHRAUM;
+  langerLauf(3, 3000, (z, t) => {
+    for (const g of z.gegner) {
+      const r = Kern.GEGNERTYPEN[g.typ].radius;
+      for (let j = 0; j < kacheln.length; j++) for (let i = 0; i < kacheln[j].length; i++) {
+        if (kacheln[j][i] === "#" || kacheln[j][i] === "o") assert.ok(!ragtIn(g, i, j, r), `Tick ${t}: ${g.typ} (${g.x}, ${g.y}) in Kachel (${i}, ${j})`);
+      }
+    }
+  });
+});
+
+test("Wenn alle Muster laufen, dann ist der Zustand nach jedem Tick reines JSON und der alte Zustand bleibt unverändert", () => {
+  let z = Kern.neuesSpiel(9, { raum: MISCHRAUM, phase: "spiel" });
+  z.spieler[0].herzen = z.spieler[0].herzenMax = 999;
+  for (let t = 0; t < 1500; t++) {
+    const e = [RUNDE[Math.floor(t / 20) % RUNDE.length]];
+    const vorher = JSON.stringify(z);
+    const neu = Kern.tick(z, e);
+    assert.equal(JSON.stringify(z), vorher, `Tick ${t}: der alte Zustand wurde verändert`);
+    assert.deepEqual(JSON.parse(JSON.stringify(neu)), neu, `Tick ${t}: nicht JSON-fähig`);
+    z = neu;
+  }
+});
+
+test("Wenn zwei Spiele mit demselben Seed und denselben Eingaben mit allen Mustern laufen, dann sind sie Tick für Tick gleich", () => {
+  const a = []; const b = [];
+  langerLauf(11, 1500, (z) => a.push(JSON.stringify(z)));
+  langerLauf(11, 1500, (z) => b.push(JSON.stringify(z)));
+  assert.deepEqual(a, b);
+  const c = [];
+  langerLauf(12, 1500, (z) => c.push(JSON.stringify(z)));
+  assert.notDeepEqual(a, c);
+});
+
+test("Wenn alle Muster laufen, dann treten alle Phasen und Gegnergeschosse im Lauf tatsächlich auf", () => {
+  const phasen = new Set(); let geschosse = 0;
+  langerLauf(3, 3000, (z) => {
+    for (const g of z.gegner) if (g.phase) phasen.add(g.phase);
+    geschosse += z.geschosse.filter((s) => s.von === "gegner").length;
+  });
+  for (const p of ["warten", "zielen", "stuermen", "erholen"]) assert.ok(phasen.has(p), p);
+  assert.ok(geschosse > 0);
+});
+
+test("Wenn der Spieler besiegt wird, dann werfen alle Fernkämpfer und Wanderer weiter ohne Fehler und der Lauf endet", () => {
+  let z = Kern.neuesSpiel(2, { raum: MISCHRAUM, phase: "spiel" });
+  for (let t = 0; t < 4000 && z.phase === "spiel"; t++) z = Kern.tick(z, []);
+  assert.equal(z.phase, "vorbei");
+});
+
+test("Wenn die Figur still steht, dann dringt kein Gegner eines Musters in sie ein", () => {
+  for (const typ of ["vokabelheft", "kopierer", "kolben", "spitzer"]) {
+    for (const [x, y] of [[4.5, 4.5], [3.5, 5.5], [9.5, 3.5]]) {
+      let z = mit(typ, x, y);
+      for (let t = 0; t < 600; t++) {
+        z = Kern.tick(z, []);
+        const g = z.gegner[0];
+        assert.ok(abst(g, z.spieler[0]) >= 0.6 - 1e-6, `${typ} ab (${x}, ${y}), Tick ${t}: Abstand ${abst(g, z.spieler[0])}`);
+      }
+    }
+  }
+});
+
+test("Wenn zwei Gegner übereinander stehen, dann stoßen sie sich ab, auch Fernkämpfer und Wanderer", () => {
+  const z = mit("kolben", 8.5, 3.5);
+  z.gegner.push(gegnerDa("kopierer", 8.5, 3.5, { id: 1 }));
+  const danach = Kern.tick(z, []).gegner;
+  assert.ok(abst(danach[0], danach[1]) > 0.1);
+});

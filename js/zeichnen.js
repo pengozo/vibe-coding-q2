@@ -194,6 +194,21 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (g.von === "gegner") { // Gegner-Geschoss: Papierflieger, der in Flugrichtung zeigt (sonst ein rotes Viereck)
+      const flieger = Bilder.holen("papierflieger");
+      ctx.save();
+      ctx.translate(Math.round(p.x), Math.round(p.y - this.GESCHOSS_HOEHE));
+      ctx.rotate(Math.atan2(g.vy * this.KACHEL_H, g.vx * this.KACHEL_B));
+      if (flieger) {
+        const gr = flieger.width * this.SKALIERUNG;
+        ctx.drawImage(flieger, -gr / 2, -gr / 2, gr, gr);
+      } else {
+        ctx.fillStyle = "#d9344a";
+        ctx.fillRect(-r, -r * 0.6, r * 2, r * 1.2);
+      }
+      ctx.restore();
+      return;
+    }
     const kugel = Bilder.holen("papierkugel");
     if (kugel) { // Bildmitte = Kugelmitte
       const gr = kugel.width * this.SKALIERUNG;
@@ -276,7 +291,12 @@ const Zeichnen = {
     m.weg += Math.hypot(e.x - m.x, e.y - m.y);
     m.x = e.x;
     m.y = e.y;
-    const bildName = typ.bild.split("/")[1] + (Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : "");
+    const basis = typ.bild.split("/")[1];
+    // Zustandsbild (Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
+    const zustandsBild = e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
+      : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
+    const laufBild = Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : null;
+    const bildName = [zustandsBild, laufBild].filter(Boolean).map((z) => basis + z).find((n) => Bilder.holen(n)) || basis;
     const p = this.bildschirm(e.x, e.y);
     const rx = typ.radius * this.KACHEL_B;
     const ry = typ.radius * this.KACHEL_H;
@@ -292,6 +312,32 @@ const Zeichnen = {
       ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
     }
     ctx.restore();
+    if (e.phase === "zielen") this.anlauf(ctx, e, p, typ);
+  },
+
+  // Anlauf des Ansturm-Gegners: Zielstreifen auf dem Boden in Sturmrichtung und blinkendes "!" über dem Kopf.
+  anlauf(ctx, e, p, typ) {
+    const blinkt = Math.floor((e.phaseTicks || 0) / 5) % 2 === 0;
+    const laenge = Math.min(3, typ.ansturmTempo * typ.ansturmDauer);
+    const ende = this.bildschirm(e.x + e.richtung.x * laenge, e.y + e.richtung.y * laenge);
+    ctx.save();
+    ctx.strokeStyle = blinkt ? "rgba(255, 60, 60, 0.85)" : "rgba(255, 200, 60, 0.6)";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(ende.x, ende.y);
+    ctx.stroke();
+    ctx.restore();
+    if (blinkt) {
+      const gr = 16 * this.SKALIERUNG;
+      if (!this.bild(ctx, "warnung", p.x - gr / 2, p.y - 32 * this.SKALIERUNG + this.FIGUR_FUSS * this.SKALIERUNG - gr / 2)) {
+        ctx.fillStyle = "#ffcc33";
+        ctx.font = "bold 40px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("!", p.x, p.y - this.KOERPER_OBEN - 6);
+      }
+    }
   },
 
   // Gegenstand: Schatten am Boden, das Bild (16×16, Mitte = Position) schwebt leicht auf und ab.
