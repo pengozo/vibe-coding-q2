@@ -11,6 +11,10 @@ const Bilder = (function () {
     tisch: "raum/tisch.png",
     papierkugel: "kampf/papierkugel.png",
     schlag: "effekt/schlag.png",
+    herz: "items/herz.png",
+    "herz-leer": "hud/herz-leer.png",
+    vokabelheft: "gegner/vokabelheft.png",
+    "vokabelheft-schritt": "gegner/vokabelheft-schritt.png", // zweites Laufbild
   };
   // Spielfigur: "spieler-1-<richtung>-<bild>.png", Richtung oben/unten/links/rechts, Bild 0 bis 3
   for (const nr of [1, 2]) {

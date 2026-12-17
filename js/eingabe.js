@@ -1,7 +1,7 @@
 // Eingabe: Tastatur und Maus → Eingaben im Format des Kerns.
 const Eingabe = {
   // Beginnt auf Fenster und Leinwand zu lauschen; liefert eine Funktion, die pro Aufruf
-  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause } ]
+  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen } ]
   starten(fenster, leinwand) {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
@@ -9,6 +9,7 @@ const Eingabe = {
     let tippZiel = null; // angetippter Punkt, gilt nur für einen Tick
     let blick = { x: 1, y: 0 }; // letzte Laufrichtung (am Anfang: nach rechts)
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
+    let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
     const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
 
     // Merkt sich für eine Spieltaste, ob sie gedrückt (true) oder losgelassen (false) ist.
@@ -20,6 +21,10 @@ const Eingabe = {
     }
     fenster.addEventListener("keydown", (e) => {
       if (e.code === "Escape" && !e.repeat) pause = true;
+      if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
+        if (!e.repeat) bestaetigen = true;
+        e.preventDefault(); // Leertaste soll die Seite nicht scrollen
+      }
       taste(e, true);
     });
     fenster.addEventListener("keyup", (e) => taste(e, false));
@@ -118,11 +123,13 @@ const Eingabe = {
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
       const figur = zustand && zustand.spieler && zustand.spieler[0];
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
-      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause };
+      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen };
       tippZiel = null;
+      // Auf Titel- und „Run vorbei“-Bildschirm zählt nur ein neuer Klick, nicht eine noch gehaltene Taste.
+      if (zustand && (zustand.phase === "titel" || zustand.phase === "vorbei")) e.werfen = e.schlagen = false;
       e.werfen = e.werfen || geklickt.werfen;
       e.schlagen = e.schlagen || geklickt.schlagen;
-      pause = false; // Esc zählt nur für einen Tick
+      pause = bestaetigen = false; // Esc, Enter und Leertaste zählen nur für einen Tick
       geklickt.werfen = geklickt.schlagen = false;
       return [e];
     };
