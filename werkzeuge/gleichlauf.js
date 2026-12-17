@@ -16,7 +16,7 @@ var Gleichlauf = (function () {
   // Kleiner Raum mit Treppe: der Bot läuft hinunter (Stockwerkwechsel, Erdgeschoss = Freischaltung)
   var TREPPENRAUM = ["##########", "#S.......#", "#........#", "#.......t#", "##########"];
 
-  // Läufe: { name, seed, ticks, spieler, raum, ebene, glockeLeben (Anteil, um Alarm oder Spirale früh zu zeigen), herzen (viele, damit die Figuren durchhalten) }
+  // Läufe: { name, seed, ticks, spieler, raum, ebene, glockeLeben (Anteil, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
     { name: "Etage 2", seed: 2, ticks: 4000, spieler: 2 },
@@ -24,7 +24,8 @@ var Gleichlauf = (function () {
     { name: "Etage 4 (1 Figur)", seed: 4, ticks: 4000, spieler: 1 },
     { name: "Glocke", seed: 5, ticks: 3000, spieler: 2, raum: BOSSRAUM },
     { name: "Glocke, Spirale", seed: 6, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.2 },
-    { name: "Glocke, Alarm", seed: 7, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.45 },
+    { name: "Glocke, Alarm", seed: 7, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.6 },
+    { name: "Glocke, Finale", seed: 10, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.1, herzen: 99 },
     { name: "Glocke, Sieg", seed: 8, ticks: 3000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99 },
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
@@ -73,7 +74,7 @@ var Gleichlauf = (function () {
       if (zustand.neuFreigeschaltet.length > vorher.neuFreigeschaltet.length) kenn.freischaltung++;
       if (vorher.spieler.length === zustand.spieler.length && zustand.spieler.some(function (s, k) { return s.herzen < vorher.spieler[k].herzen; })) kenn.treffer++;
       if (zustand.gegner.some(function (g) { return g.typ === "spitzer"; })) kenn.spitzer++;
-      if (zustand.gegner.some(function (g) { return g.typ === "schulglocke" && g.leben < (g.lebenMax === undefined ? Kern.GEGNERTYPEN.schulglocke.leben : g.lebenMax) * Kern.GEGNERTYPEN.schulglocke.alarmUnter; })) kenn.alarm++;
+      if (zustand.gegner.some(function (g) { return g.typ === "schulglocke" && g.phase !== Object.keys(Kern.GEGNERTYPEN.schulglocke.phasen)[0]; })) kenn.alarm++; // ab der zweiten Phase
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

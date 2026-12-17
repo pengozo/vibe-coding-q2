@@ -22,6 +22,8 @@ const Zeichnen = {
   // Merker der Zeichen-Schicht (nicht im Kern): Richtung und Laufweg je Figur
   merker: [],
   merkerGegner: {}, // dasselbe für Gegner (nach id)
+  jetzt: 0,         // der Tick des Zustands, der gerade gezeichnet wird
+  fliegerBilder: {}, // vorgerechnete Papierflieger je Geschoss-Muster (Farbe und Leuchten)
 
   // Farben (Schul-Look): Linoleumboden, helle Wände, Holztische
   farben: {
@@ -65,6 +67,7 @@ const Zeichnen = {
     ctx.fillStyle = "#14161c";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     this.thema = this.themaVon(zustand); // Farben des Stockwerk-Themas für Boden und Wände (oder null)
+    this.jetzt = zustand.tick || 0; // für Pulsieren und Blinken (die Zeichen-Schicht hat keine eigene Uhr)
 
     // 1. Boden aller Kacheln (liegt unter allem anderen)
     for (let j = 0; j < raum.hoehe; j++) {
@@ -111,6 +114,7 @@ const Zeichnen = {
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
+    this.phasenAnsage(ctx, zustand);
     this.endgegnerBalken(ctx, zustand);
     const meine = this.meineFigur(huelle);
     this.herzen(ctx, spieler[meine] || spieler[0]);
@@ -248,6 +252,52 @@ const Zeichnen = {
     ctx.stroke();
   },
 
+  // Geschoss-Farben je Muster der Glocke (Kontrast auch am Beamer: kräftige, verschiedene Farben mit hellem Leuchten). Ohne Muster: das Bild unverändert.
+  GESCHOSS_FARBEN: { spirale: "#ffd84a", gegenlauf: "#2fd7ff", luecken: "#ff3b6b", faecher: "#ff9a3c", ring: "#b9ff4a", eintritt: "#ffffff" },
+  // Der Papierflieger in der Farbe des Musters, mit hellem Leuchten und dunklem Rand; einmal gezeichnet und gemerkt (kein Filter je Geschoss: im Finale fliegen hunderte).
+  fliegerMit(muster) {
+    const flieger = Bilder.holen("papierflieger");
+    const farbe = this.GESCHOSS_FARBEN[muster];
+    if (!flieger || !farbe) return flieger ? this.fliegerBilder["-"] || (this.fliegerBilder["-"] = this.fliegerSkaliert(flieger)) : null;
+    if (this.fliegerBilder[muster]) return this.fliegerBilder[muster];
+    const gr = flieger.width * this.SKALIERUNG, rand = 6;
+    const k = document.createElement("canvas");
+    k.width = k.height = gr + 2 * rand;
+    const c = k.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    const m = k.width / 2;
+    const glanz = c.createRadialGradient(m, m, 1, m, m, m); // helles Leuchten in der Farbe des Musters
+    glanz.addColorStop(0, farbe + "cc");
+    glanz.addColorStop(1, farbe + "00");
+    c.fillStyle = glanz;
+    c.fillRect(0, 0, k.width, k.height);
+    const tmp = document.createElement("canvas"); // Flieger in der Farbe: erst als Fläche mit Rand, dann das Bild heller darüber
+    tmp.width = tmp.height = gr;
+    const t = tmp.getContext("2d");
+    t.imageSmoothingEnabled = false;
+    t.drawImage(flieger, 0, 0, gr, gr);
+    t.globalCompositeOperation = "source-atop";
+    t.fillStyle = farbe;
+    t.globalAlpha = 0.75;
+    t.fillRect(0, 0, gr, gr);
+    const umriss = [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
+    c.save();
+    c.filter = "brightness(0)"; // dunkler Rand: hebt das Geschoss auch vor hellem Boden ab
+    for (const [dx, dy] of umriss) c.drawImage(tmp, rand + dx, rand + dy);
+    c.restore();
+    c.drawImage(tmp, rand, rand);
+    return (this.fliegerBilder[muster] = k);
+  },
+  fliegerSkaliert(bild) {
+    const gr = bild.width * this.SKALIERUNG;
+    const k = document.createElement("canvas");
+    k.width = k.height = gr;
+    const c = k.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.drawImage(bild, 0, 0, gr, gr);
+    return k;
+  },
+
   // Geschoss: kleine Papierkugel mit Schatten am Boden; sie schwebt ein Stück über dem Boden.
   geschoss(ctx, g) {
     const f = this.farben;
@@ -258,13 +308,12 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
     if (g.von === "gegner") { // Gegner-Geschoss: Papierflieger, der in Flugrichtung zeigt (sonst ein rotes Viereck)
-      const flieger = Bilder.holen("papierflieger");
+      const flieger = this.fliegerMit(g.muster);
       ctx.save();
       ctx.translate(Math.round(p.x), Math.round(p.y - this.GESCHOSS_HOEHE));
       ctx.rotate(Math.atan2(g.vy * this.KACHEL_H, g.vx * this.KACHEL_B));
       if (flieger) {
-        const gr = flieger.width * this.SKALIERUNG;
-        ctx.drawImage(flieger, -gr / 2, -gr / 2, gr, gr);
+        ctx.drawImage(flieger, -flieger.width / 2, -flieger.height / 2);
       } else {
         ctx.fillStyle = "#d9344a";
         ctx.fillRect(-r, -r * 0.6, r * 2, r * 1.2);
@@ -374,7 +423,9 @@ const Zeichnen = {
     m.y = e.y;
     const basis = typ.bild.split("/")[1];
     // Zustandsbild (Alarm des Endgegners, Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
-    const zustandsBild = e.phase === "alarm" || e.phase === "pausenklingel" ? "-alarm" : e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
+    const phasenDaten = typ.phasen && typ.phasen[e.phase]; // Endgegner: Daten der aktuellen Phase (Tönung, Pulsieren)
+    const spaetePhase = phasenDaten && e.phase !== Object.keys(typ.phasen)[0]; // ab der zweiten Phase das Bild mit Alarm
+    const zustandsBild = spaetePhase ? "-alarm" : e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
       : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
     const laufBild = Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : null;
     const bildName = [zustandsBild, laufBild].filter(Boolean).map((z) => basis + z).find((n) => Bilder.holen(n)) || basis;
@@ -391,7 +442,8 @@ const Zeichnen = {
     ctx.stroke();
     ctx.save();
     const umriss = "drop-shadow(1px 0 0 #101018) drop-shadow(-1px 0 0 #101018) drop-shadow(0 1px 0 #101018) drop-shadow(0 -1px 0 #101018)";
-    const toenung = e.phase === "pausenklingel" ? "hue-rotate(-40deg) saturate(1.8) " : ""; // dritte Phase des Endgegners: rötlich getönt
+    const puls = phasenDaten && phasenDaten.puls ? 1 + 0.3 * Math.abs(Math.sin(this.jetzt / 6)) : 1; // Finale: pulsiert
+    const toenung = phasenDaten ? phasenDaten.toenung + (puls > 1 ? "brightness(" + puls.toFixed(2) + ") " : "") : ""; // Tönung je Phase aus dem Datensatz
     const schutz = e.schutz > 0 ? "drop-shadow(0 0 6px #ffd84a) drop-shadow(0 0 14px #ffc400) brightness(1.25) " : ""; // Schutzpause: goldenes Leuchten
     const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
     // Treffer: weiße Fläche. Beim Endgegner (Dauerbeschuss, er blinkt fast immer) nur heller mit weißem Umriss: die Phasenfarbe bleibt erkennbar.
@@ -447,7 +499,7 @@ const Zeichnen = {
     const typ = Kern.GEGNERTYPEN[e.typ];
     if (e.phase === "zielen" && e.richtung && typ.ansturmTempo) return { ticks: e.phaseTicks || 0, laenge: Math.min(3, typ.ansturmTempo * typ.ansturmDauer) };
     if (e.stoss === "zielen" && e.richtung && typ.phasen) { // so weit läuft er wirklich
-      const p = typ.phasen[e.phase] && typ.phasen[e.phase].stossTempo ? typ.phasen[e.phase] : typ.phasen.alarm; // Werte der aktuellen Phase
+      const p = typ.phasen[e.phase] && typ.phasen[e.phase].stossTempo ? typ.phasen[e.phase] : Object.values(typ.phasen).find((q) => q.stossTempo); // Werte der aktuellen Phase
       return { ticks: e.stossTicks || 0, laenge: p.stossTempo * p.stossDauer };
     }
     return null;
@@ -475,24 +527,29 @@ const Zeichnen = {
 
   // Lebensbalken des Endgegners: in der untersten Randwand (dem niedrigen Sockel unter dem Spielfeld), also über keiner Bodenkachel:
   // Figur, Glocke und Geschosse bleiben sichtbar, und oben bleiben Tür, Meldung, Herzen und Mini-Karte frei. Eine Zeile:
-  // links Name und Phase, rechts der Balken. Farbe je Phase (gelb, rot, violett), Marken bei den Phasengrenzen (50 % und 25 %);
-  // in der Schutzpause goldener Rahmen. Steht in der untersten Wand eine Tür oder der Ausgang, weicht er auf die breiteste freie Strecke aus.
-  PHASEN_ANZEIGE: { ruhig: { name: "", farbe: "#e0a82e" }, alarm: { name: "Alarm", farbe: "#e03c3c" }, pausenklingel: { name: "Pausenklingel", farbe: "#b45ae0" } },
+  // links Name und Phase, rechts der Balken. Name, Farbe und Grenzen der Phasen stehen im Datensatz der Glocke (Kern.GEGNERTYPEN.*.phasen),
+  // Marken an allen Phasengrenzen; in der Schutzpause goldener Rahmen, im Finale pulsiert der Balken rot.
+  // Steht in der untersten Wand eine Tür oder der Ausgang, weicht er auf die breiteste freie Strecke aus.
+  phasenAnzeige(typ, name) {
+    const p = typ.phasen[name] || typ.phasen[Object.keys(typ.phasen)[0]];
+    return { name: p.name, farbe: p.farbe, puls: !!p.puls };
+  },
   endgegnerBalken(ctx, zustand) {
     const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
     if (!g) return;
     const typ = Kern.GEGNERTYPEN[g.typ];
+    const namen = Object.keys(typ.phasen);
     const gr = this.groesse(zustand.raum);
     const sockel = this.SOCKEL_OBEN + this.SOCKEL_VORN;
     const kasten = sockel - 4; // Höhe des Kastens: passt in den Sockel
     const y = gr.hoehe - sockel + 2;
     const anteil = Math.max(0, Math.min(1, g.leben / (g.lebenMax || typ.leben))); // im Koop hat die Glocke mehr Leben (lebenMax)
-    const anzeige = this.PHASEN_ANZEIGE[g.phase] || this.PHASEN_ANZEIGE.ruhig;
+    const anzeige = this.phasenAnzeige(typ, g.phase);
     const geschuetzt = g.schutz > 0;
-    const text = typ.name + (anzeige.name ? " – " + anzeige.name : "") + (geschuetzt ? " (geschützt)" : "");
+    const text = typ.name + " \u2013 " + anzeige.name + (geschuetzt ? " (geschützt)" : "");
     ctx.save();
     ctx.font = "bold 16px sans-serif";
-    const textBreite = Math.max(ctx.measureText(text).width, ctx.measureText(typ.name + " – Pausenklingel (geschützt)").width); // feste Breite: der Balken springt nicht
+    const textBreite = Math.max(...namen.map((n) => ctx.measureText(typ.name + " \u2013 " + typ.phasen[n].name + " (geschützt)").width)); // feste Breite: der Balken springt nicht
     // freie Strecke der untersten Wand (ohne Türen und Ausgang)
     const unten = zustand.raum.kacheln[zustand.raum.hoehe - 1];
     let beste = { von: 0, bis: 0 };
@@ -504,7 +561,8 @@ const Zeichnen = {
     const gesamt = textBreite + 28 + balken;
     const mitte = ((beste.von + beste.bis) / 2) * this.KACHEL_B;
     const x0 = Math.max(4, Math.min(gr.breite - gesamt - 4, mitte - gesamt / 2));
-    ctx.fillStyle = "rgba(0,0,0,0.75)";
+    const pulsieren = anzeige.puls ? 0.5 + 0.5 * Math.abs(Math.sin(this.jetzt / 6)) : 0; // 0 bis 1
+    ctx.fillStyle = anzeige.puls ? "rgba(" + Math.round(60 + 120 * pulsieren) + ",0,20,0.85)" : "rgba(0,0,0,0.75)";
     ctx.fillRect(x0 - 8, y, gesamt + 16, kasten);
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
@@ -519,13 +577,52 @@ const Zeichnen = {
     ctx.strokeStyle = geschuetzt ? "#ffd84a" : "#ffffff";
     ctx.lineWidth = geschuetzt ? 3 : 2;
     ctx.strokeRect(bx, by, balken, 14);
-    ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
-    for (const grenze of [typ.alarmUnter, typ.pausenklingelUnter]) { // Marken: ab hier die nächste Phase
+    for (const n of namen.slice(1)) { // Marken: ab hier die nächste Phase, in deren Farbe
+      const x = bx + balken * typ.phasen[n].unter;
+      ctx.strokeStyle = "#ffffff";
       ctx.beginPath();
-      ctx.moveTo(bx + balken * grenze, by - 2);
-      ctx.lineTo(bx + balken * grenze, by + 16);
+      ctx.moveTo(x, by - 2);
+      ctx.lineTo(x, by + 16);
       ctx.stroke();
+      ctx.fillStyle = typ.phasen[n].farbe;
+      ctx.fillRect(x - 3, by - 4, 6, 4);
+    }
+    ctx.restore();
+  },
+
+  // Ansage beim Wechsel in eine neue Phase: solange die Glocke in der Schutzpause des Wechsels ist (genau die Zeit zum Durchatmen),
+  // steht der Name der Phase groß über dem Spielfeld ("FINALE!"), in der Farbe der Phase, im Finale pulsierend. Im Finale liegt dazu
+  // ein roter, pulsierender Rand um das Spielfeld (die ganze Zeit), damit klar ist: jetzt ist es ernst.
+  phasenAnsage(ctx, zustand) {
+    const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
+    if (!g) return;
+    const typ = Kern.GEGNERTYPEN[g.typ];
+    const gr = this.groesse(zustand.raum);
+    const anzeige = this.phasenAnzeige(typ, g.phase);
+    ctx.save();
+    if (anzeige.puls) {
+      const a = 0.18 + 0.22 * Math.abs(Math.sin(this.jetzt / 6));
+      const feld = gr.hoehe - this.SOCKEL_OBEN - this.SOCKEL_VORN;
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = "rgba(255,20,70," + a.toFixed(2) + ")";
+      ctx.strokeRect(7, 7, gr.breite - 14, feld - 14);
+    }
+    const erste = Object.keys(typ.phasen)[0];
+    if (g.schutz > 0 && g.phase !== erste) {
+      const rest = g.schutz / typ.schutzDauer; // 1 bis 0
+      const gross = 54 + (anzeige.puls ? 10 * Math.abs(Math.sin(this.jetzt / 4)) : 0);
+      ctx.globalAlpha = Math.min(1, rest * 3); // blendet am Ende aus
+      ctx.font = "bold " + Math.round(gross) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 8;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#101018";
+      const text = anzeige.name.toUpperCase() + "!";
+      ctx.strokeText(text, gr.breite / 2, gr.hoehe * 0.3);
+      ctx.fillStyle = anzeige.farbe;
+      ctx.fillText(text, gr.breite / 2, gr.hoehe * 0.3);
     }
     ctx.restore();
   },

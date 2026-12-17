@@ -286,12 +286,17 @@ const bossKampf = (herzen = 99) => {
   return { ...z, spieler: z.spieler.map((s) => ({ ...s, herzen, herzenMax: herzen })) };
 };
 const glocke = (z) => z.gegner.find((g) => g.typ === "schulglocke");
-const mitLeben = (z, leben) => ({ ...z, gegner: z.gegner.map((g) => (g.typ === "schulglocke" ? { ...g, leben } : g)) });
 const ohneRuhe = (z) => ({ ...z, ruhe: 0 });
-// Leben für eine Phase, aus dem Datensatz (nicht als feste Zahl): mitten in der Phase Alarm bzw. Pausenklingel
+// Leben für eine Phase, aus dem Datensatz (nicht als feste Zahl): mitten in der Phase mit der Nummer k (von 0 an, Reihenfolge der Phasen im Datensatz)
 const DATEN = Kern.GEGNERTYPEN.schulglocke;
-const ALARM_LEBEN = Math.floor(DATEN.leben * (DATEN.alarmUnter + DATEN.pausenklingelUnter) / 2);
-const KLINGEL_LEBEN = Math.floor(DATEN.leben * DATEN.pausenklingelUnter / 2);
+const PHASEN = Object.keys(DATEN.phasen);
+// Die Phase, in der die Glocke bei diesen Leben sein muss (unabhängig vom Kern gerechnet); maximum: Koop hat mehr Leben
+const phaseBei = (leben, maximum = DATEN.leben) => PHASEN.reduce((name, n) => (DATEN.phasen[n].unter !== undefined && leben < maximum * DATEN.phasen[n].unter ? n : name), PHASEN[0]);
+// Glocke mit diesen Leben. Das Feld "phase" passt gleich dazu: ein Sprung der Leben gilt nicht als Phasenwechsel (der brächte die Schutzpause);
+// den Wechsel prüfen die Tests mit eigenem Aufbau.
+const mitLeben = (z, leben) => ({ ...z, gegner: z.gegner.map((g) => (g.typ === "schulglocke" ? { ...g, leben, phase: phaseBei(leben, g.lebenMax) } : g)) });
+const phasenGrenze = (k) => (k === 0 ? 1 : DATEN.phasen[PHASEN[k]].unter); // Anteil des Maximums, unter dem die Phase k beginnt
+const lebenInPhase = (k, maximum = DATEN.leben) => Math.floor(maximum * (phasenGrenze(k) + (k + 1 < PHASEN.length ? phasenGrenze(k + 1) : 0)) / 2);
 // Höchstwerte einer voll ausgebauten Figur, aus den Datensätzen: jeder Gegenstand und jede Fähigkeit auf maxStufe (null = ohne Wirkung auf diese Werte)
 const SCHLAG_ABKLINGZEIT = 30; // Spielregel (SCHLAG_ABKLINGZEIT im Kern): ein Schlag alle 30 Ticks, trifft je Schlag einmal
 const hoechstwerte = () => {
@@ -312,4 +317,4 @@ const vorDerTuer = (z) => ({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: 18.
 // Ausgangstür geöffnet: Glocke weg, Figur steht vor der Tür
 const bossBesiegt = (z = bossKampf()) => vorDerTuer({ ...z, gegner: [] });
 
-module.exports = { nurGlocke, helferDa, test, assert, Kern, RECHTS, nahe, ticks, TESTRAUM, spiel, IM_SPIEL, MINI_IM_SPIEL, BESTAETIGEN, abstandZurFigur, ragtIn, lauf, GEGENSTANDRAUM, ALLE_TYPEN, mitGegenstand, auf, SCHADENRAUM, mitZehnLeben, besiegen, heft, RAUM_LEER, RAUM_ENDE, stockwerk, etage, bis, LINKS, besiege, nachRechts, festeKachel, OBEN, UNTEN, senkrecht, wechselt, besiegeHeft, inWahlphase, WAHL, gegnerDa, GEGNERLEBEN, SAAL, mit, SPITZER, ZIEHUNG_INVERS, ziehungen, SEEDS, zufallsEtage, SEITEN_ZU_DELTA, hinterTuer, kachelnVon, tuerenVon, erreichbar, autopilot, TREPPENRAUM, mitTreppe, aufTreppe, alleKacheln, gegnerZeichen, mitTestthema, bossRaum, BOSS_EINZEL, bossKampf, glocke, mitLeben, ohneRuhe, DATEN, ALARM_LEBEN, KLINGEL_LEBEN, SCHLAG_ABKLINGZEIT, hoechstwerte, vollAusgebaut, vorDerTuer, bossBesiegt };
+module.exports = { nurGlocke, helferDa, test, assert, Kern, RECHTS, nahe, ticks, TESTRAUM, spiel, IM_SPIEL, MINI_IM_SPIEL, BESTAETIGEN, abstandZurFigur, ragtIn, lauf, GEGENSTANDRAUM, ALLE_TYPEN, mitGegenstand, auf, SCHADENRAUM, mitZehnLeben, besiegen, heft, RAUM_LEER, RAUM_ENDE, stockwerk, etage, bis, LINKS, besiege, nachRechts, festeKachel, OBEN, UNTEN, senkrecht, wechselt, besiegeHeft, inWahlphase, WAHL, gegnerDa, GEGNERLEBEN, SAAL, mit, SPITZER, ZIEHUNG_INVERS, ziehungen, SEEDS, zufallsEtage, SEITEN_ZU_DELTA, hinterTuer, kachelnVon, tuerenVon, erreichbar, autopilot, TREPPENRAUM, mitTreppe, aufTreppe, alleKacheln, gegnerZeichen, mitTestthema, bossRaum, BOSS_EINZEL, bossKampf, glocke, mitLeben, ohneRuhe, DATEN, PHASEN, phaseBei, phasenGrenze, lebenInPhase, SCHLAG_ABKLINGZEIT, hoechstwerte, vollAusgebaut, vorDerTuer, bossBesiegt };

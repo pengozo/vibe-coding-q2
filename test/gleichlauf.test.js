@@ -87,29 +87,40 @@ function bisWelle(z, wellenNr) {
 }
 const neue = (w) => w.nachher.geschosse.slice(w.vorher.geschosse.length);
 
+// Die erste Welle eines Musters der Art "art": die Glocke steht in der ersten Phase mit diesem Muster und greift sofort mit ihm an
+function welleVon(art) {
+  const T = Kern.GEGNERTYPEN.schulglocke, namen = Object.keys(T.phasen);
+  const k = namen.findIndex((n) => T.phasen[n].folge.some((f) => f.art === art));
+  const i = T.phasen[namen[k]].folge.findIndex((f) => f.art === art);
+  const leben = k === 0 ? T.leben : Math.floor(T.leben * T.phasen[namen[k]].unter) - 1;
+  const z = kampf();
+  const start = { ...z, gegner: z.gegner.map((g) => ({ ...g, leben, phase: namen[k], folgeNr: i, abklingzeit: 0, rufIn: 5000 })) };
+  return { w: bisWelle(start, 1), p: T.phasen[namen[k]], f: T.phasen[namen[k]].folge[i] };
+}
+
 test("Wenn die Glocke einen Ring wirft, dann haben alle Geschosse das Tempo aus dem Datensatz (1e-9) und gleichmäßig verteilte Richtungen", () => {
-  const w = bisWelle(kampf(), 1);
-  const g = neue(w), p = Kern.GEGNERTYPEN.schulglocke.phasen.ruhig;
-  assert.equal(g.length, p.ring);
+  const { w, p, f } = welleVon("ring");
+  const g = neue(w);
+  assert.equal(g.length, f.n);
   for (const s of g) nahe(Math.hypot(s.vx, s.vy), p.geschossTempo, 1e-9);
   const winkel = g.map((s) => Math.atan2(s.vy, s.vx)).sort((a, b) => a - b);
   for (let k = 0; k < winkel.length; k++) {
     const naechster = k + 1 < winkel.length ? winkel[k + 1] : winkel[0] + 2 * Math.PI;
-    nahe(naechster - winkel[k], 2 * Math.PI / p.ring, 1e-9);
+    nahe(naechster - winkel[k], 2 * Math.PI / f.n, 1e-9);
   }
 });
 
 test("Wenn die Glocke einen Fächer wirft, dann zeigt das mittlere Geschoss auf die Figur und die Nachbarn stehen im Fächerwinkel daneben", () => {
-  const w = bisWelle(kampf(), 2);
-  const g = neue(w), p = Kern.GEGNERTYPEN.schulglocke.phasen.ruhig;
-  assert.equal(g.length, p.faecher);
+  const { w, p, f } = welleVon("faecher");
+  const g = neue(w);
+  assert.equal(g.length, f.n);
   const glocke = w.vorher.gegner.find((x) => x.typ === "schulglocke");
   const figur = w.vorher.spieler[0];
   const zielWinkel = Math.atan2(figur.y - glocke.y, figur.x - glocke.x);
-  const mitte = g[(p.faecher - 1) / 2];
+  const mitte = g[(f.n - 1) / 2];
   nahe(Math.atan2(mitte.vy, mitte.vx), zielWinkel, 1e-9);
   nahe(Math.hypot(mitte.vx, mitte.vy), p.geschossTempo, 1e-9);
-  nahe(Math.atan2(g[0].vy, g[0].vx), zielWinkel - ((p.faecher - 1) / 2) * p.faecherWinkel, 1e-9);
+  nahe(Math.atan2(g[0].vy, g[0].vx), zielWinkel - ((f.n - 1) / 2) * f.winkel, 1e-9);
 });
 
 // ===== Gleichlauf-Seite: derselbe Code wie im Browser =====
@@ -117,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "4D162F9D";
+const FESTER_CODE = "04975CB9";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -136,8 +147,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(laeufe.some((l) => l.raumwechsel > 10), "Raumwechsel");
   assert.ok(summe("ebenenwechsel") >= 1, "Stockwerkwechsel über die Treppe: " + summe("ebenenwechsel"));
   assert.ok(lauf("Treppe").kenn.spitzer > 100, "Gegnertyp spitzer im Raum");
-  assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in der Phase alarm");
-  assert.ok(lauf("Glocke, Spirale").kenn.alarm > 100, "Glocke bis in die Pausenklingel (Spirale)");
+  assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in einer späteren Phase (nicht der ersten)");
+  assert.ok(lauf("Glocke, Spirale").kenn.alarm > 100, "Glocke bis in die dritte Phase");
+  assert.ok(lauf("Glocke, Finale").kenn.alarm > 100, "Glocke im Finale");
   assert.ok(laeufe.some((l) => l.maxGeschosse > 20), "die Glocke wirft Geschosse");
   assert.ok(summe("freischaltung") >= 1, "eine Freischaltung");
   assert.ok(lauf("Glocke, Sieg").kenn.sieg >= 1, "ein Sieg");

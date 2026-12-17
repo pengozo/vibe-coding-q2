@@ -1,9 +1,9 @@
 // Tests für den Spielkern: Lücken im Endgegner-Kampf (#26), gefunden mit dem Mutationsskript der Prüfung. Nahtstelle: nur Kern.neuesSpiel und Kern.tick.
-const { test, assert, Kern, ticks, bossRaum, bossKampf, glocke, mitLeben, ohneRuhe, DATEN, KLINGEL_LEBEN, ziehungen, nurGlocke, helferDa } = require("./hilfen.js");
+const { test, assert, Kern, ticks, bossRaum, bossKampf, glocke, mitLeben, ohneRuhe, DATEN, PHASEN, lebenInPhase, phasenGrenze, ziehungen, nurGlocke, helferDa } = require("./hilfen.js");
 
 // Zustand mit der Figur nahe der Glocke (Nahkampf möglich); die Schutzzeit der Glocke ist vorgegeben, alles andere ruht.
 const nahkampfBei = (schutz) => {
-  const z = nurGlocke(ohneRuhe(bossKampf()), { schutz, abklingzeit: 500, schutzIn: 500, rufIn: 500 });
+  const z = nurGlocke(ohneRuhe(bossKampf()), { schutz, abklingzeit: 500, rufIn: 500 });
   return { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 15, y: 5.5 })) };
 };
 const SCHLAG = [{ schlagen: true, ziel: { x: 16.5, y: 5.5 } }];
@@ -62,8 +62,8 @@ test("Wenn die zweite Figur mitten im Raum steht, dann erscheint auch in ihrer N
 });
 
 test("Wenn die Glocke Helfer gerufen hat, dann kündigt sie die nächsten frühestens nach rufAlle Ticks an", () => {
-  const p = DATEN.phasen.ruhig;
-  let z = nurGlocke(ohneRuhe(bossKampf(99999)), { rufIn: 1, schutzIn: 100000 }); // keine Schutzpause stört den Zähler
+  const p = DATEN.phasen[PHASEN[0]];
+  let z = nurGlocke(ohneRuhe(bossKampf(99999)), { rufIn: 1 });
   const ankuendigungen = [];
   for (let n = 0; n < p.rufAlle * 2 + 50; n++) {
     const vorher = glocke(z).ruf;
@@ -75,38 +75,50 @@ test("Wenn die Glocke Helfer gerufen hat, dann kündigt sie die nächsten frühe
   for (let k = 1; k < ankuendigungen.length; k++) assert.equal(ankuendigungen[k] - ankuendigungen[k - 1], p.rufAlle, "Abstand zwischen den Ankündigungen");
 });
 
-test("Wenn die Glocke in der Pausenklingel eine Spirale schießt, dann beginnt sie in keine Schutzpause, bis die Spirale zu Ende ist", () => {
-  const p = DATEN.phasen.pausenklingel;
-  let z = nurGlocke(mitLeben(ohneRuhe(bossKampf(99999)), KLINGEL_LEBEN), { spirale: { rest: 6, takt: 1, winkel: 0 }, schutzIn: 0, schutz: 0, abklingzeit: 500, rufIn: 500 });
-  let waehrendSpirale = 0;
-  for (let n = 0; n < p.spiralTakt * 6 + 5; n++) {
+test("Wenn die Glocke eine Serie schießt, dann beginnt sie keinen neuen Angriff, bis die Serie zu Ende ist", () => {
+  const f = DATEN.phasen[PHASEN[0]].folge[0];
+  let z = nurGlocke(mitLeben(ohneRuhe(bossKampf(99999)), DATEN.leben), { serie: { i: 0, rest: 6, takt: 1, winkel: 0, luecke: 0, ux: 1, uy: 0 }, abklingzeit: 0, rufIn: 500, angriffe: 0 });
+  const angriffe = glocke(z).angriffe;
+  let waehrendSerie = 0;
+  for (let n = 0; n < f.takt * 6 + 5; n++) {
+    const vorher = glocke(z).serie;
     z = Kern.tick(z, [{}]);
-    if (glocke(z).spirale) { waehrendSpirale++; assert.equal(glocke(z).schutz, 0, "Tick " + n + ": Schutz mitten in der Spirale"); }
+    if (vorher) waehrendSerie++;
+    const letzteSalve = vorher && vorher.rest === 1 && vorher.takt === 1; // in dieser Salve darf im selben Tick der nächste Angriff beginnen
+    if (vorher && !letzteSalve) assert.equal(glocke(z).angriffe, angriffe, "Tick " + n + ": neuer Angriff mitten in der Serie (noch " + vorher.rest + " Salven)");
+    if (letzteSalve) break;
   }
-  assert.ok(waehrendSpirale >= 10, "die Spirale lief: " + waehrendSpirale);
-  assert.ok(glocke(z).schutz > 0, "danach kommt die Schutzpause");
+  assert.ok(waehrendSerie >= 15, "die Serie lief: " + waehrendSerie);
+  assert.ok(glocke(z).angriffe >= angriffe + 1, "danach kommt der nächste Angriff");
 });
 
 const winkel = (g) => Math.atan2(g.vy, g.vx);
 const mitZufall = (z, zufall) => ({ ...z, zufall });
 const ZUFAELLE = [1, 2, 3, 4, 5, 6, 7];
 
-test("Wenn die Glocke eine Spirale beginnt, dann hängt der Startwinkel vom Zufall ab, und der Zufall wird genau einmal weitergedreht", () => {
-  const start = nurGlocke(mitLeben(ohneRuhe(bossKampf(99999)), KLINGEL_LEBEN), { abklingzeit: 0, schutzIn: 500, rufIn: 500 });
-  const winkelListe = [];
-  for (const zufall of ZUFAELLE) {
-    const z0 = mitZufall(start, zufall);
-    const z1 = Kern.tick(z0, [{}]);
-    assert.ok(glocke(z1).spirale, "die Spirale beginnt");
-    assert.equal(ziehungen(z0.zufall, z1.zufall), 1, "genau eine Ziehung für den Startwinkel");
-    winkelListe.push(glocke(z1).spirale.winkel);
-  }
-  assert.ok(new Set(winkelListe).size >= 5, "verschiedene Startwinkel: " + winkelListe.map((w) => w.toFixed(2)));
-  assert.ok(winkelListe.every((w) => w >= 0 && w < 2 * Math.PI), "im Vollkreis");
-});
+// Jede Serie (Spirale, Ringe mit Lücke, Finale) zieht ihre Zufallszahlen genau einmal; die Zahl steht im Datensatz-Muster
+const serienPhase = (art) => PHASEN.findIndex((n) => DATEN.phasen[n].folge.some((f) => f.art === art));
+const ziehungenJeSerie = { spirale: 1, luecken: 1, finale: 2 };
+for (const art of ["spirale", "luecken", "finale"]) {
+  test("Wenn die Glocke eine Serie '" + art + "' beginnt, dann hängt ihr Start vom Zufall ab, und der Zufall wird genau " + ziehungenJeSerie[art] + "-mal weitergedreht", () => {
+    const k = serienPhase(art);
+    assert.ok(k >= 0, "es gibt eine Phase mit " + art);
+    const i = DATEN.phasen[PHASEN[k]].folge.findIndex((f) => f.art === art);
+    const start = nurGlocke(mitLeben(ohneRuhe(bossKampf(99999)), lebenInPhase(k)), { abklingzeit: 0, rufIn: 500, folgeNr: i, stoss: null });
+    const starts = [];
+    for (const zufall of ZUFAELLE) {
+      const z0 = mitZufall(start, zufall);
+      const z1 = Kern.tick(z0, [{}]);
+      assert.ok(glocke(z1).serie, "die Serie beginnt");
+      assert.equal(ziehungen(z0.zufall, z1.zufall), ziehungenJeSerie[art], "Ziehungen für den Start");
+      starts.push(glocke(z1).serie.winkel.toFixed(4) + "/" + glocke(z1).serie.luecke.toFixed(4));
+    }
+    assert.ok(new Set(starts).size >= 5, "verschiedene Starts: " + starts);
+  });
+}
 
-test("Wenn die Schutzpause beginnt, dann hängt die Drehung des großen Rings vom Zufall ab, und der Zufall wird genau einmal weitergedreht", () => {
-  const start = nurGlocke(ohneRuhe(bossKampf(99999)), { schutzIn: 1, abklingzeit: 500, rufIn: 500 });
+test("Wenn die Glocke in eine neue Phase wechselt, dann hängt die Drehung des großen Rings vom Zufall ab, und der Zufall wird genau einmal weitergedreht", () => {
+  const start = nurGlocke(ohneRuhe(bossKampf(99999)), { abklingzeit: 500, rufIn: 500, leben: Math.floor(DATEN.leben * phasenGrenze(1)) - 1 }); // Phase im Datensatz noch die erste: Wechsel im nächsten Tick
   const erste = [];
   for (const zufall of ZUFAELLE) {
     const z0 = mitZufall(start, zufall);
@@ -114,7 +126,7 @@ test("Wenn die Schutzpause beginnt, dann hängt die Drehung des großen Rings vo
     assert.equal(glocke(z1).schutz, DATEN.schutzDauer);
     assert.equal(ziehungen(z0.zufall, z1.zufall), 1, "genau eine Ziehung für die Drehung");
     const ring = z1.geschosse.filter((g) => g.von === "gegner");
-    assert.equal(ring.length, DATEN.phasen.ruhig.schutzRing);
+    assert.equal(ring.length, DATEN.phasen[PHASEN[1]].eintrittRing);
     erste.push(winkel(ring[0]));
   }
   assert.ok(new Set(erste.map((w) => w.toFixed(4))).size >= 5, "verschiedene Ringe: " + erste.map((w) => w.toFixed(2)));
