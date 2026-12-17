@@ -592,7 +592,7 @@ const Zeichnen = {
   },
 
   // Ansage beim Wechsel in eine neue Phase: solange die Glocke in der Schutzpause des Wechsels ist (genau die Zeit zum Durchatmen),
-  // steht der Name der Phase groß über dem Spielfeld ("FINALE!"), in der Farbe der Phase, im Finale pulsierend. Im Finale liegt dazu
+  // steht der Name der Phase halbtransparent im Spielfeld ("FINALE!"), oben oder unten, wo keine Figur steht, in der Farbe der Phase, im Finale pulsierend. Im Finale liegt dazu
   // ein roter, pulsierender Rand um das Spielfeld (die ganze Zeit), damit klar ist: jetzt ist es ernst.
   phasenAnsage(ctx, zustand) {
     const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
@@ -611,18 +611,24 @@ const Zeichnen = {
     const erste = Object.keys(typ.phasen)[0];
     if (g.schutz > 0 && g.phase !== erste) {
       const rest = g.schutz / typ.schutzDauer; // 1 bis 0
-      const gross = 54 + (anzeige.puls ? 10 * Math.abs(Math.sin(this.jetzt / 4)) : 0);
-      ctx.globalAlpha = Math.min(1, rest * 3); // blendet am Ende aus
+      const gross = 44 + (anzeige.puls ? 8 * Math.abs(Math.sin(this.jetzt / 4)) : 0);
+      // Die Ansage steht oben oder unten, dort, wo weder eine Figur noch die Glocke steht (sonst verdeckt sie die Figur)
+      const feld = gr.hoehe - this.SOCKEL_OBEN - this.SOCKEL_VORN;
+      const stehen = (zustand.spieler || []).filter((s) => s.herzen > 0).concat([g]).map((e) => this.bildschirm(e.x, e.y).y);
+      const frei = (y) => Math.min(...stehen.map((v) => Math.abs(v - y)));
+      const yOben = feld * 0.2, yUnten = feld * 0.8;
+      const y = frei(yOben) >= frei(yUnten) ? yOben : yUnten;
+      ctx.globalAlpha = Math.min(0.8, rest * 3); // halbtransparent, blendet am Ende aus
       ctx.font = "bold " + Math.round(gross) + "px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = 8;
+      ctx.lineWidth = 7;
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#101018";
       const text = anzeige.name.toUpperCase() + "!";
-      ctx.strokeText(text, gr.breite / 2, gr.hoehe * 0.3);
+      ctx.strokeText(text, gr.breite / 2, y);
       ctx.fillStyle = anzeige.farbe;
-      ctx.fillText(text, gr.breite / 2, gr.hoehe * 0.3);
+      ctx.fillText(text, gr.breite / 2, y);
     }
     ctx.restore();
   },

@@ -120,7 +120,8 @@ const Kern = (function () {
     //   Spirale und die der Gegenspirale, jede ringAlle-te Salve ein Ring aus n Geschossen; alle Ebenen lassen eine gemeinsame Lücke von
     //   lueckeHalb Bogenmaß nach jeder Seite frei, die je Salve um lueckeSchritt wandert und alle lueckeUmkehr Salven die Richtung wechselt; ringTempo:
     //   Anteil des Geschosstempos für den Ring; die Lücke beginnt bei der Richtung zur Figur, versetzt um höchstens streuung Bogenmaß, das
-    //   gilt auch für "luecken"; pause: Ticks Ruhe nach der Serie, in der die Figur zur neuen Lücke wechseln kann).
+    //   gilt auch für "luecken"; im Koop zielt jede neue Serie mit Lücke reihum auf die nächste lebende Figur (Feld "serien" zählt); pause: Ticks Ruhe nach der Serie,
+    //   in der die Figur zur neuen Lücke wechseln kann; sie gilt wirklich ganz, nur der Phasenwechsel kappt die Wartezeit auf abklingzeit).
     //
     // Rechnung zu "leben" (Kampfdauer, aus den Datensätzen GEGENSTAENDE und FAEHIGKEITEN; ein Test rechnet sie selbst nach):
     //   voll ausgebaute Figur (inkl. Freischaltungen aus #17):
@@ -130,8 +131,9 @@ const Kern = (function () {
     //   zusammen 29 pro Sekunde (am Start: 3 + 4 = 7 pro Sekunde, also gut 4-mal weniger).
     //   leben 650: 650 / 29 = 22,4 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die kurzen Schutzpausen
     //   beim Phasenwechsel (3 mal 90 Ticks). Mit typischer Ausrüstung (Stufe 6-7, Wurf 3, Schlag 6, halbe Trefferquote) 60 bis 120 Sekunden.
-    //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75): zwei voll ausgebaute Figuren machen doppelten Schaden, so dauert es
-    //   etwa gleich lang. Das Maximum steht dann als "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf.
+    //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75, Entscheidung der Lehrkraft: zu zweit etwas leichter als allein):
+    //   zwei voll ausgebaute Figuren machen doppelten Schaden (58 pro Sekunde), so dauert es 1137,5 / 58 = 19,6 Sekunden. Das Maximum steht dann als
+    //   "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf. Ein Test rechnet es nach.
     //   Kommt ein neuer Schadens-Gegenstand dazu, schlägt der Test „Höchstwerte aus den Datensätzen“ an: dann hier nachrechnen.
     // Helfer: erscheinen nach rufVorlauf Ticks Ankündigung (Feld "ruf"), höchstens maxHelfer gleichzeitig, mindestens helferAbstand
     // Kacheln von jeder Figur entfernt; ihr Typ kommt gewichtet aus der Gegnerliste des Stockwerk-Themas.
@@ -991,7 +993,8 @@ const Kern = (function () {
     const ziel = naechsteFigur(g, spieler);
     let zufall = ctx.zufall;
     const zieh = () => { const z = zufallszahl(zufall); zufall = z.stand; return z.wert; };
-    const herunter = (wert, start, deckel) => Math.min(wert === undefined || wert === null ? start : Math.max(0, wert - 1), deckel); // beim Phasenwechsel gilt gleich die kürzere Wartezeit
+    const wechsel = g.phase !== undefined && g.phase !== phase;
+    const herunter = (wert, start, deckel) => Math.min(wert === undefined || wert === null ? start : Math.max(0, wert - 1), deckel);
     const geschosse = [];
     const schussXY = (cx, cy, tempo, muster) => geschosse.push({ x: g.x, y: g.y, vx: cx * tempo, vy: cy * tempo,
                                                                radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster });
@@ -999,7 +1002,7 @@ const Kern = (function () {
     const ring = (n, versatz, tempo, muster) => { for (let k = 0; k < n; k++) schuss(((versatz + k) / n) * 2 * Math.PI, tempo, muster); };
     let angriffe = g.angriffe || 0;
     let folgeNr = g.folgeNr || 0;
-    let abklingzeit = herunter(g.abklingzeit, typ.ersterAngriff, p.abklingzeit);
+    let abklingzeit = herunter(g.abklingzeit, typ.ersterAngriff, wechsel ? p.abklingzeit : Infinity); // beim Phasenwechsel gilt gleich die kürzere Wartezeit, sonst keine Kappung (die Pause nach der Finale-Serie bleibt)
     let rufIn = p.rufAlle ? herunter(g.rufIn, typ.rufErste, p.rufAlle) : 0;
     let schutz = Math.max(0, (g.schutz || 0) - 1);
     let stoss = g.stoss || null;
@@ -1007,19 +1010,22 @@ const Kern = (function () {
     let richtung = g.richtung || null;
     let serie = g.serie || null;
     let ruf = g.ruf || null;
+    let serien = g.serien || 0; // Zahl der begonnenen Serien mit Lücke (im Koop wechselt das Ziel der Lücke reihum)
     let neueGegner = [];
     let pos = { x: g.x, y: g.y };
     const lebende = spieler.filter(lebt);
 
     // Neue Phase: Serie und Ansturm enden, kurze Schutzpause mit großem Ring
-    if (g.phase !== undefined && g.phase !== phase) {
+    if (wechsel) {
       serie = null;
+      ruf = null; // ein angekündigter Helfer gehört zur alten Phase (Helfer gibt es nur in der ersten)
       stoss = null;
       stossTicks = 0;
       schutz = typ.schutzDauer;
       if (p.eintrittRing) ring(p.eintrittRing, zieh(), typ.schutzGeschossTempo, "eintritt");
     }
     // Serie: alle takt Ticks eine Salve; Spirale, Ringe mit Lücke und Finale unterscheiden sich in dem, was eine Salve wirft
+    if (serie && !(p.folge[serie.i] && p.folge[serie.i].zahl)) serie = null; // Sicherung: eine Serie aus einer anderen Phase gibt es hier nicht
     if (serie) {
       const takt = serie.takt - 1;
       if (takt > 0) serie = { ...serie, takt };
@@ -1122,12 +1128,18 @@ const Kern = (function () {
           } else { // Serie mit zufälligem Startwinkel (Lücke); die erste Salve folgt im nächsten Tick
             const winkel = f.art === "luecken" ? 0 : zieh() * 2 * Math.PI;
             const luecke = f.art === "spirale" ? 0 : (zieh() - 0.5) * 2 * f.streuung; // die Lücke beginnt nahe der Figur: so kann sie sie erreichen
-            serie = { i, rest: f.zahl, takt: 1, winkel, luecke, ux, uy };
+            let sx = ux, sy = uy;
+            if (f.art !== "spirale") { // Koop: jede neue Serie mit Lücke zielt reihum auf die nächste lebende Figur (Figur 0, 1, 0, ...)
+              const l = lebende[serien % lebende.length], a = laengeXY(l.x - g.x, l.y - g.y);
+              if (a > 0) { sx = (l.x - g.x) / a; sy = (l.y - g.y) / a; }
+              serien += 1;
+            }
+            serie = { i, rest: f.zahl, takt: 1, winkel, luecke, ux: sx, uy: sy };
           }
         }
       }
     }
-    return { ...pos, phase, abklingzeit, angriffe, folgeNr, stoss, stossTicks, richtung, schutz, rufIn, ruf, serie, geschosse, neueGegner, zufall };
+    return { ...pos, phase, abklingzeit, angriffe, folgeNr, stoss, stossTicks, richtung, schutz, rufIn, ruf, serie, serien, geschosse, neueGegner, zufall };
   }
 
   // Muster-Tabelle: Name im Gegnertyp -> Funktion. Spätere Muster kommen hier dazu.
