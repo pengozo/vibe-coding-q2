@@ -1234,12 +1234,14 @@ const Kern = (function () {
 
   // Steht eine lebende Figur auf der Treppe 't' eines leeren Raums (und liegt noch ein Stockwerk darunter)? Dann geht es eine
   // Ebene tiefer: neues zufälliges Stockwerk aus dem weitergedrehten Zufallsstand, die Figuren (mit allen Werten) im Startraum.
-  function stockwerkWechsel(zustand) {
-    if (zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
+  // "warLeer": der Raum war schon vor diesem Tick leer (sonst fällt erst der Drop des letzten Gegners, dann geht es weiter).
+  function stockwerkWechsel(zustand, warLeer) {
+    if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
     const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, ebene: zustand.ebene - 1, spieler: zustand.spieler });
-    return { ...neu, tick: zustand.tick };
+    const text = neu.ebene === 0 ? "EG – finde den Ausgang!" : neu.ebene + ". OG";
+    return { ...neu, tick: zustand.tick, meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
   }
 
   // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln, typ? }, ...] | sonst zufällig aus dem Seed
@@ -1359,7 +1361,7 @@ const Kern = (function () {
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
-      return (phase === "spiel" && (raumWechsel(neu) || stockwerkWechsel(neu))) || neu;
+      return (phase === "spiel" && (raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
     },
   };
 })();

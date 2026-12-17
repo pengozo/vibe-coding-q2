@@ -3860,3 +3860,123 @@ test("Wenn ein Bot jedes Stockwerk räumt, dann kommt er über alle drei Stockwe
   assert.deepStrictEqual(JSON.parse(JSON.stringify(a.z)), a.z);
   assert.ok(a.z.spieler[0].stufe >= 1 && a.z.spieler[0].herzen > 0, "Figur lebt");
 });
+
+// ===== Nacharbeiten zu #9 =====
+const TREPPE_MIT_LETZTEM = ["##########", "#S.....vt#", "##########"]; // der letzte Gegner steht neben der Treppe
+const letzterFaellt = (z) => ({ ...z, zufall: 7, gegner: z.gegner.map((g) => ({ ...g, leben: 0 })) });
+const zweiFiguren = (z, zweite) => ({ ...z, spieler: [z.spieler[0], { ...z.spieler[0], ...zweite }] });
+
+test("Wenn der letzte Gegner fällt, während die Figur auf der Treppe steht, dann bleibt sie im Raum und der Drop liegt", () => {
+  let gefunden = 0;
+  for (let zufall = 0; zufall < 100; zufall++) {
+    const z0 = aufTreppe(mitTreppe(TREPPE_MIT_LETZTEM, 2));
+    const z = Kern.tick({ ...letzterFaellt(z0), zufall }, [{}]);
+    assert.equal(z.ebene, 2, "Zufall " + zufall + ": noch nicht tiefer");
+    assert.equal(z.raum.tuerenZu, false);
+    if (z.gegenstaende.length > 0) gefunden++;
+  }
+  assert.ok(gefunden > 0, "bei manchem Zufall fällt ein Gegenstand");
+});
+
+test("Wenn die Figur nach dem Drop weiter auf der Treppe steht, dann geht es im nächsten Tick tiefer", () => {
+  const z1 = Kern.tick(letzterFaellt(aufTreppe(mitTreppe(TREPPE_MIT_LETZTEM, 2))), [{}]);
+  assert.equal(z1.ebene, 2);
+  assert.equal(Kern.tick(z1, [{}]).ebene, 1);
+});
+
+test("Wenn der letzte Gegner fällt und ein Level-up ansteht, dann kommt erst die Wahl auf derselben Ebene und danach geht es tiefer", () => {
+  const z0 = aufTreppe(mitTreppe(TREPPE_MIT_LETZTEM, 2));
+  z0.spieler[0] = { ...z0.spieler[0], erfahrung: 2 }; // Stufe 1 braucht 3
+  const z1 = Kern.tick(letzterFaellt(z0), [{}]);
+  assert.equal(z1.phase, "levelup");
+  assert.equal(z1.ebene, 2);
+  // auch wenn die Türen schon offen sind (Raum zählt als leer), geht es während der Wahl nicht tiefer
+  const offen = Kern.tick({ ...letzterFaellt(z0), raum: { ...z0.raum, tuerenZu: false } }, [{}]);
+  assert.equal(offen.phase, "levelup");
+  assert.equal(offen.ebene, 2);
+  const z2 = Kern.tick(z1, WAHL(0));
+  assert.equal(z2.phase, "spiel");
+  assert.equal(z2.ebene, 2, "erst im Tick nach der Wahl");
+  assert.equal(Kern.tick(z2, [{}]).ebene, 1);
+});
+
+test("Wenn im Koop nur die ausgeschiedene Figur auf der Treppe steht, dann bleibt das Stockwerk", () => {
+  const z0 = zweiFiguren(aufTreppe(mitTreppe(TREPPENRAUM, 2)), { x: 2.5, herzen: 3 });
+  z0.spieler[0] = { ...z0.spieler[0], herzen: 0 };
+  assert.equal(Kern.tick(z0, [{}, {}]).ebene, 2);
+});
+
+test("Wenn im Koop eine Figur die Treppe nimmt, dann stehen beide mit ihren Werten im Startraum, auch die ausgeschiedene", () => {
+  const z0 = zweiFiguren(aufTreppe(mitTreppe(TREPPENRAUM, 2)), { x: 2.5, herzen: 0, stufe: 3, erfahrung: 1, gesammelt: { stift: 1 } });
+  const z = Kern.tick(z0, [{}, {}]);
+  assert.equal(z.ebene, 1);
+  assert.equal(z.spieler.length, 2);
+  assert.equal(z.spieler[1].herzen, 0);
+  assert.equal(z.spieler[1].stufe, 3);
+  assert.deepStrictEqual(z.spieler[1].gesammelt, { stift: 1 });
+  assert.equal(kachelAnFigur(z), "S");
+  assert.equal(z.spieler[1].x, z.spieler[0].x);
+  assert.equal(z.spieler[1].y, z.spieler[0].y);
+});
+
+test("Wenn das Stockwerk wechselt, dann zählt tick weiter und keine Figur hat einen Schlag", () => {
+  const z0 = { ...aufTreppe(mitTreppe(TREPPENRAUM, 2)), tick: 50 };
+  const z = Kern.tick(z0, [{ schlagen: true, ziel: { x: 5.5, y: 1.5 } }]);
+  assert.equal(z.ebene, 1);
+  assert.equal(z.tick, 51);
+  assert.ok(z.spieler.every((s) => s.schlag === null));
+});
+
+test("Wenn das Stockwerk wechselt, dann ersetzt eine neue Meldung die alte: '1. OG' bzw. 'EG – finde den Ausgang!'", () => {
+  const alt = { text: "Apfel: +1 Herz", ticksRest: 50 };
+  const eins = Kern.tick({ ...aufTreppe(mitTreppe(TREPPENRAUM, 2)), meldung: alt }, [{}]);
+  assert.equal(eins.meldung.text, "1. OG");
+  assert.ok(eins.meldung.ticksRest > 50);
+  const null_ = Kern.tick({ ...aufTreppe(mitTreppe(TREPPENRAUM, 1)), meldung: alt }, [{}]);
+  assert.equal(null_.ebene, 0);
+  assert.equal(null_.meldung.text, "EG – finde den Ausgang!");
+});
+
+test("Wenn im Erdgeschoss ein Stockwerk erzeugt wird, dann hat kein Raum mehr als 7 Gegner, und mancher genau 7 (5 + 2)", () => {
+  let hoechstens = 0;
+  for (const seed of SEEDS) {
+    const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 });
+    for (const r of z.stockwerk.raeume) hoechstens = Math.max(hoechstens, [...r.kacheln.join("")].filter((c) => "vkwa".includes(c)).length);
+  }
+  assert.equal(hoechstens, 7);
+});
+
+test("Wenn die Treppe gesetzt wird, dann liegt sie auf der erreichbaren freien Kachel, die der Raummitte am nächsten ist", () => {
+  for (const seed of SEEDS.slice(0, 150)) {
+    const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 1 });
+    const raum = z.stockwerk.raeume.find((r) => r.typ === "treppe");
+    const k = raum.kacheln;
+    const mitte = (i, j) => Math.hypot(i - k[0].length / 2 + 0.5, j - k.length / 2 + 0.5);
+    const tueren = [];
+    let t;
+    k.forEach((zeile, j) => [...zeile].forEach((c, i) => { if (c === "T") tueren.push({ i, j }); if (c === "t") t = { i, j }; }));
+    const gesehen = new Set([t.j * 100 + t.i]);
+    const schlange = [t];
+    for (let n = 0; n < schlange.length; n++) {
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const i = schlange[n].i + di;
+        const j = schlange[n].j + dj;
+        if (!k[j] || k[j][i] === undefined || "#o".includes(k[j][i]) || gesehen.has(j * 100 + i)) continue;
+        gesehen.add(j * 100 + i);
+        schlange.push({ i, j });
+      }
+    }
+    k.forEach((zeile, j) => [...zeile].forEach((c, i) => {
+      if (c !== "." || !gesehen.has(j * 100 + i)) return;
+      if (!tueren.every((d) => Math.max(Math.abs(d.i - i), Math.abs(d.j - j)) >= 3)) return;
+      assert.ok(mitte(t.i, t.j) <= mitte(i, j) + 1e-9, `Seed ${seed}: (${i},${j}) liegt näher an der Mitte als die Treppe`);
+    }));
+  }
+});
+
+test("Wenn die Türen noch als offen gelten, aber ein Gegner lebt, dann bewirkt die Treppe nichts", () => {
+  const z0 = aufTreppe(mitTreppe(TREPPENRAUM_MIT_GEGNER, 2));
+  const z = Kern.tick({ ...z0, raum: { ...z0.raum, tuerenZu: false }, ruhe: 99 }, [{}]);
+  assert.equal(z.ebene, 2);
+  assert.equal(z.raum.tuerenZu, true);
+});

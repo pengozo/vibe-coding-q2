@@ -69,7 +69,7 @@ const Zeichnen = {
     for (let j = 0; j < raum.hoehe; j++) {
       for (let i = 0; i < raum.breite; i++) {
         this.boden(ctx, i, j);
-        if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j); // Treppe liegt wie Boden unter den Figuren
+        if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j, zustand); // Treppe liegt wie Boden unter den Figuren
       }
     }
 
@@ -376,22 +376,53 @@ const Zeichnen = {
     ctx.stroke();
   },
 
-  // Treppe: Bild, sonst dunkle Stufen mit gelbem Pfeil nach unten.
-  treppe(ctx, i, j) {
+  // Treppe: Bild (Inhalt in den Bildzeilen 4 bis 27), sonst dunkle Stufen mit gelbem Pfeil nach unten.
+  // Solange Gegner leben, ist sie abgedunkelt und mit einem Kreuz gesperrt; sonst pulsiert ein gelber Rahmen
+  // (die Zeit kommt aus zustand.tick, nicht aus der Uhr).
+  treppe(ctx, i, j, zustand) {
     const p = this.bildschirm(i, j);
-    if (this.bild(ctx, "treppe", p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG)) return;
-    ctx.fillStyle = "#3a3f55";
-    ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H);
-    ctx.fillStyle = "#222634";
-    for (let k = 1; k < 5; k++) ctx.fillRect(p.x, p.y + k * (this.KACHEL_H / 5), this.KACHEL_B, 3);
-    ctx.fillStyle = "#ffcf33";
-    const mx = p.x + this.KACHEL_B / 2, my = p.y + this.KACHEL_H / 2;
-    ctx.beginPath();
-    ctx.moveTo(mx - 12, my - 8);
-    ctx.lineTo(mx + 12, my - 8);
-    ctx.lineTo(mx, my + 10);
-    ctx.closePath();
-    ctx.fill();
+    const gesperrt = !!(zustand && zustand.raum && zustand.raum.tuerenZu);
+    const hoehe = 24 * this.SKALIERUNG; // sichtbare Höhe des Bildinhalts
+    ctx.save();
+    if (gesperrt) ctx.globalAlpha = 0.5;
+    if (!this.bild(ctx, "treppe", p.x, p.y, 4, 28)) {
+      ctx.fillStyle = "#3a3f55";
+      ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H);
+      ctx.fillStyle = "#222634";
+      for (let k = 1; k < 5; k++) ctx.fillRect(p.x, p.y + k * (this.KACHEL_H / 5), this.KACHEL_B, 3);
+      ctx.fillStyle = "#ffcf33";
+      const mx = p.x + this.KACHEL_B / 2, my = p.y + this.KACHEL_H / 2;
+      ctx.beginPath();
+      ctx.moveTo(mx - 12, my - 8);
+      ctx.lineTo(mx + 12, my - 8);
+      ctx.lineTo(mx, my + 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.save();
+    if (gesperrt) {
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.fillRect(p.x, p.y, this.KACHEL_B, hoehe);
+      ctx.strokeStyle = "#e05050"; // rotes Kreuz = gesperrt
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(p.x + 18, p.y + 8);
+      ctx.lineTo(p.x + this.KACHEL_B - 18, p.y + hoehe - 8);
+      ctx.moveTo(p.x + this.KACHEL_B - 18, p.y + 8);
+      ctx.lineTo(p.x + 18, p.y + hoehe - 8);
+      ctx.stroke();
+    } else if (zustand) {
+      const puls = 0.5 + 0.5 * Math.sin((zustand.tick || 0) / 60 * 2 * Math.PI * 1.5); // 1,5 Schwingungen pro Sekunde
+      ctx.globalAlpha = 0.45 + 0.55 * puls;
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "#ffcf33";
+      ctx.shadowBlur = 6 + 10 * puls;
+      ctx.strokeRect(p.x + 1.5, p.y + 1.5, this.KACHEL_B - 3, hoehe - 3);
+    }
+    ctx.restore();
   },
 
   // Name der Ebene fürs HUD: 2 = "2. OG", 1 = "1. OG", 0 = "EG".
@@ -402,17 +433,30 @@ const Zeichnen = {
   // Aktuelles Stockwerk unter dem Erfahrungsbalken (links oben).
   ebenenAnzeige(ctx, zustand) {
     if (zustand.ebene === undefined) return;
+    // Nur in einem Stockwerk mit Treppe oder im Erdgeschoss (nicht im Musterraum oder im festen Mini-Stockwerk)
+    const st = zustand.stockwerk;
+    if (zustand.ebene > 0 && !(st && st.raeume.some((r) => r.kacheln.some((zeile) => zeile.includes("t"))))) return;
     const x = 8, y = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10;
     ctx.save();
     ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const text = "Stockwerk: " + this.ebenenName(zustand.ebene);
+    const breite = ctx.measureText(text).width + 12;
+    ctx.globalAlpha = this.figurUnter(zustand, x - 2, y - 2, breite, 26) ? 0.25 : 1; // wie die Mini-Karte: bei Figur darunter fast weg
     ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(x - 2, y - 2, ctx.measureText(text).width + 12, 26);
+    ctx.fillRect(x - 2, y - 2, breite, 26);
     ctx.fillStyle = "#ffffff";
     ctx.fillText(text, x + 4, y + 11);
     ctx.restore();
+  },
+
+  // Steht eine Figur oder ein Gegner (Bildschirmposition, mit Spielraum für Körper und Kopf) unter dem Feld (x0, y0, b, h)?
+  figurUnter(zustand, x0, y0, b, h) {
+    return [...zustand.spieler, ...(zustand.gegner || [])].some((e) => {
+      const p = this.bildschirm(e.x, e.y);
+      return p.x > x0 - 30 && p.x < x0 + b + 30 && p.y > y0 - 10 && p.y < y0 + h + 60;
+    });
   },
 
   // Mini-Karte oben rechts: besuchte Räume hell, der aktuelle hervorgehoben (gelb), Nachbarn hinter einer Tür
@@ -423,7 +467,7 @@ const Zeichnen = {
   minikarte(ctx, zustand) {
     const st = zustand.stockwerk;
     if (!st || st.raeume.length < 2) return;
-    const B = 24, H = 16, LUECKE = 7, RAND = 7, ABSTAND_PANEL = 8; // Größe eines Raums, Abstand, Polster und Rand zur Leinwand in px
+    const B = 30, H = 20, LUECKE = 7, RAND = 7, ABSTAND_PANEL = 8; // Größe eines Raums, Abstand, Polster und Rand zur Leinwand in px
     const DELTA = { N: [0, -1], O: [1, 0], S: [0, 1], W: [-1, 0] };
     const raumAn = (x, y) => st.raeume.findIndex((r) => r.gitter.x === x && r.gitter.y === y);
     // sichtbar: besucht oder Nachbar (durch eine Tür) eines besuchten Raums
@@ -447,11 +491,7 @@ const Zeichnen = {
     const g = this.groesse(zustand.raum);
     const x0 = g.breite - breite - ABSTAND_PANEL, y0 = ABSTAND_PANEL; // Panel oben rechts
     const platz = (gitter) => ({ x: x0 + RAND + (gitter.x - minX) * (B + LUECKE), y: y0 + RAND + (gitter.y - minY) * (H + LUECKE) });
-    // Steht eine Figur oder ein Gegner (Bildschirmposition, mit Spielraum für Körper und Kopf) unter dem Panel?
-    const unterKarte = [...zustand.spieler, ...zustand.gegner].some((e) => {
-      const p = this.bildschirm(e.x, e.y);
-      return p.x > x0 - 30 && p.x < x0 + breite + 30 && p.y > y0 - 10 && p.y < y0 + hoehe + 60;
-    });
+    const unterKarte = this.figurUnter(zustand, x0, y0, breite, hoehe);
     ctx.save();
     ctx.globalAlpha = unterKarte ? 0.25 : 0.8;
     ctx.fillStyle = "rgba(0,0,0,0.5)";
@@ -484,7 +524,7 @@ const Zeichnen = {
       }
       if (r.besucht && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
         ctx.fillStyle = "#1a5c8a";
-        ctx.font = "bold 16px sans-serif";
+        ctx.font = "bold 22px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(r.typ === "treppe" ? "\u25BC" : "A", p.x + B / 2, p.y + H / 2 + 1);
