@@ -1343,7 +1343,8 @@ test("Wenn ein Typ seine maxStufe erreicht hat, dann bleibt der Gegenstand liege
 test("Wenn der Spieler einen Bleistift aufhebt, dann steigt sein Wurf-Schaden um 1 und er trifft stärker", () => {
   let z = Kern.tick(auf("stift"), undefined);
   assert.equal(z.spieler[0].wurfSchaden, 2);
-  z = Kern.tick(auf("stift", { wurfSchaden: 2, gesammelt: { stift: 1 } }), undefined);
+  // Ein weiteres Stück wirkt genauso, solange die maxStufe (aus dem Datensatz) noch nicht erreicht ist
+  z = Kern.tick(auf("stift", { wurfSchaden: 2, gesammelt: { stift: Kern.GEGENSTAENDE.stift.maxStufe - 1 } }), undefined);
   assert.equal(z.spieler[0].wurfSchaden, 3);
 });
 
@@ -1433,12 +1434,13 @@ test("Wenn ein Gegner besiegt wird, dann ist er weg und ein Drop liegt an seiner
   assert.equal(g.id, mit.naechsteGegenstandId - 1);
 });
 
-test("Wenn viele Gegner besiegt werden, dann fällt in etwa 25 % der Fälle ein Gegenstand", () => {
-  assert.equal(Kern.DROP_CHANCE, 0.25);
+test("Wenn viele Gegner besiegt werden, dann fällt in etwa DROP_CHANCE der Fälle ein Gegenstand", () => {
+  // Der Wert selbst ist eine Balance-Stellschraube (Datensatz); geprüft wird, dass der Zufall ihn einhält.
+  assert.ok(Kern.DROP_CHANCE > 0 && Kern.DROP_CHANCE < 1);
   let drops = 0;
   const n = 1000;
   for (let seed = 1; seed <= n; seed++) drops += besiegen(seed).gegenstaende.length;
-  assert.ok(drops > n * 0.2 && drops < n * 0.3, `${drops} von ${n}`);
+  assert.ok(drops > n * (Kern.DROP_CHANCE - 0.05) && drops < n * (Kern.DROP_CHANCE + 0.05), `${drops} von ${n}`);
 });
 
 test("Wenn derselbe Gegner mit gleichem Zufallsstand besiegt wird, dann fällt dasselbe", () => {

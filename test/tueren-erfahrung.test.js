@@ -369,12 +369,12 @@ test("Wenn alle Fähigkeiten voll ausgebaut sind, dann steigt die Stufe ohne Wah
 });
 
 test("Wenn eine Fähigkeit ihre Stufen erreicht, dann zählt gesammelt mit und die Wirkung addiert sich", () => {
-  let z = inWahlphase({ gesammelt: { schnellwurf: 1 }, abklingWurf: 16 }, 1);
+  let z = inWahlphase({ gesammelt: { schnellwurf: 1 }, abklingWurf: 16 }, 1); // eine Stufe unter der maxStufe (2)
   const n = z.auswahl.indexOf("schnellwurf");
   if (n >= 0) {
     const ende = Kern.tick(z, WAHL(n));
     assert.equal(ende.spieler[0].gesammelt.schnellwurf, 2);
-    assert.equal(ende.spieler[0].abklingWurf, 12);
+    assert.equal(ende.spieler[0].abklingWurf, 16 + Kern.FAEHIGKEITEN.schnellwurf.wirkung.abklingWurf);
   }
 });
 
