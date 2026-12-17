@@ -1,5 +1,21 @@
 // Spiel: Hülle mit Spielschleife (fester Takt), verbindet Eingabe, Kern und Zeichnen.
 (function () {
+  // Ältere Safari-Versionen (iOS/iPadOS vor 16) kennen roundRect nicht: einfacher Ersatz mit einem Radius.
+  if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, b, h, r) {
+      r = Math.max(0, Math.min(Array.isArray(r) ? r[0] || 0 : r || 0, Math.abs(b) / 2, Math.abs(h) / 2));
+      this.moveTo(x + r, y);
+      this.arcTo(x + b, y, x + b, y + h, r);
+      this.arcTo(x + b, y + h, x, y + h, r);
+      this.arcTo(x, y + h, x, y, r);
+      this.arcTo(x, y, x + b, y, r);
+      this.closePath();
+    };
+  }
+  // Fehlen Teile (Dateien aus verschiedenen Ständen im Browser-Zwischenspeicher), zeigt Fehler.js einen Hinweis und das Spiel startet nicht.
+  if (Fehler.pruefeStand({ Kern: typeof Kern === "undefined" ? undefined : Kern, Gleichschritt: typeof Gleichschritt === "undefined" ? undefined : Gleichschritt,
+    Eingabe: typeof Eingabe === "undefined" ? undefined : Eingabe, Speicher: typeof Speicher === "undefined" ? undefined : Speicher,
+    Bilder: typeof Bilder === "undefined" ? undefined : Bilder, Zeichnen: typeof Zeichnen === "undefined" ? undefined : Zeichnen })) return;
   const leinwand = document.getElementById("leinwand");
   const ctx = leinwand.getContext("2d");
   const eingaben = Eingabe.starten(window, leinwand);
@@ -12,6 +28,7 @@
   let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
   let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene));
   const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
+  Fehler.zustandLiefern(() => zustand); // für den Fehlerkasten und den Fehlerbericht
 
   // Zurücksetzen (nur auf dem Titelbildschirm): erst fragen (R oder Knopf), beim zweiten Mal löschen. Enter/Start bricht ab.
   const huelle = { frageZuruecksetzen: false };
@@ -54,6 +71,17 @@
   let rest = 0; // Akkumulator in ms
 
   function frame(jetzt) {
+    if (Fehler.angehalten) return; // nach einem Fehler steht die Schleife (der Kasten ist sichtbar)
+    try {
+      schritt(jetzt);
+    } catch (fehler) {
+      Fehler.melden(fehler);
+      return;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function schritt(jetzt) {
     if (letzteZeit === null) letzteZeit = jetzt;
     rest += jetzt - letzteZeit;
     letzteZeit = jetzt;
@@ -71,7 +99,6 @@
     if (zustand.phase !== "titel") huelle.frageZuruecksetzen = false;
     knopfAnzeigen();
     Zeichnen.zeichne(ctx, zustand, dpr, huelle);
-    requestAnimationFrame(frame);
   }
   knopfAnzeigen();
   Zeichnen.zeichne(ctx, zustand, dpr, huelle); // sofort ein erstes Bild
