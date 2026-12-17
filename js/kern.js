@@ -3,20 +3,72 @@
 // Alles steckt in einer Funktion, damit Hilfsnamen im Browser nicht global werden.
 const Kern = (function () {
   // Der Raum im Spiel: '#' = Wand, 'o' = Hindernis (Tisch), '.' = Boden, 'S' = Startfeld (Boden),
-  // 'v' = Vokabelheft (Gegner, Boden darunter), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed)
+  // 'v' = Vokabelheft (Gegner, Boden darunter), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed),
+  // 'T' = Tür im Rand des Raums (geschlossen, solange Gegner leben; führt in den Nachbarraum)
   const SPIELRAUM = [
     "####################",
     "#..................#",
     "#....o.........o.v.#",
     "#...............g..#",
     "#......oo..........#",
-    "#...........v......#",
+    "#...........v......T",
     "#..S....o..........#",
     "#..................#",
     "#..g.......oo......#",
     "#...............v..#",
     "#..................#",
     "####################",
+  ];
+
+  // Das feste Mini-Stockwerk: Räume mit Gitterposition { x, y } (x nach rechts, y nach unten).
+  // Zwei Räume sind Nachbarn, wenn ihre Gitterpositionen nebeneinander liegen; die Tür 'T' sitzt
+  // am Rand zum Nachbarn und gegenüber im Nachbarraum noch einmal. Das erste Feld 'S' ist der Start.
+  //   [A][B][C]
+  //      [D]
+  const MINI_STOCKWERK = [
+    { gitter: { x: 0, y: 0 }, kacheln: SPIELRAUM },
+    { gitter: { x: 1, y: 0 }, kacheln: [
+      "####################",
+      "#..................#",
+      "#..o...........o...#",
+      "#..................#",
+      "#......v...........#",
+      "T..................T",
+      "#..................#",
+      "#...........v......#",
+      "#...o..............#",
+      "#..................#",
+      "#..................#",
+      "##########T#########",
+    ] },
+    { gitter: { x: 2, y: 0 }, kacheln: [
+      "####################",
+      "#..................#",
+      "#..................#",
+      "#.......o.......g..#",
+      "#..................#",
+      "T......v...........#",
+      "#..................#",
+      "#..................#",
+      "#..........o.......#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ] },
+    { gitter: { x: 1, y: 1 }, kacheln: [
+      "##########T#########",
+      "#..................#",
+      "#..g...............#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#.............g....#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ] },
   ];
 
   // Gegnertypen: ein neuer Gegner ist ein neuer Eintrag hier (Muster: siehe MUSTER weiter unten).
@@ -73,6 +125,7 @@ const Kern = (function () {
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
   function istFest(raum, i, j) {
     const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
+    if (zeichen === "T") return !!raum.tuerenZu; // Tür: zu wie eine Wand, offen wie Boden
     return zeichen === undefined || zeichen === "#" || zeichen === "o"; // 'v' und 'g' sind Boden
   }
 
@@ -566,21 +619,122 @@ const Kern = (function () {
     return gegner;
   }
 
-  // optionen.raum: eigener Raum (Zeilen als Strings), sonst der Spielraum
+
+  // === Stockwerk: Türen und Raumwechsel ===
+  // Der aktuelle Raum steht in zustand.raum; zustand.stockwerk = { aktuell, raeume } kennt alle Räume:
+  // { gitter, kacheln, besucht, gegenstaende } (gegenstaende: was beim Verlassen noch lag).
+  const SEITEN = {
+    N: { di: 0, dj: -1, gegenueber: "S" },
+    O: { di: 1, dj: 0, gegenueber: "W" },
+    S: { di: 0, dj: 1, gegenueber: "N" },
+    W: { di: -1, dj: 0, gegenueber: "O" },
+  };
+
+  // An welchem Rand liegt die Türkachel (i, j)? "N", "O", "S", "W" oder null.
+  function tuerSeite(raum, i, j) {
+    if (j === 0) return "N";
+    if (j === raum.hoehe - 1) return "S";
+    if (i === 0) return "W";
+    if (i === raum.breite - 1) return "O";
+    return null;
+  }
+
+  // Die Tür am Rand "seite" in diesem Raum, möglichst auf gleicher Höhe/Spalte "wunsch"; sonst die erste. null: keine.
+  function tuerAmRand(raum, seite, wunsch) {
+    const tueren = [];
+    for (let j = 0; j < raum.hoehe; j++) {
+      for (let i = 0; i < raum.breite; i++) {
+        if (raum.kacheln[j][i] === "T" && tuerSeite(raum, i, j) === seite) tueren.push({ i, j });
+      }
+    }
+    const waagerecht = seite === "N" || seite === "S";
+    return tueren.find((k) => (waagerecht ? k.i : k.j) === wunsch) || tueren[0] || null;
+  }
+
+  // Wohin führt die Tür (i, j) des aktuellen Raums? { raum: Nummer, x, y } (Figur-Ankunft) oder null.
+  function tuerZiel(stockwerk, raum, i, j) {
+    const seite = tuerSeite(raum, i, j);
+    if (!seite) return null;
+    const von = stockwerk.raeume[stockwerk.aktuell].gitter;
+    const nr = stockwerk.raeume.findIndex((r) => r.gitter.x === von.x + SEITEN[seite].di && r.gitter.y === von.y + SEITEN[seite].dj);
+    if (nr < 0) return null;
+    const nachbar = stockwerk.raeume[nr].kacheln;
+    const gegenueber = SEITEN[seite].gegenueber;
+    const tuer = tuerAmRand({ breite: nachbar[0].length, hoehe: nachbar.length, kacheln: nachbar }, gegenueber, seite === "N" || seite === "S" ? i : j);
+    if (!tuer) return null;
+    // Ankunft: eine Kachel hinter der Tür, in der Mitte der Kachel
+    const hinein = SEITEN[gegenueber];
+    return { raum: nr, x: tuer.i + 0.5 - hinein.di, y: tuer.j + 0.5 - hinein.dj };
+  }
+
+  // Raum betreten: Gegner und Gegenstände kommen aus den Kachelzeichen des Raums – außer der Raum
+  // war schon besucht (dann ist er leer, und es liegt, was liegen blieb). Liefert die Teile des neuen Zustands.
+  function betreteRaum(zustand, nr, gegenstaendeAlt) {
+    const raeume = zustand.stockwerk.raeume.map((r, n) => (n === zustand.stockwerk.aktuell ? { ...r, gegenstaende: gegenstaendeAlt } : r));
+    const ziel = raeume[nr];
+    let gegner = [];
+    let gegenstaende = ziel.gegenstaende;
+    let zufall = zustand.zufall;
+    let naechsteGegenstandId = zustand.naechsteGegenstandId;
+    let naechsteId = zustand.naechsteId;
+    if (!ziel.besucht) {
+      gegner = gegnerImRaum(ziel.kacheln).map((g) => ({ ...g, id: g.id + naechsteId }));
+      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler);
+      gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
+      zufall = neu.stand;
+      naechsteId += gegner.length;
+      naechsteGegenstandId += gegenstaende.length;
+    }
+    raeume[nr] = { ...ziel, besucht: true, gegenstaende };
+    return {
+      raum: { breite: ziel.kacheln[0].length, hoehe: ziel.kacheln.length, kacheln: ziel.kacheln, tuerenZu: gegner.length > 0 },
+      stockwerk: { aktuell: nr, raeume },
+      gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
+    };
+  }
+
+  // Steht eine lebende Figur in einer offenen Tür, die zu einem Nachbarraum führt? Dann Raumwechsel:
+  // alle Figuren erscheinen im Nachbarraum an der Tür gegenüber, Geschosse und Schläge verschwinden.
+  // Liefert den neuen Zustand oder null (kein Wechsel).
+  function raumWechsel(zustand) {
+    if (zustand.raum.tuerenZu) return null;
+    for (const s of zustand.spieler.filter(lebt)) {
+      const i = Math.floor(s.x);
+      const j = Math.floor(s.y);
+      if (!zustand.raum.kacheln[j] || zustand.raum.kacheln[j][i] !== "T") continue;
+      const ziel = tuerZiel(zustand.stockwerk, zustand.raum, i, j);
+      if (!ziel) continue;
+      const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende);
+      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...f, x: ziel.x, y: ziel.y, schlag: null })) };
+    }
+    return null;
+  }
+
+  // Die Definition des Stockwerks (ohne Spielstand), z. B. für einen Neustart.
+  function stockwerkDefinition(stockwerk) {
+    return stockwerk.raeume.map((r) => ({ gitter: r.gitter, kacheln: r.kacheln }));
+  }
+
+  // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln }, ...] | sonst das Mini-Stockwerk
   function neuesSpiel(seed, optionen) {
-    const kacheln = ((optionen && optionen.raum) || SPIELRAUM).slice();
+    const definition = (optionen && optionen.stockwerk) || (optionen && optionen.raum
+      ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : MINI_STOCKWERK);
+    const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
+    const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const gegner = gegnerImRaum(kacheln);
     const spieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {} }];
     const inRaum = gegenstaendeImRaum(kacheln, seed | 0, spieler);
+    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
       tick: 0,
       sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: inRaum.stand, // Stand des Zufalls (mulberry32); jede Ziehung dreht ihn weiter
-      raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
+      raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln, tuerenZu: gegner.length > 0 }, // Türen zu, solange Gegner leben
+      stockwerk: { aktuell: startNr, raeume },
       spieler,
       geschosse: [],
       gegenstaende: inRaum.gegenstaende, // [{ id, typ, x, y }]
@@ -608,8 +762,8 @@ const Kern = (function () {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
         if (zustand.sperre > 0 || !bestaetigt(eingaben)) return { ...zustand, sperre };
-        // neuer Run: gleicher Raum, neuer Zufallsstand, sofort im Spiel
-        return neuesSpiel(naechsterZufall(zustand.zufall), { raum: zustand.raum.kacheln, phase: "spiel" });
+        // neuer Run: gleiches Stockwerk, neuer Zufallsstand, sofort im Spiel
+        return neuesSpiel(naechsterZufall(zustand.zufall), { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel" });
       }
       // 1. Pause
       const pause = pausenSchritt(zustand, eingaben);
@@ -643,8 +797,12 @@ const Kern = (function () {
       const vorbei = spieler.every((s) => !lebt(s));
       const phase = vorbei ? "vorbei" : zustand.phase;
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
-      return { ...zustand, phase, sperre, tick: zustand.tick + 1, spieler, geschosse: flug.geschosse, gegner: lebende,
-               gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: fallen.zufall, meldung: gesammelt.meldung };
+      // 9. Türen: offen, sobald kein Gegner mehr lebt
+      const raum = zustand.raum.tuerenZu === (lebende.length > 0) ? zustand.raum : { ...zustand.raum, tuerenZu: lebende.length > 0 };
+      const neu = { ...zustand, phase, sperre, tick: zustand.tick + 1, raum, spieler, geschosse: flug.geschosse, gegner: lebende,
+                    gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: fallen.zufall, meldung: gesammelt.meldung };
+      // 10. Raumwechsel durch eine offene Tür
+      return raumWechsel(neu) || neu;
     },
   };
 })();
