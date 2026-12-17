@@ -1,9 +1,22 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>WebRTC-Prüfseite</title>
-<style>body{font:16px sans-serif;margin:1em}textarea{width:98%;height:5em;font:12px monospace}button{margin:2px}#log{white-space:pre-wrap;font:12px monospace;background:#eee;padding:4px}</style></head>
+<style>body{font:16px sans-serif;margin:1em}textarea{width:98%;height:5em;font:12px monospace}button{margin:2px}#log{white-space:pre-wrap;font:12px monospace;background:#eee;padding:4px}
+#anleitung{font-size:24px;line-height:1.35;background:#ffd;border:3px solid #cc0;padding:.5em 1em;margin-bottom:1em}#anleitung h2{font-size:32px;margin:.2em 0}#anleitung li{margin:.3em 0}#anleitung code{background:#eee;padding:0 .2em}</style></head>
 <body>
-<h2>WebRTC-Prüfseite (Wegwerf)</h2>
-<p>Seite: <b id="ort"></b> &nbsp; Code-Format: <select id="fmt"><option value="kurz">kurz</option><option value="voll">voll (SDP)</option></select></p>
+<div id="anleitung">
+<h2>Prüfung im Schul-WLAN</h2>
+<ol>
+<li><b>Regel:</b> das iPad eröffnet (Rechner A), Firefox tritt bei (Rechner B). Danach umgekehrt.</li>
+<li>Beide im selben WLAN. Code per Chat tauschen &ndash; <b>Zeit spielt keine Rolle</b> (Standard &bdquo;Wiederholen&ldquo;).</li>
+<li>Offen? &bdquo;Ping messen&ldquo; (100x): <b>Median und Maximum</b> notieren.</li>
+<li>Klappt nichts: auf beiden Firefox <code>about:config</code> &rarr; <code>media.peerconnection.ice.obfuscate_host_addresses</code> = <code>false</code>, neu laden, wiederholen. Jetzt offen &rarr; mDNS gesperrt. Immer noch nicht &rarr; Client-Isolation.</li>
+<li>Gegenprobe mit Kabel oder Hotspot.</li>
+<li>Antwortcode absichtlich erst nach 60 s einfügen: öffnet sich der Kanal trotzdem? Klappt es nicht: Modus &bdquo;Knopf&ldquo; (B drückt &bdquo;3. Starten&ldquo; höchstens 3 s vor/nach A&rsquo;s &bdquo;4. Antwort übernehmen&ldquo;).</li>
+<li>iPad: in die Chat-App wechseln und zurück &ndash; bleibt der Kanal offen?</li>
+</ol>
+</div>
+<p>Seite: <b id="ort"></b> &nbsp; Code-Format: <select id="fmt"><option value="kurz">kurz</option><option value="voll">voll (SDP)</option></select>
+&nbsp; Modus Rechner B: <select id="modus"><option value="wiederholen">Wiederholen</option><option value="knopf">Knopf</option></select></p>
 <h3>Rechner A</h3>
 <button id="bAngebot">1. Angebot erzeugen</button><br>
 <textarea id="angebot" placeholder="Angebotscode (zum Kopieren)"></textarea><br>
@@ -11,12 +24,14 @@
 <textarea id="antwortEin" placeholder="Antwortcode von B hier einfügen"></textarea>
 <h3>Rechner B</h3>
 <textarea id="angebotEin" placeholder="Angebotscode von A hier einfügen"></textarea><br>
-<button id="bAntwort">2. Antwort erzeugen</button><br>
+<button id="bAntwort">2. Antwort erzeugen</button> <button id="bStart" disabled>3. Starten (nur Modus Knopf)</button><br>
 <textarea id="antwort" placeholder="Antwortcode (zum Kopieren an A)"></textarea>
 <h3>Verbindung</h3>
 <div>Status: <b id="status">-</b></div>
 <input id="text" value="Hallo"><button id="bSenden">Nachricht senden</button>
-<button id="bPing">Ping messen (20x)</button>
+<button id="bPing">Ping messen (100x)</button>
+<div>Ping: <b id="pingErg">-</b></div>
 <div id="log"></div>
+<script src="hilfen.js"></script>
 <script src="pruef.js"></script>
 </body></html>
