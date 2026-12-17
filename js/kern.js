@@ -27,13 +27,22 @@ const Kern = (function () {
   // Welches Zeichen im Raum setzt welchen Gegner?
   const ZEICHEN_ZU_GEGNER = { v: "vokabelheft" };
 
+  // Spieler: Startwerte
+  const SPIELER_RADIUS = 0.3;
+  const SPIELER_TEMPO = 0.08; // Kacheln pro Tick
   const START_HERZEN = 3;
+
+  // Nahkampf
+  const SCHLAG_DAUER = 8; // Ticks, die der Trefferbereich besteht
+  const SCHLAG_ABKLINGZEIT = 30; // Ticks bis zum nächsten möglichen Schlag
+  const SCHLAG_RADIUS = 0.5; // Radius des Trefferbereichs
+  const SCHLAG_ABSTAND = 0.7; // Abstand seiner Mitte von der Figurmitte
+
   const GEGNER_BLINKEN = 10; // Ticks Aufblinken nach einem Treffer
   const WURF_SCHADEN = 1;
   const SCHLAG_SCHADEN = 2;
   const UNVERWUNDBAR_DAUER = 60; // Ticks nach einem Treffer auf die Figur
-
-  const SICHTLINIE_SCHRITT = 0.1; // so fein wird zwischen Figur und Gegner nach Wänden gesucht
+  const VORBEI_SPERRE = 45; // Ticks, in denen "Run vorbei" nicht bestätigt werden kann
 
   const GESCHOSS_TEMPO = 0.25; // Kacheln pro Tick
   const GESCHOSS_RADIUS = 0.12;
@@ -116,12 +125,6 @@ const Kern = (function () {
     return null;
   }
 
-  // Nahkampf: Werte
-  const SCHLAG_DAUER = 8; // Ticks, die der Trefferbereich besteht
-  const SCHLAG_ABKLINGZEIT = 30; // Ticks bis zum nächsten möglichen Schlag
-  const SCHLAG_RADIUS = 0.5; // Radius des Trefferbereichs
-  const SCHLAG_ABSTAND = 0.7; // Abstand seiner Mitte von der Figurmitte
-
   // Nahkampf für eine Figur (nach der Bewegung): Abklingzeit herunterzählen, laufenden Schlag
   // fortschreiben (folgt der Figur, Richtung bleibt) und bei Eingabe einen neuen auslösen.
   function schlage(s, e) {
@@ -171,6 +174,11 @@ const Kern = (function () {
     return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN };
   }
 
+  // Eine Figur lebt, solange sie mindestens ein Herz hat.
+  function lebt(spieler) {
+    return spieler.herzen > 0;
+  }
+
   // Berühren sich zwei Kreise? (Kreis-Kreis-Überlappung)
   function beruehrt(a, b) {
     return Math.hypot(a.x - b.x, a.y - b.y) < a.radius + b.radius;
@@ -194,7 +202,9 @@ const Kern = (function () {
         weg = stoesstAn(raum, x, y, g.radius);
         for (let k = 0; k < gegner.length && !weg; k++) {
           const typ = GEGNERTYPEN[gegner[k].typ];
-          if (gegner[k].leben > 0 && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
+          // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
+          const darauf = (gegner[k].x - x) * g.vx + (gegner[k].y - y) * g.vy > 0;
+          if (darauf && gegner[k].leben > 0 && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
             gegner[k] = treffe(gegner[k], WURF_SCHADEN);
             weg = true;
           }
@@ -205,13 +215,42 @@ const Kern = (function () {
     return { geschosse: uebrig, gegner };
   }
 
-  // Liegt zwischen den Punkten a und b keine feste Kachel? Wir prüfen die Strecke in Schritten von höchstens 0.1.
+  // Liegt zwischen den Punkten a und b keine feste Kachel?
+  // Wir laufen die Strecke Kachel für Kachel ab (Gitter-Durchlauf): tX und tY sagen, nach welchem
+  // Bruchteil der Strecke die nächste senkrechte bzw. waagerechte Kachelkante erreicht wird.
+  // Was zuerst kommt, bestimmt die nächste Kachel. Geht die Strecke genau durch einen Eckpunkt,
+  // zählen beide Nachbarkacheln: ist eine davon fest, ist die Sicht blockiert.
   function freieSicht(raum, a, b) {
-    const schritte = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / SICHTLINIE_SCHRITT);
-    for (let n = 0; n <= schritte; n++) {
-      const x = a.x + ((b.x - a.x) * n) / (schritte || 1);
-      const y = a.y + ((b.y - a.y) * n) / (schritte || 1);
-      if (istFest(raum, Math.floor(x), Math.floor(y))) return false;
+    let i = Math.floor(a.x);
+    let j = Math.floor(a.y);
+    if (istFest(raum, i, j)) return false;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const schrittX = Math.sign(dx);
+    const schrittY = Math.sign(dy);
+    const proKachelX = dx === 0 ? Infinity : Math.abs(1 / dx); // Bruchteil der Strecke für eine ganze Kachel
+    const proKachelY = dy === 0 ? Infinity : Math.abs(1 / dy);
+    let tX = dx === 0 ? Infinity : (dx > 0 ? i + 1 - a.x : a.x - i) * proKachelX;
+    let tY = dy === 0 ? Infinity : (dy > 0 ? j + 1 - a.y : a.y - j) * proKachelY;
+    const iZiel = Math.floor(b.x);
+    const jZiel = Math.floor(b.y);
+    const hoechstens = Math.abs(iZiel - i) + Math.abs(jZiel - j); // mehr Kachelwechsel gibt es nie (Sicherung)
+    for (let n = 0; n < hoechstens && (i !== iZiel || j !== jZiel); n++) {
+      if (Math.abs(tX - tY) < WINZIG) {
+        // genau durch die Ecke: beide Nachbarn prüfen, dann diagonal weiter
+        if (istFest(raum, i + schrittX, j) || istFest(raum, i, j + schrittY)) return false;
+        i += schrittX;
+        j += schrittY;
+        tX += proKachelX;
+        tY += proKachelY;
+      } else if (tX < tY) {
+        i += schrittX;
+        tX += proKachelX;
+      } else {
+        j += schrittY;
+        tY += proKachelY;
+      }
+      if (istFest(raum, i, j)) return false;
     }
     return true;
   }
@@ -221,28 +260,34 @@ const Kern = (function () {
   // Liefert { spieler, gegner }.
   function schlagTrifft(raum, spieler, gegner) {
     gegner = gegner.slice();
-    spieler = spieler.map((s) => {
-      if (!s.schlag) return s;
+    const neueSpieler = [];
+    for (const s of spieler) {
+      if (!s.schlag) {
+        neueSpieler.push(s);
+        continue;
+      }
       const getroffen = s.schlag.getroffen.slice();
-      gegner = gegner.map((g) => {
-        const typ = GEGNERTYPEN[g.typ];
-        if (getroffen.includes(g.id) || g.leben <= 0) return g;
-        if (!beruehrt(s.schlag, { ...g, radius: typ.radius }) || !freieSicht(raum, s, g)) return g;
+      for (let k = 0; k < gegner.length; k++) {
+        const g = gegner[k];
+        if (getroffen.includes(g.id) || g.leben <= 0) continue;
+        if (!beruehrt(s.schlag, { ...g, radius: GEGNERTYPEN[g.typ].radius })) continue;
+        if (!freieSicht(raum, s, g)) continue; // Wand oder Tisch dazwischen
         getroffen.push(g.id);
-        return treffe(g, SCHLAG_SCHADEN);
-      });
-      return { ...s, schlag: { ...s.schlag, getroffen } };
-    });
-    return { spieler, gegner };
+        gegner[k] = treffe(g, SCHLAG_SCHADEN);
+      }
+      neueSpieler.push({ ...s, schlag: { ...s.schlag, getroffen } });
+    }
+    return { spieler: neueSpieler, gegner };
   }
 
   // Schritt 8 im Tick: Berührt ein Gegner die Figur und ist sie nicht unverwundbar, verliert sie Herzen.
   function beruehrung(spieler, gegner) {
     return spieler.map((s) => {
+      if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
       const gegenspieler = gegner.find((g) => beruehrt(s, { ...g, radius: GEGNERTYPEN[g.typ].radius }));
       if (unverwundbar > 0 || !gegenspieler) return { ...s, unverwundbar };
-      return { ...s, herzen: s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden, unverwundbar: UNVERWUNDBAR_DAUER };
+      return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER };
     });
   }
 
@@ -259,7 +304,7 @@ const Kern = (function () {
   // Jedes Muster bekommt (raum, gegner, typ, spieler) und liefert die neue Position { x, y }.
   function verfolger(raum, g, typ, spieler) {
     let ziel = null;
-    for (const s of spieler) {
+    for (const s of spieler.filter(lebt)) {
       if (!ziel || Math.hypot(s.x - g.x, s.y - g.y) < Math.hypot(ziel.x - g.x, ziel.y - g.y)) ziel = s;
     }
     if (!ziel) return { x: g.x, y: g.y };
@@ -300,13 +345,14 @@ const Kern = (function () {
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause" oder "vorbei"
       tick: 0,
+      sperre: 0, // Ticks, in denen "Run vorbei" noch nicht weiterklickbar ist
       zufall: seed | 0, // Stand des Zufalls; wird gebraucht, sobald etwas zufällig passiert
       raum: { breite: kacheln[0].length, hoehe: kacheln.length, kacheln },
-      spieler: [{ x: start.x, y: start.y, radius: 0.3, tempo: 0.08, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
+      spieler: [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
                   herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0 }],
       geschosse: [],
       gegner,
-      naechsteId: gegner.length,
+      naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
     };
   }
 
@@ -321,7 +367,9 @@ const Kern = (function () {
       // 0. Titelbildschirm und "Run vorbei": nichts bewegt sich, bis bestätigt wird
       if (zustand.phase === "titel") return { ...zustand, phase: bestaetigt(eingaben) ? "spiel" : "titel" };
       if (zustand.phase === "vorbei") {
-        if (!bestaetigt(eingaben)) return { ...zustand };
+        // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
+        const sperre = Math.max(0, zustand.sperre - 1);
+        if (zustand.sperre > 0 || !bestaetigt(eingaben)) return { ...zustand, sperre };
         // neuer Run: gleicher Raum, neuer Zufallsstand, sofort im Spiel
         return neuesSpiel(naechsterZufall(zustand.zufall), { raum: zustand.raum.kacheln, phase: "spiel" });
       }
@@ -329,10 +377,12 @@ const Kern = (function () {
       const pause = pausenSchritt(zustand, eingaben);
       if (pause) return pause;
       // 2. Spieler bewegen
-      let spieler = zustand.spieler.map((s, nr) => bewege(zustand.raum, s, eingaben && eingaben[nr]));
+      // (Wer 0 Herzen hat, ist ausgeschieden: keine Bewegung, kein Wurf, kein Schlag.)
+      let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewege(zustand.raum, s, eingaben && eingaben[nr]) : s));
       // 3. Abklingzeiten, Wurf und Schlag
       let geschosse = zustand.geschosse.slice();
       spieler = spieler.map((s, nr) => {
+        if (!lebt(s)) return { ...s, schlag: null };
         const e = eingaben && eingaben[nr];
         const w = werfe(s, e);
         geschosse = geschosse.concat(w.neu);
@@ -348,8 +398,10 @@ const Kern = (function () {
       const lebende = nahkampf.gegner.filter((g) => g.leben > 0);
       // 8. Berührung kostet Herzen
       spieler = beruehrung(nahkampf.spieler, lebende);
-      const phase = spieler.every((s) => s.herzen <= 0) ? "vorbei" : zustand.phase;
-      return { ...zustand, phase, tick: zustand.tick + 1, spieler, geschosse: flug.geschosse, gegner: lebende };
+      const vorbei = spieler.every((s) => !lebt(s));
+      const phase = vorbei ? "vorbei" : zustand.phase;
+      const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
+      return { ...zustand, phase, sperre, tick: zustand.tick + 1, spieler, geschosse: flug.geschosse, gegner: lebende };
     },
   };
 })();

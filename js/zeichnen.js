@@ -314,7 +314,8 @@ const Zeichnen = {
     const zeilen = {
       titel: [["Schulschluss!", 64], ["Flucht aus der Schule", 28], [los + " zum Starten", 22]],
       pause: [["Pause", 48]],
-      vorbei: [["Run vorbei", 56], [los + ": neuer Versuch", 24]],
+      // Der Hinweis erscheint erst, wenn die kurze Sperre nach dem Tod vorbei ist
+      vorbei: zustand.sperre > 0 ? [["Run vorbei", 56]] : [["Run vorbei", 56], [los + ": neuer Versuch", 24]],
     }[zustand.phase];
     if (!zeilen) return;
     const g = this.groesse(zustand.raum);
