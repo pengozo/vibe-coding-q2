@@ -132,15 +132,23 @@ test("Wenn Stockwerke erzeugt werden, dann hat Schule 2 im Mittel mehr Gegner je
   }
 });
 
-test("Wenn der Endgegner in Schule 2 steht, dann ist es die Glocke mit dem Schul-Faktor (Koop zusätzlich mit ihrem Koop-Faktor)", () => {
-  const T = Kern.GEGNERTYPEN.schulglocke;
-  const raum = AUSGANGSRAUM.map((zeile, j) => (j === 5 ? zeile.slice(0, 16) + "B" + zeile.slice(17) : zeile));
-  const glocke = (schule, spielerAnzahl) => Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, schule, raum, spielerAnzahl }).gegner.find((g) => g.typ === Kern.SCHULEN[schule].endgegner);
-  assert.equal(glocke(0, 1).leben, T.leben);
-  assert.equal(glocke(1, 1).leben, Math.ceil(T.leben * Kern.SCHULEN[1].faktoren.endgegnerLeben));
-  assert.equal(glocke(1, 1).lebenMax, glocke(1, 1).leben, "die Phasen rechnen mit dem Maximum");
-  assert.equal(glocke(1, 2).leben, Math.ceil(T.leben * T.koopFaktor * Kern.SCHULEN[1].faktoren.endgegnerLeben));
-  assert.equal(glocke(1, 2).lebenMax, glocke(1, 2).leben);
+test("Wenn der Endgegner einer Schule steht, dann hat er den Schul-Faktor (Koop zusätzlich mit seinem Koop-Faktor); Schule 2 hat seit #33 die Ballmaschine ('M'), die Glocke bleibt Schule 1 ('B')", () => {
+  const zeichen = { schulglocke: "B", ballmaschine: "M" };
+  const endgegner = (schule, spielerAnzahl) => {
+    const typ = Kern.SCHULEN[schule].endgegner;
+    const raum = AUSGANGSRAUM.map((zeile, j) => (j === 5 ? zeile.slice(0, 16) + zeichen[typ] + zeile.slice(17) : zeile));
+    return { g: Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, schule, raum, spielerAnzahl }).gegner.find((g) => g.typ === typ), T: Kern.GEGNERTYPEN[typ] };
+  };
+  for (const schule of [0, 1]) {
+    const faktor = Kern.SCHULEN[schule].faktoren.endgegnerLeben;
+    const { g, T } = endgegner(schule, 1), zu2 = endgegner(schule, 2).g;
+    assert.equal(g.leben, Math.ceil(T.leben * faktor));
+    if (faktor !== 1) assert.equal(g.lebenMax, g.leben, "die Phasen rechnen mit dem Maximum");
+    assert.equal(zu2.leben, faktor === 1 ? T.leben * T.koopFaktor : Math.ceil(T.leben * T.koopFaktor * faktor)); // Schule 1 rechnet ohne Aufrunden (wie bisher)
+    assert.equal(zu2.lebenMax, zu2.leben);
+  }
+  assert.equal(endgegner(0, 1).g.typ, "schulglocke");
+  assert.equal(endgegner(1, 1).g.typ, "ballmaschine");
 });
 
 // ===== Ende des Runs =====

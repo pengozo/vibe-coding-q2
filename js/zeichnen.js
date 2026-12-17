@@ -256,7 +256,7 @@ const Zeichnen = {
   },
 
   // Geschoss-Farben je Muster der Glocke (Kontrast auch am Beamer: kräftige, verschiedene Farben mit hellem Leuchten). Ohne Muster: das Bild unverändert.
-  GESCHOSS_FARBEN: { spirale: "#ffd84a", gegenlauf: "#2fd7ff", luecken: "#ff3b6b", faecher: "#ff9a3c", ring: "#b9ff4a", eintritt: "#ffffff" },
+  GESCHOSS_FARBEN: { spirale: "#ffd84a", gegenlauf: "#2fd7ff", luecken: "#ff3b6b", faecher: "#ff9a3c", ring: "#b9ff4a", eintritt: "#ffffff", netz: "#ff7bd8" },
   // Der Papierflieger in der Farbe des Musters, mit hellem Leuchten und dunklem Rand; einmal gezeichnet und gemerkt (kein Filter je Geschoss: im Finale fliegen hunderte).
   fliegerMit(muster) {
     const flieger = Bilder.holen("papierflieger");
@@ -310,6 +310,26 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (g.von === "gegner" && g.muster === "ball") { // Ball der Ballmaschine (#33): Tennisball, rollt schwebend, kein Papierflieger
+      const br = Math.max(6, g.radius * this.KACHEL_B * 1.35);
+      const bx = Math.round(p.x), by = Math.round(p.y - this.GESCHOSS_HOEHE);
+      ctx.fillStyle = "#101018";
+      ctx.beginPath();
+      ctx.arc(bx, by, br + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#d7ff3a";
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff"; // Naht: zwei Bögen
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bx - br * 1.1, by, br * 0.95, -0.9, 0.9);
+      ctx.moveTo(bx + br * 0.35, by - br * 0.8);
+      ctx.arc(bx + br * 1.1, by, br * 0.95, Math.PI - 0.9, Math.PI + 0.9);
+      ctx.stroke();
+      return;
+    }
     if (g.von === "gegner") { // Gegner-Geschoss: Papierflieger, der in Flugrichtung zeigt (sonst ein rotes Viereck)
       const flieger = this.fliegerMit(g.muster);
       ctx.save();
@@ -461,7 +481,8 @@ const Zeichnen = {
     const quelle = Bilder.holen(bildName);
     if (e.elite && quelle) this.eliteZeichnen(ctx, bildName, quelle, bx, by, blinkt);
     else if (!this.bild(ctx, bildName, bx, by)) {
-      if (typ.platzhalter) this.platzhalter(ctx, typ, p, rx);
+      if (typ.endgegner) this.platzhalterEndgegner(ctx, p, gr, phasenDaten ? phasenDaten.farbe : typ.farbe, e);
+      else if (typ.platzhalter) this.platzhalter(ctx, typ, p, rx);
       else {
         ctx.fillStyle = typ.farbe;
         ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
@@ -625,6 +646,45 @@ const Zeichnen = {
     for (const px of [0, 5, 10]) flaeche("#ffd23a", px, 1, 4, 4); // drei Zacken
     flaeche("#ff2a2a", 6, 5, 2, 2); // Edelstein
     flaeche("#fff1a8", 1, 5, 2, 1);
+  },
+
+  // Platzhalter für einen Endgegner ohne Bild (zum Beispiel die Ballmaschine, #33): ein Gerät auf zwei Rädern in der Farbe der Phase, oben ein Trichter mit
+  // Bällen, vorn eine dunkle Mündung mit Ball. Am Beamer von der Glocke und von den Gegnern gut zu unterscheiden. p: Fußpunkt, gr: Bildgröße in Pixeln.
+  platzhalterEndgegner(ctx, p, gr, farbe, e) {
+    const fuss = p.y + this.FIGUR_FUSS * this.SKALIERUNG; // Unterkante
+    const b = gr * 0.86, h = gr * 0.46, x0 = p.x - b / 2, y0 = fuss - gr * 0.16 - h; // Rumpf
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#101018";
+    ctx.fillStyle = "#2b2f3a"; // Räder
+    for (const dx of [-0.3, 0.3]) { ctx.beginPath(); ctx.arc(p.x + gr * dx, fuss - gr * 0.1, gr * 0.12, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = "#c9ced8"; // Trichter
+    ctx.beginPath();
+    ctx.moveTo(x0 + b * 0.12, y0 - gr * 0.26);
+    ctx.lineTo(x0 + b * 0.88, y0 - gr * 0.26);
+    ctx.lineTo(x0 + b * 0.7, y0 + 2);
+    ctx.lineTo(x0 + b * 0.3, y0 + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#d7ff3a"; // Bälle im Trichter
+    for (const [bx, by] of [[0.3, -0.16], [0.5, -0.2], [0.7, -0.16], [0.42, -0.07], [0.6, -0.07]]) { ctx.beginPath(); ctx.arc(x0 + b * bx, y0 + gr * by, gr * 0.055, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = farbe; // Rumpf in der Phasenfarbe
+    ctx.beginPath();
+    ctx.rect(x0, y0, b, h);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.25)"; // Glanz
+    ctx.fillRect(x0 + 4, y0 + 4, b - 8, h * 0.18);
+    const mx = p.x, my = y0 + h * 0.52, mr = gr * 0.17; // Mündung
+    ctx.fillStyle = "#14161c";
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = e.abklingzeit > 0 && e.abklingzeit < 14 ? "#d7ff3a" : "#3a3f4c"; // der Ball glimmt kurz vor dem Wurf
+    ctx.beginPath();
+    ctx.arc(mx, my, mr * 0.55, 0, Math.PI * 2);
+    ctx.fill();
   },
 
   // Schutzpause des Endgegners: goldener, pulsierender Schild um den Körper (kein Schaden möglich).

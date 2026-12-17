@@ -189,10 +189,46 @@ const Kern = (function () {
                                folge: [{ art: "finale", zahl: 36, takt: 6, arme: 3, drehung: 0.06, ringAlle: 4, n: 36, ringTempo: 0.8,
                                          lueckeHalb: 0.35, lueckeSchritt: 0.05, lueckeUmkehr: 12, streuung: 0.6, pause: 80 }] },
                    } },
+    // Endgegner von Schule 2 (#33): die Ballmaschine der Turnhalle (Schul-Ding, keine Person). Dieselbe Phasentechnik wie die Glocke (Muster "glocke"
+    // und "ballmaschine" sind dieselbe Funktion), Name und Werte stehen hier, damit sie sich ändern lassen. Zwei Muster gibt es nur hier:
+    //   "baelle": n Bälle im Fächer (Abstand winkel) auf die Figur, mit Tempo-Faktor tempo und Radius radius; jeder Ball prallt prall-mal von Wänden ab
+    //   und verschwindet erst beim nächsten Wandkontakt (Feld "prall" am Geschoss, siehe bewegeGeschosse);
+    //   "netz": eine Serie aus zahl Reihen im Abstand takt Ticks. Eine Reihe steht quer zur Richtung auf die Figur: Bälle im Abstand abstand Kacheln,
+    //   halbe Stück nach jeder Seite der Maschine; in der Mitte der Lücke (beginnt bei der Figur, streuung Kacheln daneben) fehlen alle
+    //   Bälle näher als lueckeBreite / 2. Die Lücke wandert je Reihe um lueckeSchritt Kacheln, alle lueckeUmkehr Reihen in die andere Richtung.
+    //   Im Koop wechselt die Lücke einer neuen Serie reihum zwischen den Figuren (wie bei der Glocke).
+    // Leben: 480 mal Schul-Faktor 1,5 (endgegnerLeben von Schule 2) = 720; voll ausgebaut (29 Schaden pro Sekunde, Rechnung bei der Glocke) 24,8 Sekunden
+    // reiner Schaden (mindestSekunden: 24); typisch (Stufe 14) deutlich länger. Koop: 1,75-faches Leben wie bei der Glocke. Ein Test rechnet es nach.
+    ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 480, mindestSekunden: 24, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+                    schaden: 1, farbe: "#2f7fd6", bild: "boss/ballmaschine", bildGroesse: 64, erfahrung: 15,
+                    geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
+                    phasen: {
+                      aufschlag: { name: "Aufschlag", farbe: "#4fa3e0", toenung: "",
+                                   tempo: 0.008, abklingzeit: 100, geschossTempo: 0.07,
+                                   folge: [{ art: "baelle", n: 2, winkel: 0.7, prall: 2, tempo: 1, radius: 0.18 }, { art: "faecher", n: 3, winkel: 0.6 },
+                                           { art: "netz", zahl: 3, takt: 40, halbe: 10, abstand: 0.8, lueckeBreite: 3.8, lueckeSchritt: 0.5, lueckeUmkehr: 2, streuung: 0.8 }],
+                                   stossAlle: 4, stossVorlauf: 45, stossTempo: 0.2, stossDauer: 25, stossErholung: 25 },
+                      ballwechsel: { name: "Ballwechsel", unter: 0.7, farbe: "#46c08a", toenung: "",
+                                     tempo: 0.01, abklingzeit: 80, geschossTempo: 0.075, eintrittRing: 10,
+                                     folge: [{ art: "baelle", n: 3, winkel: 0.6, prall: 2, tempo: 1, radius: 0.18 }, { art: "netz", zahl: 4, takt: 36, halbe: 10, abstand: 0.8, lueckeBreite: 3.6, lueckeSchritt: 0.6, lueckeUmkehr: 2, streuung: 0.8 },
+                                             { art: "faecher", n: 3, winkel: 0.6 }],
+                                     stossAlle: 4, stossVorlauf: 40, stossTempo: 0.22, stossDauer: 25, stossErholung: 25 },
+                      netzangriff: { name: "Netzangriff", unter: 0.4, farbe: "#f08a2e", toenung: "",
+                                     tempo: 0.012, abklingzeit: 70, geschossTempo: 0.08, eintrittRing: 10,
+                                     folge: [{ art: "netz", zahl: 5, takt: 34, halbe: 10, abstand: 0.8, lueckeBreite: 3.8, lueckeSchritt: 0.6, lueckeUmkehr: 2, streuung: 0.8, pause: 50 },
+                                             { art: "baelle", n: 3, winkel: 0.6, prall: 2, tempo: 1, radius: 0.18 }, { art: "spirale", zahl: 14, arme: 2, takt: 4, drehung: 0.035 }],
+                                     stossAlle: 4, stossVorlauf: 40, stossTempo: 0.22, stossDauer: 25, stossErholung: 25 },
+                      matchball: { name: "Matchball", unter: 0.12, farbe: "#ff2a6d", toenung: "", puls: true,
+                                   tempo: 0.006, abklingzeit: 20, geschossTempo: 0.075, eintrittRing: 10,
+                                   folge: [{ art: "finale", zahl: 36, takt: 6, arme: 3, drehung: 0.06, ringAlle: 4, n: 36, ringTempo: 0.8,
+                                             lueckeHalb: 0.35, lueckeSchritt: 0.05, lueckeUmkehr: 12, streuung: 0.6, pause: 80 },
+                                           { art: "netz", zahl: 8, takt: 24, halbe: 10, abstand: 0.8, lueckeBreite: 3.6, lueckeSchritt: 0.7, lueckeUmkehr: 2, streuung: 0.8, pause: 60 }] },
+                    } },
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
   // 'B' = Endgegner, kommt nur im Ausgangsraum vor (der Generator setzt keine zufälligen 'B').
   const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", e: "beamer", u: "basketball", f: "farbtopf", B: "schulglocke" };
+  ZEICHEN_ZU_GEGNER.M = "ballmaschine"; // 'M' = Endgegner von Schule 2 (#33), steht nur im Ausgangsraum von Schule 2 (siehe SCHULEN und setzeAusgang)
 
   // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
   // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden).
@@ -513,11 +549,24 @@ const Kern = (function () {
       const schritte = Math.max(1, Math.ceil(Math.max(Math.abs(g.vx), Math.abs(g.vy)) / g.radius));
       let x = g.x;
       let y = g.y;
+      let vx = g.vx; // ändert sich nur bei einem Ball (Feld "prall": so oft prallt er noch von einer Wand ab, #33)
+      let vy = g.vy;
+      let prall = g.prall;
       let weg = false;
       for (let n = 0; n < schritte && !weg; n++) {
-        x += g.vx / schritte;
-        y += g.vy / schritte;
+        const xAlt = x, yAlt = y; // die Stelle vor diesem Schritt
+        x += vx / schritte;
+        y += vy / schritte;
         weg = stoesstAn(raum, x, y, g.radius);
+        if (weg && prall > 0) { // Abprall: zurück auf die Stelle davor; die Richtung dreht sich in der Achse, in der er anstößt (in der Ecke in beiden)
+          const inX = stoesstAn(raum, x, yAlt, g.radius), inY = stoesstAn(raum, xAlt, y, g.radius);
+          if (inX || !inY) vx = -vx;
+          if (inY || !inX) vy = -vy;
+          x = xAlt;
+          y = yAlt;
+          prall -= 1;
+          weg = false;
+        }
         if (g.von === "gegner") {
           for (let k = 0; k < spieler.length && !weg; k++) {
             if (!lebt(spieler[k]) || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue;
@@ -532,14 +581,14 @@ const Kern = (function () {
         for (let k = 0; k < gegner.length && !weg; k++) {
           const typ = GEGNERTYPEN[gegner[k].typ];
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
-          const darauf = (gegner[k].x - x) * g.vx + (gegner[k].y - y) * g.vy > 0;
+          const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
           if (darauf && gegner[k].leben > 0 && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
             gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden); // ohne Angabe: Standardschaden
             weg = true;
           }
         }
       }
-      if (!weg) uebrig.push({ ...g, x, y });
+      if (!weg) uebrig.push(prall === undefined ? { ...g, x, y } : { ...g, x, y, vx, vy, prall });
     }
     return { geschosse: uebrig, gegner, spieler };
   }
@@ -1163,6 +1212,16 @@ const Kern = (function () {
           for (let k = 0; k < f.arme; k++) schuss(serie.winkel + (k / f.arme) * 2 * Math.PI, p.geschossTempo, "spirale");
           if (f.gegenlauf) for (let k = 0; k < f.arme; k++) schuss(-serie.winkel + ((k + 0.5) / f.arme) * 2 * Math.PI, p.geschossTempo, "gegenlauf");
           weiter = { ...weiter, winkel: serie.winkel + f.drehung };
+        } else if (f.art === "netz") { // Reihe quer zur Flugrichtung (Ux, Uy), Bälle im Abstand f.abstand, in der Mitte der Lücke fehlen alle näher als lueckeBreite / 2 (Lücke in Kacheln quer)
+          for (let k = -f.halbe; k <= f.halbe; k++) {
+            const q = k * f.abstand;
+            if (Math.abs(q - serie.luecke) < f.lueckeBreite / 2) continue;
+            const x = g.x - serie.uy * q, y = g.y + serie.ux * q;
+            if (stoesstAn(raum, x, y, typ.geschossRadius)) continue; // außerhalb des Raums oder in einer festen Kachel: dort startet kein Ball
+            geschosse.push({ x, y, vx: serie.ux * p.geschossTempo * (f.tempo || 1), vy: serie.uy * p.geschossTempo * (f.tempo || 1), radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "netz" });
+          }
+          const hin = Math.floor(nr / f.lueckeUmkehr) % 2 === 0 ? 1 : -1;
+          weiter = { ...weiter, luecke: serie.luecke + hin * f.lueckeSchritt };
         } else {
           // Ringe und Finale richten sich nach der Lücke: die Richtung zur Figur beim Start, gedreht um "luecke" (Bogenmaß)
           const drehe = (ux, uy, a) => { const c = kosinus(a), w = sinus(a); return { x: ux * c - uy * w, y: ux * w + uy * c }; };
@@ -1251,6 +1310,16 @@ const Kern = (function () {
             for (let k = 0; k < f.n; k++) { const a = (k - (f.n - 1) / 2) * f.winkel, c = kosinus(a), w = sinus(a); schussXY(ux * c - uy * w, ux * w + uy * c, p.geschossTempo, "faecher"); } // Einheitsvektor um a gedreht
           } else if (f.art === "ring") { // Ring mit zufälligem Drehwinkel
             ring(f.n, zieh(), p.geschossTempo, "ring");
+          } else if (f.art === "baelle") { // Bälle im Fächer auf die Figur, sie prallen von den Wänden ab
+            for (let k = 0; k < f.n; k++) {
+              const a = (k - (f.n - 1) / 2) * f.winkel, c = kosinus(a), w = sinus(a), tempo = p.geschossTempo * f.tempo;
+              geschosse.push({ x: g.x, y: g.y, vx: (ux * c - uy * w) * tempo, vy: (ux * w + uy * c) * tempo, radius: f.radius, schaden: typ.schaden, von: "gegner", muster: "ball", prall: f.prall });
+            }
+          } else if (f.art === "netz") { // Serie von Reihen mit Lücke: sie beginnt bei der Figur (im Koop reihum bei der nächsten lebenden)
+            const l = lebende[serien % lebende.length], a = laengeXY(l.x - g.x, l.y - g.y);
+            const dx = a > 0 ? (l.x - g.x) / a : 1, dy = a > 0 ? (l.y - g.y) / a : 0;
+            serien += 1;
+            serie = { i, rest: f.zahl, takt: 1, winkel: 0, luecke: (l.x - g.x) * -dy + (l.y - g.y) * dx + (zieh() - 0.5) * 2 * f.streuung, ux: dx, uy: dy };
           } else { // Serie mit zufälligem Startwinkel (Lücke); die erste Salve folgt im nächsten Tick
             const winkel = f.art === "luecken" ? 0 : zieh() * 2 * Math.PI;
             const luecke = f.art === "spirale" ? 0 : (zieh() - 0.5) * 2 * f.streuung; // die Lücke beginnt nahe der Figur: so kann sie sie erreichen
@@ -1272,7 +1341,7 @@ const Kern = (function () {
   // Ein Muster bekommt (raum, gegner, typ, spieler, ctx) und liefert die neue Position { x, y }.
   // Es darf zusätzlich liefern: Felder für den Gegner (z. B. abklingzeit), "geschosse" (neue Geschosse)
   // und "zufall" (der weitergedrehte Zufallsstand; ctx.zufall ist der aktuelle).
-  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, glocke };
+  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, glocke, ballmaschine: glocke }; // die Ballmaschine (#33) nutzt dieselbe Phasentechnik wie die Glocke
 
   // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
   const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
@@ -1608,11 +1677,11 @@ const Kern = (function () {
   //   faktoren: zusätzlich zu den Zuschlägen je Ebene: leben (mal Leben normaler Gegner), tempo (mal Tempo normaler Gegner),
   //   gegnerPlus (so viele Gegner mehr je Raum, auch das Höchstmaß), endgegnerLeben (mal Leben des Endgegners; im Koop kommt sein koopFaktor dazu);
   //   eliteAnteil: Anteil der Gegner, die beim Raumaufbau verstärkt werden (#32; Typen mit "elite", siehe GEGNERTYPEN; Schule 1: 0, ohne Ziehung);
-  //   endgegner: Schlüssel in GEGNERTYPEN, der im Ausgangsraum wartet (setzeAusgang setzt noch immer die Glocke; bis eigene Endgegner da sind, ist es die Glocke).
+  //   endgegner: Schlüssel in GEGNERTYPEN, der im Ausgangsraum wartet (setzeAusgang setzt ihn im Ausgangsraum: Schule 1 die Glocke, Schule 2 die Ballmaschine, #33).
   // Schule 1 behält alle Werte des Spiels vor #30 (Faktoren 1). Gegnermischungen der neuen Themen: nur vorhandene Typen.
   const SCHULEN = [
     { name: "Schule 1", themen: THEMA_JE_EBENE, faktoren: { leben: 1, tempo: 1, gegnerPlus: 0, endgegnerLeben: 1 }, eliteAnteil: 0, endgegner: "schulglocke" },
-    { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, eliteAnteil: 0.25, endgegner: "schulglocke" },
+    { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, eliteAnteil: 0.25, endgegner: "ballmaschine" },
   ];
   const schuleDaten = (schule) => SCHULEN[schule || 0] || SCHULEN[0];
   const ebenenName = (ebene) => (ebene > 0 ? ebene + ". OG" : "EG");
@@ -1851,7 +1920,7 @@ const Kern = (function () {
   // Der ganze Raum ist schon leer (siehe erzeugeStockwerk); die Räumung um beide bleibt als Sicherung. Liefert die Kachel der Glocke { i, j }.
   const AUSGANG_ABSTAND = 3;
   const GLOCKE_FREI = 2; // so viele Kacheln rund um die Glocke bleiben frei von Tischen
-  function setzeAusgang(zeilen, seiten) {
+  function setzeAusgang(zeilen, seiten, zeichen = "B") { // zeichen: das Zeichen des Endgegners der Schule (siehe ZEICHEN_ZU_GEGNER)
     const gegenueber = SEITEN[seiten[0] || "N"].gegenueber;
     const frei = [gegenueber, "N", "O", "S", "W"].find((seite) => !seiten.includes(seite));
     const ort = frei ? TUER_ORT[frei] : { i: 3, j: 0 };
@@ -1865,7 +1934,7 @@ const Kern = (function () {
     for (let j = glocke.j - GLOCKE_FREI; j <= glocke.j + GLOCKE_FREI; j++) {
       for (let i = glocke.i - GLOCKE_FREI; i <= glocke.i + GLOCKE_FREI; i++) if (zeilen[j] && zeilen[j][i] === "o") zeilen[j][i] = ".";
     }
-    zeilen[glocke.j][glocke.i] = "B";
+    zeilen[glocke.j][glocke.i] = zeichen;
     return glocke;
   }
 
@@ -1900,7 +1969,7 @@ const Kern = (function () {
       if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
       const istAusgang = n === treppe && ebene <= 0;
       if (istAusgang) zeilen = zeilen.map((zeile, j) => zeile.map((c, i) => (c === "o" && j > 0 && j < zeilen.length - 1 && i > 0 && i < zeile.length - 1 ? "." : c))); // Bossraum leer: keine Tische (die Glocke bleibt nie hängen, Ausweichen ist ehrlich)
-      const glockenort = istAusgang ? setzeAusgang(zeilen, seiten) : null;
+      const glockenort = istAusgang ? setzeAusgang(zeilen, seiten, GEGNER_ZEICHEN[schuleDaten(schule).endgegner]) : null;
       const frei = freieKacheln(zeilen).filter((k) => !glockenort || Math.max(Math.abs(k.i - glockenort.i), Math.abs(k.j - glockenort.j)) > GLOCKE_FREI);
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
       else if (!istAusgang) { // im Ausgangsraum wartet nur die Glocke

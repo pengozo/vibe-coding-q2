@@ -10,6 +10,9 @@ var Gleichlauf = (function () {
   // Boss-Raum mit der Glocke (Start links, Ausgangstür rechts)
   var BOSSRAUM = ["####################", "#..................#", "#....o.........o...#", "#..................#", "#..................#", "#..S.........B.....#", "#..................#", "#..................#", "#..........oo......#", "#..................#", "#..................#", "####################"];
 
+  // Boss-Raum von Schule 2 (#33): dieselbe Anordnung mit der Ballmaschine 'M' statt der Glocke (ihre Bälle prallen an den Wänden ab)
+  var BALLRAUM = BOSSRAUM.map(function (zeile) { return zeile.replace("B", "M"); });
+
   // Dasselbe mit Ausgangstür X in der rechten Wand: wer sie nach dem Sieg über die Glocke erreicht, gewinnt den Run
   var SIEGRAUM = BOSSRAUM.map(function (zeile, j) { return j === 5 ? zeile.slice(0, 19) + "X" : zeile; });
 
@@ -19,7 +22,7 @@ var Gleichlauf = (function () {
   // Raum mit den neuen Gegnern der Schule 2 (#31): zweimal Beamer (e), Basketball (u), Farbtopf (f); Tür rechts bleibt zu, bis alle besiegt sind
   var NEUERAUM = ["####################", "#..................#", "#...e.........u....#", "#..................#", "#.......oo.........#", "#..S....oo...f.....#", "#..................#", "#...u.........e....#", "#..................#", "#.......f..........#", "#..................#", "####################"];
 
-  // Läufe: { name, seed, ticks, spieler, raum, ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten) }
+  // Läufe: { name, seed, ticks, spieler, raum, ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
     { name: "Etage 2", seed: 2, ticks: 4000, spieler: 2 },
@@ -35,6 +38,9 @@ var Gleichlauf = (function () {
     { name: "Schule 2, Etage 2", seed: 17, ticks: 4000, spieler: 2, schule: 1, herzen: 99 },
     { name: "Neue Gegner", seed: 12, ticks: 3000, spieler: 2, raum: NEUERAUM, schule: 1, herzen: 99 }, // Schule 2 (schule 1): Beamer, Basketball, Farbtopf
     { name: "Schule 2, Etage", seed: 13, ticks: 4000, spieler: 2, schule: 1, herzen: 99 }, // erzeugtes Stockwerk der Schule 2 mit den neuen Gegnern
+    { name: "Ballmaschine", seed: 12, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, herzen: 99 },
+    { name: "Ballmaschine, Netzangriff", seed: 13, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99 },
+    { name: "Ballmaschine, Matchball", seed: 14, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.1, herzen: 99 },
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -48,10 +54,10 @@ var Gleichlauf = (function () {
     var eins = Kern.neuesSpiel(def.seed, opt);
     if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
     var zustand = Kern.neuesSpiel(def.seed, opt);
-    if (def.glockeLeben) zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return g.typ === "schulglocke" ? Object.assign({}, g, { leben: Math.floor(g.leben * def.glockeLeben) }) : g; }) });
+    if (def.glockeLeben) zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner ? Object.assign({}, g, { leben: Math.floor(g.leben * def.glockeLeben) }) : g; }) });
     if (def.herzen) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, { herzen: def.herzen, herzenMax: def.herzen }); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, sieg: 0, vorbei: 0, neustart: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, sieg: 0, vorbei: 0, neustart: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -90,6 +96,8 @@ var Gleichlauf = (function () {
       if (zustand.gegner.some(function (g) { return g.typ === "beamer" && g.phase === "strahl"; })) kenn.strahl++;
       if (zustand.gegner.some(function (g) { return g.typ === "basketball" && g.phase === "rollen"; })) kenn.rollen++;
       if (zustand.gegner.some(function (g) { return g.typ === "farbtopf" && g.lachen && g.lachen.length > 0; })) kenn.lachen++;
+      if (zustand.geschosse.some(function (g) { return g.muster === "ball"; })) kenn.ball++; // Bälle der Ballmaschine unterwegs (prallen ab)
+      if (zustand.geschosse.some(function (g) { return g.muster === "netz"; })) kenn.netz++; // Reihen des Netzes unterwegs
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));
