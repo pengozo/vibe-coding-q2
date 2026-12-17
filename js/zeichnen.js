@@ -1,18 +1,26 @@
 // Zeichnen: stellt einen Zustand in 3/4-Sicht (schräg von oben) auf einem Canvas dar.
+// Die Bilder (32×32 bzw. 16×16 Pixel) werden ganzzahlig vergrößert: SKALIERUNG = 2, also 64×64 px pro Bild.
+// Fehlt ein Bild (noch nicht geladen / nicht vorhanden), wird die einfache Form gezeichnet.
 const Zeichnen = {
-  KACHEL_B: 48,   // Breite einer Kachel in px
-  KACHEL_H: 36,   // Höhe der Grundfläche in px
-  WAND_H: 24,     // sichtbare Höhe der Vorderseite von Wänden/Hindernissen in px
-  SOCKEL_OBEN: 10,  // unterste Randwand: Höhe der Oberseite in px (niedrig, damit die Figur sichtbar bleibt)
-  SOCKEL_VORN: 8,   // unterste Randwand: Höhe der Vorderseite in px
+  SKALIERUNG: 2,  // Vergrößerung der Pixel-Art (nur ganze Zahlen, sonst wird es unscharf)
+  KACHEL_B: 64,   // Breite einer Kachel in px (32 Bildpixel × 2)
+  KACHEL_H: 48,   // Höhe der Grundfläche in px (die oberen 24 Bildpixel des Bodenbilds)
+  WAND_H: 16,     // so weit ragt ein 64×64-Bild von Wand/Tisch über die Grundfläche hinaus
+  SOCKEL_OBEN: 12,  // unterste Randwand: Höhe der Oberseite in px (niedrig, damit die Figur sichtbar bleibt)
+  SOCKEL_VORN: 20,  // unterste Randwand: Höhe der Vorderseite in px
 
   // Maße der Figur in px (vom Fußpunkt aus nach oben)
-  KOERPER_OBEN: 24,   // Oberkante des Körpers
-  KOERPER_H: 22,      // Höhe des Körpers
-  KOERPER_RUND: 6,    // Rundung der Körper-Ecken
-  KOPF_MITTE: 30,     // Mitte des Kopfes
+  KOERPER_OBEN: 32,   // Oberkante des Körpers
+  KOERPER_H: 30,      // Höhe des Körpers
+  KOERPER_RUND: 8,    // Rundung der Körper-Ecken
+  KOPF_MITTE: 40,     // Mitte des Kopfes
 
-  GESCHOSS_HOEHE: 12, // Flughöhe des Geschosses über dem Boden in px
+  GESCHOSS_HOEHE: 16, // Flughöhe des Geschosses über dem Boden in px
+  FIGUR_FUSS: 2,      // so viele Bildpixel sind unter den Füßen des Figurbilds noch frei
+  SCHRITT_LAENGE: 0.4, // so weit (in Kacheln) läuft die Figur pro Laufbild
+
+  // Merker der Zeichen-Schicht (nicht im Kern): Richtung und Laufweg je Figur
+  merker: [],
 
   // Farben (Schul-Look): Linoleumboden, helle Wände, Holztische
   farben: {
@@ -48,6 +56,7 @@ const Zeichnen = {
     const geschosse = zustand.geschosse || [];
     const g = this.groesse(raum);
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
+    ctx.imageSmoothingEnabled = false; // Pixel-Art scharf lassen
     ctx.fillStyle = "#14161c";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
 
@@ -59,7 +68,7 @@ const Zeichnen = {
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
-      .map((s) => ({ y: s.y, zeichne: () => this.figur(ctx, s) }))
+      .map((s, nr) => ({ y: s.y, zeichne: () => this.figur(ctx, s, nr) }))
       .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
@@ -91,9 +100,24 @@ const Zeichnen = {
     return { x: px / this.KACHEL_B, y: (py - this.WAND_H) / this.KACHEL_H };
   },
 
+  // Zeichnet (einen Ausschnitt des) Bild(es) ganzzahlig vergrößert. Gibt false zurück, wenn das Bild fehlt.
+  // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
+  bild(ctx, name, x, y, von, bis) {
+    const b = Bilder.holen(name);
+    if (!b) return false;
+    von = von || 0;
+    bis = bis || b.height;
+    const s = this.SKALIERUNG;
+    ctx.drawImage(b, 0, von, b.width, bis - von, Math.round(x), Math.round(y), b.width * s, (bis - von) * s);
+    return true;
+  },
+
+  // Boden: Parkett wechselt zwischen drei Varianten, fest nach Kachelposition.
   boden(ctx, i, j) {
     const f = this.farben;
     const p = this.bildschirm(i, j);
+    const variante = (i * 7 + j * 3) % 3;
+    if (this.bild(ctx, "boden" + variante, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG)) return;
     ctx.fillStyle = (i + j) % 2 === 0 ? f.boden1 : f.boden2;
     ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H);
     ctx.strokeStyle = f.fuge;
@@ -106,6 +130,10 @@ const Zeichnen = {
   block(ctx, i, j, art, niedrig) {
     const f = this.farben[art];
     const p = this.bildschirm(i, j);
+    // Bild (64×64): unten bündig mit der Grundfläche; die niedrige Randwand zeigt nur die unteren 16 Bildzeilen.
+    if (niedrig) {
+      if (this.bild(ctx, art, p.x, p.y, 16, 32)) return;
+    } else if (this.bild(ctx, art, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG)) return;
     const hoeheOben = niedrig ? this.SOCKEL_OBEN : this.KACHEL_H;
     const hoeheVorn = niedrig ? this.SOCKEL_VORN : this.WAND_H;
     const yOben = niedrig ? p.y : p.y - this.WAND_H;
@@ -122,12 +150,25 @@ const Zeichnen = {
     ctx.stroke();
   },
 
-  // Trefferbereich des Nahkampfs: halbtransparenter Kreis (auf dem Boden eine Ellipse), blendet aus.
+  // Trefferbereich des Nahkampfs: Schlagbild (zeigt nach rechts), in Schlagrichtung gedreht (in 90°-Schritten, bleibt scharf),
+  // blendet aus. Ohne Bild: halbtransparenter Kreis (auf dem Boden eine Ellipse).
   schlag(ctx, s) {
     if (!s.schlag) return;
     const k = s.schlag;
     const p = this.bildschirm(k.x, k.y);
     const alpha = 0.25 + 0.45 * (k.ticksRest / Kern.SCHLAG_DAUER);
+    const b = Bilder.holen("schlag");
+    if (b) {
+      const viertel = Math.abs(k.rx) >= Math.abs(k.ry) ? (k.rx >= 0 ? 0 : 2) : (k.ry >= 0 ? 1 : 3);
+      const gr = b.width * this.SKALIERUNG;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, alpha + 0.3);
+      ctx.translate(Math.round(p.x), Math.round(p.y - gr / 4)); // Bildmitte etwas über dem Boden
+      ctx.rotate((viertel * Math.PI) / 2);
+      ctx.drawImage(b, 0, 0, b.width, b.height, -gr / 2, -gr / 2, gr, gr);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "rgba(255, 240, 160, " + alpha + ")";
     ctx.strokeStyle = "rgba(255, 255, 255, " + Math.min(1, alpha + 0.2) + ")";
     ctx.lineWidth = 3;
@@ -146,6 +187,12 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
+    const kugel = Bilder.holen("papierkugel");
+    if (kugel) { // Bildmitte = Kugelmitte
+      const gr = kugel.width * this.SKALIERUNG;
+      ctx.drawImage(kugel, Math.round(p.x - gr / 2), Math.round(p.y - this.GESCHOSS_HOEHE - gr / 2), gr, gr);
+      return;
+    }
     ctx.fillStyle = f.papier;
     ctx.strokeStyle = f.papierRand;
     ctx.lineWidth = 1.5;
@@ -160,8 +207,24 @@ const Zeichnen = {
     ctx.stroke();
   },
 
-  // Figur: Schatten am Boden (Fußpunkt = x/y), Körper und Kopf darüber.
-  figur(ctx, s) {
+  // Richtung und Laufbild der Figur aus der Bewegung seit dem letzten Zeichnen ableiten (Merker liegt hier, nicht im Kern).
+  laufbild(s, nr) {
+    const m = this.merker[nr] || (this.merker[nr] = { x: s.x, y: s.y, richtung: "unten", weg: 0 });
+    const dx = s.x - m.x, dy = s.y - m.y;
+    if (dx !== 0 || dy !== 0) {
+      m.richtung = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "rechts" : "links") : (dy > 0 ? "unten" : "oben");
+      m.weg += Math.hypot(dx, dy);
+      m.stand = false;
+    } else m.stand = true;
+    m.x = s.x;
+    m.y = s.y;
+    // Stehen: Standbild (Bild 0) in der letzten Richtung; Laufen: vier Bilder im Wechsel
+    return m.richtung + "-" + (m.stand ? 0 : Math.floor(m.weg / this.SCHRITT_LAENGE) % 4);
+  },
+
+  // Figur: Schatten am Boden (Fußpunkt = x/y), Bild bzw. Körper und Kopf darüber.
+  figur(ctx, s, nr) {
+    const bildName = "spieler-" + (nr % 2 + 1) + "-" + this.laufbild(s, nr || 0);
     const f = this.farben;
     const p = this.bildschirm(s.x, s.y);
     const rx = s.radius * this.KACHEL_B;
@@ -170,6 +233,10 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, rx * 1.1, ry * 1.1, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Bild: unten mittig am Fußpunkt (die freien Zeilen unter den Füßen werden abgezogen)
+    const gr = 32 * this.SKALIERUNG;
+    if (this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) return;
 
     ctx.fillStyle = f.koerper;
     ctx.strokeStyle = f.koerperRand;
