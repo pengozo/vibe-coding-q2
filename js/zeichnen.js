@@ -374,18 +374,14 @@ const Zeichnen = {
 
   // Mini-Karte oben rechts: besuchte Räume hell, der aktuelle hervorgehoben (gelb), Nachbarn hinter einer Tür
   // eines besuchten Raums nur angedeutet (dunkel, noch unbekannt), Verbindungen als Striche dazwischen.
-  // Die Daten kommen aus dem Kern (stockwerk.raeume[].gitter und .besucht); welche Seite eine Tür hat, steht in den Kacheln.
+  // Klein und halbtransparent, damit sie das Spielfeld kaum verdeckt; steht eine Figur oder ein Gegner darunter,
+  // wird sie fast ganz ausgeblendet. Die Daten kommen aus dem Kern (stockwerk.raeume[].gitter und .besucht,
+  // Kern.tuerSeiten für die Seiten mit Tür).
   minikarte(ctx, zustand) {
     const st = zustand.stockwerk;
     if (!st || st.raeume.length < 2) return;
-    const B = 36, H = 24, LUECKE = 10, RAND = 10; // Größe eines Raums, Abstand und Polster in px
-    const SEITEN = { N: [0, -1], O: [1, 0], S: [0, 1], W: [-1, 0] };
-    const tuerSeiten = (k) => [
-      k[0].includes("T") ? "N" : null,
-      k[k.length - 1].includes("T") ? "S" : null,
-      k.some((zeile) => zeile[0] === "T") ? "W" : null,
-      k.some((zeile) => zeile[zeile.length - 1] === "T") ? "O" : null,
-    ].filter(Boolean);
+    const B = 24, H = 16, LUECKE = 7, RAND = 7, ABSTAND_PANEL = 8; // Größe eines Raums, Abstand, Polster und Rand zur Leinwand in px
+    const DELTA = { N: [0, -1], O: [1, 0], S: [0, 1], W: [-1, 0] };
     const raumAn = (x, y) => st.raeume.findIndex((r) => r.gitter.x === x && r.gitter.y === y);
     // sichtbar: besucht oder Nachbar (durch eine Tür) eines besuchten Raums
     const sichtbar = new Set();
@@ -393,8 +389,8 @@ const Zeichnen = {
     st.raeume.forEach((r, nr) => {
       if (!r.besucht) return;
       sichtbar.add(nr);
-      for (const seite of tuerSeiten(r.kacheln)) {
-        const nb = raumAn(r.gitter.x + SEITEN[seite][0], r.gitter.y + SEITEN[seite][1]);
+      for (const seite of Kern.tuerSeiten(r.kacheln)) {
+        const nb = raumAn(r.gitter.x + DELTA[seite][0], r.gitter.y + DELTA[seite][1]);
         if (nb < 0) continue;
         sichtbar.add(nb);
         striche.push([nr, nb]);
@@ -406,13 +402,19 @@ const Zeichnen = {
     const breite = (maxX - minX + 1) * (B + LUECKE) - LUECKE + 2 * RAND;
     const hoehe = (maxY - minY + 1) * (H + LUECKE) - LUECKE + 2 * RAND;
     const g = this.groesse(zustand.raum);
-    const x0 = g.breite - breite - 12, y0 = 12; // Panel oben rechts
+    const x0 = g.breite - breite - ABSTAND_PANEL, y0 = ABSTAND_PANEL; // Panel oben rechts
     const platz = (gitter) => ({ x: x0 + RAND + (gitter.x - minX) * (B + LUECKE), y: y0 + RAND + (gitter.y - minY) * (H + LUECKE) });
+    // Steht eine Figur oder ein Gegner (Bildschirmposition, mit Spielraum für Körper und Kopf) unter dem Panel?
+    const unterKarte = [...zustand.spieler, ...zustand.gegner].some((e) => {
+      const p = this.bildschirm(e.x, e.y);
+      return p.x > x0 - 30 && p.x < x0 + breite + 30 && p.y > y0 - 10 && p.y < y0 + hoehe + 60;
+    });
     ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.globalAlpha = unterKarte ? 0.25 : 0.8;
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
     ctx.fillRect(x0, y0, breite, hoehe);
     ctx.strokeStyle = "#cfd2d8";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     for (const [a, b] of striche) { // Verbindungen: von Mitte zu Mitte, unter den Räumen
       const pa = platz(st.raeume[a].gitter), pb = platz(st.raeume[b].gitter);
       ctx.beginPath();
@@ -426,16 +428,16 @@ const Zeichnen = {
       ctx.fillStyle = r.besucht ? "#e8e4d4" : "#2b2e38";
       ctx.fillRect(p.x, p.y, B, H);
       ctx.strokeStyle = r.besucht ? "#8a8576" : "#7d818f";
-      ctx.lineWidth = 2;
-      if (!r.besucht) ctx.setLineDash([4, 3]);
-      ctx.strokeRect(p.x + 1, p.y + 1, B - 2, H - 2);
+      ctx.lineWidth = 1.5;
+      if (!r.besucht) ctx.setLineDash([3, 2]);
+      ctx.strokeRect(p.x + 0.75, p.y + 0.75, B - 1.5, H - 1.5);
       ctx.setLineDash([]);
       if (nr === st.aktuell) { // aktueller Raum: gelb gefüllt mit weißem Rahmen
         ctx.fillStyle = "#ffcf33";
         ctx.fillRect(p.x, p.y, B, H);
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(p.x - 1.5, p.y - 1.5, B + 3, H + 3);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x - 1, p.y - 1, B + 2, H + 2);
       }
     }
     ctx.restore();

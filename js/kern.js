@@ -1071,10 +1071,18 @@ const Kern = (function () {
   // Türkachel (i, j) je Seite: immer die Mitte des Rands.
   const TUER_ORT = { N: { i: 10, j: 0 }, S: { i: 10, j: RAUM_HOEHE - 1 }, W: { i: 0, j: 6 }, O: { i: RAUM_BREITE - 1, j: 6 } };
 
-  // Ein Zufallsgenerator mit Stand: z() liefert eine Zahl in [0, 1) und dreht den Stand weiter; z.stand ist der aktuelle Stand.
+  // Ein Zufallsgenerator mit Stand: z() liefert eine Zahl in [0, 1) und dreht den Stand weiter; z.stand liest den aktuellen Stand.
+  // Das ist die einzige Stelle im Kern mit veränderlichem Zustand (sonst gilt: Zustand rein, neuer Zustand raus):
+  // Die Erzeugung zieht sehr oft nacheinander, und den Stand überall von Hand weiterzureichen wäre unleserlich.
+  // Der Stand ist deshalb in der Funktion versteckt und von außen nur lesbar.
   function zieher(stand) {
-    const z = () => { const r = zufallszahl(z.stand); z.stand = r.stand; return r.wert; };
-    z.stand = stand;
+    let aktuell = stand;
+    const z = () => {
+      const r = zufallszahl(aktuell);
+      aktuell = r.stand;
+      return r.wert;
+    };
+    Object.defineProperty(z, "stand", { get: () => aktuell });
     return z;
   }
   const zahl = (z, n) => Math.floor(z() * n); // ganze Zahl 0 .. n-1
@@ -1124,6 +1132,16 @@ const Kern = (function () {
     return zeilen;
   }
 
+  // Welche Seiten eines Raums haben eine Tür? Aus den Kacheln gelesen, Reihenfolge N, S, W, O (z. B. für die Mini-Karte).
+  function tuerSeiten(kacheln) {
+    const seiten = [];
+    if (kacheln[0].includes("T")) seiten.push("N");
+    if (kacheln[kacheln.length - 1].includes("T")) seiten.push("S");
+    if (kacheln.some((zeile) => zeile[0] === "T")) seiten.push("W");
+    if (kacheln.some((zeile) => zeile[zeile.length - 1] === "T")) seiten.push("O");
+    return seiten;
+  }
+
   // Freie Bodenkacheln (noch '.'), die weit genug von allen Türen entfernt sind.
   function freieKacheln(zeilen) {
     const tueren = [];
@@ -1155,16 +1173,20 @@ const Kern = (function () {
     const z = zieher(stand);
     const graph = raumgraph(z);
     const { orte, kanten, nr, kante } = graph;
-    // Abstand jedes Raums vom Start (Räume in Türen-Schritten); der weiteste wird der Treppenraum
+    // Abstand jedes Raums vom Start (Räume in Türen-Schritten, Breitensuche); der weiteste wird der Treppenraum
     const abstand = new Map([[0, 0]]);
     const schlange = [0];
     for (let n = 0; n < schlange.length; n++) {
+      const von = schlange[n];
       for (let b = 0; b < orte.length; b++) {
-        if (kanten.has(kante(schlange[n], b)) && !abstand.has(b)) { abstand.set(b, abstand.get(schlange[n]) + 1); schlange.push(b); }
+        if (!kanten.has(kante(von, b)) || abstand.has(b)) continue;
+        abstand.set(b, abstand.get(von) + 1);
+        schlange.push(b);
       }
     }
     const treppe = [...abstand.keys()].reduce((beste, k) => (abstand.get(k) > abstand.get(beste) ? k : beste), 0);
     const definition = orte.map((ort, n) => {
+      // Seiten dieses Raums, an denen ein verbundener Nachbar liegt: dort kommt eine Tür hin
       const seiten = Object.keys(SEITEN).filter((s) => {
         const b = nr(ort.x + SEITEN[s].di, ort.y + SEITEN[s].dj);
         return b >= 0 && kanten.has(kante(n, b));
@@ -1174,10 +1196,16 @@ const Kern = (function () {
       const frei = freieKacheln(zeilen);
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
       else {
-        const anzahl = Math.min(MAX_GEGNER_PRO_RAUM, 1 + Math.floor(abstand.get(n) / 2) + zahl(z, 2)); // steigt mit dem Abstand vom Start
-        for (let k = 0; k < anzahl; k++) setzeZufaellig(z, zeilen, frei, GEGNER_ZEICHEN[zahl(z, GEGNER_ZEICHEN.length)]);
+        const grundanzahl = 1 + Math.floor(abstand.get(n) / 2); // steigt mit dem Abstand vom Start
+        const anzahl = Math.min(MAX_GEGNER_PRO_RAUM, grundanzahl + zahl(z, 2));
+        for (let k = 0; k < anzahl; k++) {
+          const zeichen = GEGNER_ZEICHEN[zahl(z, GEGNER_ZEICHEN.length)];
+          setzeZufaellig(z, zeilen, frei, zeichen);
+        }
       }
-      const gegenstaende = zahl(z, n === 0 ? 2 : 3) === 0 ? 1 : 0; // höchstens ein Gegenstand je Raum
+      // Im Startraum liegt mit Chance 1/2 ein Gegenstand, in jedem anderen mit Chance 1/3; höchstens einer je Raum
+      const wuerfel = zahl(z, n === 0 ? 2 : 3);
+      const gegenstaende = wuerfel === 0 ? 1 : 0;
       for (let k = 0; k < gegenstaende; k++) setzeZufaellig(z, zeilen, frei, "g");
       const typ = n === 0 ? "start" : n === treppe ? "treppe" : gegenstaende > 0 ? "gegenstand" : "normal";
       return { gitter: ort, kacheln: zeilen.map((zeile) => zeile.join("")), typ };
@@ -1190,7 +1218,8 @@ const Kern = (function () {
     return stockwerk.raeume.map((r) => ({ gitter: r.gitter, kacheln: r.kacheln, typ: r.typ }));
   }
 
-  // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln }, ...] | sonst zufällig aus dem Seed
+  // optionen.raum: ein einzelner Raum (ohne Türen) | optionen.stockwerk: [{ gitter, kacheln, typ? }, ...] | sonst zufällig aus dem Seed
+  // (typ: "start", "normal", "gegenstand" oder "treppe"; fehlt er, wird der Startraum "start", alle anderen "normal")
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
@@ -1239,6 +1268,9 @@ const Kern = (function () {
     DROP_CHANCE,
 
     neuesSpiel,
+    erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
+    RAUMVORLAGEN, // die Raumvorlagen (Zeilen aus '#', 'o', '.'), z. B. zum Ansehen oder Testen
+    tuerSeiten, // tuerSeiten(kacheln) -> Seiten mit Tür, z. B. ["N", "O"]
 
     tick(zustand, eingaben) {
       // 0. Titelbildschirm und "Run vorbei": nichts bewegt sich, bis bestätigt wird
