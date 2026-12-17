@@ -18,6 +18,7 @@ const Bilder = (function () {
     turnschuh: "items/turnschuh.png",
     stift: "items/stift.png",
     lineal: "items/lineal.png",
+    xp: "items/xp.png",
     "herz-leer": "hud/herz-leer.png",
     vokabelheft: "gegner/vokabelheft.png",
     "vokabelheft-schritt": "gegner/vokabelheft-schritt.png", // zweites Laufbild

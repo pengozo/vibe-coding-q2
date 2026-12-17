@@ -96,8 +96,10 @@ const Zeichnen = {
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
     this.herzen(ctx, spieler[0]);
+    this.erfahrungsleiste(ctx, spieler[0]);
     this.gegenstandsMeldung(ctx, zustand);
     this.zeichneMeldung(ctx, zustand); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
+    this.wahlkarten(ctx, zustand); // Stufenaufstieg: drei Karten zur Wahl
   },
 
   // Bildschirm-Koordinate der Bodenfläche einer Kachel (oben links).
@@ -353,6 +355,94 @@ const Zeichnen = {
       ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2);
       ctx.fill();
     }
+  },
+
+  // Stufe und Erfahrungsbalken unter den Herzen: der Balken füllt sich bis zur Schwelle der nächsten Stufe.
+  erfahrungsleiste(ctx, s) {
+    if (!s || s.stufe === undefined) return;
+    const x = 8, y = 8 + 16 * this.SKALIERUNG + 10, breite = 200, hoehe = 14;
+    const anteil = Math.max(0, Math.min(1, s.erfahrung / Kern.schwelle(s.stufe)));
+    ctx.save();
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(x - 2, y - 2, breite + 76, hoehe + 4);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("Stufe " + s.stufe, x + breite + 8, y + hoehe / 2);
+    ctx.fillStyle = "#2b3040";
+    ctx.fillRect(x, y, breite, hoehe);
+    ctx.fillStyle = "#4fc3f7";
+    ctx.fillRect(x, y, Math.round(breite * anteil), hoehe);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, breite - 1, hoehe - 1);
+    ctx.restore();
+  },
+
+  // Die Karten der Wahlphase (px auf der Leinwand): n Rechtecke { x, y, b, h } nebeneinander, mittig.
+  // Eingabe und Zeichnen fragen hier nach, damit der Klick genau die gezeichnete Karte trifft.
+  wahlkartenRechtecke(raum, n) {
+    const g = this.groesse(raum);
+    const b = 300, h = 330, luecke = 40;
+    const x0 = (g.breite - (n * b + (n - 1) * luecke)) / 2;
+    const y = (g.hoehe - h) / 2 + 30;
+    return Array.from({ length: n }, (_, k) => ({ x: x0 + k * (b + luecke), y, b, h }));
+  },
+
+  // Phase levelup: abdunkeln, Überschrift und drei Karten mit Bild (sonst eine Raute in der Farbe), Name, Beschreibung, Taste.
+  wahlkarten(ctx, zustand) {
+    if (zustand.phase !== "levelup" || !zustand.auswahl) return;
+    const g = this.groesse(zustand.raum);
+    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(0, 0, g.breite, g.hoehe);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const karten = this.wahlkartenRechtecke(zustand.raum, zustand.auswahl.length);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 44px sans-serif";
+    ctx.fillText("Stufe " + zustand.spieler[zustand.wahlSpieler].stufe + "!", g.breite / 2, karten[0].y - 70);
+    ctx.font = "24px sans-serif";
+    ctx.fillText(touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick", g.breite / 2, karten[0].y - 28);
+    zustand.auswahl.forEach((typ, k) => {
+      const d = Kern.FAEHIGKEITEN[typ];
+      const r = karten[k];
+      const mx = r.x + r.b / 2;
+      const gesammelt = zustand.spieler[zustand.wahlSpieler].gesammelt[typ] || 0;
+      ctx.fillStyle = "#2b3040";
+      ctx.strokeStyle = d.farbe;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.b, r.h, 16);
+      ctx.fill();
+      ctx.stroke();
+      const bild = Bilder.holen(d.bild.split("/")[1]);
+      const gr = 64; // 16×16-Bild in vierfacher Größe
+      if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 36, gr, gr);
+      else {
+        ctx.fillStyle = d.farbe;
+        ctx.beginPath();
+        ctx.moveTo(mx, r.y + 30);
+        ctx.lineTo(mx + 34, r.y + 68);
+        ctx.lineTo(mx, r.y + 106);
+        ctx.lineTo(mx - 34, r.y + 68);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText(d.name, mx, r.y + 140);
+      ctx.font = "22px sans-serif";
+      ctx.fillStyle = "#cfd3dc";
+      ctx.fillText(d.beschreibung, mx, r.y + 185);
+      if (d.maxStufe !== null) ctx.fillText("Stufe " + (gesammelt + 1) + " von " + d.maxStufe, mx, r.y + 225);
+      ctx.fillStyle = d.farbe;
+      ctx.font = "bold 36px sans-serif";
+      ctx.fillText(touch ? "Tippen" : "Taste " + (k + 1), mx, r.y + r.h - 45);
+    });
+    ctx.restore();
   },
 
   // Meldung über dem Spiel: das Bild halbtransparent abdunkeln und Text mittig schreiben.

@@ -1,7 +1,7 @@
 // Eingabe: Tastatur und Maus → Eingaben im Format des Kerns.
 const Eingabe = {
   // Beginnt auf Fenster und Leinwand zu lauschen; liefert eine Funktion, die pro Aufruf
-  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen } ]
+  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen, wahl } ]
   starten(fenster, leinwand) {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
@@ -10,6 +10,8 @@ const Eingabe = {
     let blick = { x: 1, y: 0 }; // letzte Laufrichtung (am Anfang: nach rechts)
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
     let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
+    let wahl = null; // Taste 1/2/3 oder Klick auf eine Wahlkarte (0, 1, 2); gilt nur für einen Tick
+    let aktuell = null; // der Zustand beim letzten Tick: nur gebraucht, um zu wissen, wo die Karten liegen
     const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
 
     // Merkt sich für eine Spieltaste, ob sie gedrückt (true) oder losgelassen (false) ist.
@@ -21,6 +23,8 @@ const Eingabe = {
     }
     fenster.addEventListener("keydown", (e) => {
       if (e.code === "Escape" && !e.repeat) pause = true;
+      const ziffer = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
+      if (ziffer !== undefined && !e.repeat) wahl = ziffer;
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
         e.preventDefault(); // Leertaste soll die Seite nicht scrollen
@@ -41,6 +45,15 @@ const Eingabe = {
     // Linke Taste = werfen, rechte Taste = schlagen (nur echte Maus, nicht die Mausklicks, die Touch zusätzlich meldet)
     const maustasten = { 0: "werfen", 2: "schlagen" };
     leinwand.addEventListener("pointerdown", (e) => {
+      // Wahlphase: ein Klick oder Tippen auf eine Karte wählt sie (und wirft nicht)
+      if (aktuell && aktuell.phase === "levelup" && aktuell.auswahl) {
+        const p = auswerten(e); // Spielkoordinaten → zurück in px
+        const px = p.x * Zeichnen.KACHEL_B, py = p.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H;
+        const treffer = Zeichnen.wahlkartenRechtecke(aktuell.raum, aktuell.auswahl.length)
+          .findIndex((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h);
+        if (treffer >= 0) wahl = treffer;
+        return;
+      }
       if (e.pointerType === "mouse") {
         if (!maustasten[e.button]) return;
         ziel = auswerten(e);
@@ -118,12 +131,15 @@ const Eingabe = {
 
     // `zustand` ist der aktuelle Spielzustand: Ohne Maus zielen Werfen/Schlagen von der Figur aus in Blickrichtung.
     return function eingaben(zustand) {
+      aktuell = zustand;
       const dx = (gedrueckt.rechts ? 1 : 0) - (gedrueckt.links ? 1 : 0);
       const dy = (gedrueckt.unten ? 1 : 0) - (gedrueckt.oben ? 1 : 0);
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
       const figur = zustand && zustand.spieler && zustand.spieler[0];
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
       const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen };
+      if (wahl !== null) e.wahl = wahl;
+      wahl = null;
       tippZiel = null;
       // Auf Titel- und „Run vorbei“-Bildschirm zählt nur ein neuer Klick, nicht eine noch gehaltene Taste.
       if (zustand && (zustand.phase === "titel" || zustand.phase === "vorbei")) e.werfen = e.schlagen = false;
