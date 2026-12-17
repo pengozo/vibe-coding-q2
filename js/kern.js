@@ -199,6 +199,11 @@ const Kern = (function () {
     //   halbe Stück nach jeder Seite der Maschine; in der Mitte der Lücke (beginnt bei der Figur, streuung Kacheln daneben) fehlen alle
     //   Bälle näher als lueckeBreite / 2. Die Lücke wandert je Reihe um lueckeSchritt Kacheln, alle lueckeUmkehr Reihen in die andere Richtung.
     //   Im Koop wechselt die Lücke einer neuen Serie reihum zwischen den Figuren (wie bei der Glocke).
+    //   Zwei Zusätze eines Netzes (Probespiel: die frühen Phasen waren zu leicht), beide optional und nur in diesem Datensatz:
+    //   "begleitung": { n, winkel, prall, tempo, radius, alle }: bei jeder alle-ten Salve fliegen gleichzeitig n Bälle im Fächer auf die nächste Figur (nie, wenn eine Figur
+    //   nah an der Maschine steht); das Netz zwingt in die Lücke, die Bälle treiben die Figur dort heraus.
+    //   "quer": { lueckeBreite, lueckeSchritt, lueckeUmkehr }: Kreuznetz, jede Salve kommt eine zweite Reihe quer zur ersten ("netzquer", wechselt die Seite) mit eigener Lücke
+    //   in Höhe der Figur (gemessen entlang der Richtung zur Figur): sicher steht die Figur nur in der gemeinsamen Lücke beider Reihen.
     // Leben: 480 mal Schul-Faktor 1,5 (endgegnerLeben von Schule 2) = 720; voll ausgebaut (29 Schaden pro Sekunde, Rechnung bei der Glocke) 24,8 Sekunden
     // reiner Schaden (mindestSekunden: 24); typisch (Stufe 14) deutlich länger. Koop: 1,75-faches Leben wie bei der Glocke. Ein Test rechnet es nach.
     ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 480, mindestSekunden: 24, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
@@ -206,19 +211,29 @@ const Kern = (function () {
                     geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                     phasen: {
                       aufschlag: { name: "Aufschlag", farbe: "#4fa3e0", toenung: "",
-                                   tempo: 0.008, abklingzeit: 100, geschossTempo: 0.07,
-                                   folge: [{ art: "baelle", n: 2, winkel: 0.7, prall: 2, tempo: 1, radius: 0.18 }, { art: "faecher", n: 3, winkel: 0.6 },
-                                           { art: "netz", zahl: 3, takt: 40, halbe: 10, abstand: 0.8, lueckeBreite: 3.8, lueckeSchritt: 0.5, lueckeUmkehr: 2, streuung: 0.8 }],
+                                   tempo: 0.008, abklingzeit: 100, geschossTempo: 0.075,
+                                   folge: [{ art: "baelle", n: 2, winkel: 0.7, prall: 2, tempo: 1, radius: 0.18 },
+                                           { art: "faecher", n: 3, winkel: 0.6 },
+                                           { art: "netz", zahl: 4, takt: 36, halbe: 10, abstand: 0.8, lueckeBreite: 3.8, lueckeSchritt: 0.6, lueckeUmkehr: 2, streuung: 0.8, pause: 20,
+                                             begleitung: { n: 1, winkel: 0.5, prall: 2, tempo: 1, radius: 0.18, alle: 3 } }],
                                    stossAlle: 4, stossVorlauf: 45, stossTempo: 0.2, stossDauer: 25, stossErholung: 25 },
                       ballwechsel: { name: "Ballwechsel", unter: 0.7, farbe: "#46c08a", toenung: "",
-                                     tempo: 0.01, abklingzeit: 80, geschossTempo: 0.075, eintrittRing: 10,
-                                     folge: [{ art: "baelle", n: 3, winkel: 0.6, prall: 2, tempo: 1, radius: 0.18 }, { art: "netz", zahl: 4, takt: 36, halbe: 10, abstand: 0.8, lueckeBreite: 3.6, lueckeSchritt: 0.6, lueckeUmkehr: 2, streuung: 0.8 },
-                                             { art: "faecher", n: 3, winkel: 0.6 }],
+                                     tempo: 0.01, abklingzeit: 92, geschossTempo: 0.08, eintrittRing: 10,
+                                     folge: [{ art: "baelle", n: 3, winkel: 0.6, prall: 2, tempo: 1.05, radius: 0.18 },
+                                             { art: "netz", zahl: 4, takt: 34, halbe: 10, abstand: 0.8, lueckeBreite: 3.5, lueckeSchritt: 0.7, lueckeUmkehr: 2, streuung: 0.8, pause: 20,
+                                               begleitung: { n: 2, winkel: 0.5, prall: 2, tempo: 1, radius: 0.18, alle: 3 } },
+                                             { art: "netz", zahl: 4, takt: 36, halbe: 10, abstand: 0.8, lueckeBreite: 3.6, lueckeSchritt: 0.5, lueckeUmkehr: 2, streuung: 0.8, pause: 20,
+                                               quer: { lueckeBreite: 3.8, lueckeSchritt: 0.5, lueckeUmkehr: 2 } }],
                                      stossAlle: 4, stossVorlauf: 40, stossTempo: 0.22, stossDauer: 25, stossErholung: 25 },
                       netzangriff: { name: "Netzangriff", unter: 0.4, farbe: "#f08a2e", toenung: "",
-                                     tempo: 0.012, abklingzeit: 70, geschossTempo: 0.08, eintrittRing: 10,
-                                     folge: [{ art: "netz", zahl: 5, takt: 34, halbe: 10, abstand: 0.8, lueckeBreite: 3.8, lueckeSchritt: 0.6, lueckeUmkehr: 2, streuung: 0.8, pause: 50 },
-                                             { art: "baelle", n: 3, winkel: 0.6, prall: 2, tempo: 1, radius: 0.18 }, { art: "spirale", zahl: 14, arme: 2, takt: 4, drehung: 0.035 }],
+                                     tempo: 0.012, abklingzeit: 68, geschossTempo: 0.085, eintrittRing: 10,
+                                     folge: [{ art: "netz", zahl: 6, takt: 30, halbe: 10, abstand: 0.8, lueckeBreite: 3.3, lueckeSchritt: 0.7, lueckeUmkehr: 2, streuung: 0.8, pause: 36,
+                                               quer: { lueckeBreite: 3.5, lueckeSchritt: 0.5, lueckeUmkehr: 2 },
+                                               begleitung: { n: 2, winkel: 0.5, prall: 2, tempo: 1, radius: 0.18, alle: 3 } },
+                                             { art: "baelle", n: 4, winkel: 0.5, prall: 3, tempo: 1.1, radius: 0.18 },
+                                             { art: "spirale", zahl: 16, arme: 2, takt: 4, drehung: 0.035 },
+                                             { art: "netz", zahl: 6, takt: 28, halbe: 10, abstand: 0.8, lueckeBreite: 3.2, lueckeSchritt: 0.8, lueckeUmkehr: 2, streuung: 0.8, pause: 36,
+                                               begleitung: { n: 3, winkel: 0.5, prall: 3, tempo: 1.05, radius: 0.18, alle: 3 } }],
                                      stossAlle: 4, stossVorlauf: 40, stossTempo: 0.22, stossDauer: 25, stossErholung: 25 },
                       matchball: { name: "Matchball", unter: 0.12, farbe: "#ff2a6d", toenung: "", puls: true,
                                    tempo: 0.006, abklingzeit: 20, geschossTempo: 0.075, eintrittRing: 10,
@@ -1225,8 +1240,29 @@ const Kern = (function () {
             if (lebende.some((l) => laengeXY(l.x - x, l.y - y) < l.radius + typ.geschossRadius + NETZ_SICHERHEIT)) continue; // nie direkt auf eine Figur: kein Treffer ohne Vorwarnung
             geschosse.push({ x, y, vx: serie.ux * p.geschossTempo * (f.tempo || 1), vy: serie.uy * p.geschossTempo * (f.tempo || 1), radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "netz" });
           }
+          if (f.quer) { // Kreuznetz: zweite Reihe quer dazu (Richtung (-Uy, Ux), wechselt je Salve die Seite), Lücke gemessen entlang der Richtung zur Figur; die Figur ist nur in der gemeinsamen Lücke beider Reihen sicher
+            const seite = nr % 2 === 0 ? 1 : -1;
+            const mitteQuer = ziel ? (ziel.x - g.x) * serie.ux + (ziel.y - g.y) * serie.uy + serie.luecke2 : serie.luecke2;
+            for (let k = -f.halbe; k <= f.halbe; k++) {
+              const q = k * f.abstand;
+              if (Math.abs(q - mitteQuer) < f.quer.lueckeBreite / 2) continue;
+              const x = g.x + serie.ux * q, y = g.y + serie.uy * q;
+              if (stoesstAn(raum, x, y, typ.geschossRadius)) continue;
+              if (lebende.some((l) => laengeXY(l.x - x, l.y - y) < l.radius + typ.geschossRadius + NETZ_SICHERHEIT)) continue;
+              geschosse.push({ x, y, vx: -serie.uy * seite * p.geschossTempo * (f.tempo || 1), vy: serie.ux * seite * p.geschossTempo * (f.tempo || 1), radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "netzquer" });
+            }
+          }
+          const b = f.begleitung; // Bälle zur gleichen Zeit auf die Figur (jede alle-te Salve): sie treiben die Figur aus der Lücke; nie bei einer Figur, die dem Start zu nah ist
+          if (b && ziel && nr % b.alle === 0 && !lebende.some((l) => laengeXY(l.x - g.x, l.y - g.y) < l.radius + b.radius + NETZ_SICHERHEIT)) {
+            const d = laengeXY(ziel.x - g.x, ziel.y - g.y), bx = d > 0 ? (ziel.x - g.x) / d : 1, by = d > 0 ? (ziel.y - g.y) / d : 0;
+            for (let k = 0; k < b.n; k++) {
+              const a = (k - (b.n - 1) / 2) * b.winkel, c = kosinus(a), w = sinus(a), tempo = p.geschossTempo * b.tempo;
+              geschosse.push({ x: g.x, y: g.y, vx: (bx * c - by * w) * tempo, vy: (bx * w + by * c) * tempo, radius: b.radius, schaden: typ.schaden, von: "gegner", muster: "ball", prall: b.prall });
+            }
+          }
           const hin = Math.floor(nr / f.lueckeUmkehr) % 2 === 0 ? 1 : -1;
           weiter = { ...weiter, luecke: serie.luecke + hin * f.lueckeSchritt };
+          if (f.quer) weiter = { ...weiter, luecke2: serie.luecke2 + (Math.floor(nr / f.quer.lueckeUmkehr) % 2 === 0 ? 1 : -1) * f.quer.lueckeSchritt };
         } else {
           // Ringe und Finale richten sich nach der Lücke: die Richtung zur Figur beim Start, gedreht um "luecke" (Bogenmaß)
           const drehe = (ux, uy, a) => { const c = kosinus(a), w = sinus(a); return { x: ux * c - uy * w, y: ux * w + uy * c }; };
@@ -1325,6 +1361,7 @@ const Kern = (function () {
             const dx = a > 0 ? (l.x - g.x) / a : 1, dy = a > 0 ? (l.y - g.y) / a : 0;
             serien += 1;
             serie = { i, rest: f.zahl, takt: 1, winkel: 0, luecke: (zieh() - 0.5) * 2 * f.streuung, ux: dx, uy: dy }; // die Lücke beginnt auf der Linie zur Figur (quer gemessen 0), nur um die Streuung versetzt
+            if (f.quer) serie.luecke2 = (zieh() - 0.5) * 2 * f.streuung; // Kreuznetz: die zweite Lücke liegt um luecke2 neben dem Abstand, den die Figur gerade hat
           } else { // Serie mit zufälligem Startwinkel (Lücke); die erste Salve folgt im nächsten Tick
             const winkel = f.art === "luecken" ? 0 : zieh() * 2 * Math.PI;
             const luecke = f.art === "spirale" ? 0 : (zieh() - 0.5) * 2 * f.streuung; // die Lücke beginnt nahe der Figur: so kann sie sie erreichen

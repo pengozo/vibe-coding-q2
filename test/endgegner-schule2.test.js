@@ -105,8 +105,9 @@ const schluessel = (x, y) => Math.round(x * 1000) + "," + Math.round(y * 1000);
 // an der Linie quer dazu (erkannt: es gibt kein Geschoss, das einen Schritt zuvor dort war).
 function neueGeschosse(vorher, nachher) {
   const alt = boss(vorher);
-  const frueher = new Set(vorher.geschosse.filter((s) => s.muster === "netz").map((s) => schluessel(s.x + s.vx, s.y + s.vy)));
-  return nachher.geschosse.filter((s) => s.von === "gegner" && (s.muster === "netz"
+  const reihe = (s) => s.muster === "netz" || s.muster === "netzquer";
+  const frueher = new Set(vorher.geschosse.filter(reihe).map((s) => schluessel(s.x + s.vx, s.y + s.vy)));
+  return nachher.geschosse.filter((s) => s.von === "gegner" && (reihe(s)
     ? !frueher.has(schluessel(s.x, s.y))
     : Math.hypot(s.x - alt.x, s.y - alt.y) <= Math.hypot(s.vx, s.vy) * 1.0001 + 1e-9));
 }
@@ -409,4 +410,125 @@ test("Wenn die Ballmaschine besiegt ist und die Figur durch den Ausgang von Schu
   let z = { ...z0, gegner: [], spieler: z0.spieler.map((s) => ({ ...s, x: 18.5, y: 5.5 })) };
   for (let n = 0; n < 200 && z.phase === "spiel"; n++) z = Kern.tick(z, [{ rechts: true }]);
   assert.equal(z.phase, "sieg");
+});
+
+// ---- Fordernde frühe Phasen (Probespiel: "die Pattern in den ersten Phasen sind zu leicht") ----
+const FRUEH = [0, 1, 2]; // Aufschlag, Ballwechsel, Netzangriff; das Finale bleibt wie es ist
+const FIGUR_TEMPO = Kern.neuesSpiel(1).spieler[0].tempo; // Kacheln pro Tick
+const netzIn = (k) => T.phasen[NAMEN[k]].folge.filter((f) => f.art === "netz");
+
+test("Wenn die Phasen von Aufschlag bis Netzangriff folgen, dann sinkt die Pause zwischen den Angriffen und das Tempo von Geschossen und Maschine steigt von Phase zu Phase", () => {
+  for (const k of FRUEH.slice(1)) {
+    const a = T.phasen[NAMEN[k - 1]], b = T.phasen[NAMEN[k]];
+    assert.ok(b.abklingzeit < a.abklingzeit, `Pause in ${NAMEN[k]} kürzer als in ${NAMEN[k - 1]}`);
+    assert.ok(b.geschossTempo > a.geschossTempo && b.tempo > a.tempo, `Tempo in ${NAMEN[k]} höher`);
+  }
+  assert.ok(T.phasen[NAMEN[0]].abklingzeit <= 100 && T.phasen[NAMEN[2]].abklingzeit <= 70, "kurze Pausen: " + FRUEH.map((k) => T.phasen[NAMEN[k]].abklingzeit));
+});
+
+test("Wenn die Phasen 1 bis 3 gelesen werden, dann kombinieren sie Muster: jede hat ein Netz mit gleichzeitigen Bällen, ab Phase 2 gibt es das Kreuznetz (Reihe aus zwei Richtungen)", () => {
+  for (const k of FRUEH) assert.ok(netzIn(k).some((f) => f.begleitung && f.begleitung.n >= 1 && f.begleitung.alle >= 1), NAMEN[k] + ": Netz mit Begleitung");
+  for (const k of FRUEH.slice(1)) assert.ok(netzIn(k).some((f) => f.quer), NAMEN[k] + ": Kreuznetz");
+  assert.ok(!netzIn(0).some((f) => f.quer), "das Kreuznetz kommt erst ab dem Ballwechsel");
+});
+
+test("Wenn die Ballmaschine Geschosse wirft, dann sind es in Phase 1 mindestens 4, in Phase 2 mindestens 8 und in Phase 3 mindestens 12 pro Sekunde (Figur steht still), und jede Phase ist dichter als die vorige", () => {
+  const rate = FRUEH.map((k) => geschosseProSekunde(k));
+  assert.ok(rate[0] >= 4 && rate[1] >= 8 && rate[2] >= 12, rate.map((r) => r.toFixed(1)).join(", "));
+  assert.ok(rate[1] > rate[0] * 1.5 && rate[2] > rate[1] * 1.3, "deutliche Steigerung: " + rate.map((r) => r.toFixed(1)).join(", "));
+});
+
+test("Wenn eine Netz-Serie Lücken hat, dann sind sie überall breiter als die Figur, und die Lücke wandert je Reihe höchstens halb so schnell, wie die Figur läuft (auch beim Kreuznetz)", () => {
+  for (const k of FRUEH) {
+    for (const f of netzIn(k)) {
+      const flug = f.takt * FIGUR_TEMPO; // so weit läuft die Figur zwischen zwei Reihen
+      assert.ok(f.lueckeBreite >= BREITE_FIGUR + 0.5, `${NAMEN[k]}: Lücke ${f.lueckeBreite} breit genug`);
+      assert.ok(f.lueckeSchritt <= flug * 0.5, `${NAMEN[k]}: Lücke wandert ${f.lueckeSchritt} je Reihe, Figur schafft ${flug.toFixed(1)}`);
+      if (f.quer) {
+        assert.ok(f.quer.lueckeBreite >= BREITE_FIGUR + 0.5, `${NAMEN[k]}: Lücke des Kreuznetzes breit genug`);
+        assert.ok(f.quer.lueckeSchritt <= flug * 0.5, `${NAMEN[k]}: Kreuznetz wandert zu schnell`);
+      }
+    }
+  }
+});
+
+// Läuft die Phase mit Figur und Maschine an festem Platz, ab der ersten Netz-Salve mit diesen Merkmalen; liefert je Tick die neuen Geschosse
+function netzLauf(k, f, anzahl, ticks, ort = {}) {
+  const z0 = kampf(anzahl, 9);
+  const m = { x: 16.5, y: 5.5 };
+  const stelle = (z) => ({ ...z, spieler: z.spieler.map((p, i) => ({ ...p, x: ort.x === undefined ? 10.5 : ort.x, y: (ort.y === undefined ? 5.5 : ort.y) + i * 3 })), gegner: z.gegner.map((g) => ({ ...g, x: m.x, y: m.y })) });
+  let s = stelle(stehenPhase(z0, k, { abklingzeit: 0, rufIn: 99999, folgeNr: T.phasen[NAMEN[k]].folge.indexOf(f), angriffe: 0 }));
+  const liste = [];
+  for (let n = 0; n < ticks; n++) {
+    const v = s;
+    s = Kern.tick(s, [{}, {}].slice(0, anzahl));
+    liste.push({ n, neu: neueGeschosse(v, s), boss: boss(v), figuren: v.spieler, herzen: s.spieler.map((p) => p.herzen) });
+    s = stelle(stehenPhase(s, k, { rufIn: 99999 }));
+  }
+  return liste;
+}
+const kosinusWinkel = (a, b) => (a.vx * b.vx + a.vy * b.vy) / (Math.hypot(a.vx, a.vy) * Math.hypot(b.vx, b.vy));
+
+test("Wenn ein Netz mit Begleitung läuft, dann fliegen in jeder alle-ten Salve gleichzeitig Bälle auf die Figur (mit Abprallern aus dem Datensatz), und die Reihe hat weiter ihre Lücke", () => {
+  for (const k of FRUEH) {
+    const f = netzIn(k).find((x) => x.begleitung), b = f.begleitung;
+    const liste = netzLauf(k, f, 1, f.takt * (f.zahl + 1)); // genau eine Serie
+    const salven = liste.filter((e) => e.neu.filter((x) => x.muster === "netz").length >= 5);
+    const mitBaellen = salven.filter((e) => e.neu.some((x) => x.muster === "ball"));
+    assert.ok(salven.length >= f.zahl, `${NAMEN[k]}: Salven ${salven.length}`);
+    assert.ok(mitBaellen.length >= 1 && mitBaellen.length <= Math.ceil(salven.length / b.alle) + 1, `${NAMEN[k]}: ${mitBaellen.length} Salven mit Bällen von ${salven.length}`);
+    for (const e of mitBaellen) {
+      const baelle = e.neu.filter((x) => x.muster === "ball");
+      assert.equal(baelle.length, b.n, NAMEN[k] + ": Zahl der Bälle");
+      assert.ok(baelle.every((x) => x.prall === b.prall && x.radius === b.radius), NAMEN[k] + ": Abpraller und Radius aus dem Datensatz");
+      const fig = e.figuren[0], m = e.boss, richtung = { vx: fig.x - m.x, vy: fig.y - m.y };
+      const naechster = Math.max(...baelle.map((x) => kosinusWinkel(x, richtung)));
+      assert.ok(naechster >= Math.cos(b.winkel / 2 + 1e-6), `${NAMEN[k]}: ein Ball zielt (fast) genau auf die Figur`);
+    }
+  }
+});
+
+test("Wenn das Kreuznetz läuft, dann kommt in jeder Salve eine zweite Reihe quer zur ersten, beide haben eine Lücke, und die zweite Lücke liegt bei der Figur", () => {
+  for (const k of FRUEH.slice(1)) {
+    const f = netzIn(k).find((x) => x.quer);
+    const liste = netzLauf(k, f, 1, f.takt * (f.zahl + 1)); // genau eine Serie
+    const quer = liste.filter((e) => e.neu.filter((x) => x.muster === "netzquer").length >= 5);
+    assert.ok(quer.length >= f.zahl, `${NAMEN[k]}: Kreuz-Reihen ${quer.length}`);
+    for (const e of quer) {
+      const erste = e.neu.find((x) => x.muster === "netz"), zweite = e.neu.filter((x) => x.muster === "netzquer");
+      assert.ok(erste, "dieselbe Salve hat auch die erste Reihe");
+      assert.ok(Math.abs(kosinusWinkel(erste, zweite[0])) < 1e-6, "die zweite Reihe fliegt quer zur ersten");
+      const u = { x: erste.vx / Math.hypot(erste.vx, erste.vy), y: erste.vy / Math.hypot(erste.vx, erste.vy) };
+      const fig = e.figuren[0], mp = e.boss.x * u.x + e.boss.y * u.y, fp = fig.x * u.x + fig.y * u.y; // Lage entlang der Richtung zur Figur: Maschine, Figur
+      const lage = [...zweite.map((x) => x.x * u.x + x.y * u.y), mp - f.halbe * f.abstand - f.abstand, mp + f.halbe * f.abstand + f.abstand].sort((a, c) => a - c); // Rand der Reihe zählt mit
+      let breit = 0, mitte = 0;
+      for (let i = 1; i < lage.length; i++) if (Math.abs((lage[i] + lage[i - 1]) / 2 - fp) <= 4 && lage[i] - lage[i - 1] > breit) { breit = lage[i] - lage[i - 1]; mitte = (lage[i] + lage[i - 1]) / 2; }
+      assert.ok(breit >= BREITE_FIGUR + 0.5, `Lücke des Kreuznetzes ${breit.toFixed(2)}`);
+      assert.ok(Math.abs(mitte - fp) <= f.quer.lueckeBreite + f.streuung + f.quer.lueckeSchritt * f.quer.lueckeUmkehr + 1, `die zweite Lücke liegt bei der Figur (${mitte.toFixed(1)})`);
+    }
+    // Die Figur auf der Linie zur Maschine, in der Lücke der ersten Reihe, wird auch von der zweiten Reihe verschont (gemeinsame Lücke): kein Treffer in der ersten Serie
+    const treffer = liste.slice(0, f.takt * f.zahl).some((e) => e.herzen[0] < 9);
+    assert.ok(!treffer, NAMEN[k] + ": die Figur in der gemeinsamen Lücke bleibt in der ersten Serie unverletzt");
+  }
+});
+
+test("Wenn Netz, Begleitung oder Kreuznetz entstehen und Figuren (auch zwei) in der Nähe der Maschine oder in der Reihe stehen, dann entsteht kein Ball in ihrer Nähe (keine Treffer ohne Vorwarnung)", () => {
+  const nah = SPIELER_RADIUS + T.geschossRadius + 0.5;
+  for (const k of FRUEH) {
+    for (const f of netzIn(k)) {
+      for (const [dx, dy] of [[0, 1.2], [0, 2.4], [1.0, 0], [0.6, 3]]) {
+        const z0 = kampf(2, 9);
+        const m = boss(z0);
+        const spieler = [{ ...z0.spieler[0], x: m.x - 4, y: m.y }, { ...z0.spieler[1], x: m.x + dx, y: m.y + dy }];
+        let s = { ...stehenPhase(z0, k, { abklingzeit: 1, rufIn: 99999, folgeNr: T.phasen[NAMEN[k]].folge.indexOf(f), angriffe: 0, serien: 0 }), spieler };
+        for (let n = 0; n < f.takt * 3 + 5; n++) {
+          const v = s;
+          s = Kern.tick(s, [{}, {}]);
+          s = { ...s, spieler: s.spieler.map((p, i) => ({ ...p, x: spieler[i].x, y: spieler[i].y })), gegner: s.gegner.map((g) => ({ ...g, x: m.x, y: m.y })) };
+          for (const b of neueGeschosse(v, s)) for (const fig of s.spieler) assert.ok(Math.hypot(b.x - fig.x, b.y - fig.y) >= nah - Math.hypot(b.vx, b.vy) - 1e-9, `${NAMEN[k]} ${b.muster}: Ball bei (${b.x.toFixed(2)}, ${b.y.toFixed(2)}) entsteht nah an der Figur`);
+          assert.deepEqual(s.spieler.map((p) => p.herzen), [9, 9].map((h, i) => s.spieler[i].herzen), "unverändert");
+        }
+      }
+    }
+  }
 });

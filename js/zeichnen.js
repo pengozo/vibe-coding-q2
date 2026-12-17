@@ -256,7 +256,7 @@ const Zeichnen = {
   },
 
   // Geschoss-Farben je Muster der Glocke (Kontrast auch am Beamer: kräftige, verschiedene Farben mit hellem Leuchten). Ohne Muster: das Bild unverändert.
-  GESCHOSS_FARBEN: { spirale: "#ffd84a", gegenlauf: "#2fd7ff", luecken: "#ff3b6b", faecher: "#ff9a3c", ring: "#b9ff4a", eintritt: "#ffffff", netz: "#ff7bd8" },
+  GESCHOSS_FARBEN: { spirale: "#ffd84a", gegenlauf: "#2fd7ff", luecken: "#ff3b6b", faecher: "#ff9a3c", ring: "#b9ff4a", eintritt: "#ffffff", netz: "#ff7bd8", netzquer: "#b98cff" },
   // Der Papierflieger in der Farbe des Musters, mit hellem Leuchten und dunklem Rand; einmal gezeichnet und gemerkt (kein Filter je Geschoss: im Finale fliegen hunderte).
   fliegerMit(muster) {
     const flieger = Bilder.holen("papierflieger");
