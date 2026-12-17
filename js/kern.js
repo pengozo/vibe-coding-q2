@@ -104,19 +104,39 @@ const Kern = (function () {
     spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
                schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
                reichweite: 7, vorlauf: 45, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60 },
-    // Endgegner (Ausgangsraum): läuft langsam auf die Figur zu und greift in Abständen mit Wellen aus Geschossen an
-    // (abwechselnd Ring in alle Richtungen und Fächer auf die Figur). Fällt sein Leben unter alarmUnter * leben, wechselt er
-    // von Phase "ruhig" in Phase "alarm": schneller, größere Wellen, und alle stossAlle Angriffe ein Ansturm (stossVorlauf Ticks
-    // sichtbar zielen, dann stossDauer Ticks mit stossTempo, dann stossErholung Ticks Pause statt eines Angriffs).
-    // Je Phase: tempo, abklingzeit (Ticks zwischen Angriffen), ring/faecher (Zahl der Geschosse), faecherWinkel (Bogenmaß zwischen
-    // zwei Geschossen des Fächers), geschossTempo.
-    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 30, tempo: 0.012, radius: 0.8,
+    // Endgegner (Ausgangsraum): läuft auf die Figur zu und greift in Abständen mit Wellen aus Geschossen an
+    // (abwechselnd Ring in alle Richtungen und Fächer auf die Figur). Drei Phasen, bestimmt aus den Leben:
+    //   "ruhig" (ab alarmUnter * leben aufwärts), "alarm" (darunter: schneller, größere Wellen, alle stossAlle Angriffe ein Ansturm:
+    //   stossVorlauf Ticks sichtbar zielen, stossDauer Ticks mit stossTempo, stossErholung Ticks Pause) und
+    //   "pausenklingel" (unter pausenklingelUnter * leben: noch schneller; statt des Rings eine rotierende Spirale).
+    // Je Phase: tempo, abklingzeit (Ticks zwischen Angriffen), ring/faecher (Zahl der Geschosse), faecherWinkel (Bogenmaß zwischen zwei
+    // Geschossen des Fächers), geschossTempo; Spirale: spiralZahl Salven im Abstand spiralTakt Ticks mit spiralArme Geschossen, je Salve
+    // um spiralWinkel gedreht; Schutzpause alle schutzAlle Ticks mit einem Ring aus schutzRing Geschossen; Helfer alle rufAlle Ticks, rufZahl Stück.
+    // Schutzpause: schutzDauer Ticks lang unverwundbar (Feld "schutz" am Gegner), zu Beginn und zur Hälfte ein großer Ring.
+    // Helfer: erscheinen nach rufVorlauf Ticks Ankündigung (Feld "ruf"), höchstens maxHelfer gleichzeitig, mindestens helferAbstand
+    // Kacheln von jeder Figur entfernt; ihr Typ kommt gewichtet aus der Gegnerliste des Stockwerk-Themas.
+    //
+    // Rechnung zu "leben" (Kampfdauer, aus den Datensätzen GEGENSTAENDE und FAEHIGKEITEN; ein Test rechnet sie selbst nach):
+    //   voll ausgebaute Figur: Wurfschaden 1 + 2 (Stift) + 3 (Scharfer Wurf) = 6, Wurf alle 20 - 3*4 = 8 Ticks -> 6 / 8 * 60 = 45 pro Sekunde;
+    //   Schlagschaden 2 + 2 (Lineal) + 3 (Kräftiger Schlag) = 7, Schlag alle 30 Ticks (trifft je Schlag einmal) -> 7 / 30 * 60 = 14 pro Sekunde;
+    //   zusammen 59 pro Sekunde (am Start: 1 / 20 * 60 + 2 / 30 * 60 = 7 pro Sekunde, also etwa 8-mal weniger).
+    //   leben 2600: 2600 / 59 = 44 Sekunden reiner Schaden bei ununterbrochenem Treffen, dazu etwa 3 Schutzpausen zu 1,5 Sekunden,
+    //   also mindestens rund 48 Sekunden; mit Ausweichen (etwa 70 % Treffer) rund 65 Sekunden. Mit Startwerten dauert es rund 6 Minuten.
+    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 2600, tempo: 0.012, radius: 0.8,
                    schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
-                   alarmUnter: 0.5, geschossRadius: 0.14, ersterAngriff: 60,
+                   alarmUnter: 0.5, pausenklingelUnter: 0.25, geschossRadius: 0.14, ersterAngriff: 60,
+                   schutzErste: 600, schutzDauer: 90, schutzGeschossTempo: 0.08,
+                   rufErste: 480, rufVorlauf: 30, maxHelfer: 4, helferAbstand: 4,
                    phasen: {
-                     ruhig: { tempo: 0.012, abklingzeit: 140, ring: 8, faecher: 3, faecherWinkel: 0.35, geschossTempo: 0.07 },
+                     ruhig: { tempo: 0.012, abklingzeit: 140, ring: 8, faecher: 3, faecherWinkel: 0.35, geschossTempo: 0.07,
+                              schutzAlle: 720, schutzRing: 16, rufAlle: 900, rufZahl: 2 },
                      alarm: { tempo: 0.03, abklingzeit: 80, ring: 12, faecher: 5, faecherWinkel: 0.3, geschossTempo: 0.1,
-                              stossAlle: 3, stossVorlauf: 40, stossTempo: 0.18, stossDauer: 25, stossErholung: 30 },
+                              stossAlle: 3, stossVorlauf: 40, stossTempo: 0.18, stossDauer: 25, stossErholung: 30,
+                              schutzAlle: 600, schutzRing: 20, rufAlle: 720, rufZahl: 2 },
+                     pausenklingel: { tempo: 0.035, abklingzeit: 60, ring: 14, faecher: 7, faecherWinkel: 0.25, geschossTempo: 0.11,
+                                      stossAlle: 4, stossVorlauf: 35, stossTempo: 0.2, stossDauer: 25, stossErholung: 25,
+                                      spiralZahl: 20, spiralArme: 3, spiralTakt: 3, spiralWinkel: 0.35,
+                                      schutzAlle: 480, schutzRing: 24, rufAlle: 600, rufZahl: 3 },
                    } },
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
@@ -341,7 +361,9 @@ const Kern = (function () {
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
+  // In einer Schutzpause (Feld "schutz" > 0) bleibt er unverletzt (der Treffer verbraucht trotzdem das Geschoss).
   function treffe(g, schaden) {
+    if (g.schutz > 0) return g;
     return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN };
   }
 
@@ -775,48 +797,117 @@ const Kern = (function () {
     return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
   }
 
-  // Muster "glocke" (Endgegner): Phase aus den Leben ("ruhig" oder ab leben < alarmUnter * typ.leben "alarm"), Werte je Phase in typ.phasen.
-  // Er geht langsam auf die nächste Figur zu und greift alle abklingzeit Ticks an: abwechselnd ein Ring aus Geschossen (mit
-  // zufälligem Drehwinkel aus ctx.zufall) und ein Fächer auf die Figur. Im Alarm ersetzt jeder stossAlle-te Angriff einen Ansturm
+  // Muster "glocke" (Endgegner): Phase aus den Leben ("ruhig", ab leben < alarmUnter * typ.leben "alarm", ab leben < pausenklingelUnter *
+  // typ.leben "pausenklingel"), Werte je Phase in typ.phasen. Er geht auf die nächste Figur zu und greift alle abklingzeit Ticks an:
+  // abwechselnd ein Ring aus Geschossen (mit zufälligem Drehwinkel aus ctx.zufall) und ein Fächer auf die Figur; in der Pausenklingel
+  // beginnt statt des Rings eine Spirale (Feld "spirale": übrige Salven). Ab Alarm ersetzt jeder stossAlle-te Angriff einen Ansturm
   // ("stoss": "zielen" -> "sturm" -> "erholen" -> null, in der Richtung, die er beim Zielen gemerkt hat).
+  // Schutzpause: alle schutzAlle Ticks ("schutzIn" zählt herunter) ist er schutzDauer Ticks lang unverwundbar ("schutz" zählt herunter).
+  // Helfer: alle rufAlle Ticks ("rufIn") kündigt er Helfer an ("ruf": { ticks, orte }), nach rufVorlauf Ticks kommen sie als
+  // "neueGegner" ([{ typ, x, y }]; die ids vergibt bewegeGegner). ctx: zufall, thema (Schlüssel in THEMEN), helfer (Zahl lebender Helfer).
   function glocke(raum, g, typ, spieler, ctx) {
-    const phase = g.leben < typ.leben * typ.alarmUnter ? "alarm" : "ruhig";
+    const phase = g.leben < typ.leben * typ.pausenklingelUnter ? "pausenklingel" : g.leben < typ.leben * typ.alarmUnter ? "alarm" : "ruhig";
     const p = typ.phasen[phase];
     const ziel = naechsteFigur(g, spieler);
-    const angriffe = g.angriffe || 0;
-    let abklingzeit = g.abklingzeit === undefined || g.abklingzeit === null ? typ.ersterAngriff : Math.max(0, g.abklingzeit - 1);
-    abklingzeit = Math.min(abklingzeit, p.abklingzeit); // beim Wechsel in den Alarm gilt gleich die kürzere Wartezeit
-    const stoss = g.stoss || null;
-    const rest = { phase, abklingzeit, angriffe, stoss, stossTicks: g.stossTicks || 0, richtung: g.richtung || null };
-    if (stoss) {
-      const ticks = rest.stossTicks - 1;
-      if (stoss === "zielen") return ticks > 0 ? { x: g.x, y: g.y, ...rest, stossTicks: ticks } : { x: g.x, y: g.y, ...rest, stoss: "sturm", stossTicks: p.stossDauer };
-      if (stoss === "sturm") {
-        const r = g.richtung;
-        const pos = geheAuf(raum, g, typ, { x: g.x + r.x * p.stossTempo, y: g.y + r.y * p.stossTempo }, p.stossTempo);
-        const gebremst = Math.hypot(pos.x - g.x, pos.y - g.y) < p.stossTempo - KAUM_FORTSCHRITT; // Wand
-        return ticks > 0 && !gebremst ? { ...pos, ...rest, stossTicks: ticks } : { ...pos, ...rest, stoss: "erholen", stossTicks: p.stossErholung };
+    let zufall = ctx.zufall;
+    const zieh = () => { const z = zufallszahl(zufall); zufall = z.stand; return z.wert; };
+    const herunter = (wert, start, deckel) => Math.min(wert === undefined || wert === null ? start : Math.max(0, wert - 1), deckel); // beim Phasenwechsel gilt gleich die kürzere Wartezeit
+    const geschosse = [];
+    const schuss = (winkel, tempo) => geschosse.push({ x: g.x, y: g.y, vx: Math.cos(winkel) * tempo, vy: Math.sin(winkel) * tempo,
+                                                       radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner" });
+    const ring = (n, versatz, tempo) => { for (let k = 0; k < n; k++) schuss(((versatz + k) / n) * 2 * Math.PI, tempo); };
+    let angriffe = g.angriffe || 0;
+    let abklingzeit = herunter(g.abklingzeit, typ.ersterAngriff, p.abklingzeit);
+    let schutzIn = herunter(g.schutzIn, typ.schutzErste, p.schutzAlle);
+    let rufIn = herunter(g.rufIn, typ.rufErste, p.rufAlle);
+    let schutz = Math.max(0, (g.schutz || 0) - 1);
+    let stoss = g.stoss || null;
+    let stossTicks = g.stossTicks || 0;
+    let richtung = g.richtung || null;
+    let spirale = g.spirale || null;
+    let ruf = g.ruf || null;
+    let neueGegner = [];
+    let pos = { x: g.x, y: g.y };
+    const lebende = spieler.filter(lebt);
+
+    // Spirale: alle spiralTakt Ticks eine Salve, jede um spiralWinkel weitergedreht
+    if (spirale) {
+      const takt = spirale.takt - 1;
+      if (takt > 0) spirale = { ...spirale, takt };
+      else {
+        for (let k = 0; k < p.spiralArme; k++) schuss(spirale.winkel + (k / p.spiralArme) * 2 * Math.PI, p.geschossTempo);
+        spirale = spirale.rest > 1 ? { rest: spirale.rest - 1, takt: p.spiralTakt, winkel: spirale.winkel + p.spiralWinkel } : null;
       }
-      return ticks > 0 ? { x: g.x, y: g.y, ...rest, stossTicks: ticks } : { x: g.x, y: g.y, ...rest, stoss: null, stossTicks: 0 };
     }
-    if (!ziel) return { x: g.x, y: g.y, ...rest };
-    const pos = verfolger(raum, g, { ...typ, tempo: p.tempo }, spieler);
-    if (abklingzeit > 0) return { ...pos, ...rest };
-    const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
-    const winkelZiel = abstand > 0 ? Math.atan2(ziel.y - g.y, ziel.x - g.x) : 0;
-    const neu = { ...rest, abklingzeit: p.abklingzeit, angriffe: angriffe + 1 };
-    if (p.stossAlle && angriffe % p.stossAlle === p.stossAlle - 1 && abstand > 0) { // Ansturm statt Angriff
-      return { ...pos, ...neu, stoss: "zielen", stossTicks: p.stossVorlauf, richtung: { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand } };
+    // Schutzpause: zur Hälfte ein zweiter großer Ring (versetzt)
+    if (schutz > 0 && schutz === Math.floor(typ.schutzDauer / 2)) ring(p.schutzRing, 0.5, typ.schutzGeschossTempo);
+    // Helfer: erst ankündigen, dann erscheinen lassen
+    if (ruf) {
+      const ticks = ruf.ticks - 1;
+      if (ticks > 0) ruf = { ...ruf, ticks };
+      else {
+        let platz = typ.maxHelfer - ctx.helfer; // der Platz kann sich seit der Ankündigung geändert haben, die Figur auch
+        for (const ort of ruf.orte) {
+          if (platz > 0 && lebende.every((s) => Math.hypot(s.x - ort.x, s.y - ort.y) >= typ.helferAbstand)) { neueGegner.push(ort); platz--; }
+        }
+        ruf = null;
+      }
+    } else if (rufIn === 0 && ctx.helfer < typ.maxHelfer) {
+      const frei = [];
+      for (let j = 0; j < raum.hoehe; j++) {
+        for (let i = 0; i < raum.breite; i++) {
+          const zeichen = raum.kacheln[j][i];
+          const mitte = { x: i + 0.5, y: j + 0.5 };
+          if (istFest(raum, i, j) || "TXt".includes(zeichen)) continue;
+          if (lebende.some((s) => Math.hypot(s.x - mitte.x, s.y - mitte.y) < typ.helferAbstand)) continue;
+          if (Math.hypot(g.x - mitte.x, g.y - mitte.y) < typ.radius + 1.5) continue; // nicht in der Glocke
+          frei.push(mitte);
+        }
+      }
+      const orte = [];
+      for (let n = Math.min(p.rufZahl, typ.maxHelfer - ctx.helfer); n > 0 && frei.length > 0; n--) {
+        const ort = frei.splice(Math.floor(zieh() * frei.length), 1)[0];
+        orte.push({ typ: ziehGewichtet(zieh, THEMEN[ctx.thema].gegner), x: ort.x, y: ort.y });
+      }
+      if (orte.length > 0) { ruf = { ticks: typ.rufVorlauf, orte }; rufIn = p.rufAlle; }
     }
-    const welle = (winkel) => ({ x: g.x, y: g.y, vx: Math.cos(winkel) * p.geschossTempo, vy: Math.sin(winkel) * p.geschossTempo,
-                                 radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner" });
-    if (angriffe % 2 === 1) { // Fächer auf die Figur
-      const geschosse = Array.from({ length: p.faecher }, (_, k) => welle(winkelZiel + (k - (p.faecher - 1) / 2) * p.faecherWinkel));
-      return { ...pos, ...neu, geschosse };
+
+    if (stoss) {
+      stossTicks -= 1;
+      if (stoss === "zielen") { if (stossTicks <= 0) { stoss = "sturm"; stossTicks = p.stossDauer; } }
+      else if (stoss === "sturm") {
+        const r = richtung;
+        pos = geheAuf(raum, g, typ, { x: g.x + r.x * p.stossTempo, y: g.y + r.y * p.stossTempo }, p.stossTempo);
+        const gebremst = Math.hypot(pos.x - g.x, pos.y - g.y) < p.stossTempo - KAUM_FORTSCHRITT; // Wand
+        if (stossTicks <= 0 || gebremst) { stoss = "erholen"; stossTicks = p.stossErholung; }
+      } else if (stossTicks <= 0) { stoss = null; stossTicks = 0; }
+    } else if (ziel) {
+      pos = verfolger(raum, g, { ...typ, tempo: p.tempo }, spieler);
+      const abstand = Math.hypot(ziel.x - g.x, ziel.y - g.y);
+      if (schutz === 0 && schutzIn === 0 && !spirale) { // Schutzpause beginnt: unverwundbar, großer Ring
+        schutz = typ.schutzDauer;
+        schutzIn = p.schutzAlle;
+        abklingzeit = Math.max(abklingzeit, p.abklingzeit);
+        ring(p.schutzRing, zieh(), typ.schutzGeschossTempo);
+      } else if (abklingzeit === 0 && schutz === 0 && !spirale) {
+        const winkelZiel = abstand > 0 ? Math.atan2(ziel.y - g.y, ziel.x - g.x) : 0;
+        abklingzeit = p.abklingzeit;
+        angriffe += 1;
+        const nr = angriffe - 1; // Nummer dieses Angriffs, von 0 an
+        if (p.stossAlle && nr % p.stossAlle === p.stossAlle - 1 && abstand > 0) { // Ansturm statt Angriff
+          stoss = "zielen";
+          stossTicks = p.stossVorlauf;
+          richtung = { x: (ziel.x - g.x) / abstand, y: (ziel.y - g.y) / abstand };
+        } else if (nr % 2 === 1) { // Fächer auf die Figur
+          for (let k = 0; k < p.faecher; k++) schuss(winkelZiel + (k - (p.faecher - 1) / 2) * p.faecherWinkel, p.geschossTempo);
+        } else if (p.spiralZahl) { // Spirale mit zufälligem Startwinkel; die erste Salve folgt im nächsten Tick
+          spirale = { rest: p.spiralZahl, takt: 1, winkel: zieh() * 2 * Math.PI };
+        } else { // Ring mit zufälligem Drehwinkel
+          ring(p.ring, zieh(), p.geschossTempo);
+        }
+      }
     }
-    const z = zufallszahl(ctx.zufall); // Ring mit zufälligem Drehwinkel
-    const geschosse = Array.from({ length: p.ring }, (_, k) => welle(((z.wert + k) / p.ring) * 2 * Math.PI));
-    return { ...pos, ...neu, geschosse, zufall: z.stand };
+    return { ...pos, phase, abklingzeit, angriffe, stoss, stossTicks, richtung, schutz, schutzIn, rufIn, ruf, spirale, geschosse, neueGegner, zufall };
   }
 
   // Muster-Tabelle: Name im Gegnertyp -> Funktion. Spätere Muster kommen hier dazu.
@@ -872,17 +963,23 @@ const Kern = (function () {
   }
 
   // Schritt 4 im Tick: alle Gegner bewegen, auseinanderschieben und Abstand zur Figur halten.
-  // Liefert { gegner, geschosse (neu), zufall }; der Zufall wird von Gegner zu Gegner weitergereicht.
-  function bewegeGegner(raum, gegner, spieler, zufall) {
+  // Liefert { gegner, geschosse (neu), zufall, naechsteId }; der Zufall wird von Gegner zu Gegner weitergereicht.
+  // Ruft ein Muster Gegner herbei ("neueGegner": [{ typ, x, y }]), kommen sie mit den ids ab naechsteId dazu (am Ende der Liste).
+  // thema: Schlüssel in THEMEN (für die Helfer des Endgegners).
+  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId) {
     let neu = [];
+    let gerufen = [];
+    const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
       const typ = GEGNERTYPEN[g.typ];
-      const { geschosse, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall });
+      const { geschosse, neueGegner, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall, thema, helfer });
       if (geschosse) neu = neu.concat(geschosse);
+      if (neueGegner) gerufen = gerufen.concat(neueGegner);
       if (stand !== undefined) zufall = stand;
       return { ...g, ...rest, blinken: Math.max(0, g.blinken - 1) };
     });
-    return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler), geschosse: neu, zufall };
+    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: GEGNERTYPEN[h.typ].leben, blinken: 0 }));
+    return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler).concat(dazu), geschosse: neu, zufall, naechsteId: naechsteId + dazu.length };
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
@@ -1466,8 +1563,8 @@ const Kern = (function () {
       // 4. Gegner bewegen
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
       const gegnerSchritt = ruhe > 0
-        ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall }
-        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall);
+        ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
+        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId);
       const gegner = gegnerSchritt.gegner;
       geschosse = geschosse.concat(gegnerSchritt.geschosse);
       // 5. Geschosse bewegen
@@ -1475,13 +1572,16 @@ const Kern = (function () {
       // 6. Schlag trifft
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, flug.gegner);
       // 7. Besiegte verschwinden
-      const lebende = nahkampf.gegner.filter((g) => g.leben > 0);
+      // Ist der Endgegner besiegt, verschwinden seine Helfer sofort (ohne Drop und Erfahrung, nicht in der Statistik): die Tür öffnet gleich.
+      const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
+      const lebende = nahkampf.gegner.filter((g) => g.leben > 0 && !(endgegnerTot && !GEGNERTYPEN[g.typ].endgegner));
+      const besiegte = nahkampf.gegner.filter((g) => g.leben <= 0);
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
-      const fallen = drops(zustand.raum, nahkampf.gegner.filter((g) => g.leben <= 0), { ...zustand, zufall: gegnerSchritt.zufall });
+      const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
       const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, nahkampf.gegner.filter((g) => g.leben <= 0)), ruhe > 0 ? [] : lebende);
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
       const vorbei = spieler.every((s) => !lebt(s));
       const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall);
       if (stufe) spieler = stufe.spieler;
@@ -1489,8 +1589,8 @@ const Kern = (function () {
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
       // 9. Türen: offen, sobald kein Gegner mehr lebt
       const raum = zustand.raum.tuerenZu === (lebende.length > 0) ? zustand.raum : { ...zustand.raum, tuerenZu: lebende.length > 0 };
-      const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + nahkampf.gegner.length - lebende.length };
-      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende,
+      const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
+      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
