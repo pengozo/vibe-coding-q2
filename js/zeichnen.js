@@ -80,6 +80,11 @@ const Zeichnen = {
       if (a) this.zielstreifen(ctx, e, a);
     }
 
+    // 1c. Helfer-Ankündigung der Glocke: Kreise auf dem Boden, die sich zuziehen, bis die Helfer erscheinen
+    for (const e of gegner) {
+      if (e.ruf) for (const ort of e.ruf.orte) this.helferKreis(ctx, ort, e.ruf.ticks, Kern.GEGNERTYPEN[e.typ].rufVorlauf);
+    }
+
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
@@ -350,7 +355,7 @@ const Zeichnen = {
     m.y = e.y;
     const basis = typ.bild.split("/")[1];
     // Zustandsbild (Alarm des Endgegners, Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
-    const zustandsBild = e.phase === "alarm" ? "-alarm" : e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
+    const zustandsBild = e.phase === "alarm" || e.phase === "pausenklingel" ? "-alarm" : e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
       : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
     const laufBild = Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : null;
     const bildName = [zustandsBild, laufBild].filter(Boolean).map((z) => basis + z).find((n) => Bilder.holen(n)) || basis;
@@ -367,15 +372,52 @@ const Zeichnen = {
     ctx.stroke();
     ctx.save();
     const umriss = "drop-shadow(1px 0 0 #101018) drop-shadow(-1px 0 0 #101018) drop-shadow(0 1px 0 #101018) drop-shadow(0 -1px 0 #101018)";
-    ctx.filter = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0 ? "brightness(0) invert(1) " + umriss : umriss; // Treffer: weiß; sonst dunkler Umriss
+    const toenung = e.phase === "pausenklingel" ? "hue-rotate(-40deg) saturate(1.8) " : ""; // dritte Phase des Endgegners: rötlich getönt
+    const schutz = e.schutz > 0 ? "drop-shadow(0 0 6px #ffd84a) drop-shadow(0 0 14px #ffc400) brightness(1.25) " : ""; // Schutzpause: goldenes Leuchten
+    ctx.filter = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0 ? "brightness(0) invert(1) " + umriss : schutz + toenung + umriss; // Treffer: weiß; sonst dunkler Umriss
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (!this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) {
       ctx.fillStyle = typ.farbe;
       ctx.fillRect(p.x - rx, p.y - this.KOERPER_OBEN, rx * 2, this.KOERPER_H);
     }
     ctx.restore();
+    if (e.schutz > 0) this.schutzschild(ctx, e, p, typ);
     const a = this.anlaufVon(e);
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
+  },
+
+  // Schutzpause des Endgegners: goldener, pulsierender Schild um den Körper (kein Schaden möglich).
+  schutzschild(ctx, e, p, typ) {
+    const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
+    const puls = 1 + 0.06 * Math.sin(e.schutz / 3);
+    const mx = p.x;
+    const my = p.y - gr * 0.42;
+    ctx.save();
+    ctx.globalAlpha = e.schutz < 20 && Math.floor(e.schutz / 3) % 2 === 0 ? 0.35 : 0.9; // blinkt kurz vor dem Ende
+    ctx.fillStyle = "rgba(255, 215, 80, 0.22)";
+    ctx.strokeStyle = "#ffd84a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(mx, my, gr * 0.62 * puls, gr * 0.58 * puls, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  // Ankündigung eines Helfers: Kreis auf dem Boden, der sich in den letzten ticks Ticks zuzieht.
+  helferKreis(ctx, ort, ticks, vorlauf) {
+    const p = this.bildschirm(ort.x, ort.y);
+    const anteil = Math.max(0, Math.min(1, ticks / vorlauf));
+    const r = 0.25 + 0.55 * anteil; // in Kacheln
+    ctx.save();
+    ctx.strokeStyle = Math.floor(ticks / 4) % 2 === 0 ? "#ffd84a" : "#ff7a3c";
+    ctx.fillStyle = "rgba(255, 120, 60, 0.25)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * this.KACHEL_B, r * this.KACHEL_H, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   },
 
   // Kündigt der Gegner einen Ansturm an (Spitzer: phase "zielen"; Endgegner: stoss "zielen")? Dann { ticks, laenge } (Länge in Kacheln), sonst null.
@@ -383,8 +425,8 @@ const Zeichnen = {
     const typ = Kern.GEGNERTYPEN[e.typ];
     if (e.phase === "zielen" && e.richtung && typ.ansturmTempo) return { ticks: e.phaseTicks || 0, laenge: Math.min(3, typ.ansturmTempo * typ.ansturmDauer) };
     if (e.stoss === "zielen" && e.richtung && typ.phasen) { // so weit läuft er wirklich
-      const alarm = typ.phasen.alarm;
-      return { ticks: e.stossTicks || 0, laenge: alarm.stossTempo * alarm.stossDauer };
+      const p = typ.phasen[e.phase] && typ.phasen[e.phase].stossTempo ? typ.phasen[e.phase] : typ.phasen.alarm; // Werte der aktuellen Phase
+      return { ticks: e.stossTicks || 0, laenge: p.stossTempo * p.stossDauer };
     }
     return null;
   },
@@ -409,7 +451,9 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Lebensbalken des Endgegners: unten mittig über der untersten Wand (oben liegen Tür, Meldung und Stockwerk-Anzeige), mit Namen; ab Phase 2 rot.
+  // Lebensbalken des Endgegners: unten mittig über der untersten Wand (oben liegen Tür, Meldung und Stockwerk-Anzeige), mit Namen
+  // und Phase. Farbe je Phase (gelb, rot, violett), Marken bei den Phasengrenzen (50 % und 25 %); in der Schutzpause goldener Rahmen.
+  PHASEN_ANZEIGE: { ruhig: { name: "", farbe: "#e0a82e" }, alarm: { name: "Alarm", farbe: "#e03c3c" }, pausenklingel: { name: "Pausenklingel", farbe: "#b45ae0" } },
   endgegnerBalken(ctx, zustand) {
     const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
     if (!g) return;
@@ -419,6 +463,8 @@ const Zeichnen = {
     const x = (gr.breite - breite) / 2;
     const y = gr.hoehe - this.SOCKEL_OBEN - this.SOCKEL_VORN - 46 - 6 + 4; // Kasten (46 hoch) endet 6 px über dem Sockel
     const anteil = Math.max(0, Math.min(1, g.leben / typ.leben));
+    const anzeige = this.PHASEN_ANZEIGE[g.phase] || this.PHASEN_ANZEIGE.ruhig;
+    const geschuetzt = g.schutz > 0;
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.65)";
     ctx.fillRect(x - 4, y - 4, breite + 8, 46);
@@ -426,18 +472,22 @@ const Zeichnen = {
     ctx.font = "bold 16px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.fillText(typ.name, x + breite / 2, y);
+    ctx.fillText(typ.name + (anzeige.name ? " – " + anzeige.name : "") + (geschuetzt ? " (geschützt)" : ""), x + breite / 2, y);
     ctx.fillStyle = "#3a1c1c";
     ctx.fillRect(x, y + 22, breite, 14);
-    ctx.fillStyle = g.phase === "alarm" ? "#e03c3c" : "#e0a82e";
+    ctx.fillStyle = geschuetzt ? "#ffd84a" : anzeige.farbe;
     ctx.fillRect(x, y + 22, breite * anteil, 14);
+    ctx.strokeStyle = geschuetzt ? "#ffd84a" : "#ffffff";
+    ctx.lineWidth = geschuetzt ? 3 : 2;
+    ctx.strokeRect(x, y + 22, breite, 14);
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y + 22, breite, 14);
-    ctx.beginPath(); // Strich bei der Hälfte: ab hier Alarm
-    ctx.moveTo(x + breite * typ.alarmUnter, y + 20);
-    ctx.lineTo(x + breite * typ.alarmUnter, y + 38);
-    ctx.stroke();
+    for (const grenze of [typ.alarmUnter, typ.pausenklingelUnter]) { // Marken: ab hier die nächste Phase
+      ctx.beginPath();
+      ctx.moveTo(x + breite * grenze, y + 20);
+      ctx.lineTo(x + breite * grenze, y + 38);
+      ctx.stroke();
+    }
     ctx.restore();
   },
 

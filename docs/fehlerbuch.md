@@ -43,6 +43,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 17 | #9 | Treppenbild falsch zugeschnitten; Treppe kaum erkennbar | Review + Browser-Test | sichtbar |
 | 18 | #15/#16 | Nach dem ersten Raumwechsel fehlen Themenfarben; **nach dem Tod startet der neue Run im alten Stockwerk – im EG direkt vor dem Ausgang, sofort gewinnbar** | Review (Bot spielte 280 Runs) **und** Browser-Test unabhängig | trat nur auf, wenn man stirbt **nachdem** man den Raum gewechselt hat; eine Zeile Code |
 | 19 | #15 | Gewichte mit Kommazahl (0.5) im Themen-Datensatz ergeben falsche Gegneranteile | Review | wenn Schüler eigene Themen anlegen |
+| 20 | #17 + #26 | Zwei Agenten bauten **gleichzeitig**: einer machte die Glocke zum Minuten-Kampf, der andere fügte freischaltbare Schadens-Gegenstände hinzu. Zusammen wäre die Glocke wieder in gut 30 s weg gewesen | **Test**, der die Höchstwerte selbst aus den Datensätzen ausrechnet – schlug beim Zusammenführen sofort an | niemand hätte es gemerkt, bis ein starker Spieler „die Glocke ist ja lächerlich“ sagt |
 
 Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -63,3 +64,4 @@ Dazu kamen bisher **über 70 Testlücken**: Stellen, an denen ein absichtlich ei
 | Stand | Tickets fertig | Tests | gefundene Fehler | geschlossene Testlücken |
 |---|---|---|---|---|
 | 17.12. | 16 von 22 | 410 | 19 | > 70 |
+| 17.12. abends | 18 von 23 | 450 | 20 | > 70 |
