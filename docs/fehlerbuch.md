@@ -80,8 +80,7 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | Viel zu leicht, Wurf-Upgrades viel zu stark | Tests prüfen, *dass* ein Upgrade wirkt, nicht *wie stark* es sich anfühlt | Balance mit Messbot (Ziel-Anteile für EG und Sieg) |
 | Endgegner zu lang, erste Phasen langweilig | Das Ziel „mindestens 45 s“ war erfüllt – aber falsch gewählt | Leben halbiert, neue Phasenfolge, Bullet-Hell-Finale (#29) |
 | Glocke steckt in einem Tisch | Der Test prüfte nur die Mitte der Glocke gegen feste Kacheln | Bossraum immer leer (#29) |
-
-- **Beide Endgegner beim ersten Versuch geschafft** (18.12.): Glocke und Ballmaschine erfüllten ihr Ziel für den Mess-Bot – aber der Bot spielt schwächer als ein Mensch. Die frühen Phasen wurden dichter.
+| Beide Endgegner beim ersten Versuch geschafft (18.12.) | Die Ziele galten für den Mess-Bot – der spielt schwächer als ein Mensch | frühe Phasen beider Bosse dichter |
 
 **Lehre:** Ein Akzeptanzkriterium kann erfüllt und trotzdem das falsche sein. Deshalb gehört Probespielen fest in den Ablauf – nach jedem größeren Schritt.
 
