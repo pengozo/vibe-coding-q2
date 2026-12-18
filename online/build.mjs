@@ -11,7 +11,7 @@ const root = join(here, "..");
 export const dist = join(here, "dist");
 
 // Reihenfolge wie in index.html (ohne fehler.js und spiel.js: die Online-Hülle ist online.js)
-export const SKRIPTE = ["kern", "gleichschritt", "eingabe", "speicher", "bilder", "werte", "zeichnen", "ton", "musik"]
+export const SKRIPTE = ["kern", "gleichschritt", "eingabe", "speicher", "bilder", "textpassen", "werte", "zeichnen", "ton", "musik"]
   .map((n) => "js/" + n + ".js")
   .concat(["online/synchron.js", "online/online.js"]);
 
