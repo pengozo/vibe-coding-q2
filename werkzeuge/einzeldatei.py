@@ -56,6 +56,12 @@ def bildpfade():
     return json.loads(aus)
 
 
+def umgebungspfade():
+    """Pfade der Umgebungsbilder (Varianten, Deko; #71) aus Bilder.umgebungPfade(). Sie laden erst bei Bedarf; hier zählen nur die, die es gibt."""
+    skript = "global.window={};console.log(JSON.stringify(require('./js/bilder.js').umgebungPfade()))"
+    return json.loads(subprocess.check_output(["node", "-e", skript], cwd=WURZEL, text=True))
+
+
 def selbstpruefung(html):
     probleme = [grund for muster, grund in VERBOTEN if re.search(muster, html, re.I)]
     groesse = len(html.encode("utf-8"))
@@ -76,6 +82,9 @@ def bauen():
         else:
             eingebettet[pfad] = "data:,"
             fehlend += 1
+    for pfad in umgebungspfade():  # nur vorhandene: fehlende nicht einbetten (bilder.js fragt sie dann gar nicht erst an)
+        if (WURZEL / pfad).is_file():
+            eingebettet[pfad] = data_uri(WURZEL / pfad, "image/png")
     for datei in sorted((WURZEL / "ton").glob("*.mp3")):  # nur oberste Ebene: ton/musik/ bleibt draußen
         eingebettet["ton/" + datei.name] = data_uri(datei, "audio/mpeg")
     if "--ohne-musik" not in sys.argv and shutil.which("ffmpeg"):
