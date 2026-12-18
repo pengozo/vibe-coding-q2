@@ -66,6 +66,8 @@ var Gleichlauf = (function () {
     { name: "Münzen", seed: 27, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { magnet: 2 } }, // #45: Münzen aus besiegten Gegnern, vom Magneten gezogen
     { name: "Rolle, Etage", seed: 41, ticks: 3000, spieler: 2, herzen: 99, rolle: true }, // #53: Ausweichrolle (Bit 9): Wände, Tische, Gegner
     { name: "Rolle, Netz", seed: 42, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, rolle: true }, // #53: Rolle durch Geschosse und Netz
+    { name: "Werte-Items, Päckchen und Nahwurf", seed: 51, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { trink: 1, nah: 1, rueck: 2 } }, // #55: dreifache Rate bei halbem Schaden, Schaden nach Strecke, Flieger nach hinten (Stufe 2)
+    { name: "Werte-Items, Wälzer im Bossraum", seed: 52, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { waelzer: 1, rueck: 1, wurfSchaden: 1.5, schlagSchaden: 1.5, tempo: 0.056 } }, // #55: Dicker Wälzer (größer, langsam) und Streber-Set-Werte gegen den Endgegner
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -86,6 +88,7 @@ var Gleichlauf = (function () {
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -145,6 +148,9 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (sp, k) { return vorher.spieler[k] && (sp.synergien || []).length > (vorher.spieler[k].synergien || []).length; })) kenn.synergie++; // eine Synergie wurde freigeschaltet (#44)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) > (vorher.spieler[k].muenzen || 0); })) kenn.muenzen++; // eine Münze aufgehoben (#45)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) < (vorher.spieler[k].muenzen || 0); })) kenn.kauf++; // eine Ware gekauft (#45)
+      if (zustand.geschosse.some(function (g) { return g.rueck; })) kenn.rueckflieger++; // Ticks mit einem Flieger nach hinten (#55)
+      if (zustand.geschosse.some(function (g) { return g.nahX !== undefined; })) kenn.nahflieger++; // Ticks mit Nahwurf-Flieger (#55)
+      if (zustand.geschosse.some(function (g) { return g.gross > 1; })) kenn.waelzerflieger++; // Ticks mit großem Flieger des Dicken Wälzers (#55)
       if (zustand.spieler.some(function (s, k) { return s.rolle === 1 && !(vorher.spieler[k] && vorher.spieler[k].rolle > 0); })) kenn.rolle++; // eine Ausweichrolle beginnt (#53)
       if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)

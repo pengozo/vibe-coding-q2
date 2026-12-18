@@ -496,7 +496,7 @@ const Zeichnen = {
     }
     const kugel = Bilder.holen("papierkugel");
     if (kugel) { // Bildmitte = Kugelmitte
-      const gr = kugel.width * this.SKALIERUNG;
+      const gr = kugel.width * this.SKALIERUNG * (g.gross || 1); // Dicker Wälzer (#55): größerer Flieger
       ctx.drawImage(kugel, Math.round(p.x - gr / 2), Math.round(p.y - this.GESCHOSS_HOEHE - gr / 2), gr, gr);
       return;
     }
