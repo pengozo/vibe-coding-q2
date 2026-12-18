@@ -123,3 +123,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 18.12. nachmittags | 56 von 75 | 1161 | 42 + 6 beim Spielen | > 150 |
 | 18.12. abends | 66 von 70 | 1259 | 45 + 7 beim Spielen | > 170 |
 | 18.12. spätabends | 71 von 75 | 1344 | 47 + 7 beim Spielen | > 190 |
+| 18.12. Synergien | 73 von 75 | 1412 | 54 + 7 beim Spielen | > 200 |
