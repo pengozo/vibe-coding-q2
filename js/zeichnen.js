@@ -160,7 +160,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
+    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + w.serien.length + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -181,6 +181,7 @@ const Zeichnen = {
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung + (w.aktiv.status ? " [" + w.aktiv.status + "]" : ""));
       if (w.aktiv && w.aktiv.werte) stat.push("      " + w.aktiv.werte); // #61: Radius, Dauer, Schaden der Bodenzonen
       if (w.wurfart) stat.push("Wurfart: " + w.wurfart.name + " – " + w.wurfart.wirkung); // #56
+      for (const z of w.serien) stat.push(z); // #64
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
         [e.name + " " + (e.max === null ? e.stufe + "×" : "Stufe " + e.stufe + " von " + e.max) + " – " + e.wirkung, false])));
