@@ -331,6 +331,9 @@ const Kern = (function () {
     // Rückwärts-Wurf (#55): bei jedem Wurf fliegt zusätzlich ein schwacher Flieger entgegen der Wurfrichtung; parameter.anteil[k]: sein Schaden (Anteil des Wurfschadens) auf Stufe k + 1
     rueckwaertswurf: { name: "Rückwärts-Wurf", beschreibung: "zusätzlich ein schwacher Flieger nach hinten", wirkung: { rueck: 1 }, maxStufe: 2,
                        parameter: { anteil: [0.4, 0.8] }, bild: "items/rueckwaertswurf", farbe: "#6a7fd0", freischaltung: null },
+    // #69: Konfetti-Ring (Feld "konfetti" der Figur): jedes Auslösen eines aktiven Gegenstands schießt anzahl Flieger sternförmig weg (Schaden, siehe KONFETTI_RICHTUNGEN)
+    konfettiRing: { name: "Konfetti-Ring", beschreibung: "jeder ausgelöste aktive Gegenstand schießt Flieger in 8 Richtungen", wirkung: { konfetti: 1 }, maxStufe: 1,
+                    parameter: { schaden: 1 }, bild: "items/konfettiRing", farbe: "#e86ac0", freischaltung: null },
     magnet: { name: "Magnet", beschreibung: "zieht Gegenstände an", wirkung: { magnet: 1 }, maxStufe: 3,
               bild: "items/schild", farbe: "#c43b3b", freischaltung: null, schule: 1 },
     heftumschlag: { name: "Heftumschlag", beschreibung: "länger unverwundbar", wirkung: { schutzPlus: 15 }, maxStufe: 3,
@@ -386,6 +389,20 @@ const Kern = (function () {
     kreidestaub: { name: "Kreidestaub", beschreibung: "Wolke um dich: Gegner langsam, Schüsse gehen daneben", ladung: 3, effekt: "zone", endgegner: "wirkt",
                    zone: { radius: 2.5, dauer: 240, abstand: 0, folgt: true, langsam: true, fest: false, schaden: 0, takt: 60, verfehlt: true, max: 1 },
                    bild: "items/kreidestaub", farbe: "#f4f1e4", freischaltung: null },
+    // #69: Aktive Gegenstände IV (Münzen, Beute, Team). taschengeld: kostet kosten Münzen, alle Gegner im Raum nehmen schaden. snackautomat: kostet kosten Münze, der Kern-Zufall
+    // zieht aus tabelle (Gewicht je Ausgang): herz (Herzen mehr, auch halbe) / muenzen / nichts. fundbuero: Münzen und gewöhnliche Gegenstände im Raum landen sofort bei der Figur.
+    // zettelpost: partner Ladung für die andere lebende Figur, schutz Ticks unverwundbar; allein lädt sie den Anteil eigenAnteil der Ladung ihres Gegenstands wieder auf.
+    // klassensprecher: der nächste Gegner (nie der Endgegner) kämpft dauer Ticks für die Figur: er läuft zum nächsten Gegner und trifft ihn alle takt Ticks mit schaden.
+    taschengeld: { name: "Taschengeld-Blitz", beschreibung: "kostet 3 Münzen: alle Gegner im Raum nehmen 8 Schaden", ladung: 2, effekt: "taschengeld", kosten: 3, schaden: 8, endgegner: "wirkt",
+                   bild: "items/taschengeld", farbe: "#f2c744", freischaltung: null },
+    snackautomat: { name: "Snackautomat", beschreibung: "kostet 1 Münze: wirft ein halbes Herz, 2 Münzen oder nichts aus", ladung: 1, effekt: "snack", kosten: 1, herz: 0.5, muenzen: 2,
+                    tabelle: { herz: 3, muenzen: 3, nichts: 4 }, endgegner: "gesperrt", bild: "items/snackautomat", farbe: "#e0603c", freischaltung: null },
+    fundbuero: { name: "Fundbüro", beschreibung: "alle Münzen und Gegenstände im Raum fliegen zu dir", ladung: 2, effekt: "fundbuero", endgegner: "wirkt",
+                 bild: "items/fundbuero", farbe: "#8a6a4a", freischaltung: null },
+    zettelpost: { name: "Zettelpost", beschreibung: "Partner +1 Ladung, du 3 s unverwundbar; allein halbe Ladung zurück", ladung: 4, effekt: "zettelpost", partner: 1, schutz: 180, eigenAnteil: 0.5, endgegner: "wirkt",
+                  bild: "items/zettelpost", farbe: "#f4f1e4", freischaltung: null },
+    klassensprecher: { name: "Klassensprecher", beschreibung: "ein Gegner kämpft 8 s auf deiner Seite", ladung: 5, effekt: "klassensprecher", dauer: 480, schaden: 1, takt: 20, endgegner: "nicht",
+                       bild: "items/klassensprecher", farbe: "#5aa4e0", freischaltung: null },
   };
   // Schätze (#43): Der Schatzraum (je Stockwerk genau einer, Kachel 'P' = Podest) hält einen starken Gegenstand, der ändert, wie man spielt. Format wie GEGENSTAENDE
   // (Funktion `wende`), jeder höchstens einmal pro Run (maxStufe 1, wer ihn schon hat, bekommt ihn nicht noch einmal angeboten). schule: ab welcher Schule (ohne Angabe überall).
@@ -513,6 +530,8 @@ const Kern = (function () {
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
   const SPRUNG_SALZ = 0x3a7c15e1, WUNDER_SALZ = 0x6c1d2f93; // #59: eigene Abwandlungen des Zufallsstands für Schleichweg und Wundertüte (der Stand selbst dreht sich nicht weiter)
+  const SNACK_SALZ = 0x51a3c7d9; // #69: Snackautomat (eigene Abwandlung des Zufallsstands)
+  const KONFETTI_RICHTUNGEN = [[1, 0], [0.7071067811865476, 0.7071067811865476], [0, 1], [-0.7071067811865476, 0.7071067811865476], [-1, 0], [-0.7071067811865476, -0.7071067811865476], [0, -1], [0.7071067811865476, -0.7071067811865476]]; // 8 Richtungen, Einheitsvektoren
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
   const ZEIGEN_DAUER = 24; // Ticks, die die Anzeige der Wirkung (Welle, Kegel) sichtbar bleibt (nur Darstellung)
   const DOPPELWURF_ABSTAND = 0.25; // Klassenfoto: die beiden Würfe fliegen so weit links und rechts der Wurflinie
@@ -1022,6 +1041,9 @@ const Kern = (function () {
     let geschosse = zustand.geschosse;
     const bossDa = gegner.some((g) => g.leben > 0 && GEGNERTYPEN[g.typ].endgegner);
     let teilen = 0; // Herzen, die jede lebende Figur durch das Pausenbrot bekommt (#59)
+    let gegenstaende = zustand.gegenstaende; // Fundbüro (#69) holt Gegenstände zur Figur
+    const lebendeStart = zustand.spieler.map(lebt);
+    const partnerLadung = []; // [Nummer der auslösenden Figur, Ladung]
     let spieler = zustand.spieler.map((alt, nr) => {
       const s = { ...alt, signal: Math.max(0, (alt.signal || 0) - 1), doppelwurf: Math.max(0, (alt.doppelwurf || 0) - 1),
                   energie: Math.max(0, (alt.energie || 0) - 1), crash: (alt.energie || 0) === 1 ? AKTIVE.energydrink.sperre : Math.max(0, (alt.crash || 0) - 1), // #59: nach dem Energydrink beginnt der Crash
@@ -1048,6 +1070,8 @@ const Kern = (function () {
       const trifft = (g) => g.leben > 0 && !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
       let doppelwurf = s.doppelwurf;
       let mehr = {}; // weitere Felder der Figur (#59)
+      let ladungNeu = 0; // Ladung nach dem Auslösen (Zettelpost allein: ein Teil bleibt, #69)
+      let ausgabe = false; // Münzen ausgegeben (Sparschwein, #69)
       if (d.effekt === "schockwelle") { // wie der Rückstoß (stosse/schiebeStoss), im Umkreis um die Figur
         const quelle = { x: s.x, y: s.y, schlag: { rx: 1, ry: 0 } };
         gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= d.weite ? stosse(g, quelle) : g));
@@ -1089,11 +1113,45 @@ const Kern = (function () {
       } else if (d.effekt === "flamme") { // #61: Flamme als Wurf, durchschlägt und setzt Getroffene in Brand
         const f = d.flamme;
         geschosse = geschosse.concat([{ x: s.x, y: s.y, vx: rx * f.tempo, vy: ry * f.tempo, radius: f.radius, schaden: f.schaden, durchschlag: f.durchschlag, getroffen: [], brennt: f.brennDauer, flamme: true, figur: nr }]);
+      } else if (d.effekt === "taschengeld") { // #69: Münzen weg, alle Gegner im Raum (der Endgegner nach seiner Regel) nehmen Schaden
+        if ((s.muenzen || 0) < d.kosten) return nein;
+        gegner = gegner.map((g) => (trifft(g) ? treffe(g, d.schaden, nr) : g));
+        mehr = { muenzen: s.muenzen - d.kosten };
+        ausgabe = true;
+      } else if (d.effekt === "snack") { // #69: eine Münze rein, der Kern-Zufall zieht, was herauskommt
+        if ((s.muenzen || 0) < d.kosten) return nein;
+        const ziehung = ziehGewichtet(() => zufallszahl((zustand.zufall ^ SNACK_SALZ ^ Math.imul(zustand.tick + 1, 40503) ^ nr) | 0).wert, d.tabelle);
+        mehr = { muenzen: s.muenzen - d.kosten + (ziehung === "muenzen" ? d.muenzen : 0), ...(ziehung === "herz" ? { herzen: Math.min(s.herzenMax, s.herzen + d.herz) } : {}) };
+        ausgabe = true;
+      } else if (d.effekt === "fundbuero") { // #69: Münzen und gewöhnliche Gegenstände (auch Endgegner-Beute) landen sofort bei der Figur und werden gleich aufgehoben; nichts aus dem Kiosk
+        const holbar = (g) => g.preis === undefined && (g.x !== s.x || g.y !== s.y) && (g.typ === "muenze" || SELTENE[g.typ] || (GEGENSTAENDE[g.typ] && wirktBei(g.typ, s)));
+        if (!gegenstaende.some(holbar)) return nein;
+        gegenstaende = gegenstaende.map((g) => (holbar(g) ? { ...g, x: s.x, y: s.y } : g));
+      } else if (d.effekt === "zettelpost") { // #69: Koop: Partner +Ladung und selbst unverwundbar; allein ein Teil der Ladung zurück (Gleichschritt: nur Zustand und Eingabe)
+        if (zustand.spieler.some((f, k) => k !== nr && lebendeStart[k])) {
+          partnerLadung.push([nr, d.partner]);
+          mehr = { unverwundbar: Math.max(s.unverwundbar || 0, d.schutz) };
+        } else ladungNeu = Math.floor(eigen.ladung * d.eigenAnteil);
+      } else if (d.effekt === "klassensprecher") { // #69: der nächste Gegner (nie der Endgegner, keiner, der schon verbündet ist) wechselt für dauer Ticks die Seite
+        let nah = null;
+        for (const g of gegner) if (g.leben > 0 && !(g.team > 0) && !GEGNERTYPEN[g.typ].endgegner && (!nah || laengeXY(g.x - s.x, g.y - s.y) < laengeXY(nah.x - s.x, nah.y - s.y))) nah = g;
+        if (!nah || !gegner.some((g) => g !== nah && g.leben > 0 && !(g.team > 0) && !GEGNERTYPEN[g.typ].endgegner)) return nein; // es braucht einen zweiten Gegner (kein Endgegner), den der Verbündete bekämpfen kann
+        gegner = gegner.map((g) => (g === nah ? { ...g, team: d.dauer, teamFigur: nr } : g));
       }
-      return { ...s, ...mehr, ladung: 0, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
+      if (s.konfetti > 0) { // #69: Konfetti-Ring: jedes Auslösen schießt Flieger in 8 Richtungen
+        geschosse = geschosse.concat(KONFETTI_RICHTUNGEN.map(([kx, ky]) => ({ x: s.x, y: s.y, vx: kx * GESCHOSS_TEMPO, vy: ky * GESCHOSS_TEMPO, radius: GESCHOSS_RADIUS, schaden: FAEHIGKEITEN.konfettiRing.parameter.schaden, figur: nr })));
+      }
+      const ergebnis = { ...s, ...mehr, ladung: ladungNeu, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
+      return ausgabe ? sparschweinBricht(ergebnis) : ergebnis;
     });
+    if (partnerLadung.length > 0) { // Zettelpost (#69): die andere lebende Figur bekommt Ladung (höchstens bis voll)
+      spieler = spieler.map((f, k) => {
+        const mehrLadung = partnerLadung.reduce((summe, [von, n]) => summe + (von !== k && lebendeStart[k] ? n : 0), 0);
+        return mehrLadung > 0 && AKTIVE[f.aktiv] ? { ...f, ladung: Math.min(AKTIVE[f.aktiv].ladung, (f.ladung || 0) + mehrLadung) } : f;
+      });
+    }
     if (teilen > 0) spieler = spieler.map((f) => (lebt(f) ? { ...f, herzen: Math.min(f.herzenMax, f.herzen + teilen) } : f));
-    return { ...zustand, spieler, gegner, raum, zeitlupe, zonen, geschosse };
+    return { ...zustand, spieler, gegner, raum, zeitlupe, zonen, geschosse, gegenstaende };
   }
 
   // Schritt 3b im Tick (#61): Bodenzonen und Brennen wirken auf die Gegner (vor deren Bewegung). Zonen folgen ggf. ihrer Figur, zählen herunter und enden
@@ -1122,6 +1180,40 @@ const Kern = (function () {
       return g;
     });
     return { gegner, zonen: zonen.map((z) => ({ ...z, rest: z.rest - 1 })).filter((z) => z.rest > 0) };
+  }
+
+  // Klassensprecher (#69): Verbündete Gegner (Feld "team" = Restticks, "teamFigur" = Nummer der Figur) laufen zum nächsten Gegner (nie der Endgegner) und treffen ihn
+  // alle takt Ticks, statt die Figur anzugreifen. `fremde`: die Gegner, die die Gegnerbewegung gerade neu berechnet hat (ohne Verbündete); `alle`: die Liste davor.
+  // Gibt es keinen Gegner mehr zum Bekämpfen, kehrt der Verbündete zurück (team 0). `still`: Ankunfts-Ruhe oder Stoppuhr, die Verbündeten stehen. Liefert die Gegner in der alten Reihenfolge.
+  function teamSchritt(raum, alle, fremde, spieler, tick, still) {
+    const D = AKTIVE.klassensprecher;
+    let gegner = fremde.slice();
+    const ergebnis = {};
+    for (const f of alle) {
+      if (!(f.team > 0)) continue;
+      const ziele = gegner.filter((g) => g.leben > 0 && !GEGNERTYPEN[g.typ].endgegner);
+      let nah = null;
+      for (const g of ziele) if (!nah || laengeXY(g.x - f.x, g.y - f.y) < laengeXY(nah.x - f.x, nah.y - f.y)) nah = g;
+      if (still || f.leben <= 0) { ergebnis[f.id] = { ...f, blinken: Math.max(0, f.blinken - 1) }; continue; }
+      const typ = GEGNERTYPEN[f.typ];
+      const rest = f.team - 1;
+      let neu = { ...f, team: nah ? rest : 0, blinken: Math.max(0, f.blinken - 1) };
+      if (rest === 0) delete neu.teamFigur; // abgelaufen: wieder ein Gegner (team ist 0)
+      if (nah) {
+        const pos = verfolger(raum, f, typ, [{ x: nah.x, y: nah.y, radius: typ.radius, herzen: 1 }]);
+        neu = { ...neu, x: pos.x, y: pos.y };
+        if (laengeXY(nah.x - pos.x, nah.y - pos.y) <= typ.radius + GEGNERTYPEN[nah.typ].radius + 0.1 && tick % D.takt === 0) {
+          gegner = gegner.map((g) => (g === nah ? treffe(g, D.schaden, f.teamFigur) : g));
+        }
+      } else if (spieler.some(lebt)) { // niemand mehr zu bekämpfen: zurück zur Figur
+        neu = { ...neu, team: 0 };
+      }
+      ergebnis[f.id] = neu;
+    }
+    const neuePlaetze = {};
+    for (const g of gegner) neuePlaetze[g.id] = g;
+    const reihenfolge = alle.map((g) => ergebnis[g.id] || neuePlaetze[g.id]).filter(Boolean);
+    return reihenfolge.concat(gegner.filter((g) => !alle.some((a) => a.id === g.id))); // neu gerufene Helfer kommen hinten dran
   }
 
   // Kreidestaub (#61): Ein Schuss eines Gegners (nicht des Endgegners), der in einer Wolke steht, geht daneben (er entsteht gar nicht erst).
@@ -1397,7 +1489,7 @@ const Kern = (function () {
   // In einer Schutzpause (Feld "schutz" > 0) bleibt er unverletzt (der Treffer verbraucht trotzdem das Geschoss).
   // `figur`: Nummer der treffenden Figur (merkt sich, wer zuletzt getroffen hat: wer ihn besiegt, bekommt den Rausch-Zähler, #36).
   function treffe(g, schaden, figur) {
-    if (g.schutz > 0) return g;
+    if (g.schutz > 0 || g.team > 0) return g; // #69: ein Verbündeter (Klassensprecher) ist unverwundbar
     const sichtweite = GEGNERTYPEN[g.typ].sichtweite !== undefined; // wer getroffen wird, bemerkt die Figur (#46)
     const bemerkt = sichtweite ? { aufmerksam: GEGNERTYPEN[g.typ].vergessen, ...(g.aufmerksam > 0 ? {} : { bemerktTicks: STREIFEN.bemerkt }) } : {};
     return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
@@ -3160,7 +3252,7 @@ const Kern = (function () {
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
-                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0,
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, konfetti: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
@@ -3311,10 +3403,12 @@ const Kern = (function () {
       // 4. Gegner bewegen
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
       const lahm = (zustand.zeitlupe || 0) > 0 && zustand.tick % 2 === 1; // Stoppuhr (#42): jeden zweiten Tick tun Gegner und ihre Geschosse nichts
+      const verbuendet = boden.gegner.some((g) => g.team > 0); // Klassensprecher (#69): Verbündete bewegt teamSchritt, nicht die Gegnerbewegung
+      const feinde = verbuendet ? boden.gegner.filter((g) => !(g.team > 0)) : boden.gegner;
       const gegnerSchritt = ruhe > 0 || lahm
-        ? { gegner: boden.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
-        : bewegeGegner(zustand.raum, boden.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
-      const gegner = markierSchritt(gegnerSchritt.gegner); // Textmarker (#43)
+        ? { gegner: feinde.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
+        : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
+      const gegner = markierSchritt(verbuendet ? teamSchritt(zustand.raum, boden.gegner, gegnerSchritt.gegner, spieler, zustand.tick, ruhe > 0 || lahm) : gegnerSchritt.gegner); // Textmarker (#43)
       geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
       geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
@@ -3346,7 +3440,7 @@ const Kern = (function () {
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)));
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
       spieler = rausch.spieler;
       const synergie = synergienMelden(spieler, gesammelt.meldung); // #44

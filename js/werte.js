@@ -59,6 +59,10 @@ const Werte = (function () {
     const sek = (n) => Math.ceil(n / K.TICKS_PRO_SEKUNDE) + " s";
     const komma = (ticks) => String(ticks / K.TICKS_PRO_SEKUNDE).replace(".", ","); // Sekunden mit Komma (#61)
     const werte = d && d.zone ? "Radius " + String(d.zone.radius).replace(".", ",") + ", " + komma(d.zone.dauer) + " s" + (d.zone.schaden > 0 ? ", " + d.zone.schaden + " Schaden je " + komma(d.zone.takt) + " s" : "") // #61: Bodenzonen
+      : d && d.kosten ? "kostet " + d.kosten + (d.kosten === 1 ? " Münze" : " Münzen") + (d.schaden ? ", " + d.schaden + " Schaden an allen" : "") + (d.tabelle ? ": halbes Herz, " + d.muenzen + " Münzen oder nichts" : "") // #69
+      : d && d.effekt === "zettelpost" ? "Partner +" + d.partner + " Ladung, " + komma(d.schutz) + " s unverwundbar; allein " + Math.floor(d.eigenAnteil * 100) + " % Ladung zurück"
+      : d && d.effekt === "klassensprecher" ? komma(d.dauer) + " s auf deiner Seite, " + d.schaden + " Schaden je " + komma(d.takt) + " s"
+      : d && d.effekt === "fundbuero" ? "holt Münzen und Gegenstände im Raum"
       : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s" : "";
     const status = [(s.extra || 0) > 0 ? "Mehrschaden +" + s.extra + " bis Raumende" : "", s.trommel ? "Lostrommel gedreht" : "", (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : "",
                     (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen

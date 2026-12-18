@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "1317782F";
+const FESTER_CODE = "1DC217E7";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -174,6 +174,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Wurfart, Kreisel und Schweben").kenn.kreisel >= 50 && lauf("Wurfart, Kreisel und Schweben").kenn.schwebe >= 20, "Kreisel und Schwebe-Flieger (#56): " + summe("kreisel") + " / " + summe("schwebe"));
   assert.ok(lauf("Wurfart, Aufladewurf").kenn.lade >= 50, "aufgeladener Wurf (#56): " + summe("lade"));
   assert.ok(summe("fern") >= 20, "gelenkte Flieger (#56): " + summe("fern"));
+  assert.ok(lauf("Aktiv IV, Taschengeld und Snack").kenn.kauf >= 10 && lauf("Aktiv IV, Taschengeld und Snack").kenn.konfetti >= 10, "Münzen ausgegeben, Konfetti-Ring (#69): " + summe("konfetti"));
+  assert.ok(lauf("Aktiv IV, Klassensprecher").kenn.team >= 100, "verbündeter Gegner (#69): " + summe("team"));
+  assert.ok(lauf("Aktiv IV, Bossraum").kenn.konfetti >= 5 && lauf("Aktiv IV, Fundbüro und Zettelpost").kenn.aktiv >= 10, "Bossraum und Fundbüro/Zettelpost (#69)");
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");
