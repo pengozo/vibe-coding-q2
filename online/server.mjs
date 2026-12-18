@@ -1,6 +1,6 @@
 // Lokaler Server für das Online-Koop: liefert online/dist/ aus und beantwortet die Lobby unter /api/lobby.
 // Ohne npm-Pakete (Node 24: node:http, node:sqlite). Lauscht nur auf dem eigenen Rechner (127.0.0.1), außer HOST ist gesetzt.
-//   node online/server.mjs          PORT=8787 (Standard), HOST=127.0.0.1 (Standard)
+//   node online/server.mjs          PORT=8787 (Standard), HOST=127.0.0.1 (Standard), TRUST_PROXY=1 hinter nginx auf demselben Rechner
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
@@ -22,6 +22,14 @@ const DATEI = /^\/(?:(?:grafik|ton)\/(?:[a-z0-9_-]+\/){0,3})?[a-z0-9_-]+\.(?:htm
 // env: zusätzliche Einstellungen für die Lobby (Tests: GRENZEN, jetzt)
 export function erstelleServer(env = {}) {
   const DB = createDB();
+  // Hinter einem Webserver auf demselben Rechner (TRUST_PROXY=1, z. B. nginx auf dem Schulserver) kommt jede Anfrage von 127.0.0.1;
+  // dann zählt für das Rate-Limit die Adresse aus X-Real-IP, die nginx setzt. Von außen gesetzte Kopfzeilen zählen nicht.
+  const lokal = (a) => a === "127.0.0.1" || a === "::1" || a === "::ffff:127.0.0.1";
+  const quelle = (req) => {
+    const a = req.socket.remoteAddress || "?";
+    const echt = req.headers["x-real-ip"];
+    return process.env.TRUST_PROXY === "1" && lokal(a) && typeof echt === "string" && echt.length <= 45 ? echt : a;
+  };
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
@@ -37,7 +45,7 @@ export function erstelleServer(env = {}) {
         }
         const request = new Request(url, { method: "POST", headers: req.headers, body: Buffer.concat(parts) });
         // Die Adresse der Verbindung dient nur dem Rate-Limit im Arbeitsspeicher; sie wird nicht gespeichert und nicht protokolliert.
-        const reply = await lobby(request, { ...env, DB }, req.socket.remoteAddress || "?");
+        const reply = await lobby(request, { ...env, DB }, quelle(req));
         res.writeHead(reply.status, Object.fromEntries(reply.headers));
         return res.end(await reply.text());
       }
