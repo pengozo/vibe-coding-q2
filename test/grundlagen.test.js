@@ -197,24 +197,24 @@ test("Wenn pause nicht gesetzt ist, dann bleibt die Phase \"spiel\"", () => {
 const SCHLAG_RECHTS = [{ schlagen: true, ziel: { x: 5.5, y: 3.5 } }];
 const SCHLAG_UNTEN = [{ schlagen: true, ziel: { x: 2.5, y: 5.5 } }];
 
-test("Wenn der Spieler mit Ziel rechts schlägt, dann liegt der Trefferbereich 0.7 vor der Figurmitte mit Radius 0.5", () => {
+test("Wenn der Spieler mit Ziel rechts schlägt, dann liegt der Trefferbereich 0.85 vor der Figurmitte mit Radius 0.65", () => {
   const s = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS).spieler[0];
   assert.ok(s.schlag, "Schlag ist aktiv");
-  nahe(s.schlag.x, 2.5 + 0.7);
+  nahe(s.schlag.x, 2.5 + 0.85);
   nahe(s.schlag.y, 3.5);
-  assert.equal(s.schlag.radius, 0.5);
+  assert.equal(s.schlag.radius, 0.65);
 });
 
 test("Wenn der Spieler mit Ziel unten schlägt, dann liegt der Trefferbereich unter der Figur", () => {
   const s = Kern.tick(spiel(TESTRAUM), SCHLAG_UNTEN).spieler[0];
   nahe(s.schlag.x, 2.5);
-  nahe(s.schlag.y, 3.5 + 0.7);
+  nahe(s.schlag.y, 3.5 + 0.85);
 });
 
-test("Wenn das Ziel schräg und weit weg liegt, dann zählt nur die Richtung (Abstand bleibt 0.7)", () => {
+test("Wenn das Ziel schräg und weit weg liegt, dann zählt nur die Richtung (Abstand bleibt 0.85)", () => {
   const s = Kern.tick(spiel(TESTRAUM), [{ schlagen: true, ziel: { x: 5.5, y: 7.5 } }]).spieler[0];
-  nahe(s.schlag.x, 2.5 + 0.7 * 0.6); // Richtung (3, 4) / 5
-  nahe(s.schlag.y, 3.5 + 0.7 * 0.8);
+  nahe(s.schlag.x, 2.5 + 0.85 * 0.6); // Richtung (3, 4) / 5
+  nahe(s.schlag.y, 3.5 + 0.85 * 0.8);
 });
 
 test("Wenn kein Ziel angegeben ist, dann gibt es keinen Schlag", () => {
@@ -234,16 +234,16 @@ test("Wenn nicht geschlagen wird, dann gibt es keinen Trefferbereich und keine A
   assert.equal(s.abklingzeitSchlag, 0);
 });
 
-test("Wenn geschlagen wurde, dann besteht der Trefferbereich genau 8 Ticks", () => {
+test("Wenn geschlagen wurde, dann besteht der Trefferbereich genau 10 Ticks", () => {
   let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS);
   const losgelassen = [{ ziel: { x: 5.5, y: 3.5 } }];
-  for (let n = 1; n < 8; n++) {
+  for (let n = 1; n < 10; n++) {
     assert.ok(z.spieler[0].schlag, `nach ${n} Ticks noch aktiv`);
     z = Kern.tick(z, losgelassen);
   }
-  assert.ok(z.spieler[0].schlag, "nach 8 Ticks noch aktiv");
+  assert.ok(z.spieler[0].schlag, "nach 10 Ticks noch aktiv");
   z = Kern.tick(z, losgelassen);
-  assert.equal(z.spieler[0].schlag, null, "nach dem 9. Tick vorbei");
+  assert.equal(z.spieler[0].schlag, null, "nach dem 11. Tick vorbei");
 });
 
 test("Wenn die Figur während des Schlags läuft, dann folgt der Trefferbereich ihr mit der Richtung vom Schlagbeginn", () => {
@@ -251,38 +251,38 @@ test("Wenn die Figur während des Schlags läuft, dann folgt der Trefferbereich 
   z = Kern.tick(z, [{ unten: true, ziel: { x: 0.5, y: 0.5 } }]); // Ziel jetzt ganz woanders
   const s = z.spieler[0];
   assert.ok(s.y > 3.5, "Figur ist nach unten gelaufen");
-  nahe(s.schlag.x, s.x + 0.7);
+  nahe(s.schlag.x, s.x + 0.85);
   nahe(s.schlag.y, s.y);
 });
 
 test("Wenn der Spieler während der Abklingzeit erneut schlägt, dann passiert nichts", () => {
   let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS);
-  z = ticks(z, [{ ziel: { x: 5.5, y: 3.5 } }], 8); // Schlag ist vorbei, Abklingzeit läuft noch
+  z = ticks(z, [{ ziel: { x: 5.5, y: 3.5 } }], 10); // Schlag ist vorbei, Abklingzeit läuft noch
   assert.equal(z.spieler[0].schlag, null);
   z = Kern.tick(z, SCHLAG_UNTEN);
   assert.equal(z.spieler[0].schlag, null);
 });
 
-test("Wenn nach einem Schlag 30 Ticks vergangen sind, dann ist der nächste Schlag erst im 31. Tick möglich", () => {
+test("Wenn nach einem Schlag 26 Ticks vergangen sind, dann ist der nächste Schlag erst im 27. Tick möglich", () => {
   let z = Kern.tick(spiel(TESTRAUM), SCHLAG_RECHTS); // Tick 1: Schlag beginnt
-  assert.equal(z.spieler[0].abklingzeitSchlag, 30);
+  assert.equal(z.spieler[0].abklingzeitSchlag, 26);
   const neuBeginne = [];
-  for (let n = 2; n <= 31; n++) {
+  for (let n = 2; n <= 27; n++) {
     z = Kern.tick(z, SCHLAG_RECHTS); // Taste bleibt gedrückt
-    if (z.spieler[0].schlag && z.spieler[0].schlag.ticksRest === 8) neuBeginne.push(n);
+    if (z.spieler[0].schlag && z.spieler[0].schlag.ticksRest === 10) neuBeginne.push(n);
   }
-  assert.deepStrictEqual(neuBeginne, [31]);
+  assert.deepStrictEqual(neuBeginne, [27]);
 });
 
-test("Wenn die Taste gehalten wird, dann schlägt die Figur immer wieder im Abstand von 30 Ticks", () => {
+test("Wenn die Taste gehalten wird, dann schlägt die Figur immer wieder im Abstand von 26 Ticks", () => {
   let z = spiel(TESTRAUM);
   const beginne = [];
   for (let n = 1; n <= 100; n++) {
     z = Kern.tick(z, SCHLAG_RECHTS);
     const sl = z.spieler[0].schlag;
-    if (sl && sl.ticksRest === 8) beginne.push(n);
+    if (sl && sl.ticksRest === 10) beginne.push(n);
   }
-  assert.deepStrictEqual(beginne, [1, 31, 61, 91]);
+  assert.deepStrictEqual(beginne, [1, 27, 53, 79]);
 });
 
 test("Wenn geschlagen wird, dann bleibt der alte Zustand unverändert und der Zustand ist JSON-fähig", () => {
@@ -467,7 +467,7 @@ test("Wenn im selben Tick geworfen und geschlagen wird, dann gibt es ein Geschos
   assert.equal(z.geschosse.length, 1);
   assert.ok(s.schlag, "Schlag ist aktiv");
   assert.equal(s.abklingzeitWurf, 20);
-  assert.equal(s.abklingzeitSchlag, 30);
+  assert.equal(s.abklingzeitSchlag, 26);
 });
 
 test("Wenn ein Geschoss mit seinem Rand die Wand berührt, dann verschwindet es, auch wenn seine Mitte noch davor ist", () => {
@@ -666,10 +666,11 @@ test("Wenn drei Geschosse nacheinander treffen, dann ist das Vokabelheft mit 3 L
 // ---- Treffer durch Schlag ----
 const SCHLAG_NACH_RECHTS = [{ schlagen: true, ziel: { x: 8.5, y: 2.5 } }];
 
-test("Wenn der Schlag das Vokabelheft trifft, dann verliert es 2 Leben und blinkt", () => {
-  const z = mitGegner(3.4, 2.5); // der Trefferbereich liegt bei (3.2, 2.5) mit Radius 0.5
+test("Wenn der Schlag das Vokabelheft trifft, dann verliert es 3 Leben und blinkt", () => {
+  const z = mitGegner(3.4, 2.5); // der Trefferbereich liegt bei (3.35, 2.5) mit Radius 0.65
+  z.gegner[0].leben = 5;
   const g = Kern.tick(z, SCHLAG_NACH_RECHTS).gegner[0];
-  assert.equal(g.leben, 1);
+  assert.equal(g.leben, 2);
   assert.equal(g.blinken, 10);
 });
 
@@ -678,15 +679,18 @@ test("Wenn der Schlag das Vokabelheft nicht berührt, dann bleibt es unverletzt"
   assert.equal(g.leben, 3);
 });
 
-test("Wenn derselbe Schlag acht Ticks lang das Vokabelheft berührt, dann trifft er es nur einmal", () => {
-  const ende = ticks(mitGegner(3.4, 2.5), SCHLAG_NACH_RECHTS, 8);
-  assert.equal(ende.gegner[0].leben, 1);
+test("Wenn derselbe Schlag zehn Ticks lang das Vokabelheft berührt, dann trifft er es nur einmal", () => {
+  const z = mitGegner(3.4, 2.5);
+  z.gegner[0].leben = 5;
+  const ende = ticks(z, SCHLAG_NACH_RECHTS, 10);
+  assert.equal(ende.gegner[0].leben, 2);
 });
 
 test("Wenn nach der Abklingzeit erneut geschlagen wird, dann trifft der neue Schlag wieder", () => {
   const z = mitGegner(3.4, 2.5);
-  z.gegner[0].leben = 5;
-  const ende = ticks(z, SCHLAG_NACH_RECHTS, 31); // Schläge in Tick 1 und 31
+  z.gegner[0].leben = 7;
+  z.spieler[0].rueckstossRest = 1000; // ohne Rückstoß (der schöbe das Heft aus der Reichweite des zweiten Schlags; siehe test/nahkampf.test.js)
+  const ende = ticks(z, SCHLAG_NACH_RECHTS, 27); // Schläge in Tick 1 und 27
   assert.equal(ende.gegner[0].leben, 1);
 });
 
@@ -710,7 +714,9 @@ function ueberDerTischecke(raum) {
 }
 
 test("Wenn kein Tisch dazwischen liegt, dann trifft der Schlag das Vokabelheft schräg über der Figur", () => {
-  assert.equal(Kern.tick(ueberDerTischecke(TISCHRAUM_LEER), SCHLAG_SCHRAEG).gegner[0].leben, 1);
+  const z = ueberDerTischecke(TISCHRAUM_LEER);
+  z.gegner[0].leben = 5;
+  assert.equal(Kern.tick(z, SCHLAG_SCHRAEG).gegner[0].leben, 2);
 });
 
 test("Wenn ein Tisch zwischen Figur und Vokabelheft liegt, dann trifft der Schlag nicht durch den Tisch", () => {
@@ -882,7 +888,8 @@ test("Wenn die Strecke genau durch eine Kachelecke geht und beide Nachbarkacheln
   z.spieler[0].y = 2.7;
   z.gegner[0].x = 3.3;
   z.gegner[0].y = 3.3;
-  assert.equal(Kern.tick(z, [{ schlagen: true, ziel: { x: 3.3, y: 3.3 } }]).gegner[0].leben, 1);
+  z.gegner[0].leben = 5;
+  assert.equal(Kern.tick(z, [{ schlagen: true, ziel: { x: 3.3, y: 3.3 } }]).gegner[0].leben, 2);
 });
 
 // ---- Mehrere Spieler: tote Spieler ----
@@ -1059,9 +1066,10 @@ test("Wenn die Mitte des Trefferbereichs in der Wand liegt, Figur und Gegner sic
   z.spieler[0].y = 1.3;
   z.gegner[0].x = 2.2;
   z.gegner[0].y = 1.4;
+  z.gegner[0].leben = 5;
   const ende = Kern.tick(z, [{ schlagen: true, ziel: { x: 2.3, y: 0.8 } }]);
   assert.ok(ende.spieler[0].schlag.y < 1, "die Schlagmitte liegt in der Wand");
-  assert.equal(ende.gegner[0].leben, 1);
+  assert.equal(ende.gegner[0].leben, 2);
 });
 
 test("Wenn der Schlag den Gegner im selben Tick besiegt, dann kostet seine Berührung kein Herz", () => {
@@ -1265,11 +1273,11 @@ test("Wenn der Wurf-Schaden der Figur 3 ist, dann nimmt ein Treffer des Geschoss
   assert.equal(ende.gegner[0].leben, 7);
 });
 
-test("Wenn die Figur nichts aufgehoben hat, dann nimmt ein Wurf 1 Leben und ein Schlag 2 Leben", () => {
+test("Wenn die Figur nichts aufgehoben hat, dann nimmt ein Wurf 1 Leben und ein Schlag 3 Leben", () => {
   const w = ticks(mitZehnLeben(5.5, 2.5), [{ werfen: true, ziel: { x: 7.5, y: 2.5 } }], 15);
   assert.equal(w.gegner[0].leben, 9);
   const sch = Kern.tick(mitZehnLeben(3.5, 2.5), [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
-  assert.equal(sch.gegner[0].leben, 8);
+  assert.equal(sch.gegner[0].leben, 7);
 });
 
 test("Wenn der Schlag-Schaden der Figur 4 ist, dann nimmt ein Schlag 4 Leben", () => {
@@ -1350,7 +1358,7 @@ test("Wenn der Spieler einen Bleistift aufhebt, dann steigt sein Wurf-Schaden um
 
 test("Wenn der Spieler ein Lineal aufhebt, dann steigt sein Schlag-Schaden um 1", () => {
   const ende = Kern.tick(auf("lineal"), undefined);
-  assert.equal(ende.spieler[0].schlagSchaden, 3);
+  assert.equal(ende.spieler[0].schlagSchaden, 4);
 });
 
 test("Wenn ein Gegenstand aufgehoben wird, dann zeigt die Meldung Name und Wirkung für 120 Ticks", () => {

@@ -57,7 +57,7 @@ var Gleichlauf = (function () {
     if (def.glockeLeben) zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner ? Object.assign({}, g, { leben: Math.floor(g.leben * def.glockeLeben) }) : g; }) });
     if (def.herzen) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, { herzen: def.herzen, herzenMax: def.herzen }); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, sieg: 0, vorbei: 0, neustart: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, sieg: 0, vorbei: 0, neustart: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -99,6 +99,7 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.muster === "ball"; })) kenn.ball++; // Bälle der Ballmaschine unterwegs (prallen ab)
       if (zustand.geschosse.some(function (g) { return g.muster === "netz"; })) kenn.netz++; // Reihen des Netzes unterwegs
       if (zustand.spieler.some(function (s) { return s.rausch > 0; })) kenn.rausch++; // Ticks im Power-Rausch (#36)
+      if (zustand.gegner.some(function (g) { return g.rueckstoss; })) kenn.rueckstoss++; // Ticks mit zurückgestoßenem Gegner (#38)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));
