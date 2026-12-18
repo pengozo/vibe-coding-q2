@@ -110,13 +110,10 @@ test("Wenn neuesSpiel Gegenstände freigeschaltet bekommt, dann können genau di
   assert.ok(nur.has("pausenbrot") && !nur.has("radiergummi"));
 });
 
-test("Wenn neuesSpiel einen Gegenstand freigeschaltet bekommt, dann kann er auch als Drop fallen", () => {
+test("Wenn neuesSpiel einen Gegenstand freigeschaltet bekommt, dann kann er im Schulkiosk liegen (#45: Gegenstände fallen nicht mehr)", () => {
   const typen = new Set();
-  for (let seed = 1; seed <= 600; seed++) {
-    const z = mitZehnLeben(3.5, 2.5);
-    const start = { ...z, zufall: seed, freigeschaltet: ["radiergummi"], gegner: [{ ...z.gegner[0], leben: 1 }] };
-    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende) typen.add(g.typ);
-  }
+  const spieler = mitZehnLeben(3.5, 2.5).spieler;
+  for (let seed = 1; seed <= 600; seed++) for (const w of Kern.kioskWaren(seed, spieler, ["radiergummi"], 0, 4)) typen.add(w.typ);
   assert.ok(typen.has("radiergummi"));
   assert.ok(!typen.has("pausenbrot"));
 });

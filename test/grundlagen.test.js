@@ -1439,27 +1439,29 @@ test("Wenn ein Gegner besiegt wird, dann ist er weg und ein Drop liegt an seiner
   const g = mit.gegenstaende[0];
   assert.ok(Math.abs(g.x - 3.5) < 0.1 && Math.abs(g.y - 2.5) < 0.1, `${g.x}, ${g.y}`);
   assert.equal(mit.raum.kacheln[Math.floor(g.y)][Math.floor(g.x)], ".");
-  assert.ok(ALLE_TYPEN.includes(g.typ));
+  assert.ok(ALLE_TYPEN.includes(g.typ) || g.typ === "muenze" || Kern.AKTIVE[g.typ] || Kern.SELTENE[g.typ]); // #45: meist eine Münze
   assert.equal(g.id, mit.naechsteGegenstandId - 1);
 });
 
-test("Wenn viele Gegner besiegt werden, dann fällt in etwa DROP_CHANCE der Fälle ein Gegenstand", () => {
-  // Der Wert selbst ist eine Balance-Stellschraube (Datensatz); geprüft wird, dass der Zufall ihn einhält.
-  assert.ok(Kern.DROP_CHANCE > 0 && Kern.DROP_CHANCE < 1);
+test("Wenn viele Gegner besiegt werden, dann fällt in etwa der Fälle der Münz-Chance etwas (Münze, sehr selten ein Apfel)", () => {
+  // Die Werte selbst sind Balance-Stellschrauben (Datensatz KIOSK, #45); geprüft wird, dass der Zufall sie einhält.
+  const c = Kern.KIOSK.muenzen.normal.chance;
+  assert.ok(c > 0 && c < 1);
   let drops = 0;
   const n = 1000;
   for (let seed = 1; seed <= n; seed++) drops += besiegen(seed).gegenstaende.length;
-  assert.ok(drops > n * (Kern.DROP_CHANCE - 0.05) && drops < n * (Kern.DROP_CHANCE + 0.05), `${drops} von ${n}`);
+  assert.ok(drops > n * (c - 0.05) && drops < n * (c + 0.07), `${drops} von ${n}`);
 });
 
 test("Wenn derselbe Gegner mit gleichem Zufallsstand besiegt wird, dann fällt dasselbe", () => {
   for (let seed = 1; seed <= 30; seed++) assert.deepEqual(besiegen(seed), besiegen(seed));
 });
 
-test("Wenn viele Drops fallen, dann kommen alle Gegenstandstypen vor", () => {
-  const typen = new Set();
-  for (let seed = 1; seed <= 400; seed++) for (const g of besiegen(seed).gegenstaende) if (!Kern.AKTIVE[g.typ] && !Kern.SELTENE[g.typ]) typen.add(g.typ); // aktive Gegenstände (#42): siehe aktiv.test.js
-  assert.deepEqual([...typen].sort(), [...ALLE_TYPEN].sort());
+test("Wenn viele Drops fallen, dann sind es Münzen (mit Wert), sehr selten ein Apfel, nie ein anderer gewöhnlicher Gegenstand (#45)", () => {
+  const typen = {};
+  for (let seed = 1; seed <= 600; seed++) for (const g of besiegen(seed).gegenstaende) if (!Kern.AKTIVE[g.typ] && !Kern.SELTENE[g.typ]) typen[g.typ] = (typen[g.typ] || 0) + 1; // aktive Gegenstände (#42): siehe aktiv.test.js
+  assert.deepEqual(Object.keys(typen).sort(), ["apfel", "muenze"]);
+  assert.ok(typen.apfel < typen.muenze / 10, `Äpfel ${typen.apfel}, Münzen ${typen.muenze}`);
 });
 
 test("Wenn ein Gegner nur getroffen, aber nicht besiegt wird, dann fällt nichts und der Zufall bleibt", () => {
@@ -1533,26 +1535,20 @@ test("Wenn 3 oder 5 Hefte im Spielraum auf die stillstehende Figur zulaufen, dan
 // Alle Typen mit Obergrenze sind ausgeschöpft: aufheben könnte die Figur nur noch den Apfel.
 const AUSGESCHOEPFT = { herz: 2, turnschuh: 5, stift: 2, lineal: 4 };
 
-test("Wenn die Figur alle Typen mit Obergrenze ausgeschöpft hat, dann lässt jeder Drop einen Apfel fallen", () => {
-  let drops = 0;
-  for (let seed = 1; seed <= 400; seed++) {
-    const z = mitZehnLeben(3.5, 2.5, { gesammelt: AUSGESCHOEPFT });
-    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
-    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende.filter((d) => !Kern.AKTIVE[d.typ] && !Kern.SELTENE[d.typ])) { // aktive (#42) und seltene (#40) sind eigene Reihen
-      drops++;
-      assert.equal(g.typ, "apfel");
-    }
+test("Wenn die Figur alle Typen mit Obergrenze ausgeschöpft hat, dann liegt im Kiosk nur noch Apfel und Pausenbrot (kein Wiederholen)", () => {
+  const spieler = [{ ...mitZehnLeben(3.5, 2.5).spieler[0], gesammelt: AUSGESCHOEPFT }];
+  const frei = ["radiergummi", "schulranzen"];
+  for (let seed = 1; seed <= 100; seed++) {
+    const typen = Kern.kioskWaren(seed, spieler, frei, 1, 4).map((w) => w.typ);
+    assert.ok(typen.every((t) => !AUSGESCHOEPFT[t]), typen.join());
+    assert.equal(new Set(typen.slice(2)).size, typen.length - 2, "keine Ware doppelt");
   }
-  assert.ok(drops > 50, `${drops} Drops`);
 });
 
-test("Wenn die Figur das Herz schon zweimal aufgehoben hat, dann fällt kein Herz mehr, aber andere Typen schon", () => {
+test("Wenn die Figur das Herz schon zweimal aufgehoben hat, dann liegt im Kiosk kein Herz mehr, aber andere Typen schon", () => {
+  const spieler = [{ ...mitZehnLeben(3.5, 2.5).spieler[0], gesammelt: { herz: 2 } }];
   const typen = new Set();
-  for (let seed = 1; seed <= 400; seed++) {
-    const z = mitZehnLeben(3.5, 2.5, { gesammelt: { herz: 2 } });
-    const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
-    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende) if (!Kern.AKTIVE[g.typ] && !Kern.SELTENE[g.typ]) typen.add(g.typ);
-  }
+  for (let seed = 1; seed <= 400; seed++) for (const w of Kern.kioskWaren(seed, spieler, [], 0, 4)) typen.add(w.typ);
   assert.deepEqual([...typen].sort(), ["apfel", "lineal", "stift", "turnschuh"]);
 });
 

@@ -28,6 +28,9 @@ var Gleichlauf = (function () {
     { gitter: { x: 1, y: 0 }, typ: "schatz", kacheln: ["####################", "#..................#", "#..................#", "TP.................#", "#..................#", "#..................#", "#..................#", "####################"] }
   ];
 
+  // Schulkiosk (#45): ein Raum mit vier Warenplätzen 'W' (die Waren legt der Kern beim Aufbau hin), die Figur steht mitten unter ihnen
+  var KIOSKRAUM = ["####################", "#..................#", "#..................#", "#.....W.W.W.W......#", "#........S.........#", "#..................#", "#..................#", "####################"];
+
   // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, figur (Figur je Spieler, #48), stockwerk (eigene Räume statt Erzeugung), selten (Liste seltener Fundstücke, die der Lauf nacheinander unter Figur 0 legt), ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten), felder (Werte, die beide Figuren zusätzlich haben, z. B. neue Upgrades) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
@@ -41,7 +44,7 @@ var Gleichlauf = (function () {
     { name: "Glocke, Sieg", seed: 8, ticks: 3000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99, schule: 1 }, // schule 1 = Schule 2: ihr Ausgang ist der Sieg
     { name: "Schulwechsel", seed: 11, ticks: 4000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99 }, // Schule 1: Ausgang -> Schule 2 (ein erzeugtes Stockwerk, der Lauf geht dort weiter)
     { name: "Schule 2, Etage 1", seed: 12, ticks: 4000, spieler: 2, schule: 1, herzen: 99 }, // Schule 2: verstärkte Gegner (Elite), geteilte Hefte
-    { name: "Schule 2, Etage 2", seed: 17, ticks: 4000, spieler: 2, schule: 1, herzen: 99 },
+    { name: "Schule 2, Etage 2", seed: 23, ticks: 4000, spieler: 2, schule: 1, herzen: 99 },
     { name: "Neue Gegner", seed: 12, ticks: 3000, spieler: 2, raum: NEUERAUM, schule: 1, herzen: 99 }, // Schule 2 (schule 1): Beamer, Basketball, Farbtopf
     { name: "Schule 2, Etage", seed: 13, ticks: 4000, spieler: 2, schule: 1, herzen: 99 }, // erzeugtes Stockwerk der Schule 2 mit den neuen Gegnern
     { name: "Ballmaschine", seed: 12, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, herzen: 99 },
@@ -59,6 +62,8 @@ var Gleichlauf = (function () {
     { name: "Figuren, Flink und Glückspilz", seed: 32, ticks: 4000, spieler: 2, schule: 1, figur: [2, 5] }, // #48: Tempo, Spurt, Magnet, Erfahrungsfaktor, nur 2 Herzen
     { name: "Synergien", seed: 26, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { lenkt: 1, durchschlag: 2, abprall: 2, spur: 1, faecher: 1, klebt: 1, wurfTempo: 0.1 } }, // #44: alle sechs Synergien wirken
     { name: "Synergien im Bossraum", seed: 27, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { lenkt: 1, durchschlag: 3, abprall: 2, spur: 1, faecher: 1, klebt: 1, wurfTempo: 0.15 } },
+    { name: "Kiosk", seed: 26, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 8, herzen: 2 } }, // #45: Waren mit Preis; die Bots haben wenig Münzen und sind verletzt: sie kaufen, bis das Geld nicht mehr reicht (roter Preis)
+    { name: "Münzen", seed: 27, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { magnet: 2 } }, // #45: Münzen aus besiegten Gegnern, vom Magneten gezogen
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -78,7 +83,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -136,6 +141,9 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.lenkt; })) kenn.lenkt++; // Ticks mit Navi-Flieger (#43)
       if (zustand.gegner.some(function (g) { return g.haftet > 0; })) kenn.haftet++; // Ticks mit an der Wand festgeklebtem Gegner (Klebewand, #44)
       if (zustand.spieler.some(function (sp, k) { return vorher.spieler[k] && (sp.synergien || []).length > (vorher.spieler[k].synergien || []).length; })) kenn.synergie++; // eine Synergie wurde freigeschaltet (#44)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) > (vorher.spieler[k].muenzen || 0); })) kenn.muenzen++; // eine Münze aufgehoben (#45)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) < (vorher.spieler[k].muenzen || 0); })) kenn.kauf++; // eine Ware gekauft (#45)
+      if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));
