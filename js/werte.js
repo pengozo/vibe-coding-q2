@@ -78,6 +78,17 @@ const Werte = (function () {
     return d ? { typ: s.wurfart, name: d.name, wirkung: d.beschreibung } : null;
   }
 
+  // Schutz und Geschoss-Abwehr (#58) für die Übersicht: Zeilentexte (Vorrat des Notfallknopfs, Umschlag, Alarmfolie, Fresser, Parade); leer, wenn die Figur nichts davon hat.
+  function schutzVon(s, schule) {
+    const vorrat = K.notfallVorrat(s, schule), voll = K.SCHAETZE.notfallknopf.parameter.vorrat;
+    return [s.notfallMax > 0 ? "Notfallknopf " + vorrat + " von " + voll[Math.min(schule || 0, voll.length - 1)] + " in diesem Stockwerk (Taste Q)" : "",
+            s.umschlag > 0 ? (s.umschlagWeg ? "Schutzumschlag weg bis zum nächsten Raum" : "Schutzumschlag bereit") : "",
+            s.alarm > 0 ? (s.alarmWeg ? "Alarmfolie ausgelöst" : "Alarmfolie bereit") : "",
+            s.abfang > 0 ? "Abfangflieger: " + K.SCHAETZE.abfangflieger.parameter.anzahl + " Geschosse je Flieger" : "",
+            s.frisst > 0 ? "Löschpapier-Flieger Stufe " + s.frisst : "",
+            s.parade > 0 ? "Lineal-Parade" : ""].filter(Boolean);
+  }
+
   // Alle Synergien (#44) für die Übersicht: Name, Zutaten, Wirkung und ob sie bei dieser Figur wirken.
   function synergienVon(s) {
     const aktiv = K.aktiveSynergien(s);
@@ -85,7 +96,7 @@ const Werte = (function () {
   }
 
   // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
-  function berechne(s) {
+  function berechne(s, schule) {
     const w = kernwerte(s);
     const start = startwerte(s.figur);
     const zuwachs = {};
@@ -94,9 +105,9 @@ const Werte = (function () {
     return { ...w, muenzen: s.muenzen || 0, muenzFaktor: 1 + (s.muenzPlus || 0), rabatt: s.rabatt || 0, glueck: K.glueckFaktor([s]), plan: s.plan > 0, sparschwein: s.sparschwein > 0, /* Wirtschaft (#66) */ erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
              rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
-             aktiv: aktivVon(s), wurfart: wurfartVon(s), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
+             aktiv: aktivVon(s), wurfart: wurfartVon(s), schutz: schutzVon(s, schule), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
   }
-  const alle = (zustand) => zustand.spieler.map(berechne);
+  const alle = (zustand) => zustand.spieler.map((s) => berechne(s, zustand.schule));
 
   // Anzeige: deutsches Komma, höchstens eine Nachkommastelle ("3,8", "3"); plus(n): " (+1,5)" oder "" bei 0 und weniger.
   const zahl = (n) => String(Math.round(n * 10) / 10).replace(".", ",").replace(/^-0$/, "0");

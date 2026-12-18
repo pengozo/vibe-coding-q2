@@ -328,7 +328,7 @@ test("Wenn dieselbe Lage zweimal entsteht, dann ist die Auswahl dieselbe; bei an
 // Geändert mit #17: "jede Fähigkeit" heißt jetzt "jede freigeschaltete" (gesperrte kommen nie vor, das prüfen die Tests zu #17);
 // mit allen Freischaltungen in den Optionen gilt wieder die ganze Tabelle.
 test("Wenn viele Auswahlen entstehen, dann kommt jede freigeschaltete Fähigkeit vor und keine doppelt in einer Auswahl", () => {
-  const frei = (liste) => Object.keys(Kern.FAEHIGKEITEN).filter((t) => (Kern.FAEHIGKEITEN[t].freischaltung === null || liste.includes(t)) && !Kern.FAEHIGKEITEN[t].schule).sort(); // Schule 1: ohne die Karten nur für Schule 2 (#39)
+  const frei = (liste) => Object.keys(Kern.FAEHIGKEITEN).filter((t) => (Kern.FAEHIGKEITEN[t].freischaltung === null || liste.includes(t)) && !Kern.FAEHIGKEITEN[t].schule && !Kern.FAEHIGKEITEN[t].braucht).sort(); // Schule 1: ohne die Karten nur für Schule 2 (#39); ohne die Karte, die einen Notfallknopf braucht (#58)
   for (const liste of [[], ["taschenrechner", "zirkel"]]) {
     const vorgekommen = new Set();
     for (let seed = 1; seed <= 80; seed++) {

@@ -493,6 +493,33 @@ const Kern = (function () {
     pultKippen: { name: "Pult kippen", beschreibung: "Rollen gegen einen Tisch kippt ihn um: Deckung gegen Geschosse bis Raumende", wirkung: { pult: 1 }, maxStufe: 1,
                   bild: "items/pultKippen", farbe: "#a8703c", freischaltung: null },
   });
+  // Schutz und Geschoss-Abwehr (#58), Schätze auf dem Podest. Neue Felder der Figur: notfallMax (1: hat den Notfallknopf) und notfallBenutzt (so viele Ladungen sind in diesem Stockwerk
+  // schon weg; der Vorrat kommt zurück, wenn ein neues Stockwerk beginnt), umschlag (1: hat den Schutzumschlag) und umschlagWeg (der Umschlag hat in diesem Raum schon einen Treffer abgefangen;
+  // wird beim Betreten eines Raums gelöscht), abfang (1: Abfangflieger).
+  //   notfallknopf: parameter.vorrat = Ladungen je Stockwerk, Index = Schule (Schule 1: 1, Schule 2: 2). Eigene Taste (Eingabe "notfall", Bit 10): löscht alle gegnerischen Geschosse.
+  //   Ohne gegnerisches Geschoss im Raum passiert nichts (die Ladung bleibt).
+  //   abfangflieger: parameter.anzahl = so viele gegnerische Geschosse zerstört jeder Flieger bei Berührung, dann ist er verbraucht.
+  Object.assign(SCHAETZE, {
+    notfallknopf: { name: "Notfallknopf", beschreibung: "Taste Q löscht alle gegnerischen Geschosse (Vorrat je Stockwerk)", wirkung: { notfallMax: 1 }, maxStufe: 1,
+                    parameter: { vorrat: [1, 2] }, bild: "items/notfallknopf", farbe: "#e0403c", freischaltung: null },
+    schutzumschlag: { name: "Schutzumschlag", beschreibung: "fängt den ersten Treffer in jedem Raum ab", wirkung: { umschlag: 1 }, maxStufe: 1,
+                      bild: "items/schutzumschlag", farbe: "#6fa8e8", freischaltung: null },
+    abfangflieger: { name: "Abfangflieger", beschreibung: "deine Flieger zerstören gegnerische Geschosse bei Berührung", wirkung: { abfang: 1 }, maxStufe: 1,
+                     parameter: { anzahl: 2 }, bild: "items/abfangflieger", farbe: "#8fd0a0", freischaltung: null },
+  });
+  // Karten zur Geschoss-Abwehr (#58), beim Stufenaufstieg zu wählen. Neue Felder der Figur: alarm (1: Alarmfolie, braucht den Notfallknopf: "braucht" nennt das Feld, das die Figur haben muss,
+  // sonst wird die Karte nicht angeboten) und alarmWeg (in diesem Raum schon ausgelöst), frisst (Stufe des Löschpapier-Fliegers, 1 bis 3), parade (1: Lineal-Parade).
+  //   loeschpapierFlieger: parameter.max[Stufe - 1] = so viele gefressene Geschosse lassen den Flieger wachsen, wachs = Radiuszuwachs je gefressenem Geschoss, plus[Stufe - 1] = Schadenszuwachs dazu.
+  //   Ein Flieger, der frisst, wird nicht verbraucht (anders als der Abfangflieger; hat die Figur beide, gilt das Fressen).
+  Object.assign(FAEHIGKEITEN, {
+    alarmfolie: { name: "Alarmfolie", beschreibung: "ein Treffer löst einmal je Raum einen Notfallknopf aus", wirkung: { alarm: 1 }, maxStufe: 1, braucht: "notfallMax",
+                  bild: "items/alarmfolie", farbe: "#f2d95c", freischaltung: null },
+    loeschpapierFlieger: { name: "Löschpapier-Flieger", beschreibung: "Flieger fressen gegnerische Geschosse und werden größer und stärker", wirkung: { frisst: 1 }, maxStufe: 3,
+                           parameter: { max: [2, 3, 4], wachs: 0.04, plus: [0.25, 0.5, 0.75] }, bild: "items/loeschpapierFlieger", farbe: "#9ab0c8", freischaltung: null },
+    linealParade: { name: "Lineal-Parade", beschreibung: "dein Schlag dreht gegnerische Geschosse um: sie schaden dann Gegnern", wirkung: { parade: 1 }, maxStufe: 1,
+                    bild: "items/linealParade", farbe: "#c9a96a", freischaltung: null },
+  });
+  const NOTFALL_ZEIGEN = 24; // Ticks, die die Anzeige des Notfallknopfs sichtbar bleibt (nur Darstellung)
   const KREISEL_DREH = { c: 0.9689124217106447, s: 0.24740395925452294 }; // Kosinus und Sinus von 0,25 (Bogenmaß): so weit dreht sich ein kreisender Flieger pro Tick
   const LENK_DREH = { c: 0.9975510002532796, s: 0.06994284733753277 }; // Kosinus und Sinus von 0,07: so weit dreht die Fernlenkung pro Tick
   const LENK_TOTZONE = 0.035; // unterhalb dieses Sinus zum Wunschwinkel dreht die Fernlenkung nicht (sonst zittert der Flieger)
@@ -973,7 +1000,7 @@ const Kern = (function () {
       const trifft = (g) => !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
       if (d.effekt === "erstarren") gegner = gegner.map((g) => (trifft(g) ? { ...g, geblendet: d.dauer } : g)); // wie geblendet (#42): steht still und tut nichts
       else if (d.effekt === "halbieren") gegner = gegner.map((g) => (trifft(g) ? { ...g, leben: Math.ceil(g.leben / 2), blinken: 12 } : g)); // mindestens 1 Leben bleibt
-      else if (d.effekt === "geschosse") geschosse = geschosse.filter((g) => g.von !== "gegner");
+      else if (d.effekt === "geschosse") geschosse = loescheGeschosse(geschosse);
       else spieler = spieler.map((s) => {
         if (!lebt(s)) return s;
         if (d.effekt === "aufstieg") return { ...s, erfahrung: Math.max(s.erfahrung, schwelle(s.stufe)) }; // der normale Aufstieg im selben Tick (mit Kartenwahl)
@@ -1495,7 +1522,7 @@ const Kern = (function () {
     const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
     // Schätze (#43): Navi lenkt, Textmarker markiert, Kaugummi klebt (je ein Merkmal am Flieger), der Dreifachlocher fächert jeden Wurf auf drei Flieger auf
     // (die äußeren weichen um 0,2 ab, jeder macht ein Drittel des Schadens: der Gesamtschaden bleibt, nur die Streuung ändert sich)
-    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
+    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(s.abfang > 0 ? { abfang: SCHAETZE.abfangflieger.parameter.anzahl } : {}), ...(s.frisst > 0 ? { frisst: s.frisst } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     // Reihenfolge der Wurfarten (#56): erst Doppelwurf, dann Fächer, dann die Flugbahn jedes einzelnen Fliegers (Bumerang, Kreisel, Schwebe, Fernlenkung).
@@ -1625,6 +1652,83 @@ const Kern = (function () {
     return aus;
   }
 
+  // Schutz und Geschoss-Abwehr (#58).
+  // Alle gegnerischen Geschosse verschwinden (Pausenklingel, Notfallknopf, Alarmfolie); die der Figuren bleiben.
+  const loescheGeschosse = (geschosse) => geschosse.filter((g) => g.von !== "gegner");
+  const gegnerGeschoss = (g) => g.von === "gegner";
+  // Wie viele Ladungen des Notfallknopfs hat die Figur in diesem Stockwerk noch? (Schule = Nummer der Schule im Run)
+  function notfallVorrat(s, schule) {
+    if (!(s.notfallMax > 0)) return 0;
+    const v = SCHAETZE.notfallknopf.parameter.vorrat;
+    return Math.max(0, v[Math.min(schule || 0, v.length - 1)] - (s.notfallBenutzt || 0));
+  }
+  // Schritt 1c im Tick: Taste "notfall" einer lebenden Figur mit Vorrat löscht alle gegnerischen Geschosse und verbraucht eine Ladung; gibt es keins, passiert nichts.
+  // Die Anzeige (notfallZeigen) zählt herunter.
+  function notfallSchritt(zustand, eingaben) {
+    let geschosse = zustand.geschosse;
+    const spieler = zustand.spieler.map((alt, nr) => {
+      const s = (alt.notfallZeigen || 0) > 0 ? { ...alt, notfallZeigen: alt.notfallZeigen - 1 } : alt;
+      const e = eingaben && eingaben[nr];
+      if (!e || !e.notfall || !lebt(s) || notfallVorrat(s, zustand.schule) === 0 || !geschosse.some(gegnerGeschoss)) return s;
+      geschosse = loescheGeschosse(geschosse);
+      return { ...s, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN };
+    });
+    return { ...zustand, spieler, geschosse };
+  }
+  // Schritt 8c im Tick: Alarmfolie. `vorher` sind die Figuren am Tickanfang (nach den aktiven Gegenständen), `nachher` nach den Treffern. Hat eine lebende Figur mit Alarmfolie
+  // und Vorrat in diesem Tick Herzen verloren (der Umschlag fängt ab: dann gilt es nicht) und gibt es gegnerische Geschosse, löst sie einmal je Raum einen Notfallknopf aus.
+  // Liefert { spieler, ausgeloest } (ausgeloest: die gegnerischen Geschosse müssen verschwinden).
+  function alarmSchritt(vorher, nachher, geschosse, schule) {
+    let ausgeloest = false;
+    const spieler = nachher.map((s, nr) => {
+      if (!(s.alarm > 0) || s.alarmWeg || !lebt(s) || !vorher[nr] || s.herzen >= vorher[nr].herzen || notfallVorrat(s, schule) === 0 || !geschosse.some(gegnerGeschoss)) return s;
+      ausgeloest = true;
+      return { ...s, alarmWeg: true, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN };
+    });
+    return { spieler, ausgeloest };
+  }
+  // Streifen sich zwei bewegte Kreise in diesem Tick? Gerechnet wird der nächste Abstand auf dem Weg beider (relative Bewegung), damit auch schnelle Geschosse nicht durcheinander fliegen.
+  function streift(a, b) {
+    const px = b.x - a.x, py = b.y - a.y, vx = b.vx - a.vx, vy = b.vy - a.vy, v2 = vx * vx + vy * vy;
+    const t = v2 > 0 ? Math.max(0, Math.min(1, -(px * vx + py * vy) / v2)) : 0;
+    return laengeXY(px + vx * t, py + vy * t) < a.radius + b.radius;
+  }
+  // Schritt 4c im Tick: Abfangflieger und Löschpapier-Flieger (Felder "abfang" und "frisst" am Flieger, beim Wurf aus der Figur übernommen) treffen gegnerische Geschosse.
+  // Der Abfangflieger zerstört jedes berührte gegnerische Geschoss und ist nach parameter.anzahl weg; der Löschpapier-Flieger frisst es, bleibt und wächst (siehe FAEHIGKEITEN).
+  function abfangSchritt(geschosse) {
+    if (!geschosse.some((g) => g.abfang > 0 || g.frisst > 0) || !geschosse.some(gegnerGeschoss)) return geschosse;
+    const aus = geschosse.slice();
+    const weg = [];
+    const P = FAEHIGKEITEN.loeschpapierFlieger.parameter;
+    for (let i = 0; i < aus.length; i++) {
+      let f = aus[i];
+      if (gegnerGeschoss(f) || !(f.abfang > 0 || f.frisst > 0)) continue;
+      for (let k = 0; k < aus.length && !weg[i]; k++) {
+        const feind = aus[k];
+        if (!gegnerGeschoss(feind) || weg[k] || !streift(f, feind)) continue;
+        weg[k] = true;
+        if (f.frisst > 0) {
+          const gefressen = (f.gefressen || 0) + 1, waechst = gefressen <= P.max[Math.min(f.frisst, P.max.length) - 1];
+          f = { ...f, gefressen, radius: f.radius + (waechst ? P.wachs : 0), schaden: f.schaden + (waechst ? P.plus[Math.min(f.frisst, P.plus.length) - 1] : 0) };
+        } else {
+          f = { ...f, abfang: f.abfang - 1 };
+          if (f.abfang <= 0) weg[i] = true;
+        }
+        aus[i] = f;
+      }
+    }
+    return aus.filter((g, k) => !weg[k]);
+  }
+  // Schritt 6b im Tick: Lineal-Parade. Berührt der laufende Schlag einer Figur mit Parade ein gegnerisches Geschoss, dreht es um und gehört der Figur (schadet Gegnern wie ihr Wurf).
+  function paradeSchritt(spieler, geschosse) {
+    if (!spieler.some((s) => s.parade > 0 && s.schlag && lebt(s)) || !geschosse.some(gegnerGeschoss)) return geschosse;
+    return geschosse.map((g) => {
+      if (!gegnerGeschoss(g)) return g;
+      const nr = spieler.findIndex((s) => s.parade > 0 && s.schlag && lebt(s) && beruehrt(s.schlag, g));
+      return nr < 0 ? g : { ...g, vx: -g.vx, vy: -g.vy, von: "spieler", figur: nr, schaden: spieler[nr].wurfSchaden + rauschPlus(spieler[nr]), abgelenkt: true };
+    });
+  }
+
   // Ein Treffer: der Gegner verliert Leben und blinkt.
   // In einer Schutzpause (Feld "schutz" > 0) bleibt er unverletzt (der Treffer verbraucht trotzdem das Geschoss).
   // `figur`: Nummer der treffenden Figur (merkt sich, wer zuletzt getroffen hat: wer ihn besiegt, bekommt den Rausch-Zähler, #36).
@@ -1633,6 +1737,13 @@ const Kern = (function () {
     const sichtweite = GEGNERTYPEN[g.typ].sichtweite !== undefined; // wer getroffen wird, bemerkt die Figur (#46)
     const bemerkt = sichtweite ? { aufmerksam: GEGNERTYPEN[g.typ].vergessen, ...(g.aufmerksam > 0 ? {} : { bemerktTicks: STREIFEN.bemerkt }) } : {};
     return { ...g, leben: g.leben - schaden * (g.gefroren > 0 ? g.frost || 1 : 1), blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
+  }
+
+  // Ein Treffer auf die Figur (#58): Der Schutzumschlag fängt den ersten je Raum ab (kein Schaden, aber dieselbe Unverwundbarkeit danach), sonst verliert sie schaden Herzen.
+  function nimmTreffer(s, schaden) {
+    const unverwundbar = UNVERWUNDBAR_DAUER + (s.schutzPlus || 0);
+    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar };
+    return { ...s, herzen: Math.max(0, s.herzen - schaden), unverwundbar };
   }
 
   // Eine Figur lebt, solange sie mindestens ein Herz hat.
@@ -1707,7 +1818,7 @@ const Kern = (function () {
             if (!lebt(spieler[k]) || spieler[k].rolle > 0 || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue; // wer rollt (#53), wird nicht getroffen: das Geschoss fliegt durch
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
             if (spieler[k].unverwundbar <= 1) {
-              spieler[k] = { ...spieler[k], herzen: Math.max(0, spieler[k].herzen - g.schaden), unverwundbar: UNVERWUNDBAR_DAUER + (spieler[k].schutzPlus || 0) };
+              spieler[k] = nimmTreffer(spieler[k], g.schaden);
             }
             weg = true;
           }
@@ -2029,7 +2140,7 @@ const Kern = (function () {
   }
 
   // Karten, die diese Figur beim Aufstieg bekommen kann (#39): freigeschaltet, in dieser Schule schon im Angebot (Feld "schule") und noch nicht ausgereizt.
-  const kartenFuer = (s, frei, schule) => Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && (FAEHIGKEITEN[t].schule || 0) <= schule && wirktBei(t, s, FAEHIGKEITEN));
+  const kartenFuer = (s, frei, schule) => Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && (FAEHIGKEITEN[t].schule || 0) <= schule && wirktBei(t, s, FAEHIGKEITEN) && (!FAEHIGKEITEN[t].braucht || s[FAEHIGKEITEN[t].braucht] > 0));
 
   // Drei Karten aus `typen` ziehen (aus dem Zufallsstand). Mit der Lostrommel (#59, `neu`) wird erst eine Auswahl gezogen und verworfen, dann kommt die neue
   // (die Karten der ersten sind dann nicht mehr im Topf, wenn genug andere da sind). Liefert { auswahl, stand }.
@@ -2163,7 +2274,7 @@ const Kern = (function () {
       const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
         || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl oder Lache
       if (unverwundbar > 0 || !(gegenspieler) || s.rolle > 0) return { ...s, unverwundbar };
-      return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER + (s.schutzPlus || 0) };
+      return nimmTreffer(s, GEGNERTYPEN[gegenspieler.typ].schaden);
     });
   }
 
@@ -3001,7 +3112,8 @@ const Kern = (function () {
   // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf
   // und ist dann UNVERWUNDBAR_DAUER Ticks unverwundbar (ausdrücklich gesetzt: bei einem Geist steht der Zähler sonst irgendwo still).
   function aufstehen(s) {
-    return lebt(s) ? s : { ...s, herzen: Math.max(1, Math.ceil(s.herzenMax / 2)), unverwundbar: UNVERWUNDBAR_DAUER };
+    const s2 = s.umschlagWeg || s.alarmWeg ? { ...s, umschlagWeg: false, alarmWeg: false } : s; // #58: Schutzumschlag und Alarmfolie wirken in jedem Raum neu
+    return lebt(s2) ? s2 : { ...s2, herzen: Math.max(1, Math.ceil(s2.herzenMax / 2)), unverwundbar: UNVERWUNDBAR_DAUER };
   }
 
   // Steht eine lebende Figur in einer offenen Tür, die zu einem Nachbarraum führt? Dann Raumwechsel:
@@ -3445,7 +3557,7 @@ const Kern = (function () {
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
-                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0,
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0, alarm: 0, frisst: 0, parade: 0, /* #58: Karten */
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
@@ -3459,7 +3571,7 @@ const Kern = (function () {
     // Figuren mit eigenen Werten (#48): optionen.figur[k] = Nummer der Figur; gültig: Aussehen und Startwerte dieser Figur, sonst bleibt es bei den Standardwerten (figur 0)
     const neueFiguren = neueSpieler.map((s, k) => { const f = optionen && optionen.figur && optionen.figur[k]; return gueltigeFigur(f) ? alsFigur(s, f) : s; });
     const plaetze = startplaetze(kacheln, (optionen && optionen.spieler ? optionen.spieler : neueFiguren).length);
-    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null })) : neueFiguren).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
+    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
     const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
     const gegner = roh.gegner;
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
@@ -3532,6 +3644,7 @@ const Kern = (function () {
     SELTENE, // seltene Fundstücke (#40): Name, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SELTEN_MELDUNG_DAUER, SELTEN_CHANCE_DROP, SELTEN_CHANCE_RAUM,
     seltenerTyp, // seltenerTyp(stand, spieler, chance) -> Typ oder null (fürs Testen)
+    notfallVorrat, NOTFALL_ZEIGEN, // Schutz und Geschoss-Abwehr (#58): Ladungen des Notfallknopfs im Stockwerk, Dauer der Anzeige; fürs Zeichnen, die Werte-Übersicht und Testen
     AKTIVE, // aktive Gegenstände (#42): Name, Ladung, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SIGNAL_DAUER, ZEIGEN_DAUER, // Ticks von Signal und Wirkungsanzeige (#42)
     FREISCHALTBAR, // Typen mit Bedingung: [{ typ, name, freischaltung }] (Übersicht auf dem Titelbildschirm)
@@ -3580,6 +3693,8 @@ const Kern = (function () {
       if (pause) return pause;
       // 1b. Aktive Fähigkeiten (#42): Leertaste löst aus, Zeiten zählen herunter
       zustand = aktivSchritt(zustand, eingaben);
+      // 1c. Notfallknopf (#58): eigene Taste löscht alle gegnerischen Geschosse
+      zustand = notfallSchritt(zustand, eingaben);
       // 2. Spieler bewegen
       // (Wer 0 Herzen hat, ist ausgeschieden: keine Bewegung, kein Wurf, kein Schlag.)
       let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]) : s));
@@ -3611,12 +3726,16 @@ const Kern = (function () {
       geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
       geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
+      // 4c. Abfangflieger und Löschpapier-Flieger treffen gegnerische Geschosse (#58)
+      geschosse = abfangSchritt(geschosse);
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
       const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
       const flug = rollenTreffer(lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0); // #62: Rempel-Rolle, Flurrennen, Knappe Sache
       // 6. Schlag trifft
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, flug.gegner);
+      // 6b. Lineal-Parade (#58): der Schlag dreht gegnerische Geschosse um
+      flug.geschosse = paradeSchritt(nahkampf.spieler, flug.geschosse);
       // 7. Besiegte verschwinden
       // Ist der Endgegner besiegt, verschwinden seine Helfer sofort (ohne Drop und Erfahrung, nicht in der Statistik): die Tür öffnet gleich.
       const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
@@ -3640,6 +3759,9 @@ const Kern = (function () {
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
+      // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus
+      const alarm = alarmSchritt(zustand.spieler, spieler, fund.geschosse, zustand.schule);
+      spieler = alarm.spieler;
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
       spieler = rausch.spieler;
       const synergie = synergienMelden(spieler, gesammelt.meldung); // #44
@@ -3653,7 +3775,7 @@ const Kern = (function () {
       const zu = lebende.length > 0 && !zustand.raum.schluessel; // mit dem Hausmeisterschlüssel (#42) bleiben die Türen dieses Raums offen
       const raum = zustand.raum.tuerenZu === zu ? zustand.raum : { ...zustand.raum, tuerenZu: zu };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
-      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
+      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: alarm.ausgeloest ? loescheGeschosse(fund.geschosse) : fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
                     zonen: boden.zonen, knalle: knalleWeiter(zustand.knalle, flug.knalle), strahlen: boden.strahlen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
