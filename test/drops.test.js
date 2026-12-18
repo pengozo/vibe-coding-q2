@@ -52,7 +52,7 @@ test("Wenn Gegenstände in Räumen liegen ('g'), dann gilt dieselbe Gewichtung",
     const e = gegenstaendeImRaum(kacheln, stand, ausgereizt(), alleFrei);
     stand = e.stand;
     for (const g of e.gegenstaende) {
-      if (Kern.AKTIVE && Kern.AKTIVE[g.typ]) continue; // aktive Gegenstände (#42) haben eine eigene, kleine Chance
+      if ((Kern.AKTIVE && Kern.AKTIVE[g.typ]) || Kern.SELTENE[g.typ]) continue; // aktive (#42) und seltene (#40) Gegenstände haben eine eigene, kleine Chance
       n++; if (g.typ === "apfel") apfel++; if (g.typ === "pausenbrot") brot++;
     }
   }

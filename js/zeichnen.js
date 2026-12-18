@@ -1129,6 +1129,26 @@ const Zeichnen = {
       r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
       for (const y of [8, 11]) for (const x of [4, 7, 10]) r("#d8dae0", x, y, 2, 2);
     },
+    // Seltene Fundstücke (#40), vorläufige Bilder:
+    feueralarm(r) { // roter Kasten mit Glocke und Schlagknopf
+      r("#4a1410", 2, 1, 12, 14); r("#e8402a", 3, 2, 10, 12); r("#ffffff", 4, 3, 8, 2); r("#f2d95c", 6, 6, 4, 4); r("#8a6a14", 7, 7, 2, 2); r("#4a1410", 5, 12, 6, 1);
+    },
+    hitzefrei(r) { // Sonne mit Strahlen
+      r("#f2a93b", 5, 5, 6, 6); r("#ffe27a", 6, 6, 4, 4);
+      for (const [x, y] of [[7, 0], [7, 14], [0, 7], [14, 7], [2, 2], [12, 2], [2, 12], [12, 12]]) r("#f2a93b", x, y, 2, 2);
+    },
+    zeugnis(r) { // Urkunde mit Siegel
+      r("#4a3a14", 2, 1, 12, 14); r("#f4ecd0", 3, 2, 10, 12); r("#8a8f9c", 4, 4, 8, 1); r("#8a8f9c", 4, 6, 6, 1); r("#8a8f9c", 4, 8, 8, 1); r("#d9344a", 9, 10, 4, 4); r("#f2d95c", 10, 11, 2, 2);
+    },
+    pausenklingel(r) { // goldene Glocke mit Klöppel
+      r("#6a4e10", 4, 2, 8, 2); r("#6a4e10", 2, 4, 12, 8); r("#f2d95c", 3, 5, 10, 6); r("#ffffff", 4, 5, 2, 3); r("#6a4e10", 1, 11, 14, 2); r("#6a4e10", 6, 13, 4, 2);
+    },
+    notenpolster(r) { // blaues Kissen mit Eins
+      r("#1c2f5c", 1, 3, 14, 10); r("#6fa8e8", 2, 4, 12, 8); r("#a8cdf5", 2, 4, 12, 2); r("#ffffff", 7, 6, 2, 5); r("#ffffff", 6, 7, 1, 2);
+    },
+    klassenbuch(r) { // grünes Buch mit Etikett und Herz
+      r("#1c4a2c", 2, 1, 12, 14); r("#5aa469", 3, 2, 10, 12); r("#2c6a3c", 3, 2, 2, 12); r("#f4f1e4", 6, 4, 6, 3); r("#d9344a", 7, 9, 2, 2); r("#d9344a", 10, 9, 2, 2); r("#d9344a", 8, 11, 3, 2);
+    },
     // Neue Upgrades (#39), vorläufige Bilder:
     kreide(r) { // weißes Kreidestück schräg, Staub daneben
       for (let k = 0; k < 9; k++) { r("#8a8676", 3 + k, 11 - k, 3, 3); r("#f4f1e4", 4 + k, 11 - k, 2, 2); }
@@ -1157,11 +1177,32 @@ const Zeichnen = {
     return true;
   },
 
+  // Schein und Funken um ein seltenes Fundstück (#40); die Zeit kommt aus der Uhr (nur Darstellung, nicht im Kern).
+  funkeln(ctx, p, farbe, id) {
+    const t = Date.now() / 1000 + id;
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 4);
+    ctx.fillStyle = farbe;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - 12, 30 + 4 * Math.sin(t * 4), 26 + 3 * Math.sin(t * 4), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#ffffff";
+    for (let k = 0; k < 4; k++) {
+      const w = t * 1.5 + k * 1.57, r = 22 + 6 * Math.sin(t * 3 + k);
+      const x = Math.round(p.x + Math.cos(w) * r), y = Math.round(p.y - 12 + Math.sin(w) * r * 0.8), g = 2 + (Math.floor(t * 6 + k) % 2) * 2;
+      ctx.fillRect(x - g / 2, y - 1, g, 2);
+      ctx.fillRect(x - 1, y - g / 2, 2, g);
+    }
+    ctx.restore();
+  },
+
   // Gegenstand: Schatten am Boden, das Bild (16×16, Mitte = Position) schwebt leicht auf und ab.
   // Ohne Bild: Raute in der Farbe des Gegenstands.
   gegenstand(ctx, d) {
-    const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ];
+    const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ] || Kern.SELTENE[d.typ];
     const p = this.bildschirm(d.x, d.y);
+    if (Kern.SELTENE[d.typ]) this.funkeln(ctx, p, typ.farbe, d.id); // seltenes Fundstück (#40): pulsierender Schein und Funken
     if (Kern.AKTIVE[d.typ]) { // aktiver Gegenstand (#42): goldener Ring am Boden, damit er auffällt
       ctx.save();
       ctx.strokeStyle = "rgba(255, 214, 64, 0.85)";
@@ -1357,6 +1398,26 @@ const Zeichnen = {
     const m = zustand.meldung;
     if (!m) return;
     const g = this.groesse(zustand.raum);
+    if (m.gross) { // seltenes Fundstück (#40): große Einblendung mittig, in der Farbe des Fundstücks
+      const d = Kern.SELTENE[m.typ];
+      const f = d ? d.farbe : "#ffffff";
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, m.ticksRest / 30);
+      ctx.fillStyle = "rgba(0,0,0,0.72)";
+      ctx.fillRect(0, g.hoehe / 2 - 90, g.breite, 160);
+      ctx.fillStyle = f;
+      ctx.fillRect(0, g.hoehe / 2 - 90, g.breite, 6);
+      ctx.fillRect(0, g.hoehe / 2 + 64, g.breite, 6);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 72px sans-serif";
+      ctx.fillText(m.text, g.breite / 2, g.hoehe / 2 - 30);
+      ctx.font = "bold 32px sans-serif";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(m.unter || "", g.breite / 2, g.hoehe / 2 + 28);
+      ctx.restore();
+      return;
+    }
     ctx.save();
     ctx.globalAlpha = Math.min(1, m.ticksRest / 20);
     ctx.font = "bold 26px sans-serif";
