@@ -43,8 +43,9 @@ test("Fehlende Dateien: nur Bilder ohne Datei, KI-Zählung je Ordner, nur defekt
   assert.deepStrictEqual(r.bilder, [{ name: "a", pfad: "grafik/items/a.png" }]);
   assert.deepStrictEqual(r.ki, { gegner: 2 });
   assert.strictEqual(r.kiAnzahl, 2);
+  assert.deepStrictEqual(r.kiListe, [{ name: "b", pfad: "grafik/gegner/b.png" }, { name: "c", pfad: "grafik/gegner/c.png" }]); // jede Datei einzeln
   assert.deepStrictEqual(r.toene, [{ name: "rolle", pfad: "ton/rolle.mp3" }]);
-  assert.deepStrictEqual(Meldung.fehlendes([], []), { bilder: [], ki: {}, kiAnzahl: 0, toene: [] });
+  assert.deepStrictEqual(Meldung.fehlendes([], []), { bilder: [], ki: {}, kiAnzahl: 0, kiListe: [], toene: [] });
 });
 
 test("Nachricht an die Plattform: Art bug/idee, Längen begrenzt, Zusatzfelder", () => {
@@ -94,4 +95,19 @@ test("Dialog pausiert das Spiel nur im laufenden Einzelspiel", () => {
   assert.strictEqual(Meldung.pausierenNoetig({ ...z, phase: "titel" }), false);
   assert.strictEqual(Meldung.pausierenNoetig({ ...z, phase: "spiel", spieler: [z.spieler[0], z.spieler[0]] }), false);
   assert.strictEqual(Meldung.pausierenNoetig(null), false);
+});
+
+test("Wenn eine Liste kopiert wird, dann steht jeder Eintrag in einer Zeile 'Name → Pfad (Größe)', ohne Kürzung und ohne weitere-Zeile", () => {
+  const e = Array.from({ length: 40 }, (_, i) => ({ name: "Bild " + i, pfad: "grafik/randdeko/b" + i + ".png", groesse: "32×32" }));
+  const zeilen = Meldung.kopierText(e).split("\n");
+  assert.strictEqual(zeilen.length, 40);
+  assert.strictEqual(zeilen[0], "Bild 0 → grafik/randdeko/b0.png (32×32)");
+  assert.ok(!/weitere/.test(zeilen.join("\n")));
+});
+
+test("Wenn ein Eintrag keine Größe hat oder ein KI-Bild ist, dann entfällt die Klammer bzw. kommt der KI-Vermerk; leere Liste gibt leeren Text", () => {
+  assert.strictEqual(Meldung.kopierText([{ name: "Gong", pfad: "ton/gong.mp3" }]), "Gong → ton/gong.mp3");
+  assert.strictEqual(Meldung.kopierText([{ name: "A", pfad: "grafik/a.png", groesse: "32×32", ki: true }]), "A → grafik/a.png (32×32) – KI-Bild, gern selbst zeichnen");
+  assert.strictEqual(Meldung.kopierText([]), "");
+  assert.strictEqual(Meldung.kopierText(null), "");
 });

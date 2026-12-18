@@ -16,7 +16,6 @@ const Meldung = (function () {
   const MAX_URL = 6000; // darüber lehnen manche Server die Adresse ab
   const MAX_TITEL = 100;
   const MAX_NACHRICHT_TITEL = 120, MAX_NACHRICHT_TEXT = 2000, ANTWORT_MS = 5000;
-  const MAX_ZEILEN = 12; // so viele fehlende Dateien einzeln zeigen, der Rest wird gezählt
 
   // Zusatzdaten aus dem Zustand (darf null sein) und der Umgebung; nie Namen oder andere persönliche Daten.
   function zusatz(zustand, umgebung) {
@@ -107,16 +106,16 @@ const Meldung = (function () {
 
   // Was fehlt? bilder: [{ name, pfad, quelle }] (quelle "eigen" | "ki" | "fehlt" | null = noch offen, wird ignoriert);
   // toene: [{ name, pfad, defekt }] (defekt true = Datei fehlt oder ist kaputt, sonst ok oder offen).
-  // Ergebnis: bilder = ganz ohne Bild (nur Code-Form), kiAnzahl und ki = Zählung je Ordner der Bilder, die noch KI-Platzhalter sind, toene = fehlende Töne.
+  // Ergebnis: bilder = ganz ohne Bild (nur Code-Form), kiAnzahl und ki = Zählung je Ordner, kiListe = jede Datei einzeln (name, pfad) der Bilder, die noch KI-Platzhalter sind, toene = fehlende Töne.
   function fehlendes(bilder, toene) {
     const ki = {};
     let kiAnzahl = 0;
-    const fehlt = [];
+    const fehlt = [], kiListe = [];
     (bilder || []).forEach((b) => {
       if (b.quelle === "fehlt") fehlt.push({ name: b.name, pfad: "grafik/" + b.pfad });
-      else if (b.quelle === "ki") { const o = b.pfad.split("/")[0]; ki[o] = (ki[o] || 0) + 1; kiAnzahl++; }
+      else if (b.quelle === "ki") { const o = b.pfad.split("/")[0]; ki[o] = (ki[o] || 0) + 1; kiAnzahl++; kiListe.push({ name: b.name, pfad: "grafik/" + b.pfad }); }
     });
-    return { bilder: fehlt, ki, kiAnzahl, toene: (toene || []).filter((t) => t.defekt === true).map((t) => ({ name: t.name, pfad: t.pfad })) };
+    return { bilder: fehlt, ki, kiAnzahl, kiListe: kiListe.sort((a, b) => (a.pfad < b.pfad ? -1 : a.pfad > b.pfad ? 1 : 0)), toene: (toene || []).filter((t) => t.defekt === true).map((t) => ({ name: t.name, pfad: t.pfad })) };
   }
 
   // Abschnitt "Mehr Abwechslung gewünscht" (#71): Varianten und Deko aus dem Datensatz Bilder.UMGEBUNG, die noch kein Bild haben.
@@ -126,13 +125,14 @@ const Meldung = (function () {
   function abwechslung(eintraege, da) {
     return (eintraege || []).filter((e) => da && (da[e.pfad] === false || da[e.pfad] === "ki")).map((e) => ({ name: e.name, pfad: "grafik/" + e.pfad, groesse: e.w + "×" + e.h, ...(da[e.pfad] === "ki" ? { ki: true } : {}) }));
   }
-  // Zeilen für die Anzeige: höchstens max (12) Einträge, dann "… und N weitere".
-  function abwechslungZeilen(fehlend, max) {
-    const m = max === undefined ? MAX_ZEILEN : max;
-    const zeilen = fehlend.slice(0, m).map((f) => f.name + " → " + f.pfad + " (" + f.groesse + ")" + (f.ki ? " – KI-Bild, gern selbst zeichnen" : ""));
-    if (fehlend.length > m) zeilen.push("… und " + (fehlend.length - m) + " weitere");
-    return zeilen;
+  // Kopiertext (Seitenleiste, Knopf "Liste kopieren"): eine Zeile je Eintrag, immer die ganze Liste: "Name → Pfad (Größe)"; ohne groesse entfällt die Klammer,
+  // ki: true hängt " – KI-Bild, gern selbst zeichnen" an. Eintrag: { name, pfad, groesse?, ki? }.
+  function zeile(e) {
+    return e.name + " → " + e.pfad + (e.groesse ? " (" + e.groesse + ")" : "") + (e.ki ? " – KI-Bild, gern selbst zeichnen" : "");
   }
+  function kopierText(eintraege) { return (eintraege || []).map(zeile).join("\n"); }
+  // Zeilen für die Anzeige von "Mehr Abwechslung": alle Einträge, nichts gekürzt (Lehrkraft kopiert die volle Liste).
+  function abwechslungZeilen(fehlend) { return (fehlend || []).map(zeile); }
 
   // Muss das Spiel beim Öffnen des Dialogs pausiert werden? Nur im laufenden Einzelspiel (phase "spiel", eine Figur): Dort schaltet Esc zwischen
   // "spiel" und "pause" um (Kern, pausenSchritt). In Titel, Pause, Koop und allen anderen Phasen bleibt alles, wie es ist.
@@ -297,17 +297,43 @@ const Meldung = (function () {
         probe(0);
       });
     }
+    // Liste mit Rahmen zum Scrollen, markierbarem Text und Knopf "Liste kopieren" (kopiert alle Zeilen als reinen Text).
+    function listeMitKnopf(eintraege) {
+      const huelle = el("div");
+      const ul = el("ul");
+      ul.className = "fehl-liste";
+      eintraege.forEach((e) => ul.appendChild(el("li", zeile(e))));
+      huelle.appendChild(ul);
+      const k = el("button", "Liste kopieren (" + eintraege.length + ")");
+      k.type = "button"; k.className = "liste-kopieren";
+      const rueck = el("span", ""); rueck.className = "liste-rueck"; rueck.setAttribute("role", "status");
+      k.addEventListener("click", () => {
+        const t = kopierText(eintraege), n = eintraege.length;
+        const fertig = () => { rueck.textContent = "Kopiert (" + n + " Zeilen)"; };
+        const nein = () => {
+          let ok = false;
+          try {
+            const ta = dok.createElement("textarea");
+            ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+            dok.body.appendChild(ta); ta.select();
+            ok = dok.execCommand && dok.execCommand("copy");
+            dok.body.removeChild(ta);
+          } catch (e) { /* egal */ }
+          rueck.textContent = ok ? "Kopiert (" + n + " Zeilen)" : "Nicht kopiert: Text in der Liste markieren, Strg+C";
+        };
+        try { fenster.navigator.clipboard.writeText(t).then(fertig, nein); } catch (e) { nein(); }
+      });
+      huelle.appendChild(k); huelle.appendChild(rueck);
+      return huelle;
+    }
     function malen() {
       const bilder = (typeof Bilder !== "undefined" && Bilder.uebersicht ? Bilder.uebersicht() : []).concat(sonstige);
       const r = fehlendes(bilder, toene);
       innen.textContent = "";
-      const eintraege = r.bilder.map((b) => ({ text: b.name + " → " + b.pfad, art: "Bild" })).concat(r.toene.map((t) => ({ text: t.name + " → " + t.pfad, art: "Ton" })));
+      const eintraege = r.bilder.map((b) => ({ name: b.name, pfad: b.pfad })).concat(r.toene);
       if (!eintraege.length) innen.appendChild(el("p", "Alles da – danke!"));
       else {
-        const ul = el("ul");
-        eintraege.slice(0, MAX_ZEILEN).forEach((e) => ul.appendChild(el("li", e.text)));
-        if (eintraege.length > MAX_ZEILEN) ul.appendChild(el("li", "… und " + (eintraege.length - MAX_ZEILEN) + " weitere"));
-        innen.appendChild(ul);
+        innen.appendChild(listeMitKnopf(eintraege));
         innen.appendChild(el("p", "Bilder: PNG, durchsichtiger Hintergrund, 16×16 oder 32×32 Pixel. Töne: kurze mp3. Fehlt ein Gegenstand: grafik/items/<id>.png"));
       }
       [["Bilder hochladen", "grafik"], ["Töne hochladen", "ton"]].forEach((l) => {
@@ -316,14 +342,14 @@ const Meldung = (function () {
         a.target = "_blank"; a.rel = "noopener";
         innen.appendChild(a); innen.appendChild(el("br"));
       });
+      const offen = kiBox.open;
       kiBox.textContent = "";
       kiBox.appendChild(el("summary", "Noch KI-Bilder (" + r.kiAnzahl + ", optional selbst zeichnen)"));
       kiBox.appendChild(el("p", "KI-Bilder sind vorerst erlaubt. Selbst gezeichnete ersetzen sie automatisch."));
-      const ul = el("ul");
-      Object.keys(r.ki).sort().forEach((o) => ul.appendChild(el("li", "grafik/" + o + "/: " + r.ki[o])));
-      kiBox.appendChild(ul);
+      if (r.kiListe.length) kiBox.appendChild(listeMitKnopf(r.kiListe));
+      kiBox.open = offen;
     }
-    // Abschnitt "Mehr Abwechslung gewünscht" (#71): eingeklappt; die Bilder werden erst beim Aufklappen geprüft (einmal, je Pfad eine Anfrage).
+    // Abschnitt "Mehr Abwechslung gewünscht" (#71): eingeklappt, aber gleich beim Start geprüft (einmal, je Pfad eine Anfrage), damit die volle Liste bereitliegt.
     if (typeof Bilder !== "undefined" && Bilder.UMGEBUNG && typeof fenster.Image === "function") {
       const eintraege = Bilder.umgebungEintraege(Bilder.UMGEBUNG), da = {};
       const abschnitt = el("details");
@@ -334,31 +360,24 @@ const Meldung = (function () {
       const zeigeAb = () => {
         abInnen.textContent = "";
         const offen = eintraege.filter((e) => da[e.pfad] === undefined).length;
-        const zeilen = abwechslungZeilen(abwechslung(eintraege, da));
+        const fehlend = abwechslung(eintraege, da);
         abInnen.appendChild(el("p", "Räume sollen abwechslungsreicher aussehen: Bodenkacheln, Wände und Deko. Alles optional, nichts blockiert."));
         if (offen) abInnen.appendChild(el("p", "Wird geprüft …"));
-        else if (!zeilen.length) abInnen.appendChild(el("p", "Alles da – danke!"));
-        const ul = el("ul");
-        zeilen.forEach((z) => ul.appendChild(el("li", z)));
-        abInnen.appendChild(ul);
+        else if (!fehlend.length) abInnen.appendChild(el("p", "Alles da – danke!"));
+        if (fehlend.length) abInnen.appendChild(listeMitKnopf(fehlend));
         abInnen.appendChild(el("p", "PNG, durchsichtiger Hintergrund. Wanddeko deckt die Wandkachel(n) oben: 32×32 oder 64×32. Randdeko steht auf dem Boden: 32×32."));
       };
-      let geprueft = false;
-      abschnitt.addEventListener("toggle", () => {
-        if (!abschnitt.open || geprueft) return;
-        geprueft = true;
-        eintraege.forEach((e) => {
-          const versuche = ["grafik/" + e.pfad, "grafik/ki-platzhalter/" + e.pfad];
-          if (e.ersatz) versuche.push("grafik/ki-platzhalter/" + e.ersatz);
-          const probe = (k) => {
-            if (k >= versuche.length) { da[e.pfad] = false; zeigeAb(); return; }
-            const b = new fenster.Image();
-            b.onload = () => { da[e.pfad] = k === 2 ? "ki" : true; zeigeAb(); };
-            b.onerror = () => probe(k + 1);
-            b.src = versuche[k];
-          };
-          probe(0);
-        });
+      eintraege.forEach((e) => {
+        const versuche = ["grafik/" + e.pfad, "grafik/ki-platzhalter/" + e.pfad];
+        if (e.ersatz) versuche.push("grafik/ki-platzhalter/" + e.ersatz);
+        const probe = (k) => {
+          if (k >= versuche.length) { da[e.pfad] = false; zeigeAb(); return; }
+          const b = new fenster.Image();
+          b.onload = () => { da[e.pfad] = k === 2 ? "ki" : true; zeigeAb(); };
+          b.onerror = () => probe(k + 1);
+          b.src = versuche[k];
+        };
+        probe(0);
       });
       zeigeAb();
       box.appendChild(abschnitt);
@@ -367,7 +386,7 @@ const Meldung = (function () {
     [1500, 5000].forEach((ms) => fenster.setTimeout(malen, ms)); // Bilder und Töne melden sich nach und nach
   }
 
-  return { zusatz, daten, nachricht, text, ANTWORT_MS, link, titel, fehlendes, erwartet, abwechslung, abwechslungZeilen, pausierenNoetig, versionAusSkripten, starten, MAX_URL };
+  return { zusatz, daten, nachricht, text, ANTWORT_MS, link, titel, fehlendes, erwartet, abwechslung, abwechslungZeilen, kopierText, pausierenNoetig, versionAusSkripten, starten, MAX_URL };
 })();
 
 if (typeof module !== "undefined") module.exports = Meldung;
