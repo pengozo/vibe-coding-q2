@@ -62,6 +62,11 @@ TOENE = {
     "alarmwelle": ("emergency alarm button beep followed by a loud whistle shockwave pushing everything away, short, retro video game sound effect", 1.0),
     "saugSchwamm": ("wet sponge sucking and gulping up small objects with a satisfying slurp, short, cartoon video game sound effect", 0.8),
     "konfettiFoto": ("camera shutter click followed by a confetti burst popper with a sparkly jingle, short, cheerful video game sound effect", 1.0),
+    # #70: Synergien mit aktiven Gegenständen
+    "wirbelSchwamm": ("swirling vortex whoosh of many small objects being sucked together, then a soft sponge squelch, short, retro video game sound effect", 0.9),
+    "sammelschlag": ("deep magnetic pull rising in pitch, then a heavy boom impact with a short rumble, short, retro video game sound effect", 1.2),
+    "eisfarbe": ("crackling ice freezing over with a bright marker pen squeak and a glassy chime, short, retro video game sound effect", 0.8),
+    "blendstrahl": ("bright projector light flash with a high humming beam sweep and a quick ink splash zap, short, retro video game sound effect", 0.7),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.

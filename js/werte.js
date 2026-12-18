@@ -99,8 +99,8 @@ const Werte = (function () {
   }
 
   // Alle Synergien (#44) für die Übersicht: Name, Zutaten, Wirkung und ob sie bei dieser Figur wirken.
-  function synergienVon(s) {
-    const aktiv = K.aktiveSynergien(s);
+  function synergienVon(s, team) { // team (#70): alle Figuren, für Synergien mit dem aktiven Gegenstand der Partnerin oder des Partners
+    const aktiv = K.aktiveSynergien(s, team);
     return Object.keys(K.SYNERGIEN).map((t) => ({ typ: t, name: K.SYNERGIEN[t].name, zutaten: K.SYNERGIEN[t].zutaten.map((z) => z.name), wirkung: K.SYNERGIEN[t].beschreibung, aktiv: aktiv.includes(t) }));
   }
 
@@ -116,7 +116,7 @@ const Werte = (function () {
   }
 
   // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
-  function berechne(s, schule) {
+  function berechne(s, schule, team) {
     const w = kernwerte(s);
     const start = startwerte(s.figur);
     const zuwachs = {};
@@ -125,9 +125,9 @@ const Werte = (function () {
     return { ...w, muenzen: s.muenzen || 0, muenzFaktor: 1 + (s.muenzPlus || 0), rabatt: s.rabatt || 0, glueck: K.glueckFaktor([s]), plan: s.plan > 0, sparschwein: s.sparschwein > 0, /* Wirtschaft (#66) */ schutzpunkte: s.schutz || 0, notfall: s.notfall > 0, entschuldigung: s.entschuldigung > 0, fluch: s.fluch > 0, /* Rettung (#65); Schlüssel "schutzpunkte", weil "schutz" die Liste aus #58 ist */ erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
              serien: serienVon(s), rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
-             aktiv: aktivVon(s), wurfart: wurfartVon(s), schutz: schutzVon(s, schule), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
+             aktiv: aktivVon(s), wurfart: wurfartVon(s), schutz: schutzVon(s, schule), synergien: synergienVon(s, team), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
   }
-  const alle = (zustand) => zustand.spieler.map((s) => berechne(s, zustand.schule));
+  const alle = (zustand) => zustand.spieler.map((s) => berechne(s, zustand.schule, zustand.spieler));
 
   // Anzeige: deutsches Komma, höchstens eine Nachkommastelle ("3,8", "3"); plus(n): " (+1,5)" oder "" bei 0 und weniger.
   const zahl = (n) => String(Math.round(n * 10) / 10).replace(".", ",").replace(/^-0$/, "0");
