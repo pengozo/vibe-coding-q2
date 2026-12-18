@@ -55,6 +55,11 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 29 | #33 | Im Koop entsteht eine Ballreihe der Ballmaschine direkt auf einer Figur – Treffer ohne Vorwarnung | Review (Probe mit zwei Figuren) | „ich bin getroffen worden, da war nichts!“ |
 | 30 | #31 | Der Basketball rollt im EG von Schule 2 fast viermal so schnell wie die Figur (Faktoren multiplizieren sich) | Review (nachgerechnet) | nicht ausweichbar |
 | 31 | #33 | Ansage „MATCHBALL!“ dunkelrot auf hellem Holzboden – am Beamer kaum lesbar | QA (Screenshots im Firefox) | am Beamer |
+| 32 | #39 + #42 | Der Magnet zog auch aktive Gegenstände an und stürzte dabei ab – zwei Agenten fanden es unabhängig (in 12–16 % der Bot-Runs mit Magnet-Figur) | Agenten beim Messen (#43, #48) | Absturz mitten im Run |
+| 33 | #49 + #42 | Beim Zusammenführen von Ton und Fähigkeit wäre der iPad-Knopf „Fähigkeit“ verloren gegangen (eine Datei hatte den alten Stand) | Diff vor dem Push gelesen | auf dem iPad keine Fähigkeit |
+| 34 | #39 | Mehr Karten verwässern das Angebot: der Bot mit Zufallswahl erreicht die Glocke nur noch halb so oft (54 % → 27 %) | Messbot | Spieltest steht aus |
+| 35 | #50 + Einzeldatei | Die Musik hätte auf der Lernplattform CSP-Fehler erzeugt (Datei nicht eingebettet); jetzt verkleinert eingebettet | Test der Einzeldatei nach dem Zusammenführen | nur auf der Plattform |
+| 36 | PR #51 | Schüler-PR: Figuren mit Personennamen, Link auf eine fremde Seite, Lobby ohne Obergrenze (500 Räume in 5 s angenommen), Prüfsummen nie verglichen | Review (Opus, Probe mit zwei Browsern) | vor dem Merge |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -95,3 +100,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 17.12. Probespiel | 22 von 25 | 560 | 25 + 4 beim Spielen | > 100 |
 | 17.12. Schule 2 | 25 von 32 | 692 | 31 + 4 beim Spielen | > 110 |
 | 18.12. Bosse schwerer | 25 von 32 | 707 | 31 + 6 beim Spielen | > 120 |
+| 18.12. abends | 41 von 48 | 982 | 36 + 6 beim Spielen | > 120 |
