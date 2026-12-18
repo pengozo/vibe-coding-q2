@@ -21,6 +21,7 @@ Damit Räume abwechslungsreicher aussehen, gibt es Varianten und Deko je Raumthe
 | Wanddeko | `wanddeko/<name>.png` (z. B. `tafel`, `uhr`, `fenster`) | 32×32 oder 64×32 (zwei Wandkacheln breit) | liegt auf transparentem Grund genau über der Wandkachel (Position wie `wand.png`), das Motiv in die Mitte |
 | Randdeko | `randdeko/<name>.png` (z. B. `blumentopf`, `regal`, `globus`) | 32×32 | Unterkante des Bildes = Fußboden der Kachel; Figuren laufen darüber |
 
+- **KI-Ersatz (#72):** Fehlt das eigene Bild, nimmt das Spiel für sieben Varianten eine vorhandene KI-Kachel (in der Themenfarbe getönt): `boden-sport-1` (boden-sport), `boden-kunst-1` (boden-kunst), `boden-mathe-1` (fliesen), `boden-informatik-2` (boden-informatik), `boden-naturwissenschaften-2` (labor), `wand-sport-1` und `wand-informatik-1` (mauer). Im Spiel stehen sie unter „Mehr Abwechslung gewünscht“ als „KI-Bild, gern selbst zeichnen“. Ein eigenes Bild mit dem Pfad der Variante ersetzt sie.
 - Namen: nur Kleinbuchstaben ohne Umlaute, mit `-` statt Leerzeichen (`kartenstaender`, `poster-binaer`). Die vollständige Liste mit Namen und Pfaden steht in `WUNSCHLISTE.md` und im Spiel.
 - Deko soll ruhig wirken: gedämpfte Farben, kein Schatten, kein Glanz. Sie darf nicht wie ein Gegner oder ein Gegenstand zum Einsammeln aussehen (keine Herzen, Münzen, Äpfel, keine Augen).
 

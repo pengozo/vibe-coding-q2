@@ -30,7 +30,7 @@ import tempfile
 
 WURZEL = pathlib.Path(__file__).resolve().parent.parent
 AUSGABE = WURZEL / "build" / "schulschluss.html"
-MAX_BYTES = 2_000_000
+MAX_BYTES = 5_000_000  # Ausnahme der Plattform für sim-schulschluss.html (Entscheidung 18.12.2026), sonst 2 MB
 
 # Regeln der Plattform (src/content/simulation-rules.ts, VERBOTEN) nachgebaut
 VERBOTEN = [

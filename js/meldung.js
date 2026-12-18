@@ -122,13 +122,14 @@ const Meldung = (function () {
   // Abschnitt "Mehr Abwechslung gewünscht" (#71): Varianten und Deko aus dem Datensatz Bilder.UMGEBUNG, die noch kein Bild haben.
   // eintraege: Bilder.umgebungEintraege(...) = [{ name, pfad (mit .png, relativ zu grafik/), w, h }]; da: pfad -> true (Bild vorhanden, eigen oder KI),
   // false (fehlt) oder fehlender Schlüssel (noch offen, zählt nicht). Ergebnis: [{ name, pfad: "grafik/<pfad>", groesse: "32×32" }].
+  // da[pfad] === "ki" (#72): nur die KI-Ersatzkachel ist da; der Eintrag bleibt in der Liste, mit dem Vermerk "KI-Bild, gern selbst zeichnen".
   function abwechslung(eintraege, da) {
-    return (eintraege || []).filter((e) => da && da[e.pfad] === false).map((e) => ({ name: e.name, pfad: "grafik/" + e.pfad, groesse: e.w + "×" + e.h }));
+    return (eintraege || []).filter((e) => da && (da[e.pfad] === false || da[e.pfad] === "ki")).map((e) => ({ name: e.name, pfad: "grafik/" + e.pfad, groesse: e.w + "×" + e.h, ...(da[e.pfad] === "ki" ? { ki: true } : {}) }));
   }
   // Zeilen für die Anzeige: höchstens max (12) Einträge, dann "… und N weitere".
   function abwechslungZeilen(fehlend, max) {
     const m = max === undefined ? MAX_ZEILEN : max;
-    const zeilen = fehlend.slice(0, m).map((f) => f.name + " → " + f.pfad + " (" + f.groesse + ")");
+    const zeilen = fehlend.slice(0, m).map((f) => f.name + " → " + f.pfad + " (" + f.groesse + ")" + (f.ki ? " – KI-Bild, gern selbst zeichnen" : ""));
     if (fehlend.length > m) zeilen.push("… und " + (fehlend.length - m) + " weitere");
     return zeilen;
   }
@@ -348,10 +349,11 @@ const Meldung = (function () {
         geprueft = true;
         eintraege.forEach((e) => {
           const versuche = ["grafik/" + e.pfad, "grafik/ki-platzhalter/" + e.pfad];
+          if (e.ersatz) versuche.push("grafik/ki-platzhalter/" + e.ersatz);
           const probe = (k) => {
             if (k >= versuche.length) { da[e.pfad] = false; zeigeAb(); return; }
             const b = new fenster.Image();
-            b.onload = () => { da[e.pfad] = true; zeigeAb(); };
+            b.onload = () => { da[e.pfad] = k === 2 ? "ki" : true; zeigeAb(); };
             b.onerror = () => probe(k + 1);
             b.src = versuche[k];
           };

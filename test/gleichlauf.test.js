@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "3EC5172A";
+const FESTER_CODE = "F11584EC";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -146,6 +146,8 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   const lauf = (name) => laeufe.find((l) => l.name === name);
   assert.ok(laeufe.some((l) => l.raumwechsel > 10), "Raumwechsel");
   assert.ok(summe("ebenenwechsel") >= 1, "Stockwerkwechsel über die Treppe: " + summe("ebenenwechsel"));
+  const serien = lauf("Serien, Etage").kenn;
+  assert.ok(serien.stern >= 3 && serien.metro >= 2 && serien.pose >= 2 && serien.fleiss >= 1, "Serien (#64): Sternchenheft, Metronom, Siegerpose, Fleißkärtchen kommen vor: " + JSON.stringify(serien));
   assert.ok(lauf("Treppe").kenn.spitzer > 100, "Gegnertyp spitzer im Raum");
   assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in einer späteren Phase (nicht der ersten)");
   assert.ok(lauf("Glocke, Spirale").kenn.alarm > 100, "Glocke bis in die dritte Phase");
@@ -172,12 +174,23 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Glocke, Sieg").kenn.beute >= 1 && summe("beute") >= 2, "Beute der Endgegner (#52) fällt: " + summe("beute"));
   assert.ok(lauf("Wurfart, Bumerang und Fernlenkung").kenn.bumerang >= 50 && lauf("Wurfart im Bossraum").kenn.bumerang >= 50, "Bumerang auf dem Rückweg (#56): " + summe("bumerang"));
   assert.ok(lauf("Wurfart, Kreisel und Schweben").kenn.kreisel >= 50 && lauf("Wurfart, Kreisel und Schweben").kenn.schwebe >= 20, "Kreisel und Schwebe-Flieger (#56): " + summe("kreisel") + " / " + summe("schwebe"));
+  assert.ok(lauf("Begleiter, Nachbar und Maskottchen").kenn.puffer >= 2000 && lauf("Begleiter, Nachbar und Maskottchen").kenn.nachbar >= 100 && lauf("Begleiter, Nachbar und Maskottchen").kenn.gefangen >= 1, "Begleiter (#63): Puffer, Wurf des Banknachbarn, Maskottchen fängt: " + summe("puffer") + " / " + summe("nachbar") + " / " + summe("gefangen"));
+  assert.ok(lauf("Begleiter, Radiergummi-Kreis").kenn.radiert >= 1 && lauf("Begleiter im Bossraum").kenn.radiert >= 5, "Radiergummi-Kreis (#63) trifft, auch den Endgegner: " + summe("radiert"));
+  assert.ok(lauf("Objekte, Durchsage und Stinkbombe").kenn.marke >= 20 && lauf("Objekte, Durchsage und Stinkbombe").kenn.knall >= 5, "Zielmarken schlagen ein (#68)");
+  assert.ok(lauf("Objekte, Attrappe und Ordner").kenn.attrappe >= 10 && lauf("Objekte, Attrappe und Ordner").kenn.schild >= 10 && lauf("Objekte, Attrappe und Ordner").kenn.koeder > 300, "Attrappe und Ordner (#68)");
+  assert.ok(lauf("Objekte, Automat und Schwarm").kenn.automat >= 10 && lauf("Objekte, Automat und Schwarm").kenn.schwarm > 100, "Automat und Schwarm (#68)");
+  assert.ok(lauf("Objekte im Bossraum").kenn.marke >= 10 && lauf("Objekte im Bossraum").kenn.attrappe >= 10, "Raum-Objekte im Bossraum (#68)");
   assert.ok(lauf("Wurfart, Aufladewurf").kenn.lade >= 50, "aufgeladener Wurf (#56): " + summe("lade"));
   assert.ok(lauf("Flächen, Wasserbombe").kenn.knall >= 20 && lauf("Flächen im Bossraum").kenn.knall >= 20 && lauf("Flächen, Knetmine").kenn.knall >= 3 && lauf("Flächen, Knetmine").kenn.mine >= 100, "Knalle der Wasserbombe und Knetmine (#57): " + summe("knall") + " / " + summe("mine"));
   assert.ok(lauf("Flächen, Spritze, Kabelsalat und Klecks").kenn.spritzer >= 100 && summe("blitz") >= 10 && summe("klecks") >= 10, "Spritzer, Blitze und Klecks (#57): " + summe("spritzer") + " / " + summe("blitz") + " / " + summe("klecks"));
   assert.ok(summe("fern") >= 20, "gelenkte Flieger (#56): " + summe("fern"));
   assert.ok(summe("sprint") >= 20 && summe("rempelt") >= 10, "Flurrennen und Rempeln (#62): " + summe("sprint") + " / " + summe("rempelt"));
   assert.ok(summe("gekippt") >= 1 && lauf("Knappe Sache im Bossraum").kenn.knappt >= 1 && lauf("Rollen-Items, Rempeln und Gleiten").kenn.gleiten >= 50, "Pult gekippt, Knappe Sache, Gleitsocken (#62): " + summe("gekippt") + " / " + summe("knappt") + " / " + summe("gleiten"));
+  assert.ok(lauf("Koop, vereinte Freischaltungen").kenn.vereint === 3 && lauf("Koop, vereinte Freischaltungen").kenn.vereintImRaum > 100, "vereinte Freischaltungen aus beiden Listen (#19): " + lauf("Koop, vereinte Freischaltungen").kenn.vereintImRaum);
+  assert.ok(summe("schutzbruch") >= 2 && summe("notbrot") >= 1 && summe("rettung") >= 1, "Rettung und Risiko (#65): Schutz " + summe("schutzbruch") + ", Notfall-Pausenbrot " + summe("notbrot") + ", Entschuldigung " + summe("rettung"));
+  assert.ok(lauf("Aktiv IV, Taschengeld und Snack").kenn.kauf >= 10 && lauf("Aktiv IV, Taschengeld und Snack").kenn.konfetti >= 10, "Münzen ausgegeben, Konfetti-Ring (#69): " + summe("konfetti"));
+  assert.ok(lauf("Aktiv IV, Klassensprecher").kenn.team >= 100, "verbündeter Gegner (#69): " + summe("team"));
+  assert.ok(lauf("Aktiv IV, Bossraum").kenn.konfetti >= 5 && lauf("Aktiv IV, Fundbüro und Zettelpost").kenn.aktiv >= 10, "Bossraum und Fundbüro/Zettelpost (#69)");
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");

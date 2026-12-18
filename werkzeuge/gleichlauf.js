@@ -61,6 +61,10 @@ var Gleichlauf = (function () {
     { name: "Aktiv II im Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["kuehlakku", "tafelmagnet"], nachladen: 100 }, // #60: Kühlakku schwächer auf den Endgegner, Magnet nur auf Helfer
     { name: "Aktiv II, Versteckspiel im Bossraum", seed: 75, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["versteckspiel", "tintenstrahl"], nachladen: 100 }, // #60: Versteckspiel gesperrt, Strahl wirkt
     { name: "Zonen im Bossraum", seed: 63, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["zirkelfalle", "bunsenbrenner"], nachladen: 100 }, // #61: Falle wirkt nicht auf den Endgegner, Flamme schon
+    { name: "Objekte, Durchsage und Stinkbombe", seed: 68, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["durchsage", "stinkbombe"], nachladen: 100 }, // #68: Zielmarken und Flächenschaden mit Verzögerung
+    { name: "Objekte, Attrappe und Ordner", seed: 69, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["pappaufsteller", "aktenordner"], nachladen: 100 }, // #68: Gegner laufen zur Attrappe, der Ordner blockt Schüsse
+    { name: "Objekte, Automat und Schwarm", seed: 70, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["tischtennis", "bueroklammerSchwarm"], nachladen: 100 }, // #68: Automat im Takt, Schwarm aus dem Glas
+    { name: "Objekte im Bossraum", seed: 71, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["durchsage", "pappaufsteller"], nachladen: 100 }, // #68: Durchsage wirkt auch auf den Endgegner, die Attrappe lockt ihn nicht
     { name: "Upgrades", seed: 15, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { durchschlag: 2, abprall: 2, magnet: 3, wurfTempo: 0.1, schutzPlus: 30 } }, // #39: Durchschlag, Abprall, Magnet, Fliegertempo, längere Unverwundbarkeit
     { name: "Fundstücke", seed: 24, ticks: 3000, spieler: 2, herzen: 4, selten: ["feueralarm", "hitzefrei", "pausenklingel", "notenpolster", "klassenbuch", "zeugnis"] }, // #40: alle 150 Ticks legt der Lauf eines der seltenen Fundstücke unter Figur 0 (Reihenfolge wie hier)
     { name: "Fundstücke im Bossraum", seed: 25, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 4, selten: ["feueralarm", "hitzefrei", "zeugnis", "klassenbuch"] }, // Endgegner: Feueralarm und Hitzefrei wirken nicht auf ihn
@@ -87,6 +91,8 @@ var Gleichlauf = (function () {
     { name: "Flächen im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "wasserbombe", kreisel: 1, rueck: 1 } }, // #57: Flächenschaden gegen den Endgegner, auch aus dem Kreisel und nach hinten
     { name: "Wirtschaft, Kiosk", seed: 66, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 12, herzen: 2, muenzPlus: 1, rabatt: 20, sparschwein: 1 } }, // #66: Kioskgutschein (Preise gesenkt), Sparschwein (verliert beim ersten Kauf die Herzen), Klassenkasse
     { name: "Wirtschaft, Etage", seed: 67, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { muenzPlus: 1, glueck: 1, plan: 1 } }, // #66: doppelte Münzen, Glücksfeder (seltene Drops häufiger), Schulplan (nur Anzeige)
+    { name: "Serien, Etage", seed: 66, ticks: 4000, spieler: 2, schule: 1, herzen: 8, felder: { sternchen: 1, metronom: 1, siegerpose: 1, fleiss: 1, muenzen: 0 } }, // #64: Sternchenheft, Metronom, Siegerpose, Fleißkärtchen mit Rausch und Treffern
+    { name: "Serien im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { sternchen: 1, metronom: 1, siegerpose: 1, fleiss: 1 } }, // #64: Helfer fallen, Glocke lebt
     { name: "Aktiv I, Schleichweg und Extraaufgabe", seed: 51, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["schleichweg", "extraaufgabe"] }, // #59: Sprung auf freie Kachel, Mehrschaden bis Raumende
     { name: "Aktiv I, Trommel und Wundertüte", seed: 52, ticks: 4000, spieler: 2, herzen: 99, aktiv: ["lostrommel", "wundertuete"], felder: { erfahrung: 40 } }, // #59: neue Kartenauswahl beim Level-up, zufälliger Effekt
     { name: "Aktiv I, Gong und Pausenbrot", seed: 53, ticks: 3000, spieler: 2, herzen: 6, aktiv: ["gong", "pausenbrotTeilen"], felder: { herzen: 3 } }, // #59: unverwundbar mit Doppelwurf, Heilung für beide
@@ -100,6 +106,16 @@ var Gleichlauf = (function () {
     { name: "Schutz im Bossraum", seed: 59, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 6, felder: { notfallMax: 1, umschlag: 1, alarm: 1, herzen: 6 } }, // #58: Schutzumschlag und Alarmfolie (löst den Notfallknopf beim Treffer aus) gegen die Muster der Glocke
     { name: "Abwehr, Abfangflieger im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { abfang: 1, doppelwurf: 3000 } }, // #58: eigene Flieger zerstören Geschosse der Glocke
     { name: "Abwehr, Löschpapier und Parade", seed: 61, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { frisst: 3, parade: 1, faecher: 1 } }, // #58: Flieger fressen Geschosse und wachsen, der Schlag dreht Geschosse um
+    { name: "Koop, vereinte Freischaltungen", seed: 16, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 99, vereint: [["zirkel", "unbekannt"], ["taschenrechner", "zirkel", "radiergummi"]] }, // #19: Freischaltungen von Host und Gast vereint; die Waren im Kiosk kommen aus dem gemeinsamen Pool (der Radiergummi des Gasts liegt aus; im Kiosk hängt das nur an Seed und Warenliste, nicht an jedem Kampf)
+    { name: "Begleiter, Nachbar und Maskottchen", seed: 63, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, felder: { banknachbar: 1, maskottchen: 2 } }, // #63: folgt mit Verzögerung (Puffer), wirft mit, fängt Geschosse ab
+    { name: "Begleiter, Radiergummi-Kreis", seed: 67, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { radierkreis: 1 } }, // #63: kreist (Winkel aus dem Tick), blockt Geschosse, schadet je Umlauf einmal
+    { name: "Begleiter im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { banknachbar: 1, maskottchen: 2, radierkreis: 1 } }, // #63: alle drei gegen den Endgegner (er wird getroffen, seine Geschosse gefangen)
+    { name: "Rettung, Etage", seed: 65, ticks: 4000, spieler: 2, schule: 1, herzen: 3, felder: { schutz: 3, notfall: 1, entschuldigung: 1, fluch: 1 } }, // #65: Schutzpunkte (Geschosse weg), Notfall-Pausenbrot, Entschuldigungsschreiben, Nachsitzen-Zettel
+    { name: "Rettung, Bossraum", seed: 66, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 2, felder: { schutz: 2, notfall: 1, entschuldigung: 1 } }, // #65: alles wirkt auch im Endgegner-Raum
+    { name: "Aktiv IV, Taschengeld und Snack", seed: 71, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["taschengeld", "snackautomat"], nachladen: 100, felder: { muenzen: 30, konfetti: 1 } }, // #69: Münzen kosten, Kern-Zufall am Automaten, Konfetti-Ring
+    { name: "Aktiv IV, Fundbüro und Zettelpost", seed: 72, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["fundbuero", "zettelpost"], nachladen: 100 }, // #69: Gegenstände einsammeln, Ladung an den Partner
+    { name: "Aktiv IV, Klassensprecher", seed: 73, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["klassensprecher", "klassensprecher"], nachladen: 100 }, // #69: verbündete Gegner
+    { name: "Aktiv IV, Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["taschengeld", "klassensprecher"], nachladen: 100, felder: { muenzen: 30, konfetti: 1 } }, // #69: Blitz trifft den Endgegner, Klassensprecher nicht
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -111,6 +127,7 @@ var Gleichlauf = (function () {
     if (def.ebene !== undefined) opt.ebene = def.ebene;
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
+    if (def.vereint) opt.freigeschaltet = Kern.vereinigt(def.vereint[0], def.vereint[1]);
     var eins = Kern.neuesSpiel(def.seed, opt);
     if (def.figur) { opt.figur = def.figur; opt.spielerAnzahl = def.spieler; } else if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
     var zustand = Kern.neuesSpiel(def.seed, opt);
@@ -120,9 +137,15 @@ var Gleichlauf = (function () {
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0, strahlen: 0, gezogen: 0, gefroren: 0, flieht: 0, wirr: 0, versteckt: 0, sprint: 0, rempelt: 0, gekippt: 0, knappt: 0, gleiten: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    kenn.marke = 0; kenn.attrappe = 0; kenn.schild = 0; kenn.automat = 0; kenn.schwarm = 0; kenn.koeder = 0; // #68
     kenn.knall = 0; kenn.blitz = 0; kenn.klecks = 0; kenn.spritzer = 0; kenn.mine = 0; // #57
+    kenn.stern = 0; kenn.metro = 0; kenn.pose = 0; kenn.fleiss = 0; // #64
+    kenn.schutzbruch = 0; kenn.notbrot = 0; kenn.rettung = 0; // #65 (notbrot: Notfall-Pausenbrot; kenn.notfall zählt den Notfallknopf aus #58)
+    kenn.team = 0; kenn.konfetti = 0; // #69
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
+    kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
+    kenn.puffer = 0; kenn.nachbar = 0; kenn.gefangen = 0; kenn.radiert = 0; // #63
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -158,6 +181,7 @@ var Gleichlauf = (function () {
       if (zustand.phase === "spiel" && (vorher.phase === "vorbei" || vorher.phase === "sieg")) kenn.neustart++;
       if (zustand.neuFreigeschaltet.length > vorher.neuFreigeschaltet.length) kenn.freischaltung++;
       if (vorher.spieler.length === zustand.spieler.length && zustand.spieler.some(function (s, k) { return s.herzen < vorher.spieler[k].herzen; })) kenn.treffer++;
+      if (def.vereint && zustand.gegenstaende.some(function (g) { return zustand.freigeschaltet.indexOf(g.typ) >= 0; })) kenn.vereintImRaum++;
       if (zustand.gegner.some(function (g) { return g.typ === "spitzer"; })) kenn.spitzer++;
       if (zustand.gegner.some(function (g) { return g.elite; })) kenn.elite++; // Ticks mit verstärktem Gegner im Raum
       if (zustand.gegner.some(function (g) { return g.klein; })) kenn.geteilt++; // Ticks mit kleinen Heften (nach dem Teilen)
@@ -199,6 +223,13 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.fern; })) kenn.fern++; // Ticks mit einem lenkbaren Flieger (#56)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].sparschwein > 0 && !(s.sparschwein > 0); })) kenn.sparbruch++; // das Sparschwein ist beim ersten Kauf zerbrochen (#66)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.muenzPlus > 0 && (s.muenzen || 0) - (vorher.spieler[k].muenzen || 0) >= 2; })) kenn.doppelt++; // eine Münze zählte doppelt (Klassenkasse, #66)
+      zustand.spieler.forEach(function (s, k) { // #64: Serien-Gegenstände (höchster Zähler, Siegerpose-Schutz ohne Treffer, Bonusmünze des Fleißkärtchens)
+        var v = vorher.spieler[k];
+        if ((s.sternZ || 0) > kenn.stern) kenn.stern = s.sternZ;
+        if ((s.metroZ || 0) > kenn.metro) kenn.metro = s.metroZ;
+        if (v && s.siegerpose > 0 && s.herzen >= v.herzen && s.unverwundbar > v.unverwundbar) kenn.pose++;
+        if (v && s.fleiss > 0 && (s.muenzen || 0) - (v.muenzen || 0) === Kern.SERIEN.fleiss.muenzen && zustand.gegner.length === 0 && vorher.gegner.length > 0) kenn.fleiss++;
+      });
       if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
       if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER && s.aktiv === "schleichweg" && (s.x !== v.x || s.y !== v.y); })) kenn.sprung++; // Schleichweg gesprungen (#59)
       if (zustand.spieler.some(function (s) { return (s.extra || 0) > 0; })) kenn.extra++; // Ticks mit Mehrschaden der Extraaufgabe (#59)
@@ -225,9 +256,21 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.abfang > 0 && g.abfang < Kern.SCHAETZE.abfangflieger.parameter.anzahl; })) kenn.abfang++; // Ticks mit einem Abfangflieger, der schon ein Geschoss zerstört hat (#58)
       if (zustand.geschosse.some(function (g) { return g.gefressen > 0; })) kenn.frisst++; // Ticks mit einem Flieger, der gefressen hat (#58)
       if (zustand.geschosse.some(function (g) { return g.abgelenkt; })) kenn.parade++; // Ticks mit einem durch die Parade umgedrehten Geschoss (#58)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.schutz || 0) < (vorher.spieler[k].schutz || 0); })) kenn.schutzbruch++; // ein Schutzpunkt ging verloren (#65)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].notfall > 0 && !(s.notfall > 0); })) kenn.notbrot++; // das Notfall-Pausenbrot wirkte (#65)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].entschuldigung > 0 && !(s.entschuldigung > 0); })) kenn.rettung++; // das Entschuldigungsschreiben wirkte (#65)
+      (zustand.objekte || []).forEach(function (o) { if (!vorher.objekte || !vorher.objekte.some(function (q) { return q.art === o.art && q.figur === o.figur && q.x === o.x && q.y === o.y; })) kenn[o.art]++; }); // #68: ein Raum-Objekt aufgestellt (Zielmarke, Attrappe, Schild, Automat)
+      if (zustand.geschosse.some(function (g) { return g.lenkt && g.frist !== undefined && !g.klebt; })) kenn.schwarm++; // Ticks mit Mini-Fliegern des Schwarms (#68)
+      if ((zustand.objekte || []).some(function (o) { return o.art === "attrappe"; })) kenn.koeder++; // Ticks mit Attrappe (#68)
       if (zustand.zonen && zustand.zonen.length > 0) kenn.zonen++; // Ticks mit einer Bodenzone (#61)
       if (zustand.gegner.some(function (g) { return g.brennt > 0; })) kenn.brennt++; // Ticks mit brennendem Gegner (Bunsenbrenner, #61)
       if (zustand.gegner.some(function (g) { return g.fest > 0; })) kenn.fest++; // Ticks mit festgehaltenem Gegner (Zirkelfalle, #61)
+      if (zustand.spieler.some(function (s) { return (s.puffer || []).length >= 2; })) kenn.puffer++; // Ticks mit Positionspuffer der Begleiter (#63)
+      if (zustand.geschosse.some(function (g, k) { return g.von === undefined && zustand.geschosse.some(function (h, m) { return m !== k && h.von === undefined && h.figur === g.figur && h.vx === g.vx && h.vy === g.vy && (h.x !== g.x || h.y !== g.y); }); })) kenn.nachbar++; // Ticks mit zwei gleich gerichteten Fliegern einer Figur: der Banknachbar warf mit (#63)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.maskottchen < vorher.spieler[k].maskottchen; })) kenn.gefangen++; // das Maskottchen fing ein Geschoss (#63)
+      if (zustand.gegner.some(function (g) { return g.radiert && vorher.gegner.some(function (a) { return a.id === g.id && !(a.radiert && JSON.stringify(a.radiert) === JSON.stringify(g.radiert)); }); })) kenn.radiert++; // der Radiergummi-Kreis traf einen Gegner (#63)
+      if (zustand.gegner.some(function (g) { return g.team > 0; })) kenn.team++; // Ticks mit verbündetem Gegner (Klassensprecher, #69)
+      if (zustand.spieler.some(function (s) { return s.konfetti > 0 && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.konfetti++; // ein Auslösen mit Konfetti-Ring (#69)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

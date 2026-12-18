@@ -1243,11 +1243,13 @@ test("Wenn das Spiel mit gleichem Seed erzeugt wird, dann liegen dieselben Gegen
 
 test("Wenn viele verschiedene Seeds benutzt werden, dann kommen alle Typen vor und keiner fast immer", () => {
   const zaehler = {};
-  for (let seed = 1; seed <= 500; seed++) {
+  for (let seed = 1; seed <= 1000; seed++) {
     const typ = Kern.neuesSpiel(seed, { raum: GEGENSTANDRAUM }).gegenstaende[0].typ;
     zaehler[typ] = (zaehler[typ] || 0) + 1;
   }
-  for (const typ of ALLE_TYPEN) assert.ok(zaehler[typ] > 15 * Kern.GEGENSTAENDE[typ].gewicht, `${typ}: ${zaehler[typ]}`); // nach Gewicht (#47, #66)
+  // nach Gewicht (#47, #66): jeder Typ mindestens halb so oft wie sein Anteil erwarten lässt. Relativ statt fester Zahl, weil neue Fundstücke (#63, #64) den Pool vergrößern.
+  const summe = ALLE_TYPEN.reduce((a, t) => a + Kern.GEGENSTAENDE[t].gewicht, 0);
+  for (const typ of ALLE_TYPEN) assert.ok(zaehler[typ] > 0.5 * 1000 * Kern.GEGENSTAENDE[typ].gewicht / summe, `${typ}: ${zaehler[typ]}`);
 });
 
 test("Wenn kein 'g' im Raum ist, dann liegt kein Gegenstand darin", () => {
@@ -1549,7 +1551,7 @@ test("Wenn die Figur das Herz schon zweimal aufgehoben hat, dann liegt im Kiosk 
   const spieler = [{ ...mitZehnLeben(3.5, 2.5).spieler[0], gesammelt: { herz: 2 } }];
   const typen = new Set();
   for (let seed = 1; seed <= 400; seed++) for (const w of Kern.kioskWaren(seed, spieler, [], 0, 4)) typen.add(w.typ);
-  assert.deepEqual([...typen].sort(), ["apfel", "kioskgutschein", "klassenkasse", "lineal", "stift", "turnschuh"]);
+  assert.deepEqual([...typen].sort(), ["apfel", "kioskgutschein", "klassenkasse", "lineal", "notfallPausenbrot", "stift", "turnschuh"]);
 });
 
 // ---- Breitensuche: Diagonalen ----

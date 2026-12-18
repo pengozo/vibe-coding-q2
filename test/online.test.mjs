@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { createDB } from "../online/sqlite.mjs";
-import { lobby, signalGueltig, GRENZEN } from "../online/lobby.mjs";
+import { lobby, signalGueltig, freiGueltig, GRENZEN } from "../online/lobby.mjs";
 import { erstelleServer } from "../online/server.mjs";
 import { SKRIPTE } from "../online/build.mjs";
 import Synchron from "../online/synchron.js";
@@ -192,6 +192,77 @@ test("Wenn im Feld für die Verbindungsaushandlung etwas anderes steht, dann leh
     "leer": "",
   };
   for (const [name, signal] of Object.entries(faelle)) assert.equal(signalGueltig(signal), false, name);
+});
+
+// ===== Spielversion und Freischaltungen beim Verbinden (#19) =====
+
+test("Wenn beide dieselbe Spielversion haben, dann sieht jede Seite Version und Freischaltungen der anderen und der Start geht", async (t) => {
+  const send = setup(t);
+  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: ["zirkel", "pausenbrot"] });
+  const b = await send("join", { code: a.code, skin: 2, ver: "0A1B2C3D", frei: ["taschenrechner"] });
+  assert.deepEqual([b.hostVer, b.hostFrei, b.guestVer, b.guestFrei], ["0A1B2C3D", "zirkel,pausenbrot", "0A1B2C3D", "taschenrechner"]);
+  const start = await send("start", a);
+  assert.deepEqual([start.guestVer, start.guestFrei], ["0A1B2C3D", "taschenrechner"]);
+  assert.ok(!JSON.stringify(start).includes(a.token));
+});
+
+test("Wenn die Spielversionen verschieden sind, dann startet die Lobby nicht und meldet es klar; nach dem Verlassen des Gasts geht es wieder", async (t) => {
+  const send = setup(t);
+  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [] });
+  const b = await send("join", { code: a.code, skin: 2, ver: "FFFFFFFF", frei: [] });
+  assert.notEqual(b.hostVer, b.guestVer);
+  assert.match((await send("start", a, 409)).message, /Spielversionen sind verschieden/);
+  assert.equal((await send("sync", a)).started, 0);
+  await send("leave", b);
+  assert.equal((await send("sync", a)).guestVer, null, "die Angaben des Gasts sind mit ihm gegangen");
+  const c = await send("join", { code: a.code, skin: 3, ver: "0A1B2C3D", frei: ["zirkel"] });
+  await send("start", a);
+  assert.equal((await send("sync", c)).started, 1);
+});
+
+test("Wenn eine Seite keine Version meldet (alter Stand), dann zählt das als verschieden, nicht als gleich", async (t) => {
+  const send = setup(t);
+  const a = await send("create", { skin: 1, ver: "0A1B2C3D" });
+  await send("join", { code: a.code, skin: 2 });
+  await send("start", a, 409);
+  const alt = await send("create", { skin: 1 });
+  await send("join", { code: alt.code, skin: 2 });
+  await send("start", alt); // beide ohne Angabe: wie bisher
+});
+
+test("Wenn Version oder Freischaltungen ungültig oder zu groß sind, dann lehnt die Lobby sie ab", async (t) => {
+  const send = setup(t);
+  assert.equal(freiGueltig(["zirkel"]), true);
+  for (const ver of ["", "abc", "0a1b2c3d", "0A1B2C3DX", 12345678, null])
+    await send("create", { skin: 1, ver }, 400);
+  for (const frei of ["zirkel", [1], ["a b"], ["zirkel", "zirkel"], ["x".repeat(31)], Array.from({ length: 41 }, (_, i) => "t" + i), [["a"]], { a: 1 }, ["a,b"], ["<script>"]])
+    await send("create", { skin: 1, ver: "0A1B2C3D", frei }, 400);
+  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: Array.from({ length: 40 }, (_, i) => "t" + i) });
+  await send("join", { code: a.code, skin: 2, ver: "zzzz", frei: [] }, 400);
+  assert.equal(raeume(send), 1);
+});
+
+test("Wenn beide Rechner dieselben zwei Listen vereinen, dann kommt dieselbe gültige Liste heraus (Host zuerst, ohne Doppelte und Fremdes)", () => {
+  const host = ["zirkel", "unbekannt", "pausenbrot"],
+    gast = ["taschenrechner", "zirkel", "x y"];
+  const v = Kern.vereinigt(host, gast);
+  assert.deepEqual(v, ["zirkel", "pausenbrot", "taschenrechner"]);
+  assert.deepEqual(Kern.vereinigt(host, gast), v);
+  assert.deepEqual(Kern.vereinigt(null, undefined), []);
+  assert.deepEqual(Kern.vereinigt(["zirkel"], "kaputt"), ["zirkel"]);
+});
+
+test("Wenn zwei Spieler mit vereinten Freischaltungen spielen, dann kommen beider Gegenstände in den Pool und der Kern rechnet auf beiden Seiten gleich", () => {
+  const frei = Kern.vereinigt(["zirkel"], ["taschenrechner"]);
+  const start = () => Kern.neuesSpiel(5, { phase: "spiel", figur: [1, 2], spielerAnzahl: 2, freigeschaltet: frei });
+  let x = start(), y = start();
+  assert.deepEqual(x.freigeschaltet, ["zirkel", "taschenrechner"]);
+  for (let n = 0; n < 300; n++) {
+    const e = [Gleichschritt.dekodiere(Gleichschritt.kodiere({ rechts: n % 40 < 20 })), Gleichschritt.dekodiere(Gleichschritt.NEUTRAL)];
+    x = Kern.tick(x, e);
+    y = Kern.tick(y, e);
+  }
+  assert.equal(Gleichschritt.pruefsumme(x), Gleichschritt.pruefsumme(y));
 });
 
 // ===== Lokaler Server =====

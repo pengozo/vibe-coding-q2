@@ -25,6 +25,21 @@
     $("roster").append(btn);
     return btn;
   });
+  // Spielversion (#19): Build-Kennung aus dem Quelltext von Kern, Gleichschritt und Synchron. Beide Rechner müssen sie teilen,
+  // sonst rechnen sie verschieden (Gleichlauf). Nur in diesem Programm gerechnet, nichts davon hängt vom Browser ab.
+  function buildKennung() {
+    let h = 2166136261;
+    const mische = (t) => {
+      for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+    };
+    for (const [name, teil] of [["Kern", Kern], ["Gleichschritt", Gleichschritt], ["Synchron", Synchron]])
+      for (const k of Object.keys(teil).sort()) mische(name + "." + k + "=" + (typeof teil[k] === "function" ? teil[k].toString() : JSON.stringify(teil[k])));
+    return ("00000000" + (h >>> 0).toString(16)).slice(-8).toUpperCase();
+  }
+  const BUILD = buildKennung();
+  const meineFrei = () => Kern.vereinigt(Speicher.laden(), []).slice(0, 40);
+  const fremdeFrei = (t) => (typeof t === "string" && t ? t.split(",") : []);
+  const versionPasst = (r) => !r.second || r.hostVer === r.guestVer;
   let skin = 1,
     room = null,
     playing = false,
@@ -168,7 +183,7 @@
     msg(join ? "Lobby wird gesucht …" : "Lobby wird erstellt …");
     for (const b of document.querySelectorAll("#select button")) b.disabled = true;
     try {
-      const data = await api(join ? "join" : "create", { skin, code });
+      const data = await api(join ? "join" : "create", { skin, code, ver: BUILD, frei: meineFrei() });
       room = { ...data, lastOk: performance.now() };
       msg("");
       $("waiting").hidden = false;
@@ -191,13 +206,16 @@
     $("p2").style.opacity = r.second ? "1" : ".45";
     $("name1").textContent = names[r.first - 1] + (!r.role ? " · Du" : " · Host");
     $("name2").textContent = r.second ? names[r.second - 1] + (r.role ? " · Du" : "") : "Frei";
-    $("message").textContent = r.role
+    const passt = versionPasst(r);
+    $("message").textContent = !passt
+      ? "Die Spielversionen sind verschieden. Ihr beide: Seite neu laden (Strg+F5), dann neu verbinden."
+      : r.role
       ? "Du bist dabei. Der Host startet das Spiel."
       : r.second
         ? "Ihr seid zu zweit. Bereit?"
         : "Teile den Link oder den Code mit einer zweiten Person.";
     $("start").hidden = $("invite").hidden = !!r.role;
-    $("start").disabled = !r.second || !!r.startWanted;
+    $("start").disabled = !r.second || !!r.startWanted || !passt;
   }
   // Die Lobby vermittelt eine WebRTC-Verbindung ohne externe STUN- oder TURN-Dienste.
   // Wenn keine direkte Route verfügbar ist, überträgt die Lobby weiter die Eingaben.
@@ -325,13 +343,18 @@
         msg("");
         r.retry = false;
       }
-      if (result.second !== r.second) {
+      const vorher = [r.hostVer, r.guestVer].join();
+      for (const f of ["hostVer", "hostFrei", "guestVer", "guestFrei"]) r[f] = result[f];
+      if (result.second !== r.second || [r.hostVer, r.guestVer].join() !== vorher) {
         r.second = result.second;
         if (!r.second) r.startWanted = false;
         renderRoom();
         if (r.second) tone(830);
       }
-      if (result.started && !playing) begin(r);
+      if (result.started && !playing) {
+        if (!versionPasst(r)) return leave("Die Spielversionen sind verschieden. Beide Seite neu laden (Strg+F5).");
+        begin(r);
+      }
       if (sim && result.peer) {
         const remote = JSON.parse(result.peer);
         r.link?.accept(remote.signal);
@@ -371,12 +394,13 @@
 
   // Start: beide Rechner rufen den Kern mit demselben Seed und denselben Figuren-Nummern auf (Startwerte aus Kern.CHARAKTERE,
   // Startplätze aus dem Kern). Die Hülle verändert den Zustand nicht.
+  let freigeschaltetKoop = [];
   function spawn(seed, figur) {
     return Kern.neuesSpiel(seed, {
       phase: "spiel",
       figur,
       spielerAnzahl: figur.length,
-      freigeschaltet: figur.length === 1 ? Speicher.laden() : [],
+      freigeschaltet: figur.length === 1 ? Speicher.laden() : freigeschaltetKoop,
     });
   }
   // Ende des Runs mit klarer Meldung statt Einfrieren (#21): Prüfsummen weichen ab oder der Mitspieler ist nicht mehr zu erreichen.
@@ -402,6 +426,8 @@
     $("you").textContent = (r ? "P" + (role + 1) + " · " : "Solo · ") + names[skins[role] - 1];
     $("pause").hidden = !!r;
     $("status").textContent = r ? "Koop · " + r.code : "Esc · Pause";
+    // Im Koop zählen die Freischaltungen beider Spieler (Host zuerst, dann der Gast): auf beiden Rechnern dieselbe Liste aus denselben Angaben der Lobby.
+    if (r) freigeschaltetKoop = Kern.vereinigt(fremdeFrei(r.hostFrei), fremdeFrei(r.guestFrei));
     let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins);
     const dpr = Zeichnen.anpassen(canvas, z.raum);
     canvas.style.setProperty("--ratio", String(canvas.width / canvas.height));

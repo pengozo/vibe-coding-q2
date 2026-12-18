@@ -63,6 +63,7 @@ const Zeichnen = {
     const gegner = zustand.gegner || [];
     const g = this.groesse(raum);
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
+    this.dpr = dpr || 1;
     ctx.imageSmoothingEnabled = false; // Pixel-Art scharf lassen
     ctx.fillStyle = "#14161c";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
@@ -74,9 +75,9 @@ const Zeichnen = {
     this.ballmaschine = gegner.find((e) => e.typ === "ballmaschine") || null; // bestimmt Farbe und Zeichnung der Tennisbälle
 
     // 1. Boden aller Kacheln (liegt unter allem anderen)
+    this.bodenZeichnen(ctx, raum, g, dpr || 1); // reiner Boden aus der Zwischen-Leinwand (#73), sonst Kachel für Kachel
     for (let j = 0; j < raum.hoehe; j++) {
       for (let i = 0; i < raum.breite; i++) {
-        this.boden(ctx, i, j);
         if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j, zustand); // Treppe liegt wie Boden unter den Figuren
         if (raum.kacheln[j][i] === "P") this.podest(ctx, i, j); // Podest im Schatzraum (#43)
         if (raum.kacheln[j][i] === "W") this.regal(ctx, i, j); // Warenplatz im Schulkiosk (#45)
@@ -101,6 +102,9 @@ const Zeichnen = {
     this.bodenzonen(ctx, zustand);
     this.strahlen(ctx, zustand); // Tintenstrahl (#60)
 
+    // 1d2. Raum-Objekte (#68): Zielmarken, Attrappe, Schild, Automat
+    this.raumObjekte(ctx, zustand);
+
     // 1e. Knalle und Blitze (#57): Ring um den Flächenschaden, gelber Zickzack des Kabelsalats (nur Darstellung)
     for (const k of zustand.knalle || []) this.knall(ctx, k);
 
@@ -108,6 +112,7 @@ const Zeichnen = {
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
       .map((s, nr) => ({ y: s.y, zeichne: () => this.figur(ctx, s, nr) }))
+      .concat(spieler.flatMap((s) => Kern.begleiterPunkte(s).map((b) => ({ y: b.y, zeichne: () => this.begleiter(ctx, b) })))) // Begleiter (#63)
       .concat(gegner.map((e) => ({ y: e.y, zeichne: () => this.gegner(ctx, e) })))
       .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d.preis === undefined ? d : { ...d, preis: Kern.kioskPreisAnzeige(d.preis, spieler) }) }))) // #66: Preis mit Kioskgutschein
       .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
@@ -167,7 +172,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.schutz.length > 0 ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
+    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.schutz.length > 0 ? 1 : 0) + w.serien.length + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -184,11 +189,14 @@ const Zeichnen = {
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
       const wirtschaft = [w.rabatt > 0 ? "Kiosk −" + w.rabatt + " %" : "", w.glueck > 1 ? "Glück ×" + zahl(w.glueck) : "", w.plan ? "Schulplan" : "", w.sparschwein ? "Sparschwein: +2 Herzen" : ""].filter(Boolean); // #66
+      const rettung = [w.schutzpunkte > 0 ? "Schutzpunkte " + w.schutzpunkte : "", w.notfall ? "Notfall-Pausenbrot bereit" : "", w.entschuldigung ? "Entschuldigung bereit" : "", w.fluch ? "Nachsitzen: Gegner zäher, mehr Beute" : ""].filter(Boolean); // #65
+      if (rettung.length > 0) stat.push(rettung.join(" · "));
       if (wirtschaft.length > 0) stat.push(wirtschaft.join(" · "));
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung + (w.aktiv.status ? " [" + w.aktiv.status + "]" : ""));
       if (w.aktiv && w.aktiv.werte) stat.push("      " + w.aktiv.werte); // #61: Radius, Dauer, Schaden der Bodenzonen
       if (w.wurfart) stat.push("Wurfart: " + w.wurfart.name + " – " + w.wurfart.wirkung); // #56
       if (w.schutz.length > 0) stat.push("Schutz: " + w.schutz.join(" · ")); // #58
+      for (const z of w.serien) stat.push(z); // #64
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
         [e.name + " " + (e.max === null ? e.stufe + "×" : "Stufe " + e.stufe + " von " + e.max) + " – " + e.wirkung, false])));
@@ -267,6 +275,7 @@ const Zeichnen = {
   // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
   bild(ctx, name, x, y, von, bis) {
     let b = Bilder.holen(name);
+    if (this.bildLog && !this.bildLog.some((e) => e[1] === name && e[3] === 0)) this.bildLog.push([(n) => Bilder.holen(n), name, b, 0]);
     if (!b) return false;
     const ton = this.themaFarbe(name);
     if (ton) b = this.getoent(name, b, ton);
@@ -275,6 +284,38 @@ const Zeichnen = {
     const s = this.SKALIERUNG;
     ctx.drawImage(b, 0, von, b.width, bis - von, Math.round(x), Math.round(y), b.width * s, (bis - von) * s);
     return true;
+  },
+
+  // Boden-Zwischenspeicher (#73): der reine Boden (ohne Treppe, Podest, Regal) wird je Raum einmal in eine Zwischen-Leinwand gezeichnet und dann kopiert.
+  // Neu gebaut bei anderem Raum/Thema/Maß/dpr oder wenn sich ein benutztes Bild ändert (nachgeladen). Ohne `document` (Node) wird direkt gezeichnet.
+  bodenZeichnen(ctx, raum, g, dpr) {
+    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); };
+    if (typeof document === "undefined" || !document.createElement) return direkt();
+    const schluessel = [this.umg ? this.umg.thema + "|" + this.umg.id : "-",
+      this.thema ? this.thema.farben.boden : "-", g.breite, g.hoehe, dpr].join("|");
+    let c = this.bodenCache;
+    const gueltig = c && c.kacheln === raum.kacheln && c.schluessel === schluessel && c.bilder.every((e) => e[0](e[1]) === e[2]);
+    if (!gueltig) {
+      let leinwand;
+      try {
+        leinwand = c && c.leinwand ? c.leinwand : document.createElement("canvas");
+        leinwand.width = Math.round(g.breite * dpr);
+        leinwand.height = Math.round(g.hoehe * dpr);
+        const k = leinwand.getContext("2d");
+        if (!k) return direkt();
+        k.setTransform(dpr, 0, 0, dpr, 0, 0);
+        k.imageSmoothingEnabled = false;
+        this.bildLog = [];
+        const bilder = this.bildLog;
+        for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(k, i, j);
+        this.bildLog = null;
+        c = this.bodenCache = { kacheln: raum.kacheln, schluessel, leinwand, bilder, baut: ((c && c.baut) || 0) + 1 };
+      } catch (fehler) { this.bildLog = null; return direkt(); }
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(c.leinwand, 0, 0);
+    ctx.restore();
   },
 
   // Boden: Parkett wechselt zwischen drei Varianten, fest nach Kachelposition.
@@ -304,9 +345,11 @@ const Zeichnen = {
     return (this.umgCache = { kacheln: raum.kacheln, thema, id, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln), rand });
   },
   // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
-  umgBild(pfad, ctx, x, y, von, bis, breite) {
-    const b = Bilder.holenUmgebung(pfad);
+  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton) {
+    let b = Bilder.holenUmgebung(pfad, ersatz);
+    if (this.bildLog && !this.bildLog.some((e) => e[1] === pfad && e[3] === 1)) this.bildLog.push([(n) => Bilder.holenUmgebung(n, ersatz), pfad, b, 1]);
     if (!b) return false;
+    if (ton && Bilder.istErsatz(pfad, ersatz)) b = this.getoent("umg:" + pfad, b, ton); // KI-Ersatzkachel (#72): in der Themenfarbe wie das Parkett
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -316,12 +359,13 @@ const Zeichnen = {
   umgBoden(ctx, i, j) {
     if (!this.umg) return false;
     const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j);
-    return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG);
+    return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG, 0, v.ersatz, this.thema && this.thema.farben.boden);
   },
   umgWand(ctx, i, j, niedrig) {
     if (!this.umg) return false;
     const v = Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
-    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
+    const ton = this.thema && this.thema.farben.wand;
+    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton);
   },
   // Wandteile (Tafel, Uhr, Fenster …): ein 32×32- oder 64×32-Bild deckt die Wandkachel(n) der oberen Reihe, wie das Wandbild selbst.
   wandDeko(ctx) {
@@ -536,6 +580,34 @@ const Zeichnen = {
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  // Raum-Objekte (#68), nur Darstellung: Zielmarke (Ring, der sich zuzieht), Pappaufsteller (Figur mit Pappe), Ordner (Schild), Automat (Kasten mit Ball); in den letzten 60 Ticks blinken sie.
+  raumObjekte(ctx, zustand) {
+    for (const o of zustand.objekte || []) {
+      const a = Kern.AKTIVE[o.typ];
+      if (!a) continue;
+      if (o.art !== "marke" && o.rest < 60 && Math.floor(o.rest / 6) % 2 === 1) continue;
+      const p = this.bildschirm(o.x, o.y);
+      ctx.save();
+      if (o.art === "marke") {
+        const m = a.marke, anteil = Math.max(0, Math.min(1, o.rest / m.verzoegerung)), rx = m.radius * this.KACHEL_B, ry = m.radius * this.KACHEL_H;
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = a.farbe;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = a.farbe; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * (1 - anteil), ry * (1 - anteil), 0, 0, Math.PI * 2); ctx.stroke(); // wächst bis zum Rand: dann schlägt es ein
+      } else {
+        const gr = 40, box = a[o.art], leben = o.art === "attrappe" ? o.leben / box.leben : 1;
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, gr * 0.45, gr * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+        if (!this.ersatzBild(ctx, o.typ, p.x - gr / 2, p.y - gr, gr)) { ctx.fillStyle = a.farbe; ctx.fillRect(p.x - gr / 3, p.y - gr * 0.8, gr * 0.66, gr * 0.8); }
+        if (o.art === "attrappe") { ctx.fillStyle = "#333845"; ctx.fillRect(p.x - gr / 3, p.y - gr - 8, gr * 0.66, 5); ctx.fillStyle = "#6bbf6b"; ctx.fillRect(p.x - gr / 3, p.y - gr - 8, gr * 0.66 * Math.max(0, leben), 5); }
+      }
       ctx.restore();
     }
   },
@@ -774,6 +846,46 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  // Begleiter (#63): Banknachbar, Klassenmaskottchen, Radiergummi. Erst das eigene Bild (items/<id>.png), sonst eine einfache Code-Form (Rückfall, #22).
+  begleiter(ctx, b) {
+    const d = Kern.GEGENSTAENDE[b.art] || Kern.SCHAETZE[b.art];
+    const p = this.bildschirm(b.x, b.y);
+    const gr = 22 * this.SKALIERUNG;
+    ctx.fillStyle = this.farben.schatten;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const hoehe = b.art === "radiergummikreis" ? 12 : 4;
+    if (this.bild(ctx, "ding-" + b.art, p.x - gr / 2, p.y - hoehe - gr / 2)) return;
+    if (this.bild(ctx, d.bild.split("/")[1], p.x - gr / 2, p.y - hoehe - gr / 2)) return;
+    ctx.save();
+    ctx.fillStyle = d.farbe;
+    ctx.strokeStyle = "#1a1c24";
+    ctx.lineWidth = 2;
+    if (b.art === "radiergummikreis") { // rosa Quader mit weißem Streifen
+      ctx.fillRect(p.x - 9, p.y - hoehe - 5, 18, 10);
+      ctx.strokeRect(p.x - 9, p.y - hoehe - 5, 18, 10);
+      ctx.fillStyle = "#4a6fb5";
+      ctx.fillRect(p.x - 3, p.y - hoehe - 5, 6, 10);
+    } else { // kleiner Helfer: Körper und Kopf; das Maskottchen hat Ohren
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y - 8, 7, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 20, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (b.art === "klassenmaskottchen") {
+        ctx.beginPath();
+        ctx.arc(p.x - 5, p.y - 26, 3, 0, Math.PI * 2);
+        ctx.arc(p.x + 5, p.y - 26, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  },
+
   // Ausweichrolle (#53), nur Darstellung: Wischspur hinter der Figur, die Figur dreht sich einmal um sich (in Rollrichtung) und ist leicht gestaucht.
   rolleZeichnen(ctx, s, nr) {
     const p = this.bildschirm(s.x, s.y);
@@ -987,7 +1099,9 @@ const Zeichnen = {
     if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
     const bx = p.x - gr / 2, by = p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG;
     const quelle = Bilder.holen(bildName);
+    const einfach = !e.elite && quelle && klein === 1 && schutz === "" && toenung === "" && !(blinkt && typ.endgegner); // nur Umriss (dunkel) oder weiße Fläche (#73)
     if (e.elite && quelle) this.eliteZeichnen(ctx, bildName, quelle, bx, by, blinkt);
+    else if (einfach && this.umrissZeichnen(ctx, bildName, quelle, blinkt ? "brightness(0) invert(1) " + umriss : umriss, blinkt, bx, by)) { /* aus dem Zwischenspeicher */ }
     else if (!this.bild(ctx, bildName, bx, by)) {
       if (typ.endgegner) this.platzhalterEndgegner(ctx, p, gr, phasenDaten ? phasenDaten.farbe : typ.farbe, e);
       else if (typ.platzhalter) this.platzhalter(ctx, typ, p, rx);
@@ -1009,6 +1123,39 @@ const Zeichnen = {
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
     else if ((e.phase === "zielen" && e.zone) || e.phase === "wackeln") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
     else if (e.bemerktTicks > 0) this.warnzeichen(ctx, e.bemerktTicks, p, typ); // hat die Figur eben bemerkt (#46)
+  },
+
+  // Umriss-Zwischenspeicher (#73): Gegnerbild samt Filter (dunkler Umriss bzw. weiße Fläche) je Bild, Blinken und dpr einmal in eine kleine Leinwand
+  // gezeichnet (1 px Rand für den Umriss), danach nur kopiert. Höchstens UMRISS_MAX Einträge. Gibt false zurück, wenn nicht möglich (dann zeichnet der Aufrufer direkt).
+  UMRISS_MAX: 96,
+  umrissZeichnen(ctx, name, quelle, filter, blinkt, x, y) {
+    if (typeof document === "undefined" || !document.createElement) return false;
+    const dpr = this.dpr || 1, s = this.SKALIERUNG;
+    const schluessel = name + "|" + (blinkt ? "w" : "n") + "|" + dpr;
+    if (!this.umrissCache) this.umrissCache = new Map();
+    let c = this.umrissCache.get(schluessel);
+    if (!c || c.quelle !== quelle) {
+      try {
+        const leinwand = document.createElement("canvas");
+        leinwand.width = Math.round((quelle.width * s + 2) * dpr);
+        leinwand.height = Math.round((quelle.height * s + 2) * dpr);
+        const k = leinwand.getContext("2d");
+        if (!k) return false;
+        k.setTransform(dpr, 0, 0, dpr, 0, 0);
+        k.imageSmoothingEnabled = false;
+        k.filter = filter;
+        k.drawImage(quelle, 1, 1, quelle.width * s, quelle.height * s);
+        c = { leinwand, quelle };
+      } catch (fehler) { return false; }
+      this.umrissCache.delete(schluessel);
+      this.umrissCache.set(schluessel, c);
+      if (this.umrissCache.size > this.UMRISS_MAX) this.umrissCache.delete(this.umrissCache.keys().next().value); // ältester fliegt raus
+    }
+    const f = ctx.filter;
+    ctx.filter = "none";
+    ctx.drawImage(c.leinwand, Math.round(x) - 1, Math.round(y) - 1, quelle.width * s + 2, quelle.height * s + 2);
+    ctx.filter = f;
+    return true;
   },
 
   // Platzhalter der neuen Gegner (bis es Bilder gibt): Form und Farbe aus typ.platzhalter / typ.farbe, dazu ein Buchstabe.
@@ -1497,6 +1644,25 @@ const Zeichnen = {
     },
     versteckspiel(r) { // Pappkarton mit Sehschlitz
       r("#8a6a3c", 2, 4, 12, 11); r("#b08a52", 3, 5, 10, 9); r("#8a6a3c", 2, 3, 12, 2); r("#14161c", 5, 8, 6, 2); r("#f2f2f2", 6, 8, 1, 1); r("#f2f2f2", 9, 8, 1, 1);
+    },
+    // Aktive Gegenstände III (#68), Code-Formen bis es Bilder gibt (items/<id>.png)
+    durchsage(r) { // Lautsprecher mit Schallwellen
+      r("#333845", 2, 5, 4, 6); r("#8a8f9c", 5, 3, 4, 10); r("#e0d850", 10, 4, 1, 8); r("#e0d850", 12, 2, 1, 12); r("#e0d850", 14, 5, 1, 6);
+    },
+    stinkbombe(r) { // grüne Kugel mit Zündschnur und Dunst
+      r("#2c4a1a", 4, 6, 8, 8); r("#8bc34a", 5, 6, 6, 8); r("#c5e88a", 6, 7, 2, 2); r("#6b4a2a", 7, 3, 2, 3); r("#f6b73c", 8, 1, 2, 2); r("#9bd35a", 1, 2, 3, 2); r("#9bd35a", 12, 3, 3, 2);
+    },
+    pappaufsteller(r) { // Pappfigur mit Standfuß
+      r("#8a6a3a", 5, 1, 6, 12); r("#d9b57a", 6, 2, 4, 10); r("#f0c8a0", 6, 2, 4, 3); r("#333845", 6, 6, 4, 1); r("#8a6a3a", 3, 13, 10, 2);
+    },
+    aktenordner(r) { // aufrechter Ordner mit Rücken und Schild
+      r("#1e3550", 3, 1, 10, 14); r("#4a78a8", 4, 2, 8, 12); r("#f4f1e4", 5, 4, 6, 4); r("#14161c", 6, 5, 4, 1); r("#c9ced8", 7, 10, 2, 2);
+    },
+    tischtennis(r) { // Automat mit Rohr und Ball
+      r("#333845", 2, 7, 8, 7); r("#e8643c", 3, 8, 6, 5); r("#8a8f9c", 9, 5, 5, 3); r("#f4f1e4", 13, 3, 3, 3); r("#14161c", 3, 14, 2, 1); r("#14161c", 8, 14, 2, 1);
+    },
+    bueroklammerSchwarm(r) { // Glas mit Büroklammern
+      r("#c9ced8", 3, 3, 10, 12); r("#2b3040", 4, 4, 8, 10); r("#b8c4d8", 5, 8, 3, 1); r("#b8c4d8", 8, 10, 3, 1); r("#b8c4d8", 6, 12, 3, 1); r("#8a8f9c", 4, 1, 8, 2); r("#b8c4d8", 9, 6, 2, 1);
     },
     taschenrechner(r) { // Gerät mit Anzeige und Tasten
       r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
@@ -2031,6 +2197,22 @@ const Zeichnen = {
       ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Schutzpunkte (Federmäppchen, #65) getrennt von den Herzen: blaue Schilde hinter der Herzreihe
+    for (let k = 0; k < (s.schutz || 0); k++) {
+      const x = 8 + s.herzenMax * (16 * this.SKALIERUNG + 4) + 12 + k * 30, y = 8 + 4;
+      ctx.fillStyle = "#4a86d8";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 24, y);
+      ctx.lineTo(x + 24, y + 14);
+      ctx.quadraticCurveTo(x + 24, y + 26, x + 12, y + 30);
+      ctx.quadraticCurveTo(x, y + 26, x, y + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   },
 
   // Stufe und Erfahrungsbalken unter den Herzen: der Balken füllt sich bis zur Schwelle der nächsten Stufe.
@@ -2062,7 +2244,7 @@ const Zeichnen = {
     const d = s && Kern.AKTIVE[s.aktiv];
     if (!d) return;
     const x = 8, y = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 26 + 8, gr = 44; // unter dem Ortsfeld (ebenenAnzeige)
-    const voll = (s.ladung || 0) >= d.ladung;
+    const voll = (s.ladung || 0) >= (d.schwarm ? d.schwarm.mindest : d.ladung); // Büroklammer-Schwarm (#68): ab mindest Stück im Glas
     const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.55)";
@@ -2148,10 +2330,10 @@ const Zeichnen = {
       ctx.restore();
     }
     for (const e of zustand.gegner) { // Schätze (#43): markiert (gelbgrüner Ring, Textmarker) oder festgeklebt (rosa Ring, Kaugummi)
-      if (!(e.markiert > 0) && !(e.klebt > 0) && !(e.haftet > 0)) continue;
+      if (!(e.markiert > 0) && !(e.klebt > 0) && !(e.haftet > 0) && !(e.team > 0)) continue;
       const p = this.bildschirm(e.x, e.y);
       ctx.save();
-      ctx.strokeStyle = e.markiert > 0 ? "rgba(200, 240, 40, 0.95)" : "rgba(240, 138, 192, 0.95)";
+      ctx.strokeStyle = e.team > 0 ? "rgba(90, 164, 224, 0.95)" : e.markiert > 0 ? "rgba(200, 240, 40, 0.95)" : "rgba(240, 138, 192, 0.95)"; // Verbündeter (Klassensprecher, #69): blauer Ring
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, 0.45 * this.KACHEL_B, 0.45 * this.KACHEL_H, 0, 0, Math.PI * 2);

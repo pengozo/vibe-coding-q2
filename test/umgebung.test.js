@@ -146,7 +146,29 @@ test("Wenn ein neuer Eintrag im Datensatz steht, dann erscheint er automatisch i
 
 test("Wenn die Einzeldatei Bilder der Umgebung braucht, dann liefert umgebungPfade eigene und KI-Pfade; ohne Image-Attrappe wird nichts geladen", () => {
   const p = Bilder.umgebungPfade();
-  assert.equal(p.length, 2 * Bilder.umgebungEintraege(Bilder.UMGEBUNG).length);
+  assert.equal(p.length, 2 * Bilder.umgebungEintraege(Bilder.UMGEBUNG).length + 6); // + 6 verschiedene KI-Ersatzkacheln (#72)
   assert.ok(p.includes("grafik/wanddeko/tafel.png") && p.includes("grafik/ki-platzhalter/randdeko/blumentopf.png"));
   assert.equal(Bilder.holenUmgebung("randdeko/blumentopf"), null);
+});
+
+test("Wenn eine Variante einen KI-Ersatz hat, dann liegt die Kachel in ki-platzhalter, steht in der Pfadliste und wird nur dann als Ersatz erkannt, wenn sie geladen wurde (#72)", () => {
+  const fs = require("node:fs");
+  const mitErsatz = [];
+  Object.values(Bilder.UMGEBUNG).forEach((u) => ["boden", "wand"].forEach((a) => u[a].forEach((e) => { if (e.ersatz) mitErsatz.push(e); })));
+  assert.equal(mitErsatz.length, 7);
+  const alle = Bilder.umgebungEintraege(Bilder.UMGEBUNG);
+  const pfade = Bilder.umgebungPfade();
+  mitErsatz.forEach((e) => {
+    assert.ok(fs.existsSync(__dirname + "/../grafik/ki-platzhalter/" + e.ersatz + ".png"), e.ersatz);
+    assert.ok(pfade.includes("grafik/ki-platzhalter/" + e.ersatz + ".png"));
+    assert.ok(alle.find((x) => x.pfad === e.pfad + ".png").ersatz === e.ersatz + ".png");
+    assert.equal(Bilder.istErsatz(e.pfad, e.ersatz), false); // nichts geladen (kein Image in Node)
+  });
+});
+
+test("Wenn eine KI-Ersatzkachel da ist, dann steht der Eintrag mit „KI-Bild, gern selbst zeichnen“ in der Liste, nicht als fehlend (#72)", () => {
+  const e = [{ name: "Boden Sport 2", pfad: "kacheln/boden-sport-1.png", w: 32, h: 32 }, { name: "Boden Sport 1", pfad: "kacheln/boden-sport-0.png", w: 32, h: 32 }];
+  const f = Meldung.abwechslung(e, { "kacheln/boden-sport-1.png": "ki", "kacheln/boden-sport-0.png": true });
+  assert.equal(f.length, 1);
+  assert.match(Meldung.abwechslungZeilen(f)[0], /^Boden Sport 2 → grafik\/kacheln\/boden-sport-1\.png \(32×32\) – KI-Bild, gern selbst zeichnen$/);
 });

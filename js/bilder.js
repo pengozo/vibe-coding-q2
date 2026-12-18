@@ -162,12 +162,20 @@ const Bilder = (function () {
   // Je Thema: boden (grafik/kacheln/boden-<thema>-0..3: 0 und 1 häufig, 2 Fleck und 3 Riss selten, zusammen 1 von 15 Kacheln),
   // wand (kacheln/wand-<thema>-0..2: 2 selten, 1 von 15), wanddeko (wanddeko/<name>.png), randdeko (randdeko/<name>.png).
   // gewicht = Anteil an der Ziehung; Einträge: { name, pfad (ohne .png, relativ zu grafik/), gewicht, w, h }.
+  // KI-Ersatz (#72): Varianten, für die es noch kein eigenes Bild gibt, nehmen ersatzweise eine schon vorhandene KI-Kachel (Pfad in grafik/ki-platzhalter/, ohne .png),
+  // getönt in der Themenfarbe (Schule 2: rosa, rost, violett). Die kräftigen Kacheln (Platine, Labor) sind nur als seltene Variante (-2) eingesetzt: als häufige wirkten sie wie ein Schachbrett.
+  const KI_ERSATZ = {
+    "kacheln/boden-sport-1": "kacheln/boden-sport", "kacheln/boden-kunst-1": "kacheln/boden-kunst", "kacheln/boden-informatik-2": "kacheln/boden-informatik",
+    "kacheln/boden-naturwissenschaften-2": "kacheln/labor", "kacheln/boden-mathe-1": "kacheln/fliesen",
+    "kacheln/wand-sport-1": "kacheln/mauer", "kacheln/wand-informatik-1": "kacheln/mauer",
+  };
+  const mitErsatz = (e) => (KI_ERSATZ[e.pfad] ? { ...e, ersatz: KI_ERSATZ[e.pfad] } : e);
   const UMGEBUNG = {};
   Object.keys(DEKO_JE_THEMA).forEach((t) => {
     const n = THEMA_NAMEN[t];
     UMGEBUNG[t] = {
-      boden: [["", 14], ["", 14], [" (Fleck)", 1], [" (Riss)", 1]].map((v, k) => ({ name: "Boden " + n + " " + (k + 1) + v[0], pfad: "kacheln/boden-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })),
-      wand: [["", 9], ["", 5], [" (Fleck)", 1]].map((v, k) => ({ name: "Wand " + n + " " + (k + 1) + v[0], pfad: "kacheln/wand-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })),
+      boden: [["", 14], ["", 14], [" (Fleck)", 1], [" (Riss)", 1]].map((v, k) => ({ name: "Boden " + n + " " + (k + 1) + v[0], pfad: "kacheln/boden-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })).map(mitErsatz),
+      wand: [["", 9], ["", 5], [" (Fleck)", 1]].map((v, k) => ({ name: "Wand " + n + " " + (k + 1) + v[0], pfad: "kacheln/wand-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })).map(mitErsatz),
       wanddeko: DEKO_JE_THEMA[t].wand.map((k) => ({ name: WANDDEKO[k].name, pfad: "wanddeko/" + k, gewicht: 1, w: WANDDEKO[k].w, h: 32 })),
       randdeko: DEKO_JE_THEMA[t].rand.map((k) => ({ name: RANDDEKO[k].name, pfad: "randdeko/" + k, gewicht: 1, w: 32, h: 32 })),
     };
@@ -176,7 +184,7 @@ const Bilder = (function () {
   function umgebungEintraege(umgebung) {
     const aus = [], da = {};
     ["randdeko", "wanddeko", "boden", "wand"].forEach((art) => Object.keys(umgebung || {}).forEach((t) => (umgebung[t][art] || []).forEach((e) => {
-      if (!da[e.pfad]) { da[e.pfad] = true; aus.push({ name: e.name, pfad: e.pfad + ".png", w: e.w, h: e.h, art }); }
+      if (!da[e.pfad]) { da[e.pfad] = true; aus.push({ name: e.name, pfad: e.pfad + ".png", w: e.w, h: e.h, art, ersatz: e.ersatz ? e.ersatz + ".png" : undefined }); }
     })));
     return aus;
   }
@@ -275,13 +283,14 @@ const Bilder = (function () {
   const ORDNER_PLATZHALTER = "grafik/ki-platzhalter/"; // KI-Platzhalter
 
   const geladen = {}; // Name -> fertig geladenes Bild
+  const gewaehlt = {}; // Name -> Pfad, der tatsächlich geladen wurde (#72)
   const quelle = {}; // Name -> "eigen" | "ki" | "fehlt", erst gesetzt, wenn entschieden (nur zum Lesen für den Meldekasten, #54)
 
   // Erst das eigene Bild versuchen, dann den Platzhalter, sonst bleibt es leer.
   function lade(name, versuche) {
     if (versuche.length === 0) { quelle[name] = "fehlt"; return; }
     const bild = new Image();
-    bild.onload = function () { geladen[name] = bild; quelle[name] = versuche[0].indexOf(ORDNER_PLATZHALTER) === 0 ? "ki" : "eigen"; };
+    bild.onload = function () { geladen[name] = bild; gewaehlt[name] = versuche[0]; quelle[name] = versuche[0].indexOf(ORDNER_PLATZHALTER) === 0 ? "ki" : "eigen"; };
     bild.onerror = function () { lade(name, versuche.slice(1)); };
     bild.src = (typeof window !== "undefined" && window.EINGEBETTET && window.EINGEBETTET[versuche[0]]) || versuche[0]; // Einzeldatei: Bild als data:-Adresse
   }
@@ -291,16 +300,25 @@ const Bilder = (function () {
 
   // Bilder der Umgebung (#71) erst laden, wenn Zeichnen sie braucht, und jeden Pfad nur einmal anfragen (auch wenn er fehlt).
   // Einzeldatei (window.EINGEBETTET): was dort nicht eingebettet ist, gibt es nicht und wird nicht angefragt.
-  function holenUmgebung(pfad) {
+  // ersatz (#72, optional): KI-Kachel unter grafik/ki-platzhalter/, wenn weder eigenes Bild noch Platzhalter zum Pfad da sind.
+  function holenUmgebung(pfad, ersatz) {
     const name = "umg:" + pfad;
     if (quelle[name] === undefined && !(name in geladen)) {
       quelle[name] = null; // angefragt, noch offen
       const eingebettet = typeof window !== "undefined" && window.EINGEBETTET;
       if (typeof Image === "undefined") quelle[name] = "fehlt";
-      else if (eingebettet && !eingebettet[ORDNER_EIGEN + pfad + ".png"] && !eingebettet[ORDNER_PLATZHALTER + pfad + ".png"]) quelle[name] = "fehlt";
-      else lade(name, [ORDNER_EIGEN + pfad + ".png", ORDNER_PLATZHALTER + pfad + ".png"]);
+      else {
+        const versuche = [ORDNER_EIGEN + pfad + ".png", ORDNER_PLATZHALTER + pfad + ".png"];
+        if (ersatz) versuche.push(ORDNER_PLATZHALTER + ersatz + ".png");
+        const da = eingebettet ? versuche.filter((v) => eingebettet[v]) : versuche;
+        if (da.length) lade(name, da); else quelle[name] = "fehlt";
+      }
     }
     return geladen[name] || null;
+  }
+  // Ist das geladene Bild zu pfad die KI-Ersatzkachel (#72)? Dann tönt Zeichnen es in der Themenfarbe.
+  function istErsatz(pfad, ersatz) {
+    return !!ersatz && !!geladen["umg:" + pfad] && gewaehlt["umg:" + pfad] === ORDNER_PLATZHALTER + ersatz + ".png";
   }
 
   return {
@@ -309,9 +327,12 @@ const Bilder = (function () {
     // Für den Meldekasten (#54): je Bild Name, Pfad unter grafik/ und Herkunft ("eigen", "ki", "fehlt" oder null = noch offen).
     uebersicht() { return Object.keys(TABELLE).map((name) => ({ name, pfad: TABELLE[name], quelle: quelle[name] || null })); },
     richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
-    UMGEBUNG, umgebungEintraege, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung,
+    UMGEBUNG, umgebungEintraege, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung, istErsatz,
     // Pfade aller Umgebungsbilder (eigen und Platzhalter) für die Einzeldatei: dort werden nur die eingebettet, die es gibt.
-    umgebungPfade() { return umgebungEintraege(UMGEBUNG).reduce((a, e) => a.concat([ORDNER_EIGEN + e.pfad, ORDNER_PLATZHALTER + e.pfad]), []); },
+    umgebungPfade() {
+      const a = umgebungEintraege(UMGEBUNG).reduce((l, e) => l.concat([ORDNER_EIGEN + e.pfad, ORDNER_PLATZHALTER + e.pfad], e.ersatz ? [ORDNER_PLATZHALTER + e.ersatz] : []), []);
+      return a.filter((x, k) => a.indexOf(x) === k); // ohne Doppelte (zwei Wände teilen sich eine Ersatzkachel)
+    },
   };
 })();
 if (typeof module !== "undefined") module.exports = Bilder;

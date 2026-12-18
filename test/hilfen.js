@@ -54,7 +54,7 @@ const GEGENSTANDRAUM = [
   "#........#",
   "##########",
 ];
-const ALLE_TYPEN = ["apfel", "herz", "turnschuh", "stift", "lineal", "gluecksfeder", "schulplan", "sparschwein"]; // #66: die drei neuen Fundstücke fallen wie die anderen (Klassenkasse und Kioskgutschein nur im Kiosk)
+const ALLE_TYPEN = ["apfel", "herz", "turnschuh", "stift", "lineal", "gluecksfeder", "schulplan", "sparschwein", "banknachbar", "klassenmaskottchen", "sternchenheft", "metronom", "siegerpose", "fleisskaertchen", "federmaeppchen", "nachsitzenZettel"]; // #63: zwei Begleiter-Fundstücke; #64: vier Serien-Gegenstände; #65: Federmäppchen, Nachsitzen-Zettel (das Notfall-Pausenbrot nur im Kiosk); #66: die drei neuen Fundstücke fallen wie die anderen (Klassenkasse und Kioskgutschein nur im Kiosk)
 // Ein Zustand mit genau einem gewünschten Gegenstand an (x, y); Rest wie neues Spiel
 function mitGegenstand(typ, x, y, aenderung) {
   const z = Kern.neuesSpiel(1, { raum: GEGENSTANDRAUM, phase: "spiel" });
