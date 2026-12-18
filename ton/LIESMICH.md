@@ -12,6 +12,8 @@ Die Töne liegen als kurze `mp3`-Dateien in diesem Ordner. Das Spiel spielt sie 
 | `treffer_figur.mp3` | Die Figur verliert ein Herz | 250 ms |
 | `aufstieg.mp3` | Die Figur steigt eine Stufe auf | 600 ms |
 | `gegenstand.mp3` | Die Figur hebt einen Gegenstand auf | 120 ms |
+| `muenze.mp3` | Die Figur hebt eine Münze auf (Datei fehlt noch, bleibt still) | 60 ms |
+| `kauf.mp3` | Die Figur kauft im Schulkiosk (Datei fehlt noch, bleibt still) | 300 ms |
 | `tuer.mp3` | Die Türen gehen auf (alle Gegner besiegt) | 600 ms |
 | `glocke.mp3` | Ein Endgegner wechselt in eine neue Phase | 800 ms |
 | `ballmaschine.mp3` | Die Ballmaschine (Endgegner Schule 2) schießt Bälle | 450 ms |

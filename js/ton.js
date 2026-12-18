@@ -6,7 +6,7 @@ const Ton = (function () {
   const ORDNER = "ton/";
   // Tonname → kürzester Abstand zwischen zwei Abspielungen in ms (Drosselung gegen Klangbrei in der Bullet-Hell)
   const ABSTAND = { wurf: 110, schlag: 110, treffer_gegner: 220, gegner_besiegt: 120, treffer_figur: 250, aufstieg: 600,
-    gegenstand: 120, tuer: 600, glocke: 800, ballmaschine: 450 };
+    gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
   const BOSSE = ["schulglocke", "ballmaschine"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
@@ -27,6 +27,8 @@ const Ton = (function () {
       if (s.schlag && (!v.schlag || s.schlag.ticksRest > v.schlag.ticksRest)) da.add("schlag");
       if (s.herzen < v.herzen) da.add("treffer_figur");
       if (s.stufe > v.stufe) da.add("aufstieg");
+      if ((s.muenzen || 0) > (v.muenzen || 0)) da.add("muenze"); // #45: Münze aufgehoben
+      if ((s.muenzen || 0) < (v.muenzen || 0)) da.add("kauf"); // #45: im Kiosk gekauft
     }
     const gleicherRaum = vorher.stockwerk && nachher.stockwerk && vorher.stockwerk.aktuell === nachher.stockwerk.aktuell
       && vorher.ebene === nachher.ebene && vorher.schule === nachher.schule;
@@ -38,7 +40,7 @@ const Ton = (function () {
         else if (jetzt.leben < g.leben) da.add("treffer_gegner");
         if (jetzt && BOSSE.includes(g.typ) && g.phase !== undefined && jetzt.phase !== undefined && jetzt.phase !== g.phase) da.add("glocke");
       }
-      if (vorher.gegenstaende.some((d) => !nachher.gegenstaende.some((e) => e.id === d.id))) da.add("gegenstand");
+      if (vorher.gegenstaende.some((d) => d.typ !== "muenze" && !nachher.gegenstaende.some((e) => e.id === d.id))) da.add("gegenstand");
       if (vorher.raum.tuerenZu && !nachher.raum.tuerenZu) da.add("tuer");
       const baelle = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && BALL_MUSTER.includes(b.muster));
       if (baelle(nachher) > baelle(vorher)) da.add("ballmaschine");

@@ -367,6 +367,23 @@ const Kern = (function () {
   const KLEBT_DAUER = 120; // Ticks, die ein getroffener Gegner mit dem Kaugummi langsam ist (er bewegt sich nur jeden zweiten Tick)
   const SCHATZ_SALZ = 0x2c9277b5;
 
+  // Münzen und Schulkiosk (#45): Besiegte Gegner lassen Münzen fallen (Gegenstand "muenze" mit Feld wert) statt Gegenstände; gekauft wird im Schulkiosk
+  // (je Stockwerk ein Raum, Kachel 'W' = Warenplatz). muenzen: Chance und Wert je Art des besiegten Gegners (klein = abgespaltenes Heft, elite = verstärkt,
+  // endgegner). herzChance: sehr selten fällt statt der Münze ein Apfel (Heilung kommt hauptsächlich aus dem Kiosk). sortiment: Ware -> preis (Münzen in Schule 1),
+  // gewicht (Auswahl für die freien Plätze), schule (ab welcher Schule, 0 = Schule 1); der Apfel liegt immer da, dazu das Pausenbrot (sobald freigeschaltet) oder ein zweiter Apfel.
+  // preisFaktor: Preise je Schule (gerundet). blinkDauer: Ticks, die der Preis rot blinkt, wenn das Geld nicht reicht. Gewürfelt wird aus Abwandlungen des Stands.
+  const KIOSK_SALZ = 0x1f3d5b79;
+  const KIOSK = {
+    muenzen: { normal: { chance: 0.65, wert: 1 }, klein: { chance: 0.3, wert: 1 }, elite: { chance: 0.9, wert: 2 }, endgegner: { chance: 1, wert: 10 } },
+    herzChance: 0.02,
+    sortiment: {
+      apfel: { preis: 2, gewicht: 0 }, pausenbrot: { preis: 4, gewicht: 0 }, herz: { preis: 8, gewicht: 3 }, turnschuh: { preis: 6, gewicht: 2 },
+      stift: { preis: 7, gewicht: 2 }, lineal: { preis: 6, gewicht: 2 }, radiergummi: { preis: 8, gewicht: 2 }, schulranzen: { preis: 10, gewicht: 2, schule: 1 },
+    },
+    preisFaktor: [1, 1.5],
+    blinkDauer: 30,
+  };
+
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
@@ -666,6 +683,52 @@ const Kern = (function () {
     setzeTreppe(zeilen, freieKacheln(zeilen), "P");
   }
 
+  // Welcher Raum wird der Schulkiosk (#45)? Nie Start, Treppen-/Ausgangsraum und Schatzraum; gewählt aus dem Stand (ohne ihn zu verbrauchen); -1, wenn keiner übrig ist.
+  function kioskraumNr(stand, anzahl, treppe, schatzNr) {
+    const kandidaten = Array.from({ length: anzahl }, (_, n) => n).filter((n) => n !== 0 && n !== treppe && n !== schatzNr);
+    return kandidaten.length === 0 ? -1 : kandidaten[Math.floor(zufallszahl((stand ^ (KIOSK_SALZ + 1)) | 0).wert * kandidaten.length)];
+  }
+
+  // Ein Raum wird zum Schulkiosk: keine Gegner, keine Gegenstände, keine Tische; `anzahl` Warenplätze 'W' (3 oder 4) in einer Reihe in der Raummitte, je zwei Kacheln auseinander.
+  function machKiosk(zeilen, anzahl) {
+    for (const zeile of zeilen) for (let i = 0; i < zeile.length; i++) if ("vkwaefuMgo".includes(zeile[i])) zeile[i] = ".";
+    const j = Math.floor(zeilen.length / 2);
+    for (let k = 0; k < anzahl; k++) zeilen[j][Math.floor(zeilen[j].length / 2) + 2 * k - (anzahl - 1)] = "W";
+  }
+
+  // Die Waren des Kiosks (#45): [{ typ, preis }], `anzahl` Stück (so viele Warenplätze hat der Raum). Erst Apfel, dann Pausenbrot (wenn freigeschaltet), der Rest nach
+  // Gewicht aus dem Sortiment dieser Schule, ohne Wiederholung und nur, was die erste lebende Figur noch bis zur maxStufe aufheben könnte.
+  function kioskWaren(stand, spieler, frei, schule, anzahl) {
+    const s = (spieler || []).find(lebt);
+    const faktor = KIOSK.preisFaktor[Math.min(schule || 0, KIOSK.preisFaktor.length - 1)];
+    const ware = (t) => ({ typ: t, preis: Math.round(KIOSK.sortiment[t].preis * faktor) });
+    const gewichte = {};
+    for (const t of Object.keys(KIOSK.sortiment)) {
+      const d = KIOSK.sortiment[t];
+      if (d.gewicht > 0 && (d.schule || 0) <= (schule || 0) && offen(GEGENSTAENDE, t, frei) && (!s || GEGENSTAENDE[t].maxStufe === null || (s.gesammelt[t] || 0) < GEGENSTAENDE[t].maxStufe)) gewichte[t] = d.gewicht;
+    }
+    const waren = [ware("apfel")];
+    waren.push(ware(offen(GEGENSTAENDE, "pausenbrot", frei) ? "pausenbrot" : "apfel"));
+    let z = zufallszahl((stand ^ KIOSK_SALZ) | 0);
+    while (waren.length < anzahl && Object.keys(gewichte).length > 0) {
+      const t = ziehGewichtet(() => z.wert, gewichte);
+      z = zufallszahl(z.stand);
+      delete gewichte[t];
+      waren.push(ware(t));
+    }
+    return waren;
+  }
+
+  // Was lässt der besiegte Gegner `g` fallen (#45)? { typ, wert? } oder null. `wurf` ist der Zufallswurf dieses Gegners. Seltene Fundstücke (#40) und aktive Gegenstände (#42)
+  // fallen wie früher (je Gegner 15 % mal ihre Chance), sehr selten ein Apfel, sonst mit der Chance der Gegnerart eine Münze.
+  function fallenArt(g, wurf, stand, spieler) {
+    const sonder = seltenerTyp(stand, spieler, SELTEN_CHANCE_DROP * DROP_CHANCE) || aktiverTyp(stand, spieler, AKTIV_CHANCE_DROP * DROP_CHANCE);
+    if (sonder) return { typ: sonder };
+    if (zufallszahl((stand ^ (KIOSK_SALZ + 2)) | 0).wert < KIOSK.herzChance) return { typ: "apfel" };
+    const art = GEGNERTYPEN[g.typ].endgegner ? "endgegner" : g.elite ? "elite" : g.klein ? "klein" : "normal";
+    return wurf < KIOSK.muenzen[art].chance ? { typ: "muenze", wert: KIOSK.muenzen[art].wert } : null;
+  }
+
   // Schritt 4b im Tick (#43, Textmarker): Markierte Gegner zählen herunter; alle MARKIERT_TAKT Ticks verliert jeder Gegner (nicht der Endgegner) in der Nähe
   // eines markierten (nicht er selbst) ein Leben. Liefert die neue Gegnerliste.
   function markierSchritt(gegner) {
@@ -696,8 +759,10 @@ const Kern = (function () {
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
   function gegenstaendeImRaum(kacheln, stand, spieler, frei, schule = 0) {
     const gegenstaende = [];
+    const warenplaetze = kacheln.join("").split("W").length - 1; let ware = 0; // #45: Waren im Schulkiosk
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
+        if (kacheln[j][i] === "W") { const w = kioskWaren(stand, spieler, frei, schule, warenplaetze)[ware++]; if (w) gegenstaende.push({ id: gegenstaende.length, typ: w.typ, x: i + 0.5, y: j + 0.5, preis: w.preis }); continue; }
         if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
         if (kacheln[j][i] !== "g") continue;
         const z = zufallsTyp(stand, spieler, frei);
@@ -1038,7 +1103,7 @@ const Kern = (function () {
     return { spieler: neueSpieler, gegner };
   }
 
-  // Schritt 7b im Tick: Jeder besiegte Gegner lässt mit DROP_CHANCE einen zufälligen Gegenstand fallen.
+  // Schritt 7b im Tick: Jeder besiegte Gegner lässt vielleicht etwas fallen (#45: meist eine Münze, siehe fallenArt und KIOSK).
   // Je besiegtem Gegner wird einmal gewürfelt (gleiche Anzahl Ziehungen -> gleicher Verlauf).
   // Liefert { gegenstaende, naechsteGegenstandId, zufall }.
   function drops(raum, besiegte, zustand) {
@@ -1048,10 +1113,8 @@ const Kern = (function () {
     for (const g of besiegte) {
       const wurf = zufallszahl(stand);
       stand = wurf.stand;
-      if (wurf.wert >= DROP_CHANCE || istFest(raum, Math.floor(g.x), Math.floor(g.y))) continue;
-      const art = zufallsTyp(stand, zustand.spieler, zustand.freigeschaltet);
-      stand = art.stand;
-      gegenstaende = gegenstaende.concat([{ id: id++, typ: seltenerTyp(stand, zustand.spieler, SELTEN_CHANCE_DROP) || aktiverTyp(stand, zustand.spieler, AKTIV_CHANCE_DROP) || art.typ, x: g.x, y: g.y }]); // #42: selten aktiv
+      const art = istFest(raum, Math.floor(g.x), Math.floor(g.y)) ? null : fallenArt(g, wurf.wert, stand, zustand.spieler);
+      if (art) gegenstaende = gegenstaende.concat([{ id: id++, ...art, x: g.x, y: g.y }]);
     }
     return { gegenstaende, naechsteGegenstandId: id, zufall: stand };
   }
@@ -1085,7 +1148,7 @@ const Kern = (function () {
       let abstand = Infinity;
       for (const s of spieler) {
         const d = laengeXY(s.x - g.x, s.y - g.y);
-        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && GEGENSTAENDE[g.typ] && wirktBei(g.typ, s) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
+        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && g.preis === undefined && (g.typ === "muenze" || (GEGENSTAENDE[g.typ] && wirktBei(g.typ, s))) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
       }
       if (!beste || abstand === 0) return g;
       const schritt = Math.min(MAGNET_TEMPO, abstand);
@@ -1098,12 +1161,17 @@ const Kern = (function () {
   // Aktive Gegenstände (#42): wer einen aufhebt, legt den getragenen an dessen Platz ab (mit seiner Ladung, Feld "abgelegt" = Nummer der Figur, die ihn
   // erst wieder aufheben kann, wenn sie einmal von ihm weg war). Den eigenen Typ nochmal aufzuheben tut nichts. `naechsteId`: nächste freie Gegenstand-id.
   function aufheben(spieler, gegenstaende, meldung, naechsteId = 0) {
-    let uebrig = gegenstaende;
+    let uebrig = gegenstaende.some((g) => g.blinkt > 0) ? gegenstaende.map((g) => (g.blinkt > 0 ? { ...g, blinkt: g.blinkt - 1 } : g)) : gegenstaende; // #45: roter Preis blinkt ab
     const ausgeloest = []; // aufgehobene seltene Fundstücke (#40), ihre Wirkung folgt in seltenWirkung
     spieler = spieler.map((s, nr) => {
       if (!lebt(s)) return s;
       for (const gegenstand of uebrig.slice()) {
         if (!beruehrt(s, { x: gegenstand.x, y: gegenstand.y, radius: GEGENSTAND_RADIUS })) continue;
+        if (gegenstand.typ === "muenze") { // #45: Münze wird Münzstand der Figur, die sie berührt
+          uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
+          s = { ...s, muenzen: (s.muenzen || 0) + gegenstand.wert };
+          continue;
+        }
         if (AKTIVE[gegenstand.typ]) {
           if (gegenstand.abgelegt === nr || s.aktiv === gegenstand.typ) continue;
           uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
@@ -1127,6 +1195,10 @@ const Kern = (function () {
           continue;
         }
         if (!wirktBei(gegenstand.typ, s)) continue;
+        if (gegenstand.preis !== undefined) { // #45: Ware im Kiosk: nur mit genug Münzen, sonst blinkt der Preis rot
+          if ((s.muenzen || 0) < gegenstand.preis) { uebrig = uebrig.map((g) => (g.id === gegenstand.id ? { ...g, blinkt: KIOSK.blinkDauer } : g)); continue; }
+          s = { ...s, muenzen: (s.muenzen || 0) - gegenstand.preis };
+        }
         s = wende(gegenstand.typ, s);
         uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
         const d = GEGENSTAENDE[gegenstand.typ];
@@ -2469,6 +2541,7 @@ const Kern = (function () {
     }
     const treppe = [...abstand.keys()].reduce((beste, k) => (abstand.get(k) > abstand.get(beste) ? k : beste), 0);
     const schatzNr = schatzraumNr(stand, orte.length, treppe); // #43
+    const kioskNr = kioskraumNr(stand, orte.length, treppe, schatzNr); // #45
     const definition = orte.map((ort, n) => {
       // Seiten dieses Raums, an denen ein verbundener Nachbar liegt: dort kommt eine Tür hin
       const seiten = Object.keys(SEITEN).filter((s) => {
@@ -2496,7 +2569,8 @@ const Kern = (function () {
       for (let k = 0; k < gegenstaende; k++) setzeZufaellig(z, zeilen, frei, "g");
       if (n === treppe && ebene > 0) setzeTreppe(zeilen, frei); // im Erdgeschoss gibt es keine Treppe
       if (n === schatzNr) machSchatzraum(zeilen); // #43: leer, mit Podest
-      const typ = n === schatzNr ? "schatz" : n === 0 ? "start" : n === treppe ? (ebene > 0 ? "treppe" : "ausgang") : gegenstaende > 0 ? "gegenstand" : "normal";
+      if (n === kioskNr) machKiosk(zeilen, 3 + Math.floor(zufallszahl((stand ^ (KIOSK_SALZ + 3)) | 0).wert * 2)); // #45: leer, mit 3 oder 4 Warenplätzen
+      const typ = n === kioskNr ? "kiosk" : n === schatzNr ? "schatz" : n === 0 ? "start" : n === treppe ? (ebene > 0 ? "treppe" : "ausgang") : gegenstaende > 0 ? "gegenstand" : "normal";
       return { gitter: ort, kacheln: zeilen.map((zeile) => zeile.join("")), typ };
     });
     return { definition, stand: z.stand };
@@ -2607,6 +2681,8 @@ const Kern = (function () {
     STREIFEN, // Datensatz des Umherstreifens (#46)
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
+    KIOSK, // Münzen und Schulkiosk (#45): Chancen, Werte, Sortiment, Preise; fürs Zeichnen und Testen
+    kioskWaren, // kioskWaren(stand, spieler, frei, schule, anzahl) -> [{ typ, preis }] (fürs Testen)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
     SELTENE, // seltene Fundstücke (#40): Name, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen

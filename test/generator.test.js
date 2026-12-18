@@ -157,7 +157,7 @@ test("Wenn ein Raum weiter vom Start liegt, dann stehen dort im Schnitt mehr Geg
     const z = zufallsEtage(seed);
     const weg = entfernungen(z);
     z.stockwerk.raeume.forEach((r, nr) => {
-      if (nr === z.stockwerk.aktuell || r.typ === "schatz") return; // #43: der Schatzraum hat keine Gegner
+      if (nr === z.stockwerk.aktuell || r.typ === "schatz" || r.typ === "kiosk") return; // #43, #45: Schatzraum und Kiosk haben keine Gegner
       assert.ok(anzahl(r) >= 1 && anzahl(r) <= 5, `Seed ${seed}: ${anzahl(r)} Gegner`);
       for (const c of r.kacheln.join("")) if ("vkwa".includes(c)) typen.add(c);
       const stufe = Math.min(3, weg.get(nr));

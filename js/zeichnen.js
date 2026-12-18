@@ -78,6 +78,7 @@ const Zeichnen = {
         this.boden(ctx, i, j);
         if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j, zustand); // Treppe liegt wie Boden unter den Figuren
         if (raum.kacheln[j][i] === "P") this.podest(ctx, i, j); // Podest im Schatzraum (#43)
+        if (raum.kacheln[j][i] === "W") this.regal(ctx, i, j); // Warenplatz im Schulkiosk (#45)
       }
     }
 
@@ -126,6 +127,7 @@ const Zeichnen = {
     this.endgegnerBalken(ctx, zustand);
     const meine = this.meineFigur(huelle);
     this.herzen(ctx, spieler[meine] || spieler[0]);
+    this.muenzenAnzeige(ctx, zustand); // Münzstand je Figur (#45)
     this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
     this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
     this.minikarte(ctx, zustand);
@@ -151,7 +153,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 7 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0);
+    const zeilenZahl = (w) => 8 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -163,6 +165,7 @@ const Zeichnen = {
         ["Wurf " + zahl(w.wurfSchaden) + plus(w.zuwachs.wurfSchaden) + " · " + zahl(w.wuerfeProSek) + "/s" + plus(w.zuwachs.wuerfeProSek)],
         ["Schlag " + zahl(w.schlagSchaden) + plus(w.zuwachs.schlagSchaden) + " · " + zahl(w.schlaegeProSek) + "/s" + plus(w.zuwachs.schlaegeProSek)],
         ["Tempo " + zahl(w.tempo) + plus(w.zuwachs.tempo)],
+        ["Münzen " + w.muenzen],
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung);
@@ -1229,6 +1232,8 @@ const Zeichnen = {
   // Gegenstand: Schatten am Boden, das Bild (16×16, Mitte = Position) schwebt leicht auf und ab.
   // Ohne Bild: Raute in der Farbe des Gegenstands.
   gegenstand(ctx, d) {
+    if (d.typ === "muenze") return this.muenze(ctx, d); // #45
+    this.preisschild(ctx, d); // Ware im Kiosk (#45)
     const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ] || Kern.SELTENE[d.typ] || Kern.SCHAETZE[d.typ];
     const p = this.bildschirm(d.x, d.y);
     this.schatzBeschriftung(ctx, d, p); // #43
@@ -1262,6 +1267,103 @@ const Zeichnen = {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  },
+
+  // Münze am Boden (#45): goldene Scheibe mit Schatten, schwebt leicht; ein höherer Wert ist größer (nur Darstellung).
+  muenze(ctx, d) {
+    const p = this.bildschirm(d.x, d.y);
+    const r = 7 + Math.min(d.wert || 1, 10) * 0.7;
+    const schweben = Math.round(Math.sin((Date.now() + d.id * 400) / 250) * 2);
+    const y = p.y - 10 + schweben;
+    ctx.save();
+    ctx.fillStyle = this.farben.schatten;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffd640";
+    ctx.strokeStyle = "#b8860b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#b8860b";
+    ctx.font = "bold " + Math.round(r * 1.2) + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("M", p.x, y + 1);
+    ctx.restore();
+  },
+
+  // Preisschild unter einer Ware im Kiosk (#45): Zahl mit Münzzeichen; reicht das Geld nicht, blinkt es rot (Zähler "blinkt" aus dem Kern).
+  preisschild(ctx, d) {
+    if (d.preis === undefined) return;
+    const p = this.bildschirm(d.x, d.y);
+    const rot = d.blinkt > 0 && Math.floor(d.blinkt / 4) % 2 === 0;
+    ctx.save();
+    ctx.font = "bold 22px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const text = String(d.preis);
+    const breite = ctx.measureText(text).width + 46;
+    ctx.fillStyle = rot ? "#d9302c" : "rgba(20, 22, 28, 0.88)";
+    ctx.fillRect(p.x - breite / 2, p.y + 14, breite, 28);
+    ctx.strokeStyle = rot ? "#ffffff" : "#ffd640";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x - breite / 2, p.y + 14, breite, 28); // Münzzeichen links, Preis rechts
+    ctx.fillStyle = "#ffd640";
+    ctx.beginPath();
+    ctx.arc(p.x - breite / 2 + 17, p.y + 28, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#b8860b";
+    ctx.stroke();
+    ctx.fillStyle = rot ? "#ffffff" : "#ffd640";
+    ctx.textAlign = "left";
+    ctx.fillText(text, p.x - breite / 2 + 32, p.y + 29);
+    ctx.restore();
+  },
+
+  // Warenplatz im Schulkiosk (#45): kleines Holzregal auf dem Boden; die Ware schwebt darüber (siehe `gegenstand`).
+  regal(ctx, i, j) {
+    const p = this.bildschirm(i + 0.5, j + 0.5);
+    ctx.save();
+    ctx.fillStyle = "#6b4a2b";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 4, 26, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#a67c52";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - 1, 26, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#e8d3a8";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  // Münzstand (#45) unten links, je Figur eine Zeile (im Koop in der Farbe der Figur); nur im Spiel sichtbar, wenn jemand Münzen hat oder im Kiosk steht.
+  muenzenAnzeige(ctx, zustand) {
+    const g = this.groesse(zustand.raum);
+    const farben = ["#ffd866", "#7fd4ff"];
+    ctx.save();
+    ctx.font = "bold 22px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    zustand.spieler.forEach((s, k) => {
+      const y = g.hoehe - 24 - (zustand.spieler.length - 1 - k) * 30;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(8, y - 13, 108, 26);
+      ctx.fillStyle = "#ffd640";
+      ctx.strokeStyle = "#b8860b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(24, y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = farben[k] || "#ffffff";
+      ctx.fillText(String(s.muenzen || 0), 40, y + 1);
+    });
+    ctx.restore();
   },
 
   // Podest im Schatzraum (#43): runder Steinsockel mit goldenem Rand auf dem Boden; der Gegenstand schwebt darüber (siehe `gegenstand`).
@@ -1457,6 +1559,13 @@ const Zeichnen = {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("\u2605", p.x + B / 2, p.y + H / 2 + 1);
+      }
+      if (r.typ === "kiosk") { // Schulkiosk "€" (#45), sobald er auf der Karte steht
+        ctx.fillStyle = nr === st.aktuell ? "#1a5c2a" : "#2e8b57";
+        ctx.font = "bold 20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("\u20AC", p.x + B / 2, p.y + H / 2 + 1);
       }
       if (r.besucht && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
         ctx.fillStyle = "#1a5c8a";

@@ -162,20 +162,20 @@ test("Wenn Pause ist und Kopierer, Kolben und Spitzer im Raum stehen, dann bleib
 });
 
 // -- 7. Zufall wird genau so weitergereicht, wie gezogen wird (Z3, Z5, Z6, Z7, O8) --
-test("Wenn ein Gegner mit Aufstieg besiegt wird, dann zieht der Tick einen Drop-Wurf, bei Drop einen Typ und drei Karten", () => {
+test("Wenn ein Gegner mit Aufstieg besiegt wird, dann zieht der Tick einen Drop-Wurf und drei Karten (Münzen brauchen keinen weiteren Wurf, #45)", () => {
   const drops = new Set();
   for (let seed = 1; seed <= 40; seed++) {
     const ende = besiegeHeft({ erfahrung: 2 }, { zufall: seed });
     assert.equal(ende.phase, "levelup");
     const drop = ende.gegenstaende.length; // der Drop liegt zu weit von der Figur, um gleich aufgehoben zu werden
     drops.add(drop);
-    assert.equal(ziehungen(seed, ende.zufall), 1 + drop + 3, `Seed ${seed}`);
+    assert.equal(ziehungen(seed, ende.zufall), 1 + 3, `Seed ${seed}`);
   }
   assert.deepEqual([...drops].sort(), [0, 1]);
   // ohne Aufstieg keine Kartenziehung
   for (let seed = 1; seed <= 40; seed++) {
     const ende = besiegeHeft({ erfahrung: 0 }, { zufall: seed });
-    assert.equal(ziehungen(seed, ende.zufall), 1 + ende.gegenstaende.length, `Seed ${seed}`);
+    assert.equal(ziehungen(seed, ende.zufall), 1, `Seed ${seed}`);
   }
 });
 
