@@ -1,5 +1,9 @@
 # Vibe Coding Q2 – Kursprojekt
 
+**Zu zweit spielen** · [Online-Version auf ChatGPT Sites](https://schulschluss-q2-koop.mitmeinemnamenabgespeichert.chatgpt.site/) · [Koop aus diesem Repo starten](online/README.md)
+
+Das Offline-Spiel startet wie bisher über `index.html`. Die veröffentlichte Online-Version wird unabhängig vom GitHub-Branch aktualisiert.
+
 Ein Informatik-LK baut gemeinsam eine Browser-App mit einer KI (Claude Code).
 Der Kurs entscheidet, was gebaut wird, die KI schreibt den Code.
 

@@ -120,22 +120,27 @@ const Bilder = (function () {
   const ORDNER_EIGEN = "grafik/";               // selbst gezeichnet: hat Vorrang
   const ORDNER_PLATZHALTER = "grafik/ki-platzhalter/"; // KI-Platzhalter
 
+  let version = 0;
   const geladen = {}; // Name -> fertig geladenes Bild
 
   // Erst das eigene Bild versuchen, dann den Platzhalter, sonst bleibt es leer.
   function lade(name, versuche) {
     if (versuche.length === 0) return;
     const bild = new Image();
-    bild.onload = function () { geladen[name] = bild; };
+    bild.onload = function () { geladen[name] = bild; version++; };
     bild.onerror = function () { lade(name, versuche.slice(1)); };
     bild.src = versuche[0];
   }
   if (typeof Image !== "undefined") for (const name in TABELLE) {
-    lade(name, [ORDNER_EIGEN + TABELLE[name], ORDNER_PLATZHALTER + TABELLE[name]]);
+    // Im Online-Paket werden die Bilder gemeinsam geladen, ohne einzelne Fehlanfragen.
+    const gepackt = globalThis.KoopGrafik?.[TABELLE[name]];
+    if (gepackt) lade(name, [gepackt]);
+    else lade(name, [ORDNER_EIGEN + TABELLE[name], ORDNER_PLATZHALTER + TABELLE[name]]);
   }
 
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
+    get version() { return version; },
     holen(name) { return geladen[name] || null; },
     richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName,
   };

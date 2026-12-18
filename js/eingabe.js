@@ -2,7 +2,7 @@
 const Eingabe = {
   // Beginnt auf Fenster und Leinwand zu lauschen; liefert eine Funktion, die pro Aufruf
   // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen, wahl } ]
-  starten(fenster, leinwand) {
+  starten(fenster, leinwand, ich = 0) {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
     let ziel = null; // Mauszeiger in Spielkoordinaten
@@ -133,7 +133,7 @@ const Eingabe = {
     return function eingaben(zustand) {
       // Wahlphase: ein Klick oder Tippen auf eine Karte wählt sie und wirft nicht. Entschieden wird mit dem Zustand,
       // für den diese Eingabe erzeugt wird (nicht mit dem vom vorigen Tick: der Klick kann die ersten Frames der Wahlphase treffen).
-      const karten = zustand && zustand.phase === "levelup" ? Zeichnen.eigeneAuswahl(zustand, 0) : null; // Koop: Figur 0 (später die eigene Figur, #19)
+      const karten = zustand && zustand.phase === "levelup" ? Zeichnen.eigeneAuswahl(zustand, ich) : null;
       const klick0 = klick;
       if (klick && karten) {
         const px = klick.x * Zeichnen.KACHEL_B, py = klick.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H; // Spielkoordinaten → zurück in px
@@ -164,7 +164,7 @@ const Eingabe = {
       const dx = (gedrueckt.rechts ? 1 : 0) - (gedrueckt.links ? 1 : 0);
       const dy = (gedrueckt.unten ? 1 : 0) - (gedrueckt.oben ? 1 : 0);
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
-      const figur = zustand && zustand.spieler && zustand.spieler[0];
+      const figur = zustand && zustand.spieler && zustand.spieler[ich];
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
       const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, zeiger };
       if (wahl !== null) e.wahl = wahl;

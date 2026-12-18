@@ -45,9 +45,8 @@ const Zeichnen = {
   },
 
   // Stellt Canvas-Größe passend zum Raum ein; scharf auch auf hochauflösenden Bildschirmen.
-  anpassen(leinwand, raum) {
+  anpassen(leinwand, raum, dpr = window.devicePixelRatio || 1) {
     const g = this.groesse(raum);
-    const dpr = window.devicePixelRatio || 1;
     leinwand.width = Math.round(g.breite * dpr);
     leinwand.height = Math.round(g.hoehe * dpr);
     leinwand.style.width = g.breite + "px";
@@ -64,21 +63,33 @@ const Zeichnen = {
     const g = this.groesse(raum);
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
     ctx.imageSmoothingEnabled = false; // Pixel-Art scharf lassen
-    ctx.fillStyle = "#14161c";
-    ctx.fillRect(0, 0, g.breite, g.hoehe);
     this.thema = this.themaVon(zustand); // Farben des Stockwerk-Themas für Boden und Wände (oder null)
     this.jetzt = zustand.tick || 0; // für Pulsieren und Blinken (die Zeichen-Schicht hat keine eigene Uhr)
     this.zeiger = (huelle && huelle.zeiger) || []; // Mauszeiger je Figur für die Blickrichtung (#37, nur Anzeige)
     this.figurenJetzt = spieler; // für die Blickrichtung der Endgegner (nur Anzeige, gemerkt für diesen Durchgang)
     this.ballmaschine = gegner.find((e) => e.typ === "ballmaschine") || null; // bestimmt Farbe und Zeichnung der Tennisbälle
 
-    // 1. Boden aller Kacheln (liegt unter allem anderen)
-    for (let j = 0; j < raum.hoehe; j++) {
-      for (let i = 0; i < raum.breite; i++) {
-        this.boden(ctx, i, j);
-        if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j, zustand); // Treppe liegt wie Boden unter den Figuren
-      }
+    // Statische Bodenfläche je Thema, mit Invalidierung beim Nachladen der Bilder.
+    const bodenKey = [g.breite,g.hoehe,zustand.stockwerk?.thema,Bilder.version].join("/");
+    if (this.bodenKey !== bodenKey) {
+      this.bodenKey=bodenKey;
+      const flaeche=this.parkett=document.createElement("canvas");
+      flaeche.width=g.breite; flaeche.height=g.hoehe;
+      const k=flaeche.getContext("2d",{alpha:false});
+      k.imageSmoothingEnabled=false;
+      k.fillStyle="#14161c";
+      k.fillRect(0,0,g.breite,g.hoehe);
+      for(let j=0;j<raum.hoehe;j++) for(let i=0;i<raum.breite;i++) this.boden(k,i,j);
     }
+    ctx.drawImage(this.parkett,0,0);
+    // Feste Liste von Objekten, getrennt nach Zeile für die Verdeckung der Figuren.
+    if(this.grid!==raum.kacheln){
+      this.grid=raum.kacheln;
+      this.zeilen=raum.kacheln.map(row=>Array.from(row,(ch,i)=>({ch,i})).filter(o=>"#oTXt".includes(o.ch)));
+      this.treppen=[];
+      this.zeilen.forEach((row,j)=>row.forEach(({ch,i})=>{if(ch==='t')this.treppen.push([i,j])}));
+    }
+    for(const [i,j] of this.treppen)this.treppe(ctx,i,j,zustand);
 
     // 1b. Zielstreifen der Ansturm-Gegner liegen auf dem Boden, unter allen Figuren (Trefferblitz und Bild verdecken sie nicht)
     for (const e of gegner) {
@@ -104,8 +115,7 @@ const Zeichnen = {
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
     for (let j = 0; j < raum.hoehe; j++) {
-      for (let i = 0; i < raum.breite; i++) {
-        const zeichen = raum.kacheln[j][i];
+      for (const {ch:zeichen,i} of this.zeilen[j]) {
         const unterste = j === raum.hoehe - 1;
         if (zeichen === "#") this.block(ctx, i, j, "wand", unterste);
         else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
@@ -642,22 +652,18 @@ const Zeichnen = {
     ctx.stroke();
     if (e.elite) this.eliteRing(ctx, p, rx, ry);
     ctx.save();
-    const umriss = "drop-shadow(1px 0 0 #101018) drop-shadow(-1px 0 0 #101018) drop-shadow(0 1px 0 #101018) drop-shadow(0 -1px 0 #101018)";
-    const puls = phasenDaten && phasenDaten.puls ? 1 + 0.3 * Math.abs(Math.sin(this.jetzt / 6)) : 1; // Finale: pulsiert
-    const toenung = phasenDaten ? (hatPhasenBild ? "" : phasenDaten.toenung) + (puls > 1 ? "brightness(" + puls.toFixed(2) + ") " : "") : ""; // Tönung je Phase aus dem Datensatz
-    const schutz = e.schutz > 0 ? "drop-shadow(0 0 6px #ffd84a) drop-shadow(0 0 14px #ffc400) brightness(1.25) " : ""; // Schutzpause: goldenes Leuchten
-    const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
-    // Treffer: weiße Fläche. Beim Endgegner (Dauerbeschuss, er blinkt fast immer) nur heller mit weißem Umriss: die Phasenfarbe bleibt erkennbar.
-    const umrissHell = "drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)";
-    // Verstärkt: kein Filter (Safari kennt ctx.filter nicht), der goldene Umriss und die Tönung kommen aus vorgerenderten Flächen (eliteFlaeche)
-    const eliteBild = e.elite && Bilder.holen(bildName); // nur mit Bild kommt der Umriss aus vorgerenderten Flächen; ohne Bild blinkt die Form wie jeder Gegner
-    ctx.filter = eliteBild ? "none" : blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
+    const blinkt=e.blinken>0 && Math.floor(e.blinken/2)%2===0;
+    const puls=phasenDaten?.puls ? 1+.08*Math.abs(Math.sin(this.jetzt/6)) : 1;
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
     const bx = p.x - gr / 2, by = p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG;
     const quelle = Bilder.holen(bildName);
     if (e.elite && quelle) this.eliteZeichnen(ctx, bildName, quelle, bx, by, blinkt);
-    else if (!this.bild(ctx, bildName, bx, by)) {
+    else if (quelle) {
+      const sprite=this.gegnerBild(quelle,blinkt,!!typ.endgegner,e.schutz>0,hatPhasenBild ? "" : phasenDaten?.toenung);
+      if(puls!==1){ctx.translate(p.x,p.y);ctx.scale(puls,puls);ctx.translate(-p.x,-p.y)}
+      ctx.drawImage(sprite,Math.round(bx)-2,Math.round(by)-2);
+    } else {
       if (typ.endgegner) this.platzhalterEndgegner(ctx, p, gr, phasenDaten ? phasenDaten.farbe : typ.farbe, e);
       else if (typ.platzhalter) this.platzhalter(ctx, typ, p, rx);
       else {
@@ -677,6 +683,28 @@ const Zeichnen = {
     const a = this.anlaufVon(e);
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
     else if ((e.phase === "zielen" && e.zone) || e.phase === "wackeln") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
+  },
+
+  // Vier Nachbarpixel für den Umriss werden pro Sprite einmal gebacken.
+  gegnerBild(quelle,blinkt,boss,schutz,ton=""){
+    this.spriteCache??=new WeakMap();
+    let cache=this.spriteCache.get(quelle);
+    if(!cache){cache=new Map();this.spriteCache.set(quelle,cache)}
+    const key=Number(blinkt)+2*Number(schutz)+":"+ton;
+    if(cache.has(key))return cache.get(key);
+    const w=quelle.width*this.SKALIERUNG,h=quelle.height*this.SKALIERUNG;
+    const out=document.createElement('canvas'),mask=document.createElement('canvas');
+    out.width=w+4;out.height=h+4;mask.width=w;mask.height=h;
+    const m=mask.getContext('2d'),g=out.getContext('2d');
+    m.imageSmoothingEnabled=false;m.drawImage(quelle,0,0,w,h);
+    m.globalCompositeOperation="source-in";m.fillStyle=blinkt?"#fff":schutz?"#ffdb40":"#101018";m.fillRect(0,0,w,h);
+    for(const [x,y] of [[0,2],[4,2],[2,0],[2,4]])g.drawImage(mask,x,y);
+    g.imageSmoothingEnabled=false;
+    if(ton) g.filter=ton;
+    g.drawImage(blinkt&&!boss?mask:quelle,2,2,w,h);
+    g.filter="none";
+    if(blinkt&&boss){g.globalAlpha=.35;g.drawImage(mask,2,2)}
+    cache.set(key,out);return out;
   },
 
   // Platzhalter der neuen Gegner (bis es Bilder gibt): Form und Farbe aus typ.platzhalter / typ.farbe, dazu ein Buchstabe.
