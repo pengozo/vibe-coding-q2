@@ -99,9 +99,13 @@ const Werte = (function () {
   }
 
   // Alle Synergien (#44) für die Übersicht: Name, Zutaten, Wirkung und ob sie bei dieser Figur wirken.
-  function synergienVon(s, team) { // team (#70): alle Figuren, für Synergien mit dem aktiven Gegenstand der Partnerin oder des Partners
+  // team (#70): alle Figuren, für Synergien mit dem aktiven Gegenstand des Partners. Nur-Koop-Synergien tragen "(Koop)" im Namen.
+  function synergienVon(s, team) {
     const aktiv = K.aktiveSynergien(s, team);
-    return Object.keys(K.SYNERGIEN).map((t) => ({ typ: t, name: K.SYNERGIEN[t].name, zutaten: K.SYNERGIEN[t].zutaten.map((z) => z.name), wirkung: K.SYNERGIEN[t].beschreibung, aktiv: aktiv.includes(t) }));
+    return Object.keys(K.SYNERGIEN).map((t) => {
+      const d = K.SYNERGIEN[t];
+      return { typ: t, name: d.name + (d.koop ? " (Koop)" : ""), koop: !!d.koop, zutaten: d.zutaten.map((z) => z.name), wirkung: d.beschreibung, aktiv: aktiv.includes(t) };
+    });
   }
 
   // Serien (#64): Zeilen für die Übersicht (aktueller Bonus, Zähler, Höchstwert); leer ohne die Gegenstände.

@@ -6,7 +6,9 @@ const Meldung = require("../js/meldung.js");
 const Werte = require("../js/werte.js");
 const Ton = require("../js/ton.js");
 
-const S = Kern.SYNERGIEN, A = Kern.SYN_A;
+const S = Kern.SYNERGIEN;
+// Werte der Synergien aus dem Datensatz (Feld wert)
+const A = { umschlagLaden: S.doppelterUmschlag.wert.laden, kreisRadius: S.magnetKreis.wert.radius, fleckRadius: S.farbenfleck.wert.radius, helferAnteil: S.helferFaecher.wert.anzahl, rueckPrall: S.rueckbahn.wert.prall };
 const IDS = ["doppelterUmschlag", "magnetKreis", "farbenfleck", "helferFaecher", "rueckbahn", "klebepfuetze"];
 // Pro Synergie: Felder der Figur, mit denen sie wirkt (je Zutat eines), und Endgegner-Regel
 const VOLL = {

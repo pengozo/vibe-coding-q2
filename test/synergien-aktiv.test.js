@@ -36,8 +36,8 @@ test("Wenn der Datensatz geladen ist, dann haben die vier Synergien Name, Wirkun
     assert.ok(S[id], id);
     assert.ok(S[id].name && S[id].beschreibung && S[id].wert, id);
     assert.equal(S[id].bild, "items/" + id, id);
-    assert.ok(S[id].zutaten.length >= 2 && S[id].zutaten.every((z) => z.name && (z.feld || z.aktiv || z.eineVon)), id);
-    for (const z of S[id].zutaten) if (z.aktiv) assert.ok(A[z.aktiv], id + ": " + z.aktiv + " ist ein aktiver Gegenstand");
+    assert.ok(S[id].zutaten.length >= 2 && S[id].zutaten.every((z) => z.name && (z.feld || z.eineVon)), id);
+    for (const z of S[id].zutaten.flatMap((u) => u.eineVon || [u])) if (z.feld === "aktiv") assert.ok(A[z.ist], id + ": " + z.ist + " ist ein aktiver Gegenstand");
     for (const satz of [Kern.GEGENSTAENDE, Kern.FAEHIGKEITEN, A, Kern.SELTENE, Kern.SCHAETZE]) assert.ok(!(id in satz), id + " kollidiert nicht");
   }
 });
@@ -75,6 +75,13 @@ test("Wenn eine Figur eine Synergie mit aktivem Gegenstand zum ersten Mal hat, d
   assert.match(k.meldung.text, /^Synergie: Blendstrahl/);
   assert.ok(Werte.alle(k).every((f) => f.synergien.find((e) => e.typ === "blendstrahl").aktiv));
   assert.ok(!Werte.alle(allein({ aktiv: "overheadprojektor" }))[0].synergien.find((e) => e.typ === "blendstrahl").aktiv);
+  // Sammelschlag: beide Partner sehen ihn als aktiv (auch wer die Durchsage trägt), mit dem Zusatz (Koop)
+  const sam = zeit(zwei({ aktiv: "durchsage" }, { aktiv: "tafelmagnet" }), 1);
+  assert.ok(Werte.alle(sam).every((f) => f.synergien.find((e) => e.typ === "sammelschlag").aktiv), "beide sehen den Sammelschlag");
+  assert.ok(sam.spieler.every((s) => s.synergien.includes("sammelschlag")), "beide haben ihn gemeldet");
+  const eintrag = Werte.alle(sam)[0].synergien.find((e) => e.typ === "sammelschlag");
+  assert.equal(eintrag.name, "Sammelschlag (Koop)");
+  assert.ok(eintrag.koop && !Werte.alle(sam)[0].synergien.find((e) => e.typ === "eisfarbe").koop);
 });
 
 test("Wenn die Datensätze geladen sind, dann stehen Bild und Ton der Synergien in den Listen fehlender Assets und im Ton-System", () => {
@@ -179,7 +186,7 @@ test("Wenn der Kühlakku im Endgegner-Raum auf den markierten Endgegner wirkt, d
   const z0 = imBoss({ aktiv: "kuehlakku", spur: 1 });
   const z = Kern.tick({ ...z0, gegner: z0.gegner.map((g) => (g.typ === "schulglocke" ? { ...g, markiert: 100, x: 14.5, y: 5.5 } : g)) }, [{ aktiv: true, ziel: { x: 16.5, y: 5.5 } }]);
   const K = A.kuehlakku.kuehl;
-  assert.equal(glocke(z).frost, K.boss.faktor * S.eisfarbe.wert.faktor);
+  assert.equal(glocke(z).frost, Math.min(K.boss.faktor * S.eisfarbe.wert.faktor, S.eisfarbe.wert.bossFaktor)); // gedeckelt: der Endgegner nimmt höchstens doppelten Schaden
   assert.ok(glocke(z).gefroren <= K.boss.dauer && glocke(z).eis > 0);
 });
 
@@ -215,4 +222,15 @@ test("Wenn zwei gleiche Läufe mit allen vier Synergien gespielt werden, dann si
     return z;
   };
   assert.deepEqual(lauf(), lauf());
+});
+
+test("Wenn eine Figur allein spielt, dann wirken Sammelschlag und Blendstrahl nie (nur Koop), egal welchen aktiven Gegenstand und welche Felder sie hat", () => {
+  const koop = Object.keys(S).filter((id) => S[id].koop);
+  assert.deepEqual(koop.sort(), ["blendstrahl", "sammelschlag"]);
+  const felder = {};
+  for (const id of Object.keys(S)) for (const z of S[id].zutaten.flatMap((u) => u.eineVon || [u])) if (z.feld && z.ist === undefined) felder[z.feld] = 1;
+  for (const aktiv of Object.keys(A)) {
+    const s = { ...felder, aktiv, herzen: 3 };
+    for (const id of koop) assert.ok(!Kern.aktiveSynergien(s, [s]).includes(id), id + " allein mit " + aktiv);
+  }
 });

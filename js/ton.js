@@ -9,14 +9,39 @@ const Ton = (function () {
     gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450, rolle: 300,
     // Schule 3 (#77): Turmuhr (Zeiger-Strahl beginnt, Glocke schlägt auf, Klappe auf/zu), Reagenzglas platzt, Bücherstapel kippt, Notenblatt wirft
     uhr_strahl: 500, glocke_schlag: 250, klappe: 400, glas_platzt: 200, buecher_kippen: 250, note: 180,
-    // #70: Synergien mit aktiven Gegenständen (Ton ton/<id>.mp3, ein Ton beim Beginn der Wirkung)
-    wirbelSchwamm: 400, sammelschlag: 400, eisfarbe: 400, blendstrahl: 400 };
+    // Synergien (#67, #70): Ton ton/<id>.mp3 beim Auslösen; was oft auslöst (Fächer, Rückbahn, Magnet-Kreis), hat einen großen Abstand gegen Dauerfeuer
+    doppelterUmschlag: 600, magnetKreis: 1200, farbenfleck: 400, helferFaecher: 1500, rueckbahn: 1000, klebepfuetze: 800,
+    fangNavi: 500, paradeNavi: 400, alarmwelle: 800, saugSchwamm: 400, konfettiFoto: 800,
+    wirbelSchwamm: 800, sammelschlag: 800, eisfarbe: 800, blendstrahl: 800 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
   const BOSSE = ["schulglocke", "ballmaschine", "turmuhr"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
   const BALL_MUSTER = ["ball", "netz", "netzquer"];
 
   const zaehle = (liste, wo) => liste.filter(wo).length;
+
+  // Synergien (#67, #70), nur im selben Raum: woran man am Zustand sieht, dass eine Synergie gerade ausgelöst hat (Felder setzt der Kern dafür an Flieger, Gegner, Zonen und Gegenstände).
+  function synergieTon(vorher, nachher, da) {
+    const mehr = (liste, wo) => zaehle(nachher[liste] || [], wo) > zaehle(vorher[liste] || [], wo); // gibt es nachher mehr solche?
+    const summe = (z, feld) => (z.geschosse || []).reduce((n, b) => n + (b[feld] || 0), 0);
+    const war = (g) => vorher.gegner.find((h) => h.id === g.id) || {};
+    for (let n = 0; n < Math.min(vorher.spieler.length, nachher.spieler.length); n++) {
+      if (vorher.spieler[n].umschlagLaedt > 0 && !(nachher.spieler[n].umschlagLaedt > 0)) da.add("doppelterUmschlag"); // der Umschlag hat sich wieder aufgeladen
+    }
+    if (mehr("gegenstaende", (d) => d.kreis)) da.add("magnetKreis");
+    if (mehr("knalle", (k) => k.art === "farbfleck")) da.add("farbenfleck");
+    if (mehr("geschosse", (b) => b.helferFaecher)) da.add("helferFaecher");
+    if (mehr("geschosse", (b) => b.syn && b.syn.includes("rueckbahn") && b.bumerang && b.bumerang.rueck)) da.add("rueckbahn");
+    if (mehr("zonen", (z) => z.kleb)) da.add("klebepfuetze"); // eine klebende Zone liegt neu
+    if (mehr("geschosse", (b) => b.fangt)) da.add("fangNavi");
+    if (mehr("geschosse", (b) => b.abgelenkt && b.lenkt)) da.add("paradeNavi");
+    if (summe(nachher, "saugPlus") > summe(vorher, "saugPlus")) da.add("saugSchwamm");
+    if (mehr("geschosse", (b) => b.doppelKonfetti)) da.add("konfettiFoto");
+    if (nachher.gegner.some((g) => g.zug && g.zug.wirbel && !war(g).zug)) da.add("wirbelSchwamm");
+    if (mehr("objekte", (o) => o.sammel)) da.add("sammelschlag");
+    if (nachher.gegner.some((g) => g.eis > 0 && !(war(g).eis > 0))) da.add("eisfarbe");
+    if (mehr("strahlen", (st) => st.blend)) da.add("blendstrahl");
+  }
 
   // Welche Töne gehören zum Übergang vorher → nachher? Liste ohne Doppelte, in fester Reihenfolge von TOENE; bei Leerlauf leer.
   function ereignisse(vorher, nachher) {
@@ -30,7 +55,7 @@ const Ton = (function () {
       if ((s.abklingzeitWurf || 0) > (v.abklingzeitWurf || 0)) da.add("wurf");
       if (s.schlag && (!v.schlag || s.schlag.ticksRest > v.schlag.ticksRest)) da.add("schlag");
       if ((s.rolle || 0) > 0 && !((v.rolle || 0) > 0)) da.add("rolle"); // #53: Rolle beginnt
-      if (v.umschlagWeg && !s.umschlagWeg && (s.synergien || []).includes("doppelterUmschlag") && !(s.umschlagLaedt > 0)) da.add("doppelterUmschlag"); // #67: der Umschlag hat sich wieder aufgeladen
+      if ((s.wellen || 0) > (v.wellen || 0)) da.add("alarmwelle"); // #67: der Notfallknopf hat mit der Trillerpfeife eine Welle ausgelöst
       if (s.herzen < v.herzen) da.add("treffer_figur");
       if (s.stufe > v.stufe) da.add("aufstieg");
       if ((s.muenzen || 0) > (v.muenzen || 0)) da.add("muenze"); // #45: Münze aufgehoben
@@ -51,20 +76,9 @@ const Ton = (function () {
       const baelle = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && BALL_MUSTER.includes(b.muster));
       if (baelle(nachher) > baelle(vorher)) da.add("ballmaschine");
       // Schule 3 (#77)
-      // Synergien (#67 Teil A): Farbfleck-Knall, Bumerang auf dem Rückweg, Gegner neu festgeklebt
-      const flecken = (z) => zaehle(z.knalle || [], (k) => k.art === "farbfleck");
-      if (flecken(nachher) > flecken(vorher)) da.add("farbenfleck");
-      const rueck = (z) => zaehle(z.geschosse, (b) => b.syn && b.syn.includes("rueckbahn") && b.bumerang && b.bumerang.rueck);
-      if (rueck(nachher) > rueck(vorher)) da.add("rueckbahn");
-      const kleber = nachher.spieler.some((q) => (q.synergien || []).includes("klebepfuetze"));
-      if (kleber && nachher.gegner.some((g) => g.fest > 0 && !(vorher.gegner.find((h) => h.id === g.id) || {}).fest)) da.add("klebepfuetze");
       const noten = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === "note");
       if (noten(nachher) > noten(vorher)) da.add("note");
-      // #70: Synergien mit aktiven Gegenständen beginnen zu wirken (gestauter Zug, Marke des Sammelschlags, gefärbter Frost, Blendstrahl)
-      if (nachher.gegner.some((g) => g.zug && g.zug.wirbel && !(vorher.gegner.find((h) => h.id === g.id) || {}).zug)) da.add("wirbelSchwamm");
-      if ((nachher.objekte || []).filter((o) => o.sammel).length > (vorher.objekte || []).filter((o) => o.sammel).length) da.add("sammelschlag");
-      if (nachher.gegner.some((g) => g.eis > 0 && !((vorher.gegner.find((h) => h.id === g.id) || {}).eis > 0))) da.add("eisfarbe");
-      if ((nachher.strahlen || []).filter((st) => st.blend).length > (vorher.strahlen || []).filter((st) => st.blend).length) da.add("blendstrahl");
+      synergieTon(vorher, nachher, da); // #67, #70
       const altePfuetzen = vorher.pfuetzen || [];
       if ((nachher.pfuetzen || []).some((p) => !altePfuetzen.some((q) => q.x === p.x && q.y === p.y))) da.add("glas_platzt");
       for (const g of nachher.gegner) {

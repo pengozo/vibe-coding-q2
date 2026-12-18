@@ -696,11 +696,18 @@ const Kern = (function () {
   const KLEBT_DAUER = 120; // Ticks, die ein getroffener Gegner mit dem Kaugummi langsam ist (er bewegt sich nur jeden zweiten Tick)
   const SCHATZ_SALZ = 0x2c9277b5;
 
-  // Synergien (#44): Wer bestimmte Zutaten zugleich hat, bekommt eine Wirkung, die mehr ist als beide einzeln. Eine Synergie ist ein Eintrag hier: name, beschreibung
-  // und zutaten (alle nötig): { feld, name } = ein Feld der Figur ist größer als 0 (so wirken Schätze UND Fähigkeiten, egal woher das Feld kommt),
-  // { aktiv: id, name } = die Figur hält diesen aktiven Gegenstand (Feld "aktiv" = Schlüssel in AKTIVE; ein Feld > 0 reicht dafür nicht, #67/#70),
-  // { immer: true, name } = gehört ohnehin zum Spiel (Grundregel). Die Wirkung selbst hängt der Kern an der Stelle ein, die sie ändert (Suche nach "hatSyn" und "aktiveSynergien").
-  // Alles folgt aus den Feldern der Figur, es gibt keinen Zufall. Sie ändern weder Wurfschaden noch Wurfrate noch das Leben der Gegner.
+  // Synergien (#44, #67, #70): Wer bestimmte Zutaten zugleich hat, bekommt eine Wirkung, die mehr ist als beide einzeln. Eine Synergie ist ein Eintrag hier: name, beschreibung,
+  // zutaten (alle nötig), wahlfrei wert (die Zahlen der Wirkung, Ticks: 60 je Sekunde, Strecken in Kacheln), endgegner (Regel wie bei AKTIVE: "nicht" = wirkt nicht auf lebende
+  // Endgegner, "wirkt", "–" = nicht betroffen), bild (grafik/<bild>.png; fehlt es, steht es in der Liste fehlender Assets, #54; Ton ton/<id>.mp3 siehe Ton.ereignisse) und
+  // koop: true = nur im Koop möglich (die Zutaten sind zwei aktive Gegenstände, eine Figur trägt aber nur einen; die Werte-Übersicht schreibt "(Koop)" dazu).
+  // Zutat-Arten (zutatDa):
+  //   { feld, name }            = ein Feld der Figur ist größer als 0 (so wirken Schätze UND Fähigkeiten, egal woher das Feld kommt),
+  //   { feld, ist, name }       = das Feld hat genau diesen Wert (Felder mit einem Schlüssel: "aktiv" = getragener aktiver Gegenstand, "wurfart");
+  //                               mit team: true genügt es, wenn eine andere lebende Figur ihn hat (Koop),
+  //   { eineVon: [...], name }  = eine der Zutaten in der Liste genügt ("oder"),
+  //   { immer: true, name }     = gehört ohnehin zum Spiel (Grundregel).
+  // Die Wirkung selbst hängt der Kern an der Stelle ein, die sie ändert (Suche nach "hatSyn" und "aktiveSynergien"). Alles folgt aus den Feldern der Figuren, es gibt keinen Zufall.
+  // Die Synergien aus #44 ändern weder Wurfschaden noch Wurfrate noch das Leben der Gegner; die aus #67/#70 dürfen Schaden machen (Werte hier im Datensatz).
   const SYNERGIEN = {
     schlaueKreide: { name: "Schlaue Kreide", beschreibung: "Flieger suchen nach jedem Durchschlag ein neues Ziel",
                      zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "durchschlag", name: "Durchschlag" }] },
@@ -714,72 +721,75 @@ const Kern = (function () {
                  zutaten: [{ feld: "klebt", name: "Kaugummi" }, { immer: true, name: "Rückstoß" }] },
     turboNavi: { name: "Turbo-Navi", beschreibung: "Schnelle Navi-Flieger lenken doppelt so stark",
                  zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "wurfTempo", name: "Flieger-Tempo" }] },
-    // #67 Teil A. Zusätzliche Zutatenarten: { feld, werte: [...], name } = das Feld hat einen dieser Werte (für Wurfart und getragenen Aktiven, die Texte sind);
-    // { felder: [...], name } = mindestens eines dieser Felder ist größer als 0 (Zutat mit "oder"). endgegner: Regel gegenüber dem Endgegner (wie bei den Gegenständen).
+    // #67: Verbindungen aus beiden Ideenlisten
     doppelterUmschlag: { name: "Doppelter Umschlag", beschreibung: "Der Schutzumschlag lädt sich nach 10 Sekunden wieder auf", endgegner: "wirkt", bild: "items/doppelterUmschlag",
+                         wert: { laden: 600 }, // laden: Ticks, bis der Umschlag nach einem abgefangenen Treffer wieder einen abfängt
                          zutaten: [{ feld: "umschlag", name: "Schutzumschlag" }, { feld: "schutzPlus", name: "Heftumschlag" }] },
     magnetKreis: { name: "Magnet-Kreis", beschreibung: "Der Radiergummi zieht Münzen und Funde in seinem Umkreis an", endgegner: "–", bild: "items/magnetKreis",
+                   wert: { radius: 2.5 }, // radius: Gegenstände so nah am Radiergummi rutschen zur Figur
                    zutaten: [{ feld: "radierkreis", name: "Radiergummi-Kreis" }, { feld: "magnet", name: "Magnet" }] },
     farbenfleck: { name: "Farbenfleck", beschreibung: "Der Klecks färbt alle Gegner im Umkreis mit dem Textmarker an", endgegner: "wirkt", bild: "items/farbenfleck",
+                   wert: { radius: 2.5 }, // radius: alle Gegner so nah am Klecks werden markiert
                    zutaten: [{ feld: "klecks", name: "Klecks-Flieger" }, { feld: "spur", name: "Textmarker" }] },
     helferFaecher: { name: "Helfer-Fächer", beschreibung: "Der Banknachbar wirft im Fächer: drei Flieger statt einem", endgegner: "–", bild: "items/helferFaecher",
+                     wert: { anzahl: 3 }, // anzahl: Flieger im Fächer; der Schaden des Banknachbarn teilt sich auf sie (Gesamtschaden bleibt)
                      zutaten: [{ feld: "banknachbar", name: "Banknachbar" }, { feld: "faecher", name: "Dreifachlocher" }] },
-    // Rückbahn: "Flummi/Kreide" ist mehrdeutig, deshalb genügt eines von beiden (Abprall oder Durchschlag); die Wirkung hängt nicht davon ab, welches es ist.
+    // "Flummi/Kreide": eines von beiden genügt (Abprall oder Durchschlag); die Wirkung hängt nicht davon ab, welches es ist.
     rueckbahn: { name: "Rückbahn", beschreibung: "Der Bumerang prallt auf dem Rückweg an Wänden ab, statt zu verschwinden", endgegner: "–", bild: "items/rueckbahn",
-                 zutaten: [{ feld: "wurfart", werte: ["bumerang"], name: "Bumerang-Lineal" }, { felder: ["abprall", "durchschlag"], name: "Flummi oder Kreide" }] },
-    // Klebepfütze: "Tintenfleck oder Kreidestaub" ist mehrdeutig, deshalb zählt der getragene Aktive als Zutat, wenn er einer von beiden ist; die Zone wirkt
-    // dann weiter, auch wenn die Figur den Aktiven inzwischen abgelegt hat (geprüft wird nur das Kaugummi und die Art der Zone).
-    klebepfuetze: { name: "Klebepfütze", beschreibung: "Gegner in Tintenfleck oder Kreidestaub kleben fest und stehen still", endgegner: "wirkt", bild: "items/klebepfuetze",
-                    zutaten: [{ feld: "aktiv", werte: ["tintenfleck", "kreidestaub"], name: "Tintenfleck oder Kreidestaub" }, { feld: "klebt", name: "Kaugummi" }] },
-    // #67 Teil B: Schutz, Abwehr und Aktive. Bild grafik/items/<id>.png (Rückfall: Code-Platzhalter, bis dahin in der Liste fehlender Assets, #54); Ton ton/<id>.mp3 optional.
-    // Zutaten mit { aktiv: id } sind der gehaltene aktive Gegenstand (Feld "aktiv" der Figur). Die Wirkungen stehen bei abfangSchritt, paradeSchritt, notfallSchritt, aktivSchritt.
-    fangNavi: { name: "Fang-Navi", beschreibung: "Abfangflieger lenken auch auf gegnerische Geschosse", bild: "items/fangNavi",
+                 wert: { prall: 2 }, // prall: so oft prallt der Bumerang auf dem Rückweg an einer Wand ab
+                 zutaten: [{ feld: "wurfart", ist: "bumerang", name: "Bumerang-Lineal" },
+                           { eineVon: [{ feld: "abprall", name: "Flummi" }, { feld: "durchschlag", name: "Kreide" }], name: "Flummi oder Kreide" }] },
+    // Klebepfütze: die Zone merkt sich beim Legen, dass sie klebt (Feld kleb), und klebt weiter, auch wenn die Figur den Gegenstand inzwischen abgelegt hat.
+    // Der Endgegner ("wirkt") klebt nicht dauerhaft: je bossTakt Ticks in der Zone steht er nur bossFest Ticks still, dann reißt er sich los.
+    klebepfuetze: { name: "Klebepfütze", beschreibung: "Gegner in Tintenfleck oder Kreidestaub kleben fest (der Endgegner nur kurz)", endgegner: "wirkt", bild: "items/klebepfuetze",
+                    wert: { bossTakt: 120, bossFest: 30 },
+                    zutaten: [{ eineVon: [{ feld: "aktiv", ist: "tintenfleck", name: "Tintenfleck" }, { feld: "aktiv", ist: "kreidestaub", name: "Kreidestaub" }], name: "Tintenfleck oder Kreidestaub" },
+                              { feld: "klebt", name: "Kaugummi" }] },
+    fangNavi: { name: "Fang-Navi", beschreibung: "Abfangflieger lenken auch auf gegnerische Geschosse", endgegner: "wirkt", bild: "items/fangNavi",
                 zutaten: [{ feld: "abfang", name: "Abfangflieger" }, { feld: "lenkt", name: "Navi-Flieger" }] },
-    // Mehrdeutig: "Lineal-Parade + Navi (und Gummischleuder)". Nötig sind Parade und Navi (zurückgeschlagene Geschosse suchen Gegner); hat die Figur zusätzlich die
-    // Gummischleuder (Feld "abprall"), prallen sie außerdem ab. So bleibt die Synergie schon mit zwei Zutaten aktiv, die Gummischleuder ist der Zuschlag.
-    paradeNavi: { name: "Parade-Navi", beschreibung: "Zurückgeschlagene Geschosse suchen Gegner (mit Gummischleuder prallen sie ab)", bild: "items/paradeNavi",
+    // "Lineal-Parade + Navi (und Gummischleuder)": nötig sind Parade und Navi (zurückgeschlagene Geschosse suchen Gegner); mit der Gummischleuder (Feld "abprall") prallen sie außerdem ab.
+    paradeNavi: { name: "Parade-Navi", beschreibung: "Zurückgeschlagene Geschosse suchen Gegner (mit Gummischleuder prallen sie ab)", endgegner: "wirkt", bild: "items/paradeNavi",
                   zutaten: [{ feld: "parade", name: "Lineal-Parade" }, { feld: "lenkt", name: "Navi-Flieger" }] },
-    // "Klingel" = die Geschoss-Löschung des Notfallknopfs (wie die Pausenklingel): sie stößt zusätzlich alle Gegner in der Weite der Trillerpfeife weg.
-    alarmwelle: { name: "Alarmwelle", beschreibung: "Der Notfallknopf stößt Gegner zusätzlich weg", bild: "items/alarmwelle",
-                  zutaten: [{ feld: "notfallMax", name: "Notfallknopf" }, { aktiv: "trillerpfeife", name: "Trillerpfeife" }] },
-    saugSchwamm: { name: "Saug-Schwamm", beschreibung: "Jedes gefressene Geschoss gibt dem Flieger einen Durchschlag mehr", bild: "items/saugSchwamm",
+    // "Klingel" = die Geschoss-Löschung des Notfallknopfs: sie stößt zusätzlich alle Gegner in der Weite der Trillerpfeife weg.
+    alarmwelle: { name: "Alarmwelle", beschreibung: "Der Notfallknopf stößt Gegner zusätzlich weg", endgegner: "nicht", bild: "items/alarmwelle",
+                  zutaten: [{ feld: "notfallMax", name: "Notfallknopf" }, { feld: "aktiv", ist: "trillerpfeife", name: "Trillerpfeife" }] },
+    saugSchwamm: { name: "Saug-Schwamm", beschreibung: "Jedes gefressene Geschoss gibt dem Flieger einen Durchschlag mehr (höchstens 3)", endgegner: "wirkt", bild: "items/saugSchwamm",
+                   wert: { max: 3 }, // max: höchstens so viele Durchschläge kommen je Flieger dazu (Deckel, damit ein Flieger nicht durch alles geht)
                    zutaten: [{ feld: "frisst", name: "Löschpapier-Flieger" }, { feld: "durchschlag", name: "Tafelschwamm" }] },
-    konfettiFoto: { name: "Konfetti-Foto", beschreibung: "Unter Doppelwurf fliegt jeder Konfetti-Flieger doppelt", bild: "items/konfettiFoto",
-                    zutaten: [{ feld: "konfetti", name: "Konfetti-Ring" }, { aktiv: "klassenfoto", name: "Klassenfoto" }] },
-    // #70: Synergien mit aktiven Gegenständen. Zusätzliche Zutat-Arten: { aktiv: "<Schlüssel in AKTIVE>", name } = die Figur trägt diesen aktiven Gegenstand (Feld "aktiv"; mit team: true
-    // reicht es, wenn ihn eine lebende Mitspielerin oder ein Mitspieler trägt, denn man trägt nur einen aktiven: zwei aktive Zutaten gibt es nur im Koop) und { eineVon: [Zutaten], name } = eine
-    // der Zutaten genügt ("oder"). wert: die Zahlen der Wirkung. bild: Pfad für die Liste fehlender Assets (#54), ton: Ton ton/<id>.mp3 (Ereignis siehe Ton.ereignisse).
-    wirbelSchwamm: { name: "Wirbel-Schwamm", beschreibung: "Der Tafelmagnet staut Gegner am Punkt, ein Flieger trifft alle Gestauten", bild: "items/wirbelSchwamm",
+    konfettiFoto: { name: "Konfetti-Foto", beschreibung: "Unter Doppelwurf fliegt jeder Konfetti-Flieger doppelt", endgegner: "wirkt", bild: "items/konfettiFoto",
+                    zutaten: [{ feld: "konfetti", name: "Konfetti-Ring" }, { feld: "aktiv", ist: "klassenfoto", name: "Klassenfoto" }] },
+    // #70: Synergien mit aktiven Gegenständen
+    wirbelSchwamm: { name: "Wirbel-Schwamm", beschreibung: "Der Tafelmagnet staut Gegner am Punkt, ein Flieger trifft alle Gestauten", endgegner: "wirkt", bild: "items/wirbelSchwamm",
                      wert: { radius: 1.2, anteil: 1, tempoFaktor: 1.5 }, // radius: Kacheln um den getroffenen Gestauten; anteil: Anteil des Fliegerschadens für die anderen; tempoFaktor: schnellerer Zug
-                     zutaten: [{ aktiv: "tafelmagnet", name: "Tafelmagnet" }, { feld: "durchschlag", name: "Tafelschwamm" }] },
-    sammelschlag: { name: "Sammelschlag", beschreibung: "Der Tafelmagnet zieht zusammen, dann schlägt die Durchsage oder Stinkbombe der Partnerin dort ein", bild: "items/sammelschlag",
+                     zutaten: [{ feld: "aktiv", ist: "tafelmagnet", name: "Tafelmagnet" }, { feld: "durchschlag", name: "Tafelschwamm" }] },
+    sammelschlag: { name: "Sammelschlag", beschreibung: "Der Tafelmagnet zieht zusammen, dann schlägt dort die Durchsage oder Stinkbombe des Partners ein", endgegner: "wirkt", bild: "items/sammelschlag", koop: true,
                     wert: { schadenFaktor: 1 }, // schadenFaktor: mal Schaden der Marke des Partners
-                    zutaten: [{ aktiv: "tafelmagnet", name: "Tafelmagnet" },
-                              { eineVon: [{ aktiv: "durchsage", team: true, name: "Durchsage" }, { aktiv: "stinkbombe", team: true, name: "Stinkbombe" }], name: "Durchsage oder Stinkbombe" }] },
-    eisfarbe: { name: "Eisfarbe", beschreibung: "Der Kühlakku färbt markierte oder klebrige Gegner ein: Dauerschaden und doppelt so viel Schaden wie sonst im Frost", bild: "items/eisfarbe",
-                wert: { faktor: 2, takt: 30, schaden: 1 }, // faktor: mal Frostfaktor; takt: alle so viele Ticks nimmt ein Gefärbter schaden Leben
-                zutaten: [{ aktiv: "kuehlakku", name: "Kühlakku" }, { eineVon: [{ feld: "spur", name: "Textmarker" }, { feld: "klebt", name: "Kaugummi" }], name: "Textmarker oder Kaugummi" }] },
-    blendstrahl: { name: "Blendstrahl", beschreibung: "Geblendete Gegner bleiben länger stehen, der Tintenstrahl zielt auf sie und trifft sie sicher", bild: "items/blendstrahl",
+                    zutaten: [{ feld: "aktiv", ist: "tafelmagnet", team: true, name: "Tafelmagnet" },
+                              { eineVon: [{ feld: "aktiv", ist: "durchsage", team: true, name: "Durchsage" }, { feld: "aktiv", ist: "stinkbombe", team: true, name: "Stinkbombe" }], name: "Durchsage oder Stinkbombe" }] },
+    // Eisfarbe: faktor mal Frostfaktor des Kühlakkus (Gegner: 2 → 4); den Endgegner (Kühlakku dort nur 1,5) trifft es höchstens mit bossFaktor; dazu alle takt Ticks schaden Leben, solange er gefroren ist.
+    eisfarbe: { name: "Eisfarbe", beschreibung: "Der Kühlakku färbt markierte oder klebrige Gegner ein: Dauerschaden und doppelt so viel Schaden wie sonst im Frost", endgegner: "wirkt", bild: "items/eisfarbe",
+                wert: { faktor: 2, bossFaktor: 2, takt: 30, schaden: 1 },
+                zutaten: [{ feld: "aktiv", ist: "kuehlakku", name: "Kühlakku" }, { eineVon: [{ feld: "spur", name: "Textmarker" }, { feld: "klebt", name: "Kaugummi" }], name: "Textmarker oder Kaugummi" }] },
+    blendstrahl: { name: "Blendstrahl", beschreibung: "Geblendete Gegner bleiben länger stehen, der Tintenstrahl zielt auf sie und trifft sie sicher", endgegner: "wirkt", bild: "items/blendstrahl", koop: true,
                    wert: { plusDauer: 60, breite: 3 }, // plusDauer: Ticks länger geblendet; breite: mal Strahlbreite für geblendete Gegner (Treffer fast sicher)
-                   zutaten: [{ aktiv: "overheadprojektor", team: true, name: "Overheadprojektor" }, { aktiv: "tintenstrahl", team: true, name: "Tintenstrahl" }] },
-  };
-  // Werte der Synergien aus #67 Teil A (Ticks: 60 je Sekunde; Radien in Kacheln)
-  const SYN_A = {
-    umschlagLaden: 10 * 60, // doppelterUmschlag: so viele Ticks, bis der abgefangene Treffer des Umschlags wieder zählt (10 s)
-    kreisRadius: 2.5, // magnetKreis: Gegenstände bis zu so weit vom Radiergummi werden zur Figur gezogen
-    fleckRadius: 2.5, // farbenfleck: alle Gegner so nah am getroffenen Gegner werden markiert
-    rueckPrall: 2, // rueckbahn: so oft prallt der Bumerang auf dem Rückweg an einer Wand ab
-    helferAnteil: 3, // helferFaecher: der Wurf des Banknachbarn teilt sich auf so viele Flieger (Gesamtschaden bleibt)
-    pfuetzeArten: ["tintenfleck", "kreidestaub"], // klebepfuetze: in Zonen dieser Aktiven kleben Gegner fest
+                   zutaten: [{ feld: "aktiv", ist: "overheadprojektor", team: true, name: "Overheadprojektor" }, { feld: "aktiv", ist: "tintenstrahl", team: true, name: "Tintenstrahl" }] },
   };
   const KLEBT_WAND_DAUER = 90; // Ticks, die ein Gegner mit der Klebewand an der Wand festsitzt
 
   // Welche Synergien wirken bei dieser Figur? (Liste von Schlüsseln aus SYNERGIEN)
-  // team (#70, wahlfrei): alle Figuren; nur Zutaten mit team: true schauen auch bei den lebenden anderen nach dem aktiven Gegenstand.
+  // team (wahlfrei): alle Figuren; nur Zutaten mit team: true schauen auch bei den anderen lebenden Figuren nach (Koop, #70). Die Reihenfolge folgt SYNERGIEN.
   function aktiveSynergien(s, team) {
-    const hat = (z) => z.immer || (z.eineVon ? z.eineVon.some(hat) : z.aktiv ? s.aktiv === z.aktiv || (!!z.team && (team || []).some((f) => f !== s && lebt(f) && f.aktiv === z.aktiv)) : s[z.feld] > 0);
-    return Object.keys(SYNERGIEN).filter((id) => SYNERGIEN[id].zutaten.every(hat));
+    return Object.keys(SYNERGIEN).filter((id) => SYNERGIEN[id].zutaten.every((z) => zutatDa(s, z, team)));
   }
+  // Hat die Figur s diese Zutat? (Zutat-Arten siehe SYNERGIEN)
+  function zutatDa(s, z, team) {
+    if (z.immer) return true;
+    if (z.eineVon) return z.eineVon.some((u) => zutatDa(s, u, team));
+    if (z.ist === undefined) return s[z.feld] > 0;
+    return s[z.feld] === z.ist || (!!z.team && (team || []).some((f) => f !== s && lebt(f) && f[z.feld] === z.ist));
+  }
+  // Wirkt die Synergie id auf diesen Gegner? (Endgegner-Regel "nicht" schont lebende Endgegner)
+  const synTrifft = (id, g) => !(SYNERGIEN[id].endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
   const hatSyn = (g, id) => !!g.syn && g.syn.includes(id); // trägt dieser Flieger die Synergie? (beim Wurf aus der Figur übernommen)
 
   // Meldung "Synergie: …", wenn eine Figur eine Synergie zum ersten Mal hat (merkt sich die Figur im Feld "synergien"). Liefert { spieler, meldung }.
@@ -1362,7 +1372,7 @@ const Kern = (function () {
   function markierSchritt(gegner) {
     if (!gegner.some((g) => g.markiert > 0 || g.eis > 0)) return gegner;
     const E = SYNERGIEN.eisfarbe.wert;
-    gegner = gegner.map((g) => (g.eis > 0 ? { ...g, ...(g.leben > 0 && g.eis % E.takt === 0 ? { leben: g.leben - E.schaden, blinken: GEGNER_BLINKEN } : {}), eis: g.eis - 1 } : g)); // Eisfarbe (#70): Dauerschaden der Gefärbten
+    gegner = gegner.map((g) => (g.eis > 0 ? { ...g, ...(g.leben > 0 && !(g.schutz > 0 || g.team > 0) && g.eis % E.takt === 0 ? { leben: g.leben - E.schaden, blinken: GEGNER_BLINKEN } : {}), eis: g.eis - 1 } : g)); // Eisfarbe (#70): Dauerschaden der Gefärbten (ohne Frostfaktor; Schutzpause und Verbündete wie bei treffe)
     return gegner.map((g) => {
       const leidet = g.leben > 0 && !GEGNERTYPEN[g.typ].endgegner && gegner.some((q) => q !== g && q.markiert > 0 && q.markiert % MARKIERT_TAKT === 0 && laengeXY(q.x - g.x, q.y - g.y) <= MARKIERT_WEITE);
       const neu = leidet ? treffe(g, 1) : g;
@@ -1447,7 +1457,7 @@ const Kern = (function () {
         ry = (e.ziel.y - s.y) / l;
       }
       const trifft = (g) => g.leben > 0 && !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
-      const syn = aktiveSynergien(s, zustand.spieler); // #70: Synergien mit aktiven Gegenständen (der Partner zählt nur bei Zutaten mit team)
+      const syn = aktiveSynergien(s, zustand.spieler.map((f, k) => (k === nr ? s : f))); // #70: Synergien mit aktiven Gegenständen (der Partner zählt nur bei Zutaten mit team; die Figur selbst steht als s in der Liste)
       const synWirkt = (id, aktivId) => dTyp === aktivId && syn.includes(id); // gilt die Synergie id für den Effekt, der gerade ausgelöst wird?
       let doppelwurf = s.doppelwurf;
       let mehr = {}; // weitere Felder der Figur (#59)
@@ -1491,7 +1501,7 @@ const Kern = (function () {
         mehr = { sprint: d.dauer, sprintRx: rx, sprintRy: ry, rempelt: [] };
       } else if (d.effekt === "zone") { // #61: Zone legen (vor der Figur, sonst auf ihr); über dem Höchstwert der Art verschwindet die älteste
         const z = d.zone, vor = z.abstand > 0 && !stoesstAn(raum, s.x + rx * z.abstand, s.y + ry * z.abstand, 0.3);
-        const neu = { typ: dTyp, x: vor ? s.x + rx * z.abstand : s.x, y: vor ? s.y + ry * z.abstand : s.y, rest: z.dauer, figur: nr };
+        const neu = { typ: dTyp, x: vor ? s.x + rx * z.abstand : s.x, y: vor ? s.y + ry * z.abstand : s.y, rest: z.dauer, figur: nr, ...(synWirkt("klebepfuetze", s.aktiv) ? { kleb: true } : {}) }; // #67: Klebepfütze
         const gleiche = zonen.filter((q) => q.typ === dTyp);
         zonen = gleiche.length >= z.max ? zonen.filter((q) => q !== gleiche[0]).concat([neu]) : zonen.concat([neu]);
       } else if (d.effekt === "flamme") { // #61: Flamme als Wurf, durchschlägt und setzt Getroffene in Brand
@@ -1513,7 +1523,7 @@ const Kern = (function () {
         const wirbel = synWirkt("wirbelSchwamm", "tafelmagnet"); // Wirbel-Schwamm (#70): schnellerer Zug, ein Flieger trifft alle Gestauten (siehe flugSchritt)
         gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= M.radius ? { ...g, zug: { x: ziel.x, y: ziel.y, rest: M.dauer, ...(wirbel ? { wirbel: true } : {}) } } : g));
         if (synWirkt("sammelschlag", "tafelmagnet")) { // Sammelschlag (#70): am Zielpunkt schlägt nach der Zugzeit die Marke des Partners ein (Durchsage vor Stinkbombe)
-          const partner = SYNERGIEN.sammelschlag.zutaten[1].eineVon.map((z) => z.aktiv).find((id) => zustand.spieler.some((f) => f !== s && lebt(f) && f.aktiv === id));
+          const partner = SYNERGIEN.sammelschlag.zutaten[1].eineVon.map((z) => z.ist).find((id) => zustand.spieler.some((f) => f !== s && lebt(f) && f.aktiv === id));
           if (partner) objekte = objekte.concat([{ art: "marke", typ: partner, x: ziel.x, y: ziel.y, rest: M.dauer, figur: nr, sammel: true, schaden: AKTIVE[partner].marke.schaden * SYNERGIEN.sammelschlag.wert.schadenFaktor }]).slice(-OBJEKTE_MAX);
         }
       } else if (d.effekt === "frost") { // #60: Kühlakku, den Endgegner (boss-Werte im Datensatz) trifft es mit den schwächeren Werten
@@ -1521,8 +1531,9 @@ const Kern = (function () {
         gegner = gegner.map((g) => {
           if (!trifft(g) || laengeXY(g.x - s.x, g.y - s.y) > K.radius) return g;
           const w = GEGNERTYPEN[g.typ].endgegner ? K.boss : K;
-          const eis = synWirkt("eisfarbe", "kuehlakku") && (g.markiert > 0 || g.klebt > 0); // Eisfarbe (#70): markierte oder klebrige Gegner nehmen Dauerschaden und mehr Frostschaden
-          return { ...g, gefroren: w.dauer, frost: w.faktor * (eis ? SYNERGIEN.eisfarbe.wert.faktor : 1), ...(eis ? { eis: w.dauer } : {}) };
+          const E = SYNERGIEN.eisfarbe.wert, eis = synWirkt("eisfarbe", "kuehlakku") && synTrifft("eisfarbe", g) && (g.markiert > 0 || g.klebt > 0); // Eisfarbe (#70): markierte oder klebrige Gegner nehmen Dauerschaden und mehr Frostschaden
+          const frost = !eis ? w.faktor : GEGNERTYPEN[g.typ].endgegner ? Math.min(w.faktor * E.faktor, E.bossFaktor) : w.faktor * E.faktor; // der Endgegner höchstens bossFaktor
+          return { ...g, gefroren: w.dauer, frost, ...(eis ? { eis: w.dauer } : {}) };
         });
       } else if (d.effekt === "flucht") { // #60: Strafarbeit
         gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= d.flucht.radius ? { ...g, flieht: d.flucht.dauer } : g));
@@ -1568,8 +1579,8 @@ const Kern = (function () {
         }
       }
       if (s.konfetti > 0) { // #69: Konfetti-Ring: jedes Auslösen schießt Flieger in 8 Richtungen
-        const doppeltZaehlen = doppelwurf > 0 && aktiveSynergien(s).includes("konfettiFoto"); // #67 Konfetti-Foto: unter Doppelwurf zwei Flieger je Richtung, seitlich versetzt wie beim Doppelwurf
-        geschosse = geschosse.concat(KONFETTI_RICHTUNGEN.flatMap(([kx, ky]) => (doppeltZaehlen ? [-1, 1] : [0]).map((seite) => ({ x: s.x - ky * DOPPELWURF_ABSTAND * seite, y: s.y + kx * DOPPELWURF_ABSTAND * seite, vx: kx * GESCHOSS_TEMPO, vy: ky * GESCHOSS_TEMPO, radius: GESCHOSS_RADIUS, schaden: FAEHIGKEITEN.konfettiRing.parameter.schaden, figur: nr }))));
+        const doppeltZaehlen = doppelwurf > 0 && syn.includes("konfettiFoto"); // #67 Konfetti-Foto: unter Doppelwurf zwei Flieger je Richtung, seitlich versetzt wie beim Doppelwurf (Feld doppelKonfetti: für den Ton)
+        geschosse = geschosse.concat(KONFETTI_RICHTUNGEN.flatMap(([kx, ky]) => (doppeltZaehlen ? [-1, 1] : [0]).map((seite) => ({ x: s.x - ky * DOPPELWURF_ABSTAND * seite, y: s.y + kx * DOPPELWURF_ABSTAND * seite, vx: kx * GESCHOSS_TEMPO, vy: ky * GESCHOSS_TEMPO, radius: GESCHOSS_RADIUS, schaden: FAEHIGKEITEN.konfettiRing.parameter.schaden, figur: nr, ...(doppeltZaehlen ? { doppelKonfetti: true } : {}) }))));
       }
       const ergebnis = { ...s, ...mehr, ladung: ladungNeu, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
       return ausgabe ? sparschweinBricht(ergebnis) : ergebnis;
@@ -1648,7 +1659,8 @@ const Kern = (function () {
         const a = AKTIVE[z.typ], d = a.zone;
         if (laengeXY(g.x - z.x, g.y - z.y) > d.radius || (boss && a.endgegner === "nicht")) continue;
         if (d.langsam && !(g.klebt > 0) && zustand.tick % 2 === 0) g = { ...g, klebt: 2 };
-        if (d.fest || (SYN_A.pfuetzeArten.includes(z.typ) && spieler[z.figur] && spieler[z.figur].klebt > 0)) g = { ...g, fest: 2 }; // #67: Klebepfütze: Gegner in Tintenfleck und Kreidestaub stehen still
+        const K = SYNERGIEN.klebepfuetze.wert; // #67: Klebepfütze: Gegner in der Zone stehen still, der Endgegner nur bossFest von je bossTakt Ticks (kein Dauer-Stillstand)
+        if (d.fest || (z.kleb && (!boss || zustand.tick % K.bossTakt < K.bossFest))) g = { ...g, fest: 2 };
         if (d.schaden > 0 && zustand.tick % d.takt === 0) g = treffe(g, d.schaden, z.figur);
       }
       if (g.brennt > 0) {
@@ -2071,7 +2083,7 @@ const Kern = (function () {
 
   // Bumerang (#56): hat der Flieger die Umkehr erreicht, beginnt der Rückweg; jeder Gegner kann wieder getroffen werden (ein Treffer je Weg).
   function bumerangKehrt(g) {
-    return { ...g, bumerang: { ...g.bumerang, rest: 0, rueck: true }, getroffen: [], durchschlag: g.bumerang.durch, ...(hatSyn(g, "rueckbahn") ? { prall: Math.max(g.prall || 0, SYN_A.rueckPrall) } : {}) }; // #67: Rückbahn: Rückweg prallt ab
+    return { ...g, bumerang: { ...g.bumerang, rest: 0, rueck: true }, getroffen: [], durchschlag: g.bumerang.durch, ...(hatSyn(g, "rueckbahn") ? { prall: Math.max(g.prall || 0, SYNERGIEN.rueckbahn.wert.prall) } : {}) }; // #67: Rückbahn: Rückweg prallt ab
   }
 
   // Schritt 4b im Tick (#56): die Bahn der Flieger mit besonderer Flugbahn für diesen Tick (Eingabe nur der eigenen Figur `g.figur`):
@@ -2155,11 +2167,12 @@ const Kern = (function () {
       const e = eingaben && eingaben[nr];
       if (!e || !e.notfall || !lebt(s) || notfallVorrat(s, zustand.schule) === 0 || !geschosse.some(gegnerGeschoss)) return s;
       geschosse = loescheGeschosse(geschosse);
-      if (aktiveSynergien(s).includes("alarmwelle")) { // #67 Alarmwelle: zusätzlich Schockwelle der Trillerpfeife (Weite und Endgegner-Regel aus ihrem Datensatz)
-        const T = AKTIVE.trillerpfeife, quelle = { x: s.x, y: s.y, schlag: { rx: 1, ry: 0 } };
-        gegner = gegner.map((g) => (g.leben > 0 && !(T.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner) && laengeXY(g.x - s.x, g.y - s.y) <= T.weite ? stosse(g, quelle) : g));
+      const welle = aktiveSynergien(s).includes("alarmwelle"); // #67 Alarmwelle: zusätzlich Schockwelle mit der Weite der Trillerpfeife (Feld wellen zählt sie, für den Ton)
+      if (welle) {
+        const quelle = { x: s.x, y: s.y, schlag: { rx: 1, ry: 0 } };
+        gegner = gegner.map((g) => (g.leben > 0 && synTrifft("alarmwelle", g) && laengeXY(g.x - s.x, g.y - s.y) <= AKTIVE.trillerpfeife.weite ? stosse(g, quelle) : g));
       }
-      return { ...s, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN };
+      return { ...s, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN, ...(welle ? { wellen: (s.wellen || 0) + 1 } : {}) };
     });
     return { ...zustand, spieler, geschosse, gegner };
   }
@@ -2194,7 +2207,7 @@ const Kern = (function () {
       if (f.abfang > 0 && hatSyn(f, "fangNavi")) { // #67 Fang-Navi: der Abfangflieger zielt auf das nächste gegnerische Geschoss in Sichtweite (statt auf Gegner)
         const ziele = aus.filter((q, k) => gegnerGeschoss(q) && !weg[k]).map((q) => ({ x: q.x, y: q.y, leben: 1 }));
         const v = lenke(f, f.vx, f.vy, ziele, true);
-        f = { ...f, vx: v.vx, vy: v.vy };
+        f = { ...f, vx: v.vx, vy: v.vy, ...(ziele.some((q) => laengeXY(q.x - f.x, q.y - f.y) < LENK_WEITE) ? { fangt: true } : {}) }; // fangt: hat ein Geschoss im Visier (für den Ton)
         aus[i] = f;
       }
       for (let k = 0; k < aus.length && !weg[i]; k++) {
@@ -2203,7 +2216,8 @@ const Kern = (function () {
         weg[k] = true;
         if (f.frisst > 0) {
           const gefressen = (f.gefressen || 0) + 1, waechst = gefressen <= P.max[Math.min(f.frisst, P.max.length) - 1];
-          f = { ...f, ...(hatSyn(f, "saugSchwamm") ? { durchschlag: (f.durchschlag || 0) + 1 } : {}), gefressen, radius: f.radius + (waechst ? P.wachs : 0), schaden: f.schaden + (waechst ? P.plus[Math.min(f.frisst, P.plus.length) - 1] : 0) };
+          const saug = hatSyn(f, "saugSchwamm") && (f.saugPlus || 0) < SYNERGIEN.saugSchwamm.wert.max; // #67 Saug-Schwamm: +1 Durchschlag je gefressenem Geschoss, höchstens max (saugPlus zählt)
+          f = { ...f, ...(saug ? { durchschlag: (f.durchschlag || 0) + 1, saugPlus: (f.saugPlus || 0) + 1 } : {}), gefressen, radius: f.radius + (waechst ? P.wachs : 0), schaden: f.schaden + (waechst ? P.plus[Math.min(f.frisst, P.plus.length) - 1] : 0) };
         } else {
           f = { ...f, abfang: f.abfang - 1 };
           if (f.abfang <= 0) weg[i] = true;
@@ -2240,7 +2254,7 @@ const Kern = (function () {
   // (Herzen sinken auch ohne Treffer: Extraaufgabe, zerbrochenes Sparschwein).
   function nimmTreffer(s, schaden) {
     const unverwundbar = UNVERWUNDBAR_DAUER + (s.schutzPlus || 0), trefferZahl = (s.trefferZahl || 0) + 1;
-    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar, trefferZahl, ...(aktiveSynergien(s).includes("doppelterUmschlag") ? { umschlagLaedt: SYN_A.umschlagLaden } : {}) }; // #67: Doppelter Umschlag lädt sich wieder auf
+    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar, trefferZahl, ...(aktiveSynergien(s).includes("doppelterUmschlag") ? { umschlagLaedt: SYNERGIEN.doppelterUmschlag.wert.laden } : {}) }; // #67: Doppelter Umschlag lädt sich wieder auf
     return { ...figurSchaden(s, schaden), unverwundbar, trefferZahl }; // #65: Schutzpunkte, Notfall-Pausenbrot, Entschuldigungsschreiben (der Umschlag fängt vorher ab und schont die Schutzpunkte)
   }
 
@@ -2374,8 +2388,9 @@ const Kern = (function () {
                 flaecheSchaden(gegner, ich.x, ich.y, Kl.radius, treffer * Kl.schaden, g.figur, ich.id);
                 knalle.push({ art: "klecks", x: ich.x, y: ich.y, radius: Kl.radius });
                 if (hatSyn(g, "farbenfleck")) { // #67: Farbenfleck: alle Gegner im Umkreis werden wie vom Textmarker markiert
-                  for (let m = 0; m < gegner.length; m++) if (gegner[m].leben > 0 && laengeXY(gegner[m].x - ich.x, gegner[m].y - ich.y) < SYN_A.fleckRadius + GEGNERTYPEN[gegner[m].typ].radius) gegner[m] = { ...gegner[m], markiert: MARKIERT_DAUER };
-                  knalle.push({ art: "farbfleck", x: ich.x, y: ich.y, radius: SYN_A.fleckRadius });
+                  const R = SYNERGIEN.farbenfleck.wert.radius;
+                  for (let m = 0; m < gegner.length; m++) if (gegner[m].leben > 0 && synTrifft("farbenfleck", gegner[m]) && laengeXY(gegner[m].x - ich.x, gegner[m].y - ich.y) < R + GEGNERTYPEN[gegner[m].typ].radius) gegner[m] = { ...gegner[m], markiert: MARKIERT_DAUER };
+                  knalle.push({ art: "farbfleck", x: ich.x, y: ich.y, radius: R });
                 }
               }
               if (g.kabel) {
@@ -2596,12 +2611,13 @@ const Kern = (function () {
       for (let nr = 0; nr < spieler.length; nr++) {
         const s = spieler[nr];
         const d = laengeXY(s.x - g.x, s.y - g.y);
-        const reicht = d <= s.magnet || (kreise[nr] !== null && laengeXY(kreise[nr].x - g.x, kreise[nr].y - g.y) <= SYN_A.kreisRadius);
+        const reicht = d <= s.magnet || (kreise[nr] !== null && laengeXY(kreise[nr].x - g.x, kreise[nr].y - g.y) <= SYNERGIEN.magnetKreis.wert.radius);
         if (s.magnet > 0 && lebt(s) && reicht && d < abstand && g.preis === undefined && (g.typ === "muenze" || (GEGENSTAENDE[g.typ] && wirktBei(g.typ, s))) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
       }
       if (!beste || abstand === 0) return g;
       const schritt = Math.min(MAGNET_TEMPO, abstand);
-      return { ...g, x: g.x + ((beste.x - g.x) / abstand) * schritt, y: g.y + ((beste.y - g.y) / abstand) * schritt };
+      const kreis = abstand > beste.magnet ? { kreis: true } : {}; // nur der Magnet-Kreis erreicht ihn (für den Ton, #67)
+      return { ...g, x: g.x + ((beste.x - g.x) / abstand) * schritt, y: g.y + ((beste.y - g.y) / abstand) * schritt, ...kreis };
     });
   }
 
@@ -4445,7 +4461,6 @@ const Kern = (function () {
     KNALL_DAUER, // Dauer der Knall-Anzeige (#57)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
-    SYN_A, // Werte der Synergien aus #67 Teil A (fürs Testen)
     SYNERGIEN, aktiveSynergien, // Synergien (#44): Datensatz und aktive Schlüssel einer Figur; fürs Zeichnen, die Werte-Übersicht und Testen
     fallenArt, // was ein besiegter Gegner fallen lässt (für Tests, #65)
     RETTUNG, // Werte zu Federmäppchen, Notfall-Pausenbrot, Entschuldigung, Nachsitzen-Zettel (#65)
@@ -4520,9 +4535,13 @@ const Kern = (function () {
         if (w.neu.length > 0 && s.banknachbar > 0) { // Banknachbar (#63): wirft mit, in dieselbe Richtung, mit eigenem Schaden
           const b = begleiterPunkte(s).find((p) => p.art === "banknachbar");
           const helfer = (vx, vy, schaden) => ({ x: b.x, y: b.y, vx, vy, radius: GESCHOSS_RADIUS, schaden, figur: nr });
-          if (b && aktiveSynergien(s).includes("helferFaecher")) { // #67: Helfer-Fächer: drei Flieger im Winkel, der Gesamtschaden bleibt
-            const v = w.neu[0], teil = BEGLEITER.banknachbar.schaden / SYN_A.helferAnteil;
-            for (const r of [-1, 0, 1]) { const d = dreheXY(v.vx, v.vy, FAECHER_WINKEL, r); geschosse.push(helfer(d.x, d.y, teil)); }
+          if (b && aktiveSynergien(s).includes("helferFaecher")) { // #67: Helfer-Fächer: anzahl Flieger, abwechselnd links und rechts gefächert (k = 0 geradeaus); der Gesamtschaden bleibt
+            const n = SYNERGIEN.helferFaecher.wert.anzahl, teil = BEGLEITER.banknachbar.schaden / n;
+            for (let k = 0; k < n; k++) {
+              let v = { x: w.neu[0].vx, y: w.neu[0].vy };
+              for (let i = 0; i < Math.ceil(k / 2); i++) v = dreheXY(v.x, v.y, FAECHER_WINKEL, k % 2 === 0 ? -1 : 1);
+              geschosse.push({ ...helfer(v.x, v.y, teil), helferFaecher: true }); // Feld helferFaecher: für den Ton
+            }
           } else if (b) geschosse.push(helfer(w.neu[0].vx, w.neu[0].vy, BEGLEITER.banknachbar.schaden));
         }
         return schlage(w.spieler, e);

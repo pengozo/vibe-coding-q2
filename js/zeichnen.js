@@ -175,7 +175,15 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.schutz.length > 0 ? 1 : 0) + w.serien.length + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
+    // Synergien (#44, #67, #70): wirkende mit Zutaten und Wirkung (zwei Zeilen), die übrigen nur mit Namen, SYN_JE_ZEILE je Zeile (sonst wird die Schrift im Koop zu klein)
+    const SYN_JE_ZEILE = 5;
+    const synZeilen = (w) => {
+      const an = w.synergien.filter((e) => e.aktiv), aus = w.synergien.filter((e) => !e.aktiv), z = [];
+      for (const e of an) z.push(["● " + e.name + ": " + e.zutaten.join(" + "), "eintrag"], ["      " + e.wirkung, "eintrag"]);
+      for (let i = 0; i < aus.length; i += SYN_JE_ZEILE) z.push(["○ " + aus.slice(i, i + SYN_JE_ZEILE).map((e) => e.name).join(" · "), "aus"]);
+      return z.length ? [["Synergien", "titel"]].concat(z) : [];
+    };
+    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.schutz.length > 0 ? 1 : 0) + w.serien.length + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + synZeilen(w).length;
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -207,7 +215,7 @@ const Zeichnen = {
       const zeilen = [[kopf, "kopf"]].concat(stat.map((z) => [z, "wert"]))
         .concat(liste("Fähigkeiten", w.faehigkeiten).map((z) => [z[0], z[1] ? "titel" : "eintrag"]))
         .concat(liste("Gegenstände", w.gegenstaende).map((z) => [z[0], z[1] ? "titel" : "eintrag"]))
-        .concat(w.synergien.length ? [["Synergien", "titel"]].concat(w.synergien.flatMap((e) => [[(e.aktiv ? "● " : "○ ") + e.name + ": " + e.zutaten.join(" + "), e.aktiv ? "eintrag" : "aus"], ["      " + e.wirkung, e.aktiv ? "eintrag" : "aus"]])) : []);
+        .concat(synZeilen(w));
       // Eine Figur: Werte links, Listen rechts; Koop: alles untereinander, die Schrift passt sich der Zeilenzahl an.
       const spalten = koop ? [zeilen] : [zeilen.slice(0, 1 + stat.length), zeilen.slice(1 + stat.length)];
       spalten.forEach((spalte, s) => {

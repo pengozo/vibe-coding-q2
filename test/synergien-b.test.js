@@ -17,7 +17,7 @@ function mit(felder = {}, geschosse = [], gegner = []) {
 const zeit = (z, n, e = [{}]) => { for (let k = 0; k < n; k++) z = Kern.tick(z, e); return z; };
 const kosten = (id) => Kern.SYNERGIEN[id].zutaten;
 // Eine Figur mit genau den Zutaten (Feld > 0 bzw. gehaltener aktiver Gegenstand), optional ohne die Zutat Nummer `ohne`
-const figurMit = (id, ohne = -1) => Object.assign({}, ...kosten(id).filter((z, k) => k !== ohne).map((z) => (z.aktiv ? { aktiv: z.aktiv } : { [z.feld]: 1 })));
+const figurMit = (id, ohne = -1) => Object.assign({}, ...kosten(id).filter((z, k) => k !== ohne).map((z) => (z.ist !== undefined ? { [z.feld]: z.ist } : { [z.feld]: 1 })));
 
 test("Wenn der Datensatz geladen ist, dann haben die fünf Synergien Name, Wirkung, zwei Zutaten und ein Bild unter grafik/items/<id>.png (in der Liste fehlender Assets)", () => {
   const pfade = Meldung.erwartet(Kern).map((e) => e.pfad);
