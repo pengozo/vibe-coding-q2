@@ -89,7 +89,9 @@
     let ticks = 0;
     while (rest >= TICK_MS && ticks < MAX_TICKS_PRO_FRAME) {
       const vorher = zustand;
-      zustand = Kern.tick(zustand, eingaben(zustand));
+      const ein = eingaben(zustand);
+      huelle.zeiger = ein.map((e) => e.zeiger || null); // Blickrichtung zur Maus (#37, nur Anzeige)
+      zustand = Kern.tick(zustand, ein);
       speichereNeues(vorher, zustand);
       if (zustand.phase === "titel" && zustand.spieler.some((s, k) => s.aussehen !== vorher.spieler[k].aussehen)) Speicher.speichernAussehen(zustand.spieler.map((s) => s.aussehen)); // Figurwahl merken (#35)
       rest -= TICK_MS;

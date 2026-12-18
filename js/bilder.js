@@ -89,6 +89,14 @@ const Bilder = (function () {
     const sektor = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
     return RICHTUNGEN[((sektor % 8) + 8) % 8];
   }
+  // Blick der Spielfigur (#37): überwiegende Achse zum Zeiger {x, y, zeit} (vier Richtungen); ohne Zeiger, bei null Abstand
+  // oder wenn der Zeiger länger als `frist` ms (2000) nicht bewegt wurde, gilt die Laufrichtung. Nur Anzeige, der Kern weiß nichts davon.
+  function blickRichtung(figur, zeiger, lauf, jetzt, frist) {
+    if (!zeiger || jetzt - zeiger.zeit > (frist === undefined ? 2000 : frist)) return lauf;
+    const dx = zeiger.x - figur.x, dy = zeiger.y - figur.y;
+    if (!dx && !dy) return lauf;
+    return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "rechts" : "links") : (dy > 0 ? "unten" : "oben");
+  }
   // Bildname eines Endgegners für Phase und Richtung (Richtung darf null sein).
   function bossBildName(boss, phase, richtung) {
     const zusatz = BOSS_ZUSATZ[boss] && BOSS_ZUSATZ[boss][phase];
@@ -129,7 +137,7 @@ const Bilder = (function () {
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
     holen(name) { return geladen[name] || null; },
-    richtungVon, bossBildName, bossKandidaten, ersterVorhandener, ballBildName,
+    richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName,
   };
 })();
 if (typeof module !== "undefined") module.exports = Bilder;

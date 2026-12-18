@@ -7,6 +7,7 @@ const Eingabe = {
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
     let ziel = null; // Mauszeiger in Spielkoordinaten
     let tippZiel = null; // angetippter Punkt, gilt nur für einen Tick
+    let zeiger = null; // Zielpunkt samt Zeit der letzten Bewegung/des letzten Tippens (#37: nur für die Blickrichtung in der Anzeige)
     let blick = { x: 1, y: 0 }; // letzte Laufrichtung (am Anfang: nach rechts)
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
     let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
@@ -42,7 +43,10 @@ const Eingabe = {
       return Zeichnen.spielKoordinaten((e.clientX - rand.left) * massstab, (e.clientY - rand.top) * massstab);
     }
     leinwand.addEventListener("pointermove", (e) => {
-      if (e.pointerType === "mouse") ziel = auswerten(e);
+      if (e.pointerType === "mouse") {
+        ziel = auswerten(e);
+        zeiger = { x: ziel.x, y: ziel.y, zeit: Date.now() };
+      }
     });
     // Linke Taste = werfen, rechte Taste = schlagen (nur echte Maus, nicht die Mausklicks, die Touch zusätzlich meldet)
     const maustasten = { 0: "werfen", 2: "schlagen" };
@@ -51,11 +55,13 @@ const Eingabe = {
       if (e.pointerType === "mouse") {
         if (!maustasten[e.button]) return;
         ziel = auswerten(e);
+        zeiger = { x: ziel.x, y: ziel.y, zeit: Date.now() };
         gedrueckt[maustasten[e.button]] = true;
         geklickt[maustasten[e.button]] = true;
       } else {
         // Finger auf dem Spielfeld: einmal zum angetippten Punkt werfen
         tippZiel = auswerten(e);
+        zeiger = { x: tippZiel.x, y: tippZiel.y, zeit: Date.now() }; // beim Werfen per Tippen: Blick zur Wurfrichtung
         geklickt.werfen = true;
       }
     });
@@ -160,7 +166,7 @@ const Eingabe = {
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
       const figur = zustand && zustand.spieler && zustand.spieler[0];
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
-      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen };
+      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, zeiger };
       if (wahl !== null) e.wahl = wahl;
       if (wechsel) e.figur = wechsel;
       wahl = null;
