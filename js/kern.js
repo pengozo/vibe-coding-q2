@@ -4,6 +4,7 @@
 const Kern = (function () {
   // Der Raum im Spiel: '#' = Wand, 'o' = Hindernis (Tisch), '.' = Boden, 'S' = Startfeld (Boden),
   // 'v' = Vokabelheft (Gegner, Boden darunter), 'k' = Kopierer, 'w' = Kolben, 'a' = Spitzer (Gegner), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed),
+  // 'q' = gekipptes Pult (#62): entsteht im Spiel aus einem Tisch 'o' (Pult kippen), nie in Raumvorlagen,
   // 'T' = Tür im Rand des Raums (geschlossen, solange Gegner leben; führt in den Nachbarraum)
   // 'X' = Ausgangstür in der Wand des Ausgangsraums (zu wie 'T'; offen führt sie in den Sieg), 'B' = Endgegner (Boden darunter)
   const SPIELRAUM = [
@@ -331,6 +332,9 @@ const Kern = (function () {
     // Rückwärts-Wurf (#55): bei jedem Wurf fliegt zusätzlich ein schwacher Flieger entgegen der Wurfrichtung; parameter.anteil[k]: sein Schaden (Anteil des Wurfschadens) auf Stufe k + 1
     rueckwaertswurf: { name: "Rückwärts-Wurf", beschreibung: "zusätzlich ein schwacher Flieger nach hinten", wirkung: { rueck: 1 }, maxStufe: 2,
                        parameter: { anteil: [0.4, 0.8] }, bild: "items/rueckwaertswurf", farbe: "#6a7fd0", freischaltung: null },
+    // Knappe Sache (#62): rollt die Figur durch ein gegnerisches Geschoss, lädt der aktive Gegenstand um parameter.ladung auf (höchstens einmal je Rolle)
+    knappeSache: { name: "Knappe Sache", beschreibung: "Rolle durch ein gegnerisches Geschoss lädt den aktiven Gegenstand um 1 auf", wirkung: { knappe: 1 }, maxStufe: 1,
+                   parameter: { ladung: 1 }, bild: "items/knappeSache", farbe: "#e8c24a", freischaltung: null },
     magnet: { name: "Magnet", beschreibung: "zieht Gegenstände an", wirkung: { magnet: 1 }, maxStufe: 3,
               bild: "items/schild", farbe: "#c43b3b", freischaltung: null, schule: 1 },
     heftumschlag: { name: "Heftumschlag", beschreibung: "länger unverwundbar", wirkung: { schutzPlus: 15 }, maxStufe: 3,
@@ -383,9 +387,34 @@ const Kern = (function () {
     zirkelfalle: { name: "Zirkelfalle", beschreibung: "Kreis: Gegner darin stehen fest, mit Schaden", ladung: 3, effekt: "zone", endgegner: "nicht",
                    zone: { radius: 2, dauer: 300, abstand: 2, folgt: false, langsam: false, fest: true, schaden: 1, takt: 60, verfehlt: false, max: 1 },
                    bild: "items/zirkelfalle", farbe: "#b8bcc8", freischaltung: null },
+    // Flurrennen (#62): effekt "sprint": dauer Ticks läuft die Figur mit tempoFaktor mal Tempo in Blickrichtung (stoppt vor Wand, Tisch und geschlossener Tür) und rempelt jeden berührten
+    // Gegner einmal: schaden Schaden, dazu Rückstoß (der Endgegner nimmt nur den Schaden).
+    flurrennen: { name: "Flurrennen", beschreibung: "1 s Sprint mit dreifachem Tempo, rempelt Gegner weg", ladung: 2, effekt: "sprint", dauer: 60, tempoFaktor: 3, schaden: 2, endgegner: "wirkt",
+                  bild: "items/flurrennen", farbe: "#e8503c", freischaltung: null },
     kreidestaub: { name: "Kreidestaub", beschreibung: "Wolke um dich: Gegner langsam, Schüsse gehen daneben", ladung: 3, effekt: "zone", endgegner: "wirkt",
                    zone: { radius: 2.5, dauer: 240, abstand: 0, folgt: true, langsam: true, fest: false, schaden: 0, takt: 60, verfehlt: true, max: 1 },
                    bild: "items/kreidestaub", farbe: "#f4f1e4", freischaltung: null },
+    // Aktive Gegenstände II (#60), Angriff und Kontrolle. Alle Längen in Kacheln, Zeiten in Ticks. strahl: gerade Linie in Blickrichtung (endet an der Wand), trifft jeden Gegner auf der
+    // Linie (Abstand zur Strecke höchstens Gegnerradius + breite) genau einmal mit schaden, bleibt dauer Ticks stehen. magnet: alle Gegner im Radius um die Figur werden dauer Ticks lang
+    // mit tempo je Tick zu einem Punkt abstand Kacheln vor der Figur gezogen (Wände blockieren). kuehl: Gegner im Radius stehen dauer Ticks still (gefroren) und nehmen faktor mal Schaden;
+    // boss: schwächere Werte für den Endgegner (Regel "wirkt", aber mit diesen Werten). flucht: Gegner im Radius laufen dauer Ticks lang mit tempo von der nächsten Figur weg und tun sonst nichts.
+    // versteck: dauer Ticks lang verlieren Gegner das Ziel und laufen mit wirrTempo in eine Richtung, die der Kern-Zufall alle wechsel Ticks neu zieht; die Figur geht nur mit tempoFaktor
+    // des Tempos; ein Wurf beendet es.
+    tintenstrahl: { name: "Tintenstrahl", beschreibung: "Strahl in Blickrichtung trifft alle Gegner auf der Linie", ladung: 3, effekt: "strahl", endgegner: "wirkt",
+                    strahl: { laenge: 12, breite: 0.25, dauer: 42, schaden: 12 },
+                    bild: "items/tintenstrahl", farbe: "#2a2f9a", freischaltung: null },
+    tafelmagnet: { name: "Tafelmagnet", beschreibung: "zieht Gegner zu einem Punkt vor dir", ladung: 3, effekt: "zug", endgegner: "nicht",
+                   magnet: { radius: 6, dauer: 120, abstand: 3, tempo: 0.08 },
+                   bild: "items/tafelmagnet", farbe: "#c0392b", freischaltung: null },
+    kuehlakku: { name: "Kühlakku", beschreibung: "friert Gegner ein: sie stehen still und nehmen doppelten Schaden", ladung: 3, effekt: "frost", endgegner: "wirkt",
+                 kuehl: { radius: 3, dauer: 150, faktor: 2, boss: { dauer: 60, faktor: 1.5 } },
+                 bild: "items/kuehlakku", farbe: "#8fd8f0", freischaltung: null },
+    strafarbeit: { name: "Strafarbeit", beschreibung: "Gegner im Umkreis laufen kurz weg", ladung: 3, effekt: "flucht", endgegner: "nicht",
+                   flucht: { radius: 5, dauer: 120, tempo: 0.05 },
+                   bild: "items/strafarbeit", farbe: "#d9a441", freischaltung: null },
+    versteckspiel: { name: "Versteckspiel", beschreibung: "Gegner verlieren das Ziel, du bist langsamer, ein Wurf beendet es", ladung: 3, effekt: "versteck", endgegner: "gesperrt",
+                     versteck: { dauer: 240, tempoFaktor: 0.6, wirrTempo: 0.02, wechsel: 30 },
+                     bild: "items/versteckspiel", farbe: "#8a6a3c", freischaltung: null },
   };
   // Schätze (#43): Der Schatzraum (je Stockwerk genau einer, Kachel 'P' = Podest) hält einen starken Gegenstand, der ändert, wie man spielt. Format wie GEGENSTAENDE
   // (Funktion `wende`), jeder höchstens einmal pro Run (maxStufe 1, wer ihn schon hat, bekommt ihn nicht noch einmal angeboten). schule: ab welcher Schule (ohne Angabe überall).
@@ -435,7 +464,62 @@ const Kern = (function () {
                    bild: "items/fernlenkung", farbe: "#3fc98a", freischaltung: null },
     schwebeFlieger: { name: "Schwebe-Flieger", beschreibung: "Flieger wartet, solange die Wurftaste gehalten wird", wirkung: { schwebe: 1 }, maxStufe: 1, flug: { max: 60 },
                       bild: "items/schwebeFlieger", farbe: "#8ad0f0", freischaltung: null },
+    // Flächen-Wurfarten und Treffer-Effekte (#57). "flug" = Werte (Ticks, Kacheln, Faktoren; Rechenweg in werfe, flugMerkmale, bewegeGeschosse):
+    //   wasserbombe: bogen = Ticks Flug bis zum Aufprall (der Flieger fliegt über Gegner hinweg), radius = Kacheln Flächenschaden, schaden = Faktor auf den Wurfschaden, abkling = Faktor auf die Abklingzeit.
+    //   wasserspritze: frist = Ticks Lebensdauer eines Spritzers (kleine Reichweite), schaden / radius = Faktor auf Schaden und Flieger-Radius, abkling = Faktor auf die Abklingzeit (kleiner = öfter).
+    //   knetmine: flug = Ticks Flug bis zum Liegenbleiben, ausloeser = Kacheln Abstand eines Gegners, der sie auslöst, frist = Ticks, die sie liegt, radius / schaden / abkling wie die Wasserbombe.
+    //   kabelsalat: weite = Kacheln, so weit springt der Blitz zum nächsten Gegner, schaden = Faktor auf den Schaden des Treffers.
+    //   klecksFlieger: radius = Kacheln Flächenschaden um den Treffer, schaden = Faktor auf den Schaden des Treffers (der getroffene Gegner selbst bekommt nicht noch einmal).
+    wasserbombe: { name: "Wasserbombe", beschreibung: "Flug im Bogen, Flächenschaden am Aufprallpunkt", wirkung: { wasserbombe: 1 }, wurfart: true, maxStufe: 1, flug: { bogen: 16, radius: 1.6, schaden: 1.5, abkling: 1.5 },
+                   bild: "items/wasserbombe", farbe: "#4aa8e8", freischaltung: null },
+    wasserspritze: { name: "Wasserspritze", beschreibung: "viele kurze Spritzer, hohe Rate, kleine Reichweite", wirkung: { wasserspritze: 1 }, wurfart: true, maxStufe: 1, flug: { frist: 12, schaden: 0.35, radius: 0.7, abkling: 0.25 },
+                     bild: "items/wasserspritze", farbe: "#6fd0f0", freischaltung: null },
+    knetmine: { name: "Knetmine", beschreibung: "bleibt liegen und löst aus, wenn ein Gegner nah kommt", wirkung: { knetmine: 1 }, wurfart: true, maxStufe: 1, flug: { flug: 6, ausloeser: 1.4, frist: 600, radius: 1.8, schaden: 2.5, abkling: 3 },
+                bild: "items/knetmine", farbe: "#d86ab0", freischaltung: null },
+    kabelsalat: { name: "Kabelsalat", beschreibung: "Treffer springt als Blitz zum nächsten Gegner", wirkung: { kabel: 1 }, maxStufe: 1, flug: { weite: 4, schaden: 0.5 },
+                  bild: "items/kabelsalat", farbe: "#f0d030", freischaltung: null },
+    klecksFlieger: { name: "Klecks-Flieger", beschreibung: "jeder Treffer macht kleinen Flächenschaden ringsum", wirkung: { klecks: 1 }, maxStufe: 1, flug: { radius: 1.2, schaden: 0.4 },
+                     bild: "items/klecksFlieger", farbe: "#2a6bd0", freischaltung: null },
   };
+  const KNALL_DAUER = 10; // Ticks, die ein Knall oder Blitz sichtbar bleibt (nur Darstellung, Feld "knalle" im Zustand)
+  // Rollen-Gegenstände (#62), Teil von SCHAETZE (Schätze auf dem Podest). Neue Felder der Figur: rempel (die Rolle schadet Gegnern, einmal je Gegner und Rolle: parameter.schaden),
+  // gleit (die Rolle nutzt parameter.weite und .ticks statt ROLLE; danach noch parameter.schutz Ticks unverwundbar; die längere Abklingzeit steht in wirkung.abklingRolle),
+  // pult (Rollen gegen einen Tisch 'o' kippt ihn zum Pult 'q': Hindernis bis Raumende, es blockt Gegner und ihre Geschosse, eigene Flieger fliegen darüber).
+  Object.assign(SCHAETZE, {
+    rempelRolle: { name: "Rempel-Rolle", beschreibung: "die Rolle schadet Gegnern, durch die du rollst", wirkung: { rempel: 1 }, maxStufe: 1,
+                   parameter: { schaden: 2 }, bild: "items/rempelRolle", farbe: "#c9503c", freischaltung: null },
+    gleitsocken: { name: "Gleitsocken", beschreibung: "Rolle wird ein weiter, schneller Sprung mit längerer Unverwundbarkeit, dafür längere Abklingzeit", wirkung: { gleit: 1, abklingRolle: 48 }, maxStufe: 1,
+                   parameter: { weite: 5, ticks: 14, schutz: 30 }, bild: "items/gleitsocken", farbe: "#8ad0f0", freischaltung: null },
+    pultKippen: { name: "Pult kippen", beschreibung: "Rollen gegen einen Tisch kippt ihn um: Deckung gegen Geschosse bis Raumende", wirkung: { pult: 1 }, maxStufe: 1,
+                  bild: "items/pultKippen", farbe: "#a8703c", freischaltung: null },
+  });
+  // Schutz und Geschoss-Abwehr (#58), Schätze auf dem Podest. Neue Felder der Figur: notfallMax (1: hat den Notfallknopf) und notfallBenutzt (so viele Ladungen sind in diesem Stockwerk
+  // schon weg; der Vorrat kommt zurück, wenn ein neues Stockwerk beginnt), umschlag (1: hat den Schutzumschlag) und umschlagWeg (der Umschlag hat in diesem Raum schon einen Treffer abgefangen;
+  // wird beim Betreten eines Raums gelöscht), abfang (1: Abfangflieger).
+  //   notfallknopf: parameter.vorrat = Ladungen je Stockwerk, Index = Schule (Schule 1: 1, Schule 2: 2). Eigene Taste (Eingabe "notfall", Bit 10): löscht alle gegnerischen Geschosse.
+  //   Ohne gegnerisches Geschoss im Raum passiert nichts (die Ladung bleibt).
+  //   abfangflieger: parameter.anzahl = so viele gegnerische Geschosse zerstört jeder Flieger bei Berührung, dann ist er verbraucht.
+  Object.assign(SCHAETZE, {
+    notfallknopf: { name: "Notfallknopf", beschreibung: "Taste Q löscht alle gegnerischen Geschosse (Vorrat je Stockwerk)", wirkung: { notfallMax: 1 }, maxStufe: 1,
+                    parameter: { vorrat: [1, 2] }, bild: "items/notfallknopf", farbe: "#e0403c", freischaltung: null },
+    schutzumschlag: { name: "Schutzumschlag", beschreibung: "fängt den ersten Treffer in jedem Raum ab", wirkung: { umschlag: 1 }, maxStufe: 1,
+                      bild: "items/schutzumschlag", farbe: "#6fa8e8", freischaltung: null },
+    abfangflieger: { name: "Abfangflieger", beschreibung: "deine Flieger zerstören gegnerische Geschosse bei Berührung", wirkung: { abfang: 1 }, maxStufe: 1,
+                     parameter: { anzahl: 2 }, bild: "items/abfangflieger", farbe: "#8fd0a0", freischaltung: null },
+  });
+  // Karten zur Geschoss-Abwehr (#58), beim Stufenaufstieg zu wählen. Neue Felder der Figur: alarm (1: Alarmfolie, braucht den Notfallknopf: "braucht" nennt das Feld, das die Figur haben muss,
+  // sonst wird die Karte nicht angeboten) und alarmWeg (in diesem Raum schon ausgelöst), frisst (Stufe des Löschpapier-Fliegers, 1 bis 3), parade (1: Lineal-Parade).
+  //   loeschpapierFlieger: parameter.max[Stufe - 1] = so viele gefressene Geschosse lassen den Flieger wachsen, wachs = Radiuszuwachs je gefressenem Geschoss, plus[Stufe - 1] = Schadenszuwachs dazu.
+  //   Ein Flieger, der frisst, wird nicht verbraucht (anders als der Abfangflieger; hat die Figur beide, gilt das Fressen).
+  Object.assign(FAEHIGKEITEN, {
+    alarmfolie: { name: "Alarmfolie", beschreibung: "ein Treffer löst einmal je Raum einen Notfallknopf aus", wirkung: { alarm: 1 }, maxStufe: 1, braucht: "notfallMax",
+                  bild: "items/alarmfolie", farbe: "#f2d95c", freischaltung: null },
+    loeschpapierFlieger: { name: "Löschpapier-Flieger", beschreibung: "Flieger fressen gegnerische Geschosse und werden größer und stärker", wirkung: { frisst: 1 }, maxStufe: 3,
+                           parameter: { max: [2, 3, 4], wachs: 0.04, plus: [0.25, 0.5, 0.75] }, bild: "items/loeschpapierFlieger", farbe: "#9ab0c8", freischaltung: null },
+    linealParade: { name: "Lineal-Parade", beschreibung: "dein Schlag dreht gegnerische Geschosse um: sie schaden dann Gegnern", wirkung: { parade: 1 }, maxStufe: 1,
+                    bild: "items/linealParade", farbe: "#c9a96a", freischaltung: null },
+  });
+  const NOTFALL_ZEIGEN = 24; // Ticks, die die Anzeige des Notfallknopfs sichtbar bleibt (nur Darstellung)
   const KREISEL_DREH = { c: 0.9689124217106447, s: 0.24740395925452294 }; // Kosinus und Sinus von 0,25 (Bogenmaß): so weit dreht sich ein kreisender Flieger pro Tick
   const LENK_DREH = { c: 0.9975510002532796, s: 0.06994284733753277 }; // Kosinus und Sinus von 0,07: so weit dreht die Fernlenkung pro Tick
   const LENK_TOTZONE = 0.035; // unterhalb dieses Sinus zum Wunschwinkel dreht die Fernlenkung nicht (sonst zittert der Flieger)
@@ -512,6 +596,7 @@ const Kern = (function () {
 
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
+  const VERSTECK_SALZ = 0x51ed270b; // #60: eigene Abwandlung des Zufallsstands für die wirren Richtungen beim Versteckspiel
   const SPRUNG_SALZ = 0x3a7c15e1, WUNDER_SALZ = 0x6c1d2f93; // #59: eigene Abwandlungen des Zufallsstands für Schleichweg und Wundertüte (der Stand selbst dreht sich nicht weiter)
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
   const ZEIGEN_DAUER = 24; // Ticks, die die Anzeige der Wirkung (Welle, Kegel) sichtbar bleibt (nur Darstellung)
@@ -685,18 +770,20 @@ const Kern = (function () {
   const kosinus = (x) => sinus(x + Math.PI / 2);
 
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
-  function istFest(raum, i, j) {
+  // ueber (#62): eigene Flieger fliegen über ein gekipptes Pult 'q' hinweg; für alle anderen ist es fest wie ein Tisch.
+  function istFest(raum, i, j, ueber) {
     const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
+    if (zeichen === "q") return !ueber;
     if (zeichen === "T" || zeichen === "X") return !!raum.tuerenZu; // Tür: zu wie eine Wand, offen wie Boden
     return zeichen === undefined || zeichen === "#" || zeichen === "o"; // 'v' und 'g' sind Boden
   }
 
   // Für Wände ist die Figur ein Quadrat: von x - r bis x + r und von y - r bis y + r.
   // Überlappt dieses Quadrat eine feste Kachel?
-  function stoesstAn(raum, x, y, r) {
+  function stoesstAn(raum, x, y, r, ueber) {
     for (let j = Math.floor(y - r + WINZIG); j <= Math.floor(y + r - WINZIG); j++) {
       for (let i = Math.floor(x - r + WINZIG); i <= Math.floor(x + r - WINZIG); i++) {
-        if (istFest(raum, i, j)) return true;
+        if (istFest(raum, i, j, ueber)) return true;
       }
     }
     return false;
@@ -735,7 +822,7 @@ const Kern = (function () {
     rx /= laenge;
     ry /= laenge;
     // Erst x, dann y – so gleitet die Figur an Wänden entlang
-    const tempo = s.tempo * ((s.energie || 0) > 0 ? AKTIVE.energydrink.tempoFaktor : 1); // Energydrink (#59)
+    const tempo = s.tempo * ((s.energie || 0) > 0 ? AKTIVE.energydrink.tempoFaktor : 1) * ((s.versteck || 0) > 0 ? AKTIVE.versteckspiel.versteck.tempoFaktor : 1); // Energydrink (#59), Versteckspiel (#60)
     let p = schiebe(raum, s.x, s.y, s.radius, rx * tempo, 0);
     p = schiebe(raum, p.x, p.y, s.radius, 0, ry * tempo);
     return { ...s, x: p.x, y: p.y };
@@ -745,7 +832,8 @@ const Kern = (function () {
   // rolleWarten: Abklingzeit, die noch läuft. Eine Rolle endet nach ROLLE.ticks Ticks oder, wenn etwas im Weg ist (sie kommt nur halb so weit wie gewollt).
   function rolleSchritt(raum, s, e) {
     e = e || {};
-    if (s.rolle >= ROLLE.ticks) return { ...s, rolle: 0, rolleWarten: s.abklingRolle }; // Ende: die Abklingzeit beginnt
+    const R = s.gleit > 0 ? SCHAETZE.gleitsocken.parameter : ROLLE; // Gleitsocken (#62): weiter und schneller
+    if (s.rolle >= R.ticks) return { ...s, rolle: 0, rolleWarten: s.abklingRolle, ...(s.gleit > 0 ? { unverwundbar: Math.max(s.unverwundbar || 0, R.schutz) } : {}) }; // Ende: die Abklingzeit beginnt
     let rx = s.rollRx || 0, ry = s.rollRy || 0;
     let rolle = s.rolle || 0;
     const warten = rolle > 0 ? s.rolleWarten || 0 : Math.max(0, (s.rolleWarten || 0) - 1);
@@ -759,15 +847,73 @@ const Kern = (function () {
       rx /= l;
       ry /= l;
     }
-    const weg = ROLLE.weite / ROLLE.ticks;
+    const weg = R.weite / R.ticks;
     let p = schiebe(raum, s.x, s.y, s.radius, rx * weg, 0);
     p = schiebe(raum, p.x, p.y, s.radius, 0, ry * weg);
     const blockiert = laengeXY(p.x - s.x, p.y - s.y) < weg * 0.5;
-    return { ...s, x: p.x, y: p.y, rolle: blockiert ? ROLLE.ticks : rolle + 1, rollRx: rx, rollRy: ry, rolleWarten: warten };
+    return { ...s, x: p.x, y: p.y, rolle: blockiert ? R.ticks : rolle + 1, rollRx: rx, rollRy: ry, rolleWarten: warten, ...(rolle === 0 ? { rempelt: [], knappt: false } : {}) }; // neue Rolle: Liste der Gerempelten (#62) leer
+  }
+
+  // Flurrennen (#62): die Figur läuft in der Blickrichtung vom Start (sprintRx, sprintRy) mit tempoFaktor mal Tempo; stößt sie an, endet der Sprint.
+  function sprintSchritt(raum, s) {
+    const T = AKTIVE.flurrennen;
+    const weg = s.tempo * T.tempoFaktor;
+    let p = schiebe(raum, s.x, s.y, s.radius, (s.sprintRx || 0) * weg, 0);
+    p = schiebe(raum, p.x, p.y, s.radius, 0, (s.sprintRy || 0) * weg);
+    const blockiert = laengeXY(p.x - s.x, p.y - s.y) < weg * 0.5;
+    return { ...s, x: p.x, y: p.y, sprint: blockiert ? 0 : s.sprint - 1 };
+  }
+
+  // Rollen-Gegenstände (#62), nach dem Fliegen der Geschosse: Wer rollt (Rempel-Rolle) oder sprintet (Flurrennen), schadet jedem berührten Gegner einmal je Rolle bzw. Sprint
+  // (Liste "rempelt" der Figur); der Sprint stößt auch zurück, außer den Endgegner. Knappe Sache: ein gegnerisches Geschoss in der Rolle lädt den aktiven Gegenstand um 1 (einmal je Rolle).
+  // flug = { geschosse, gegner, spieler }; liefert dasselbe.
+  function rollenTreffer(flug) {
+    let gegner = flug.gegner;
+    const spieler = flug.spieler.map((s, nr) => {
+      const rollt = (s.rolle || 0) > 0, sprintet = (s.sprint || 0) > 0;
+      if (!lebt(s) || (!rollt && !sprintet)) return s;
+      let rempelt = s.rempelt || [], ladung = s.ladung || 0, knappt = !!s.knappt;
+      const schaden = sprintet ? AKTIVE.flurrennen.schaden : s.rempel > 0 ? SCHAETZE.rempelRolle.parameter.schaden : 0;
+      if (schaden > 0) {
+        const quelle = { x: s.x, y: s.y, schlag: { rx: s.sprintRx || 1, ry: s.sprintRy || 0 } };
+        gegner = gegner.map((g) => {
+          const typ = GEGNERTYPEN[g.typ];
+          if (g.leben <= 0 || rempelt.includes(g.id) || !beruehrt({ x: g.x, y: g.y, radius: typ.radius }, s)) return g;
+          rempelt = rempelt.concat([g.id]);
+          const n = treffe(g, schaden, nr);
+          return sprintet && !typ.endgegner ? stosse(n, quelle) : n;
+        });
+      }
+      const eigen = AKTIVE[s.aktiv];
+      if (rollt && s.knappe > 0 && !knappt && eigen && flug.geschosse.some((q) => q.von === "gegner" && beruehrt({ x: q.x, y: q.y, radius: q.radius }, s))) {
+        knappt = true;
+        ladung = Math.min(eigen.ladung, ladung + FAEHIGKEITEN.knappeSache.parameter.ladung);
+      }
+      return { ...s, rempelt, knappt, ladung };
+    });
+    return { ...flug, spieler, gegner };
+  }
+
+  // Pult kippen (#62): Rollt eine Figur mit pult gegen einen Tisch 'o' (die Kachel vor ihr in Rollrichtung), wird daraus ein gekipptes Pult 'q'. Liefert den (ggf. neuen) Raum.
+  function pultKippen(raum, spieler) {
+    let kacheln = raum.kacheln;
+    for (const s of spieler) {
+      if (!lebt(s) || !(s.pult > 0) || !((s.rolle || 0) > 0)) continue;
+      const r = s.radius + 0.1;
+      const proben = [];
+      if (Math.abs(s.rollRx) > 0.3) proben.push([s.x + Math.sign(s.rollRx) * r, s.y]);
+      if (Math.abs(s.rollRy) > 0.3) proben.push([s.x, s.y + Math.sign(s.rollRy) * r]);
+      for (const [px, py] of proben) {
+        const i = Math.floor(px), j = Math.floor(py);
+        if (kacheln[j] && kacheln[j][i] === "o") kacheln = kacheln.map((zeile, jj) => (jj === j ? zeile.slice(0, i) + "q" + zeile.slice(i + 1) : zeile));
+      }
+    }
+    return kacheln === raum.kacheln ? raum : { ...raum, kacheln };
   }
 
   // Eine Figur, die rollt oder eben rollen will, rollt (und läuft nicht); sonst läuft sie wie immer.
   function bewegeOderRolle(raum, s, e) {
+    if ((s.sprint || 0) > 0) return sprintSchritt(raum, s); // Flurrennen (#62) überschreibt die Bewegung
     const r = rolleSchritt(raum, s, e);
     return (r.rolle || 0) > 0 || (s.rolle || 0) > 0 ? r : bewege(raum, r, e);
   }
@@ -854,7 +1000,7 @@ const Kern = (function () {
       const trifft = (g) => !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
       if (d.effekt === "erstarren") gegner = gegner.map((g) => (trifft(g) ? { ...g, geblendet: d.dauer } : g)); // wie geblendet (#42): steht still und tut nichts
       else if (d.effekt === "halbieren") gegner = gegner.map((g) => (trifft(g) ? { ...g, leben: Math.ceil(g.leben / 2), blinken: 12 } : g)); // mindestens 1 Leben bleibt
-      else if (d.effekt === "geschosse") geschosse = geschosse.filter((g) => g.von !== "gegner");
+      else if (d.effekt === "geschosse") geschosse = loescheGeschosse(geschosse);
       else spieler = spieler.map((s) => {
         if (!lebt(s)) return s;
         if (d.effekt === "aufstieg") return { ...s, erfahrung: Math.max(s.erfahrung, schwelle(s.stufe)) }; // der normale Aufstieg im selben Tick (mit Kartenwahl)
@@ -1019,12 +1165,14 @@ const Kern = (function () {
     let gegner = zustand.gegner;
     let zeitlupe = zustand.zeitlupe || 0;
     let zonen = zustand.zonen || []; // Bodenzonen (#61)
+    let strahlen = zustand.strahlen || []; // Tintenstrahl (#60)
     let geschosse = zustand.geschosse;
     const bossDa = gegner.some((g) => g.leben > 0 && GEGNERTYPEN[g.typ].endgegner);
     let teilen = 0; // Herzen, die jede lebende Figur durch das Pausenbrot bekommt (#59)
     let spieler = zustand.spieler.map((alt, nr) => {
       const s = { ...alt, signal: Math.max(0, (alt.signal || 0) - 1), doppelwurf: Math.max(0, (alt.doppelwurf || 0) - 1),
                   energie: Math.max(0, (alt.energie || 0) - 1), crash: (alt.energie || 0) === 1 ? AKTIVE.energydrink.sperre : Math.max(0, (alt.crash || 0) - 1), // #59: nach dem Energydrink beginnt der Crash
+                  versteck: Math.max(0, (alt.versteck || 0) - 1), // #60
                   zeigen: alt.zeigen && alt.zeigen.rest > 1 ? { ...alt.zeigen, rest: alt.zeigen.rest - 1 } : null };
       const e = eingaben && eingaben[nr];
       if (!e || !e.aktiv || !lebt(s)) return s;
@@ -1081,6 +1229,9 @@ const Kern = (function () {
       } else if (d.effekt === "energie") { // Energydrink (#59): Dauer läuft, danach der Crash (siehe oben und werfe)
         if ((s.energie || 0) > 0 || (s.crash || 0) > 0) return nein;
         mehr = { energie: d.dauer };
+      } else if (d.effekt === "sprint") { // Flurrennen (#62): nicht mitten in einer Rolle
+        if ((s.rolle || 0) > 0 || (s.sprint || 0) > 0) return nein;
+        mehr = { sprint: d.dauer, sprintRx: rx, sprintRy: ry, rempelt: [] };
       } else if (d.effekt === "zone") { // #61: Zone legen (vor der Figur, sonst auf ihr); über dem Höchstwert der Art verschwindet die älteste
         const z = d.zone, vor = z.abstand > 0 && !stoesstAn(raum, s.x + rx * z.abstand, s.y + ry * z.abstand, 0.3);
         const neu = { typ: dTyp, x: vor ? s.x + rx * z.abstand : s.x, y: vor ? s.y + ry * z.abstand : s.y, rest: z.dauer, figur: nr };
@@ -1089,11 +1240,31 @@ const Kern = (function () {
       } else if (d.effekt === "flamme") { // #61: Flamme als Wurf, durchschlägt und setzt Getroffene in Brand
         const f = d.flamme;
         geschosse = geschosse.concat([{ x: s.x, y: s.y, vx: rx * f.tempo, vy: ry * f.tempo, radius: f.radius, schaden: f.schaden, durchschlag: f.durchschlag, getroffen: [], brennt: f.brennDauer, flamme: true, figur: nr }]);
+      } else if (d.effekt === "strahl") { // #60: Tintenstrahl, die Linie endet an der ersten Wand
+        const T = d.strahl;
+        let laenge = 0;
+        while (laenge < T.laenge && !stoesstAn(raum, s.x + rx * (laenge + 0.25), s.y + ry * (laenge + 0.25), 0.1, true)) laenge += 0.25; // #62: der Strahl geht wie eigene Flieger über ein gekipptes Pult
+        strahlen = strahlen.concat([{ typ: dTyp, x: s.x, y: s.y, ex: s.x + rx * laenge, ey: s.y + ry * laenge, rest: T.dauer, figur: nr, getroffen: [] }]);
+      } else if (d.effekt === "zug") { // #60: Tafelmagnet, jeder getroffene Gegner bekommt den Zielpunkt und die Zugzeit
+        const M = d.magnet, vor = !stoesstAn(raum, s.x + rx * M.abstand, s.y + ry * M.abstand, 0.3);
+        const ziel = { x: vor ? s.x + rx * M.abstand : s.x, y: vor ? s.y + ry * M.abstand : s.y };
+        gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= M.radius ? { ...g, zug: { x: ziel.x, y: ziel.y, rest: M.dauer } } : g));
+      } else if (d.effekt === "frost") { // #60: Kühlakku, den Endgegner (boss-Werte im Datensatz) trifft es mit den schwächeren Werten
+        const K = d.kuehl;
+        gegner = gegner.map((g) => {
+          if (!trifft(g) || laengeXY(g.x - s.x, g.y - s.y) > K.radius) return g;
+          const w = GEGNERTYPEN[g.typ].endgegner ? K.boss : K;
+          return { ...g, gefroren: w.dauer, frost: w.faktor };
+        });
+      } else if (d.effekt === "flucht") { // #60: Strafarbeit
+        gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= d.flucht.radius ? { ...g, flieht: d.flucht.dauer } : g));
+      } else if (d.effekt === "versteck") { // #60: Versteckspiel (im Endgegner-Raum gesperrt, siehe oben)
+        mehr = { versteck: d.versteck.dauer };
       }
       return { ...s, ...mehr, ladung: 0, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
     });
     if (teilen > 0) spieler = spieler.map((f) => (lebt(f) ? { ...f, herzen: Math.min(f.herzenMax, f.herzen + teilen) } : f));
-    return { ...zustand, spieler, gegner, raum, zeitlupe, zonen, geschosse };
+    return { ...zustand, spieler, gegner, raum, zeitlupe, zonen, geschosse, strahlen };
   }
 
   // Schritt 3b im Tick (#61): Bodenzonen und Brennen wirken auf die Gegner (vor deren Bewegung). Zonen folgen ggf. ihrer Figur, zählen herunter und enden
@@ -1122,6 +1293,70 @@ const Kern = (function () {
       return g;
     });
     return { gegner, zonen: zonen.map((z) => ({ ...z, rest: z.rest - 1 })).filter((z) => z.rest > 0) };
+  }
+
+  // Abstand des Punkts (px, py) zur Strecke (ax, ay)-(bx, by).
+  function abstandZurStrecke(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+    return laengeXY(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  // Die Richtungen, die das Versteckspiel (#60) auswürfelt (acht Himmelsrichtungen, ohne Winkelfunktionen).
+  const WIRR_RICHTUNGEN = [[1, 0], [0.7071067811865476, 0.7071067811865476], [0, 1], [-0.7071067811865476, 0.7071067811865476],
+                           [-1, 0], [-0.7071067811865476, -0.7071067811865476], [0, -1], [0.7071067811865476, -0.7071067811865476]];
+
+  // Schritt 3c im Tick (#60): Tintenstrahl und Versteckspiel wirken auf die Gegner (vor deren Bewegung). Jeder Strahl trifft jeden Gegner auf seiner Linie höchstens einmal
+  // (Abstand Gegnermitte zur Strecke höchstens Gegnerradius + Strahlbreite) und zählt herunter. Solange eine lebende Figur versteckt ist, bekommt jeder Gegner eine wirre Richtung
+  // (alle `wechsel` Ticks aus dem Kern-Zufall neu, gesalzen: der Zufallsstand selbst dreht sich nicht); danach vergessen sie sie. Liefert { gegner, strahlen }.
+  function kontrollSchritt(zustand, spieler, gegnerIn) {
+    const V = AKTIVE.versteckspiel.versteck;
+    const versteckt = spieler.some((f) => lebt(f) && (f.versteck || 0) > 0);
+    const gegner = gegnerIn.map((g) => {
+      if (g.leben <= 0) return g;
+      if (!versteckt) return g.wirr ? { ...g, wirr: null } : g;
+      if (g.wirr && zustand.tick % V.wechsel !== 0) return g;
+      const z = zufallszahl((zustand.zufall ^ VERSTECK_SALZ ^ Math.imul(zustand.tick + 1, 40503) ^ Math.imul(g.id + 1, 2654435761)) | 0).wert;
+      const r = WIRR_RICHTUNGEN[Math.floor(z * WIRR_RICHTUNGEN.length)];
+      return { ...g, wirr: { x: r[0], y: r[1] } };
+    });
+    const strahlen = (zustand.strahlen || []).map((st) => {
+      const getroffen = st.getroffen.slice();
+      for (let k = 0; k < gegner.length; k++) {
+        const g = gegner[k];
+        if (g.leben <= 0 || getroffen.includes(g.id)) continue;
+        if (abstandZurStrecke(g.x, g.y, st.x, st.y, st.ex, st.ey) > GEGNERTYPEN[g.typ].radius + AKTIVE[st.typ].strahl.breite) continue;
+        gegner[k] = treffe(g, AKTIVE[st.typ].strahl.schaden, st.figur);
+        getroffen.push(g.id);
+      }
+      return { ...st, rest: st.rest - 1, getroffen };
+    }).filter((st) => st.rest > 0);
+    return { gegner, strahlen };
+  }
+
+  // Bewegung eines Gegners unter Kontrolle (#60), in bewegeGegner statt seines Musters. Liefert den neuen Gegner oder null, wenn nichts davon wirkt.
+  // gefroren: steht still und zählt herunter. zug: wird zum Punkt gezogen. flieht: läuft von der nächsten lebenden Figur weg. wirr: läuft in die Richtung des Versteckspiels.
+  function kontrolliert(raum, g, spieler) {
+    const typ = GEGNERTYPEN[g.typ], blinken = Math.max(0, g.blinken - 1);
+    const gehe = (dx, dy) => { const px = schiebe(raum, g.x, g.y, typ.radius, dx, 0); return schiebe(raum, px.x, px.y, typ.radius, 0, dy); };
+    if (g.gefroren > 0) return { ...g, gefroren: g.gefroren - 1, blinken };
+    if (g.zug) {
+      const dx = g.zug.x - g.x, dy = g.zug.y - g.y, l = laengeXY(dx, dy), schritt = Math.min(AKTIVE.tafelmagnet.magnet.tempo, l);
+      const p = l > 0 ? gehe((dx / l) * schritt, (dy / l) * schritt) : g;
+      return { ...g, x: p.x, y: p.y, zug: g.zug.rest > 1 ? { ...g.zug, rest: g.zug.rest - 1 } : null, blinken };
+    }
+    if (g.flieht > 0) {
+      let nah = null;
+      for (const f of spieler) if (lebt(f) && (!nah || laengeXY(f.x - g.x, f.y - g.y) < laengeXY(nah.x - g.x, nah.y - g.y))) nah = f;
+      const dx = nah ? g.x - nah.x : 0, dy = nah ? g.y - nah.y : 0, l = laengeXY(dx, dy);
+      const t = AKTIVE.strafarbeit.flucht.tempo, p = l > 0 ? gehe((dx / l) * t, (dy / l) * t) : g;
+      return { ...g, x: p.x, y: p.y, flieht: g.flieht - 1, blinken };
+    }
+    if (g.wirr && spieler.some((f) => lebt(f) && (f.versteck || 0) > 0)) {
+      const t = AKTIVE.versteckspiel.versteck.wirrTempo, p = gehe(g.wirr.x * t, g.wirr.y * t);
+      return { ...g, x: p.x, y: p.y, blinken };
+    }
+    return null;
   }
 
   // Kreidestaub (#61): Ein Schuss eines Gegners (nicht des Endgegners), der in einer Wolke steht, geht daneben (er entsteht gar nicht erst).
@@ -1269,6 +1504,8 @@ const Kern = (function () {
       abklingNeu = Math.round(abklingNeu * p.abkling);
     }
     if (s.nah > 0) { geschoss.nahX = s.x; geschoss.nahY = s.y; }
+    const wf = s.wurfart && SCHAETZE[s.wurfart] && SCHAETZE[s.wurfart].flug; // Flächen-Wurfarten (#57): eigene Abklingzeit
+    if (wf && wf.abkling) abklingNeu = Math.max(1, Math.round(abklingNeu * wf.abkling));
     if (ladung > 0) { // Aufgeladener Wurf (#56): wirkt als Faktor auf Schaden und Radius (auch zusammen mit dem Dicken Wälzer)
       const A = SCHAETZE.aufladewurf.flug;
       geschoss.schaden = geschoss.schaden * (1 + (A.schadenPlus * ladung) / A.max);
@@ -1285,7 +1522,7 @@ const Kern = (function () {
     const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
     // Schätze (#43): Navi lenkt, Textmarker markiert, Kaugummi klebt (je ein Merkmal am Flieger), der Dreifachlocher fächert jeden Wurf auf drei Flieger auf
     // (die äußeren weichen um 0,2 ab, jeder macht ein Drittel des Schadens: der Gesamtschaden bleibt, nur die Streuung ändert sich)
-    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
+    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(s.abfang > 0 ? { abfang: SCHAETZE.abfangflieger.parameter.anzahl } : {}), ...(s.frisst > 0 ? { frisst: s.frisst } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     // Reihenfolge der Wurfarten (#56): erst Doppelwurf, dann Fächer, dann die Flugbahn jedes einzelnen Fliegers (Bumerang, Kreisel, Schwebe, Fernlenkung).
@@ -1294,7 +1531,7 @@ const Kern = (function () {
     const fertig = (s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }))).map(bahn);
     // Energydrink (#59): halbe Abklingzeit, gerechnet nach Trinkpäckchen und Wälzer (#55), mindestens 1 Tick
     const abklingEnde = (s.energie || 0) > 0 ? Math.max(1, Math.floor(abklingNeu * AKTIVE.energydrink.abklingFaktor)) : abklingNeu;
-    return { spieler: { ...s, abklingzeitWurf: abklingEnde }, neu: rueck ? fertig.concat([bahn({ ...rueck, ...merkmale })]) : fertig };
+    return { spieler: { ...s, abklingzeitWurf: abklingEnde, ...(s.versteck > 0 ? { versteck: 0 } : {}) }, neu: rueck ? fertig.concat([bahn({ ...rueck, ...merkmale })]) : fertig };
   }
 
   // Schaden eines Fliegers am Trefferpunkt (x, y). Mit Nahwurf (#55, Feld nahX/nahY am Flieger) zählt die geflogene Strecke: Zuschlag aus der Staffel des Datensatzes
@@ -1316,6 +1553,16 @@ const Kern = (function () {
       const B = SCHAETZE.bumerang.flug;
       n = { ...n, schaden: n.schaden * B.schaden, durchschlag: (n.durchschlag || 0) + B.durchschlag, getroffen: [], bumerang: { rest: B.umkehr, rueck: false, tempo, durch: (n.durchschlag || 0) + B.durchschlag } };
     }
+    if (s.wurfart === "wasserbombe") { // #57: Bogen, am Ende (oder an der Wand) Flächenschaden
+      const W = SCHAETZE.wasserbombe.flug;
+      n = { ...n, schaden: n.schaden * W.schaden, bombe: { typ: "wasserbombe", art: "bombe", rest: W.bogen } };
+    } else if (s.wurfart === "wasserspritze") { // #57: kurzer, kleiner Spritzer
+      const W = SCHAETZE.wasserspritze.flug;
+      n = { ...n, schaden: n.schaden * W.schaden, radius: n.radius * W.radius, frist: W.frist };
+    } else if (s.wurfart === "knetmine") { // #57: fliegt kurz, bleibt liegen, löst bei Annäherung aus
+      const M = SCHAETZE.knetmine.flug;
+      n = { ...n, schaden: n.schaden * M.schaden, bombe: { typ: "knetmine", art: "mine", rest: M.flug, scharf: false, frist: M.frist } };
+    }
     if (s.kreisel > 0 && tempo > 0) {
       const K = SCHAETZE.kreiselFlieger.flug;
       n = { ...n, kreisel: { rest: K.dauer, dx: (g.vx / tempo) * K.radius, dy: (g.vy / tempo) * K.radius } };
@@ -1324,6 +1571,18 @@ const Kern = (function () {
     if (s.fernlenkung > 0) n = { ...n, fern: true };
     return n;
   }
+
+  // Flächenschaden (#57): alle lebenden Gegner im Radius (Kacheln, gerechnet bis zum Rand des Gegners) verlieren `schaden`; `ausser` = id eines Gegners, der ausgenommen ist.
+  // Verändert die übergebene Liste `gegner` (die Kopie in bewegeGeschosse).
+  function flaecheSchaden(gegner, x, y, radius, schaden, figur, ausser) {
+    for (let k = 0; k < gegner.length; k++) {
+      if (gegner[k].leben <= 0 || gegner[k].id === ausser) continue;
+      if (laengeXY(gegner[k].x - x, gegner[k].y - y) < radius + GEGNERTYPEN[gegner[k].typ].radius) gegner[k] = treffe(gegner[k], schaden, figur);
+    }
+  }
+
+  // Knalle und Blitze (#57) für die Darstellung: die alten zählen herunter, die neuen kommen mit KNALL_DAUER dazu.
+  const knalleWeiter = (alt, neu) => (alt || []).filter((k) => k.rest > 1).map((k) => ({ ...k, rest: k.rest - 1 })).concat((neu || []).map((k) => ({ ...k, rest: KNALL_DAUER })));
 
   const dreheXY = (x, y, w, r) => ({ x: x * w.c - r * y * w.s, y: y * w.c + r * x * w.s }); // dreht (x, y) um den Winkel von w (r = 1 links herum, -1 rechts herum)
 
@@ -1393,6 +1652,83 @@ const Kern = (function () {
     return aus;
   }
 
+  // Schutz und Geschoss-Abwehr (#58).
+  // Alle gegnerischen Geschosse verschwinden (Pausenklingel, Notfallknopf, Alarmfolie); die der Figuren bleiben.
+  const loescheGeschosse = (geschosse) => geschosse.filter((g) => g.von !== "gegner");
+  const gegnerGeschoss = (g) => g.von === "gegner";
+  // Wie viele Ladungen des Notfallknopfs hat die Figur in diesem Stockwerk noch? (Schule = Nummer der Schule im Run)
+  function notfallVorrat(s, schule) {
+    if (!(s.notfallMax > 0)) return 0;
+    const v = SCHAETZE.notfallknopf.parameter.vorrat;
+    return Math.max(0, v[Math.min(schule || 0, v.length - 1)] - (s.notfallBenutzt || 0));
+  }
+  // Schritt 1c im Tick: Taste "notfall" einer lebenden Figur mit Vorrat löscht alle gegnerischen Geschosse und verbraucht eine Ladung; gibt es keins, passiert nichts.
+  // Die Anzeige (notfallZeigen) zählt herunter.
+  function notfallSchritt(zustand, eingaben) {
+    let geschosse = zustand.geschosse;
+    const spieler = zustand.spieler.map((alt, nr) => {
+      const s = (alt.notfallZeigen || 0) > 0 ? { ...alt, notfallZeigen: alt.notfallZeigen - 1 } : alt;
+      const e = eingaben && eingaben[nr];
+      if (!e || !e.notfall || !lebt(s) || notfallVorrat(s, zustand.schule) === 0 || !geschosse.some(gegnerGeschoss)) return s;
+      geschosse = loescheGeschosse(geschosse);
+      return { ...s, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN };
+    });
+    return { ...zustand, spieler, geschosse };
+  }
+  // Schritt 8c im Tick: Alarmfolie. `vorher` sind die Figuren am Tickanfang (nach den aktiven Gegenständen), `nachher` nach den Treffern. Hat eine lebende Figur mit Alarmfolie
+  // und Vorrat in diesem Tick Herzen verloren (der Umschlag fängt ab: dann gilt es nicht) und gibt es gegnerische Geschosse, löst sie einmal je Raum einen Notfallknopf aus.
+  // Liefert { spieler, ausgeloest } (ausgeloest: die gegnerischen Geschosse müssen verschwinden).
+  function alarmSchritt(vorher, nachher, geschosse, schule) {
+    let ausgeloest = false;
+    const spieler = nachher.map((s, nr) => {
+      if (!(s.alarm > 0) || s.alarmWeg || !lebt(s) || !vorher[nr] || s.herzen >= vorher[nr].herzen || notfallVorrat(s, schule) === 0 || !geschosse.some(gegnerGeschoss)) return s;
+      ausgeloest = true;
+      return { ...s, alarmWeg: true, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN };
+    });
+    return { spieler, ausgeloest };
+  }
+  // Streifen sich zwei bewegte Kreise in diesem Tick? Gerechnet wird der nächste Abstand auf dem Weg beider (relative Bewegung), damit auch schnelle Geschosse nicht durcheinander fliegen.
+  function streift(a, b) {
+    const px = b.x - a.x, py = b.y - a.y, vx = b.vx - a.vx, vy = b.vy - a.vy, v2 = vx * vx + vy * vy;
+    const t = v2 > 0 ? Math.max(0, Math.min(1, -(px * vx + py * vy) / v2)) : 0;
+    return laengeXY(px + vx * t, py + vy * t) < a.radius + b.radius;
+  }
+  // Schritt 4c im Tick: Abfangflieger und Löschpapier-Flieger (Felder "abfang" und "frisst" am Flieger, beim Wurf aus der Figur übernommen) treffen gegnerische Geschosse.
+  // Der Abfangflieger zerstört jedes berührte gegnerische Geschoss und ist nach parameter.anzahl weg; der Löschpapier-Flieger frisst es, bleibt und wächst (siehe FAEHIGKEITEN).
+  function abfangSchritt(geschosse) {
+    if (!geschosse.some((g) => g.abfang > 0 || g.frisst > 0) || !geschosse.some(gegnerGeschoss)) return geschosse;
+    const aus = geschosse.slice();
+    const weg = [];
+    const P = FAEHIGKEITEN.loeschpapierFlieger.parameter;
+    for (let i = 0; i < aus.length; i++) {
+      let f = aus[i];
+      if (gegnerGeschoss(f) || !(f.abfang > 0 || f.frisst > 0)) continue;
+      for (let k = 0; k < aus.length && !weg[i]; k++) {
+        const feind = aus[k];
+        if (!gegnerGeschoss(feind) || weg[k] || !streift(f, feind)) continue;
+        weg[k] = true;
+        if (f.frisst > 0) {
+          const gefressen = (f.gefressen || 0) + 1, waechst = gefressen <= P.max[Math.min(f.frisst, P.max.length) - 1];
+          f = { ...f, gefressen, radius: f.radius + (waechst ? P.wachs : 0), schaden: f.schaden + (waechst ? P.plus[Math.min(f.frisst, P.plus.length) - 1] : 0) };
+        } else {
+          f = { ...f, abfang: f.abfang - 1 };
+          if (f.abfang <= 0) weg[i] = true;
+        }
+        aus[i] = f;
+      }
+    }
+    return aus.filter((g, k) => !weg[k]);
+  }
+  // Schritt 6b im Tick: Lineal-Parade. Berührt der laufende Schlag einer Figur mit Parade ein gegnerisches Geschoss, dreht es um und gehört der Figur (schadet Gegnern wie ihr Wurf).
+  function paradeSchritt(spieler, geschosse) {
+    if (!spieler.some((s) => s.parade > 0 && s.schlag && lebt(s)) || !geschosse.some(gegnerGeschoss)) return geschosse;
+    return geschosse.map((g) => {
+      if (!gegnerGeschoss(g)) return g;
+      const nr = spieler.findIndex((s) => s.parade > 0 && s.schlag && lebt(s) && beruehrt(s.schlag, g));
+      return nr < 0 ? g : { ...g, vx: -g.vx, vy: -g.vy, von: "spieler", figur: nr, schaden: spieler[nr].wurfSchaden + rauschPlus(spieler[nr]), abgelenkt: true };
+    });
+  }
+
   // Ein Treffer: der Gegner verliert Leben und blinkt.
   // In einer Schutzpause (Feld "schutz" > 0) bleibt er unverletzt (der Treffer verbraucht trotzdem das Geschoss).
   // `figur`: Nummer der treffenden Figur (merkt sich, wer zuletzt getroffen hat: wer ihn besiegt, bekommt den Rausch-Zähler, #36).
@@ -1400,7 +1736,14 @@ const Kern = (function () {
     if (g.schutz > 0) return g;
     const sichtweite = GEGNERTYPEN[g.typ].sichtweite !== undefined; // wer getroffen wird, bemerkt die Figur (#46)
     const bemerkt = sichtweite ? { aufmerksam: GEGNERTYPEN[g.typ].vergessen, ...(g.aufmerksam > 0 ? {} : { bemerktTicks: STREIFEN.bemerkt }) } : {};
-    return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
+    return { ...g, leben: g.leben - schaden * (g.gefroren > 0 ? g.frost || 1 : 1), blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
+  }
+
+  // Ein Treffer auf die Figur (#58): Der Schutzumschlag fängt den ersten je Raum ab (kein Schaden, aber dieselbe Unverwundbarkeit danach), sonst verliert sie schaden Herzen.
+  function nimmTreffer(s, schaden) {
+    const unverwundbar = UNVERWUNDBAR_DAUER + (s.schutzPlus || 0);
+    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar };
+    return { ...s, herzen: Math.max(0, s.herzen - schaden), unverwundbar };
   }
 
   // Eine Figur lebt, solange sie mindestens ein Herz hat.
@@ -1423,6 +1766,7 @@ const Kern = (function () {
     const uebrig = [];
     gegner = gegner.slice();
     spieler = (spieler || []).slice();
+    const knalle = []; // Knalle und Blitze dieses Ticks (#57)
     for (const g of geschosse) {
       const schritte = Math.max(1, Math.ceil(Math.max(Math.abs(g.vx), Math.abs(g.vy)) / g.radius));
       let x = g.x;
@@ -1433,15 +1777,18 @@ const Kern = (function () {
       let durch = g.durchschlag || 0; // #39: so viele weitere Gegner trifft das Geschoss noch
       let getroffen = g.getroffen; // #39: Gegner, die dieses Geschoss schon getroffen hat
       let bumerang = g.bumerang; // #56: Bumerang-Zustand (rest, rueck, tempo, durch)
+      let bombe = g.bombe; // #57: Wasserbombe / Knetmine (typ, art, rest, scharf, frist)
+      let frist = g.frist; // #57: Wasserspritze: Ticks, die der Spritzer noch lebt
+      let knall = false; // #57: löst in diesem Tick am Ort (x, y) aus
       if (g.lenkt && g.von !== "gegner" && !(bumerang && bumerang.rueck) && (vx !== 0 || vy !== 0)) ({ vx, vy } = lenke(g, vx, vy, gegner)); // #43: Navi-Flieger (auf dem Rückweg des Bumerangs nicht)
       let weg = false;
       for (let n = 0; n < schritte && !weg; n++) {
         const xAlt = x, yAlt = y; // die Stelle vor diesem Schritt
         x += vx / schritte;
         y += vy / schritte;
-        weg = stoesstAn(raum, x, y, g.radius);
+        weg = stoesstAn(raum, x, y, g.radius, g.von !== "gegner"); // #62: eigene Flieger fliegen über ein gekipptes Pult
         if (weg && prall > 0) { // Abprall: zurück auf die Stelle davor; die Richtung dreht sich in der Achse, in der er anstößt (in der Ecke in beiden)
-          const inX = stoesstAn(raum, x, yAlt, g.radius), inY = stoesstAn(raum, xAlt, y, g.radius);
+          const ueber = g.von !== "gegner", inX = stoesstAn(raum, x, yAlt, g.radius, ueber), inY = stoesstAn(raum, xAlt, y, g.radius, ueber); // #62: Pult wie oben
           if (inX || !inY) vx = -vx;
           if (inY || !inX) vy = -vy;
           x = xAlt;
@@ -1450,6 +1797,11 @@ const Kern = (function () {
           weg = false;
           if (hatSyn(g, "billard")) durch += 1; // #44
           if (hatSyn(g, "echoNavi")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); // #44
+        } else if (weg && bombe && g.von !== "gegner") { // #57: die Wand lässt die Wasserbombe platzen; die Knetmine bleibt vor der Wand liegen
+          x = xAlt;
+          y = yAlt;
+          if (bombe.art === "bombe") knall = true;
+          else { bombe = { ...bombe, rest: 0, scharf: true }; vx = 0; vy = 0; weg = false; }
         } else if (weg && bumerang && !bumerang.rueck) { // #56: eine Wand kehrt den Bumerang um (statt ihn zu verbrauchen)
           const kehrt = bumerangKehrt({ ...g, bumerang });
           bumerang = kehrt.bumerang;
@@ -1466,13 +1818,13 @@ const Kern = (function () {
             if (!lebt(spieler[k]) || spieler[k].rolle > 0 || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue; // wer rollt (#53), wird nicht getroffen: das Geschoss fliegt durch
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
             if (spieler[k].unverwundbar <= 1) {
-              spieler[k] = { ...spieler[k], herzen: Math.max(0, spieler[k].herzen - g.schaden), unverwundbar: UNVERWUNDBAR_DAUER + (spieler[k].schutzPlus || 0) };
+              spieler[k] = nimmTreffer(spieler[k], g.schaden);
             }
             weg = true;
           }
           continue;
         }
-        for (let k = 0; k < gegner.length && !weg; k++) {
+        for (let k = 0; k < gegner.length && !weg && !bombe; k++) { // eine Wasserbombe und eine Knetmine treffen nicht im Flug (#57)
           const typ = GEGNERTYPEN[gegner[k].typ];
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
           const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
@@ -1481,15 +1833,56 @@ const Kern = (function () {
             if (g.spur) gegner[k] = { ...gegner[k], markiert: hatSyn(g, "farbfaecher") ? MARKIERT_DAUER * 2 : MARKIERT_DAUER }; // #43: Textmarker
             if (g.klebt) gegner[k] = { ...gegner[k], klebt: KLEBT_DAUER }; // #43: Kaugummi
             if (g.brennt) gegner[k] = { ...gegner[k], brennt: g.brennt }; // #61: Bunsenbrenner (neu entzündet, nicht gestapelt)
+            if (g.kabel || g.klecks) { // #57: Kabelsalat (Blitz zum nächsten Gegner) und Klecks-Flieger (Fläche um den Treffer)
+              const treffer = nahSchaden(g, x, y), ich = gegner[k];
+              if (g.klecks) {
+                const Kl = SCHAETZE.klecksFlieger.flug;
+                flaecheSchaden(gegner, ich.x, ich.y, Kl.radius, treffer * Kl.schaden, g.figur, ich.id);
+                knalle.push({ art: "klecks", x: ich.x, y: ich.y, radius: Kl.radius });
+              }
+              if (g.kabel) {
+                const Ka = SCHAETZE.kabelsalat.flug;
+                let ziel = -1, best = Infinity;
+                for (let m = 0; m < gegner.length; m++) {
+                  if (m === k || gegner[m].leben <= 0 || (getroffen && getroffen.includes(gegner[m].id))) continue;
+                  const abst = laengeXY(gegner[m].x - ich.x, gegner[m].y - ich.y);
+                  if (abst < best && abst <= Ka.weite) { best = abst; ziel = m; }
+                }
+                if (ziel >= 0) {
+                  gegner[ziel] = treffe(gegner[ziel], treffer * Ka.schaden, g.figur);
+                  knalle.push({ art: "blitz", x: ich.x, y: ich.y, x2: gegner[ziel].x, y2: gegner[ziel].y });
+                }
+              }
+            }
             if (getroffen) getroffen = getroffen.concat([gegner[k].id]);
             if (durch > 0) { durch -= 1; if (hatSyn(g, "schlaueKreide")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); } // Durchschlag (#39): fliegt weiter, trifft nur diesen Gegner nicht noch einmal; Schlaue Kreide (#44): neues Ziel
             else weg = true;
           }
         }
       }
-      if (!weg) uebrig.push({ ...g, x, y, ...(prall === undefined && !g.lenkt && !bumerang ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }), ...(bumerang ? { bumerang } : {}) });
+      if (g.von !== "gegner" && !weg) { // #57: Wasserspritze (Lebensdauer), Wasserbombe (Bogen) und Knetmine (Flug, Auslöser, Frist)
+        if (frist !== undefined) { frist -= 1; if (frist <= 0) weg = true; }
+        if (bombe && bombe.art === "bombe" && (vx !== 0 || vy !== 0)) { bombe = { ...bombe, rest: bombe.rest - 1 }; if (bombe.rest <= 0) knall = true; }
+        if (bombe && bombe.art === "mine") {
+          if (!bombe.scharf) {
+            bombe = bombe.rest <= 1 ? { ...bombe, rest: 0, scharf: true } : { ...bombe, rest: bombe.rest - 1 };
+            if (bombe.scharf) { vx = 0; vy = 0; }
+          } else {
+            bombe = { ...bombe, frist: bombe.frist - 1 };
+            if (bombe.frist <= 0) weg = true;
+            else if (gegner.some((e) => e.leben > 0 && laengeXY(e.x - x, e.y - y) < SCHAETZE.knetmine.flug.ausloeser + GEGNERTYPEN[e.typ].radius)) knall = true;
+          }
+        }
+      }
+      if (knall) {
+        const F = SCHAETZE[bombe.typ].flug;
+        flaecheSchaden(gegner, x, y, F.radius, g.schaden, g.figur);
+        knalle.push({ art: "knall", x, y, radius: F.radius });
+        weg = true;
+      }
+      if (!weg) uebrig.push({ ...g, x, y, ...(frist === undefined ? {} : { frist }), ...(bombe ? { bombe } : {}), ...(prall === undefined && !g.lenkt && !bumerang && !bombe ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }), ...(bumerang ? { bumerang } : {}) });
     }
-    return { geschosse: uebrig, gegner, spieler };
+    return { geschosse: uebrig, gegner, spieler, knalle };
   }
 
   // Liegt zwischen den Punkten a und b keine feste Kachel?
@@ -1747,7 +2140,7 @@ const Kern = (function () {
   }
 
   // Karten, die diese Figur beim Aufstieg bekommen kann (#39): freigeschaltet, in dieser Schule schon im Angebot (Feld "schule") und noch nicht ausgereizt.
-  const kartenFuer = (s, frei, schule) => Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && (FAEHIGKEITEN[t].schule || 0) <= schule && wirktBei(t, s, FAEHIGKEITEN));
+  const kartenFuer = (s, frei, schule) => Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && (FAEHIGKEITEN[t].schule || 0) <= schule && wirktBei(t, s, FAEHIGKEITEN) && (!FAEHIGKEITEN[t].braucht || s[FAEHIGKEITEN[t].braucht] > 0));
 
   // Drei Karten aus `typen` ziehen (aus dem Zufallsstand). Mit der Lostrommel (#59, `neu`) wird erst eine Auswahl gezogen und verworfen, dann kommt die neue
   // (die Karten der ersten sind dann nicht mehr im Topf, wenn genug andere da sind). Liefert { auswahl, stand }.
@@ -1881,7 +2274,7 @@ const Kern = (function () {
       const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
         || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl oder Lache
       if (unverwundbar > 0 || !(gegenspieler) || s.rolle > 0) return { ...s, unverwundbar };
-      return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER + (s.schutzPlus || 0) };
+      return nimmTreffer(s, GEGNERTYPEN[gegenspieler.typ].schaden);
     });
   }
 
@@ -2521,6 +2914,8 @@ const Kern = (function () {
       if (g.klebt > 0) { g = { ...g, klebt: g.klebt - 1 }; if (g.klebt % 2 === 0) return { ...g, blinken: Math.max(0, g.blinken - 1) }; } // Kaugummi (#43): bewegt sich nur jeden zweiten Tick
       if (g.fest > 0) return { ...g, fest: g.fest - 1, blinken: Math.max(0, g.blinken - 1) }; // Zirkelfalle (#61): steht still
       if (g.geblendet > 0) return { ...g, geblendet: g.geblendet - 1, blinken: Math.max(0, g.blinken - 1) }; // geblendet (Overheadprojektor, #42): steht still
+      const kontrolle = g.gefroren > 0 || g.zug || g.flieht > 0 || g.wirr ? kontrolliert(raum, g, spieler) : null; // #60: gefroren, gezogen, auf der Flucht, wirr
+      if (kontrolle) return kontrolle;
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
       const wach = typ.sichtweite !== undefined && !g.gerufen ? aufmerksamkeit(raum, g, typ, spieler) : null; // #46
@@ -2710,13 +3105,16 @@ const Kern = (function () {
       gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
       ruhe: gegner.length > 0 ? ANKUNFT_RUHE : 0,
       zonen: [], // Bodenzonen (#61) enden beim Raumwechsel
+      strahlen: [], // Tintenstrahlen (#60) ebenso
+      knalle: [], // Knalle und Blitze (#57): nicht in den neuen Raum mitnehmen
     };
   }
 
   // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf
   // und ist dann UNVERWUNDBAR_DAUER Ticks unverwundbar (ausdrücklich gesetzt: bei einem Geist steht der Zähler sonst irgendwo still).
   function aufstehen(s) {
-    return lebt(s) ? s : { ...s, herzen: Math.max(1, Math.ceil(s.herzenMax / 2)), unverwundbar: UNVERWUNDBAR_DAUER };
+    const s2 = s.umschlagWeg || s.alarmWeg ? { ...s, umschlagWeg: false, alarmWeg: false } : s; // #58: Schutzumschlag und Alarmfolie wirken in jedem Raum neu
+    return lebt(s2) ? s2 : { ...s2, herzen: Math.max(1, Math.ceil(s2.herzenMax / 2)), unverwundbar: UNVERWUNDBAR_DAUER };
   }
 
   // Steht eine lebende Figur in einer offenen Tür, die zu einem Nachbarraum führt? Dann Raumwechsel:
@@ -3160,7 +3558,7 @@ const Kern = (function () {
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
-                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0,
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0, alarm: 0, frisst: 0, parade: 0, /* #58: Karten */
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
@@ -3174,7 +3572,7 @@ const Kern = (function () {
     // Figuren mit eigenen Werten (#48): optionen.figur[k] = Nummer der Figur; gültig: Aussehen und Startwerte dieser Figur, sonst bleibt es bei den Standardwerten (figur 0)
     const neueFiguren = neueSpieler.map((s, k) => { const f = optionen && optionen.figur && optionen.figur[k]; return gueltigeFigur(f) ? alsFigur(s, f) : s; });
     const plaetze = startplaetze(kacheln, (optionen && optionen.spieler ? optionen.spieler : neueFiguren).length);
-    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null })) : neueFiguren).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
+    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
     const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
     const gegner = roh.gegner;
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
@@ -3201,6 +3599,8 @@ const Kern = (function () {
       wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt (nur Einzelspiel; im Koop wählen alle gleichzeitig)
       ...(spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur); wahlTicks: Ticks der Wahlphase (Zeitlimit)
       zonen: [], // Bodenzonen (#61): { typ, x, y, rest, figur }
+      strahlen: [], // Tintenstrahlen (#60): { typ, x, y, ex, ey, rest, figur, getroffen }
+      knalle: [], // Knalle und Blitze (#57), nur Darstellung: { art, x, y, radius | x2, y2, rest }
       zeitlupe: 0, // Stoppuhr (#42): Restticks, in denen Gegner und ihre Geschosse halb so schnell sind
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
@@ -3239,12 +3639,14 @@ const Kern = (function () {
     KIOSK, // Münzen und Schulkiosk (#45): Chancen, Werte, Sortiment, Preise; fürs Zeichnen und Testen
     kioskWaren, // kioskWaren(stand, spieler, frei, schule, anzahl) -> [{ typ, preis }] (fürs Testen)
     GESCHOSS_RADIUS, // Radius eines normalen Fliegers (#56: fürs Zeichnen geladener Flieger)
+    KNALL_DAUER, // Dauer der Knall-Anzeige (#57)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
     SYNERGIEN, aktiveSynergien, // Synergien (#44): Datensatz und aktive Schlüssel einer Figur; fürs Zeichnen, die Werte-Übersicht und Testen
     SELTENE, // seltene Fundstücke (#40): Name, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SELTEN_MELDUNG_DAUER, SELTEN_CHANCE_DROP, SELTEN_CHANCE_RAUM,
     seltenerTyp, // seltenerTyp(stand, spieler, chance) -> Typ oder null (fürs Testen)
+    notfallVorrat, NOTFALL_ZEIGEN, // Schutz und Geschoss-Abwehr (#58): Ladungen des Notfallknopfs im Stockwerk, Dauer der Anzeige; fürs Zeichnen, die Werte-Übersicht und Testen
     AKTIVE, // aktive Gegenstände (#42): Name, Ladung, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SIGNAL_DAUER, ZEIGEN_DAUER, // Ticks von Signal und Wirkungsanzeige (#42)
     FREISCHALTBAR, // Typen mit Bedingung: [{ typ, name, freischaltung }] (Übersicht auf dem Titelbildschirm)
@@ -3293,9 +3695,13 @@ const Kern = (function () {
       if (pause) return pause;
       // 1b. Aktive Fähigkeiten (#42): Leertaste löst aus, Zeiten zählen herunter
       zustand = aktivSchritt(zustand, eingaben);
+      // 1c. Notfallknopf (#58): eigene Taste löscht alle gegnerischen Geschosse
+      zustand = notfallSchritt(zustand, eingaben);
       // 2. Spieler bewegen
       // (Wer 0 Herzen hat, ist ausgeschieden: keine Bewegung, kein Wurf, kein Schlag.)
       let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]) : s));
+      const gekippt = pultKippen(zustand.raum, spieler); // #62
+      if (gekippt !== zustand.raum) zustand = { ...zustand, raum: gekippt };
       // 3. Abklingzeiten, Wurf und Schlag
       let geschosse = zustand.geschosse.slice();
       spieler = spieler.map((s, nr) => {
@@ -3308,6 +3714,10 @@ const Kern = (function () {
       });
       // 3b. Bodenzonen und Brennen (#61)
       const boden = bodenSchritt(zustand, spieler);
+      // 3c. Tintenstrahl und Versteckspiel (#60)
+      const kontrolle = kontrollSchritt(zustand, spieler, boden.gegner);
+      boden.gegner = kontrolle.gegner;
+      boden.strahlen = kontrolle.strahlen;
       // 4. Gegner bewegen
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
       const lahm = (zustand.zeitlupe || 0) > 0 && zustand.tick % 2 === 1; // Stoppuhr (#42): jeden zweiten Tick tun Gegner und ihre Geschosse nichts
@@ -3318,12 +3728,16 @@ const Kern = (function () {
       geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
       geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
+      // 4c. Abfangflieger und Löschpapier-Flieger treffen gegnerische Geschosse (#58)
+      geschosse = abfangSchritt(geschosse);
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
       const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
-      const flug = lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0;
+      const flug = rollenTreffer(lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0); // #62: Rempel-Rolle, Flurrennen, Knappe Sache
       // 6. Schlag trifft
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, flug.gegner);
+      // 6b. Lineal-Parade (#58): der Schlag dreht gegnerische Geschosse um
+      flug.geschosse = paradeSchritt(nahkampf.spieler, flug.geschosse);
       // 7. Besiegte verschwinden
       // Ist der Endgegner besiegt, verschwinden seine Helfer sofort (ohne Drop und Erfahrung, nicht in der Statistik): die Tür öffnet gleich.
       const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
@@ -3347,6 +3761,9 @@ const Kern = (function () {
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
+      // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus
+      const alarm = alarmSchritt(zustand.spieler, spieler, fund.geschosse, zustand.schule);
+      spieler = alarm.spieler;
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
       spieler = rausch.spieler;
       const synergie = synergienMelden(spieler, gesammelt.meldung); // #44
@@ -3360,9 +3777,9 @@ const Kern = (function () {
       const zu = lebende.length > 0 && !zustand.raum.schluessel; // mit dem Hausmeisterschlüssel (#42) bleiben die Türen dieses Raums offen
       const raum = zustand.raum.tuerenZu === zu ? zustand.raum : { ...zustand.raum, tuerenZu: zu };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
-      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
+      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: alarm.ausgeloest ? loescheGeschosse(fund.geschosse) : fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
-                    zonen: boden.zonen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
+                    zonen: boden.zonen, knalle: knalleWeiter(zustand.knalle, flug.knalle), strahlen: boden.strahlen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };

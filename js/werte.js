@@ -36,7 +36,8 @@ const Werte = (function () {
     const schlaegeProSek = proSek(m.schlagAbkling);
     return { stufe: s.stufe, herzenMax: s.herzenMax, wurfSchaden: m.wurfSchaden, wuerfeProSek, dpsWurf: m.wurfSchaden * wuerfeProSek,
              schlagSchaden: m.schlagSchaden, schlaegeProSek, dpsSchlag: m.schlagSchaden * schlaegeProSek, tempo: s.tempo * K.TICKS_PRO_SEKUNDE,
-             rolleAbkling: (s.abklingRolle === undefined ? K.ROLLE.abklingzeit : s.abklingRolle) / K.TICKS_PRO_SEKUNDE }; // Ausweichrolle (#53): Abklingzeit in Sekunden
+             rolleAbkling: (s.abklingRolle === undefined ? K.ROLLE.abklingzeit : s.abklingRolle) / K.TICKS_PRO_SEKUNDE, // Ausweichrolle (#53): Abklingzeit in Sekunden
+             rolleWeite: s.gleit > 0 ? K.SCHAETZE.gleitsocken.parameter.weite : K.ROLLE.weite, rolleSchutz: s.gleit > 0 ? K.SCHAETZE.gleitsocken.parameter.schutz / K.TICKS_PRO_SEKUNDE : 0 }; // #62: Weite in Kacheln, Schutz nach der Gleitsocken-Rolle in Sekunden
   }
   const SCHLUESSEL = Object.keys(kernwerte(messzustand.spieler[0]));
   // Startwerte je Figur (#48): der Zuwachs zählt ab dem Start DIESER Figur (der Flinke läuft von Anfang an schneller; das ist kein Zuwachs)
@@ -59,9 +60,15 @@ const Werte = (function () {
     const sek = (n) => Math.ceil(n / K.TICKS_PRO_SEKUNDE) + " s";
     const komma = (ticks) => String(ticks / K.TICKS_PRO_SEKUNDE).replace(".", ","); // Sekunden mit Komma (#61)
     const werte = d && d.zone ? "Radius " + String(d.zone.radius).replace(".", ",") + ", " + komma(d.zone.dauer) + " s" + (d.zone.schaden > 0 ? ", " + d.zone.schaden + " Schaden je " + komma(d.zone.takt) + " s" : "") // #61: Bodenzonen
-      : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s" : "";
+      : d && d.effekt === "sprint" ? komma(d.dauer) + " s Sprint, Tempo ×" + d.tempoFaktor + ", " + d.schaden + " Schaden und Rückstoß" // #62
+      : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s"
+      : d && d.strahl ? d.strahl.schaden + " Schaden, " + komma(d.strahl.dauer) + " s, Länge " + d.strahl.laenge // #60: Aktive II
+      : d && d.magnet ? "Radius " + d.magnet.radius + ", zieht " + komma(d.magnet.dauer) + " s zu " + d.magnet.abstand + " Kacheln vor dir"
+      : d && d.kuehl ? "Radius " + d.kuehl.radius + ", " + komma(d.kuehl.dauer) + " s, Schaden x" + String(d.kuehl.faktor).replace(".", ",") + " (Endgegner " + komma(d.kuehl.boss.dauer) + " s, x" + String(d.kuehl.boss.faktor).replace(".", ",") + ")"
+      : d && d.flucht ? "Radius " + d.flucht.radius + ", " + komma(d.flucht.dauer) + " s"
+      : d && d.versteck ? komma(d.versteck.dauer) + " s, Tempo x" + String(d.versteck.tempoFaktor).replace(".", ",") : "";
     const status = [(s.extra || 0) > 0 ? "Mehrschaden +" + s.extra + " bis Raumende" : "", s.trommel ? "Lostrommel gedreht" : "", (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : "",
-                    (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
+                    (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : "", (s.versteck || 0) > 0 ? "Versteckspiel " + sek(s.versteck) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
     return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, status, werte } : null;
   }
 
@@ -71,6 +78,17 @@ const Werte = (function () {
     return d ? { typ: s.wurfart, name: d.name, wirkung: d.beschreibung } : null;
   }
 
+  // Schutz und Geschoss-Abwehr (#58) für die Übersicht: Zeilentexte (Vorrat des Notfallknopfs, Umschlag, Alarmfolie, Fresser, Parade); leer, wenn die Figur nichts davon hat.
+  function schutzVon(s, schule) {
+    const vorrat = K.notfallVorrat(s, schule), voll = K.SCHAETZE.notfallknopf.parameter.vorrat;
+    return [s.notfallMax > 0 ? "Notfallknopf " + vorrat + " von " + voll[Math.min(schule || 0, voll.length - 1)] + " in diesem Stockwerk (Taste Q)" : "",
+            s.umschlag > 0 ? (s.umschlagWeg ? "Schutzumschlag weg bis zum nächsten Raum" : "Schutzumschlag bereit") : "",
+            s.alarm > 0 ? (s.alarmWeg ? "Alarmfolie ausgelöst" : "Alarmfolie bereit") : "",
+            s.abfang > 0 ? "Abfangflieger: " + K.SCHAETZE.abfangflieger.parameter.anzahl + " Geschosse je Flieger" : "",
+            s.frisst > 0 ? "Löschpapier-Flieger Stufe " + s.frisst : "",
+            s.parade > 0 ? "Lineal-Parade" : ""].filter(Boolean);
+  }
+
   // Alle Synergien (#44) für die Übersicht: Name, Zutaten, Wirkung und ob sie bei dieser Figur wirken.
   function synergienVon(s) {
     const aktiv = K.aktiveSynergien(s);
@@ -78,7 +96,7 @@ const Werte = (function () {
   }
 
   // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
-  function berechne(s) {
+  function berechne(s, schule) {
     const w = kernwerte(s);
     const start = startwerte(s.figur);
     const zuwachs = {};
@@ -87,9 +105,9 @@ const Werte = (function () {
     return { ...w, muenzen: s.muenzen || 0, muenzFaktor: 1 + (s.muenzPlus || 0), rabatt: s.rabatt || 0, glueck: K.glueckFaktor([s]), plan: s.plan > 0, sparschwein: s.sparschwein > 0, /* Wirtschaft (#66) */ erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
              rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
-             aktiv: aktivVon(s), wurfart: wurfartVon(s), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
+             aktiv: aktivVon(s), wurfart: wurfartVon(s), schutz: schutzVon(s, schule), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
   }
-  const alle = (zustand) => zustand.spieler.map(berechne);
+  const alle = (zustand) => zustand.spieler.map((s) => berechne(s, zustand.schule));
 
   // Anzeige: deutsches Komma, höchstens eine Nachkommastelle ("3,8", "3"); plus(n): " (+1,5)" oder "" bei 0 und weniger.
   const zahl = (n) => String(Math.round(n * 10) / 10).replace(".", ",").replace(/^-0$/, "0");
