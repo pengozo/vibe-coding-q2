@@ -86,3 +86,12 @@ test("Wenn ein Gegenstand sein Bild unter anderem Namen hat (Tabelle der Ding-Bi
   assert.deepEqual(Meldung.erwartet(kern), [{ name: "Navi", pfad: "items/navi.png" }]);
   assert.deepEqual(Meldung.erwartet({ SCHAETZE: { navi: { name: "Navi", bild: "items/navi" } } }, { navi: "navi-flieger" }), [{ name: "Navi", pfad: "items/navi-flieger.png" }]);
 });
+
+test("Dialog pausiert das Spiel nur im laufenden Einzelspiel", () => {
+  const z = Kern.neuesSpiel(5, {});
+  assert.strictEqual(Meldung.pausierenNoetig({ ...z, phase: "spiel" }), true);
+  assert.strictEqual(Meldung.pausierenNoetig({ ...z, phase: "pause" }), false);
+  assert.strictEqual(Meldung.pausierenNoetig({ ...z, phase: "titel" }), false);
+  assert.strictEqual(Meldung.pausierenNoetig({ ...z, phase: "spiel", spieler: [z.spieler[0], z.spieler[0]] }), false);
+  assert.strictEqual(Meldung.pausierenNoetig(null), false);
+});

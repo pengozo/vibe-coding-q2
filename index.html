@@ -40,27 +40,57 @@
   .touch canvas, .touch p { margin: 0; }
   .touch p { display: none; }
   .touch canvas { width: min(100vw, calc(100vh * 1280 / 576)) !important; height: auto !important; }
-  /* Meldekasten (#54): rechts neben dem Spiel, schmal darunter */
+  /* Meldeknopf und Meldedialog (#54): der Knopf liegt fest über dem Spiel, der Kasten öffnet als Dialog; die Seitenleiste zeigt nur die Liste fehlender Bilder */
   .buehne { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 16px; width: 100%; box-sizing: border-box; padding: 0 8px; }
-  .buehne canvas { flex: 1 1 640px; min-width: 0; height: auto !important; }
+  .spielspalte { flex: 1 1 640px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+  .buehne canvas { flex: none; min-width: 0; height: auto !important; }
   #seitenleiste { flex: 0 1 300px; display: flex; flex-direction: column; gap: 10px; font-size: 1rem; }
+  #seitenleiste[hidden] { display: none; }
   #seitenleiste details { background: #1d2029; border: 2px solid #3a4150; border-radius: 8px; padding: 8px 12px; }
   #seitenleiste summary { font-weight: bold; cursor: pointer; font-size: 1.1rem; }
-  #seitenleiste label, #seitenleiste p { display: block; margin: 8px 0 4px; font-size: 0.95rem; }
-  #seitenleiste input, #seitenleiste textarea, #seitenleiste select { width: 100%; box-sizing: border-box; font: inherit; color: #fff; background: #14161c; border: 2px solid #5a6275; border-radius: 6px; padding: 5px; }
-  #seitenleiste button { font: bold 1rem sans-serif; color: #fff; background: #3a4150; border: 2px solid #cfd3dc; border-radius: 6px; padding: 6px 10px; margin: 8px 6px 0 0; cursor: pointer; }
+  #seitenleiste p { display: block; margin: 8px 0 4px; font-size: 0.95rem; }
   #seitenleiste ul { margin: 6px 0; padding-left: 18px; font-size: 0.9rem; }
   #seitenleiste a { color: #8fc4ff; }
+  /* Knopf: unter der Leinwand, linksbündig (verdeckt nichts); ist kein Platz darunter (niedriges Querformat), kleiner in der oberen Leiste neben Werte/Pause */
+  #meld-knopf { z-index: 4; margin: 6px 0 0; padding: 6px 12px; font: bold 0.95rem sans-serif; white-space: nowrap;
+    color: #14161c; background: #ffd23f; border: 2px solid #fff; border-radius: 16px; cursor: pointer; touch-action: manipulation; box-shadow: 0 2px 8px #000a; }
+  #meld-knopf .kurz { display: none; }
+  @media (pointer: coarse) { #meld-knopf { padding: 10px 16px; font-size: 1.05rem; } }
+  @media (max-height: 600px) and (orientation: landscape) {
+    #meld-knopf { position: fixed; top: 16px; right: 168px; margin: 0; padding: 8px 12px; font-size: 0.95rem; }
+    #meld-knopf .lang { display: none; } #meld-knopf .kurz { display: inline; }
+  }
+  #meld-knopf:hover, #meld-knopf:focus-visible { background: #fff; }
+  #meld-schleier { position: fixed; inset: 0; z-index: 10; background: #000b; display: flex; align-items: center; justify-content: center; padding: 8px; box-sizing: border-box; }
+  #meld-schleier[hidden] { display: none; }
+  #meldekasten { background: #1d2029; border: 2px solid #cfd3dc; border-radius: 10px; padding: 10px 14px; width: min(100%, 460px); max-height: 100%; overflow-y: auto; box-sizing: border-box; font-size: 1rem; }
+  #meldekasten h2 { margin: 0 40px 4px 0; font-size: 1.2rem; }
+  #meldekasten label, #meldekasten p { display: block; margin: 8px 0 4px; font-size: 0.95rem; }
+  #meldekasten input, #meldekasten textarea, #meldekasten select { width: 100%; box-sizing: border-box; font: inherit; color: #fff; background: #14161c; border: 2px solid #5a6275; border-radius: 6px; padding: 5px; }
+  #meldekasten button { font: bold 1rem sans-serif; color: #fff; background: #3a4150; border: 2px solid #cfd3dc; border-radius: 6px; padding: 6px 10px; margin: 8px 6px 0 0; cursor: pointer; }
+  #meldekasten #meld-zu { float: right; margin: 0; padding: 2px 10px; font-size: 1.3rem; line-height: 1.2; }
   #meld-status { min-height: 1.2em; }
-  @media (max-width: 899px) { .buehne { flex-direction: column; align-items: center; } #seitenleiste { flex: none; width: min(100%, 560px); } .buehne canvas { flex: none; } }
+  @media (max-width: 899px) { .buehne { flex-direction: column; align-items: center; } #seitenleiste { flex: none; width: min(100%, 560px); } .spielspalte { flex: none; max-width: 100%; } }
 </style>
 </head>
 <body>
 <div class="buehne">
+<div class="spielspalte">
 <canvas id="leinwand"></canvas>
+<button id="meld-knopf" type="button" aria-haspopup="dialog"><span class="lang">Fehler/Wunsch melden</span><span class="kurz">Melden</span></button>
+</div>
 <div id="seitenleiste">
-<details id="meldekasten" open>
-  <summary>Fehler oder Wunsch melden</summary>
+<details id="fehlkasten" open>
+  <summary>Hier fehlen noch Bilder und Töne</summary>
+  <div id="fehl-inhalt"></div>
+  <details id="fehl-ki"><summary>Noch KI-Bilder</summary></details>
+</details>
+</div>
+</div>
+<div id="meld-schleier" hidden>
+<div id="meldekasten" role="dialog" aria-modal="true" aria-labelledby="meld-titel-kopf">
+  <button id="meld-zu" type="button" aria-label="Schließen">×</button>
+  <h2 id="meld-titel-kopf">Fehler oder Wunsch melden</h2>
   <label for="meld-art">Art</label>
   <select id="meld-art"><option value="bug">Fehler</option><option value="idee">Wunsch</option></select>
   <label for="meld-titel">Kurztitel</label>
@@ -71,12 +101,6 @@
   <button id="meld-melden" type="button">Melden</button><button id="meld-kopieren" type="button">Text kopieren</button>
   <p id="meld-status" role="status"></p>
   <textarea id="meld-ausgabe" rows="6" readonly hidden></textarea>
-</details>
-<details id="fehlkasten" open>
-  <summary>Hier fehlen noch Bilder und Töne</summary>
-  <div id="fehl-inhalt"></div>
-  <details id="fehl-ki"><summary>Noch KI-Bilder</summary></details>
-</details>
 </div>
 </div>
 <div class="knoepfe">
