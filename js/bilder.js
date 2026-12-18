@@ -132,6 +132,145 @@ const Bilder = (function () {
     return "tennisball-" + BALL_ZUSATZ[phase] + "-" + ((Math.floor(tick / 3) % 8) + 8) % 8;
   }
 
+  // === Umgebung (#71): Varianten für Boden und Wand und Deko je Raumthema. Reine Optik, ohne Einfluss auf das Spiel. ===
+  // Alles hier ist ein Datensatz: Zeichnen liest ihn zum Malen, Meldung zum Auflisten der noch fehlenden Bilder (neue Einträge erscheinen automatisch).
+  // Pfade stehen unter grafik/ (eigen) bzw. grafik/ki-platzhalter/. Größen in Bildpixeln: Boden und Wand 32×32, Wanddeko 32×32 oder 64×32
+  // (zwei Wandkacheln breit), Randdeko 32×32. Fehlt ein Bild, bleibt Boden/Wand wie vorher und die Deko fällt weg.
+  const THEMA_NAMEN = { sprachen: "Sprachen", naturwissenschaften: "Naturwissenschaften", mathe: "Mathe", sport: "Sport", kunst: "Kunst", informatik: "Informatik" };
+  const WANDDEKO = { // Schlüssel -> { name, w (Bildbreite 32 oder 64) }
+    tafel: { name: "Tafel", w: 64 }, whiteboard: { name: "Whiteboard", w: 64 }, weltkarte: { name: "Weltkarte", w: 64 },
+    "poster-woerter": { name: "Poster mit Vokabeln", w: 32 }, uhr: { name: "Wanduhr", w: 32 }, fenster: { name: "Fenster", w: 32 },
+    periodensystem: { name: "Periodensystem", w: 64 }, "poster-zelle": { name: "Poster Zelle", w: 32 }, "formeln-tafel": { name: "Tafel mit Formeln", w: 64 },
+    "geodreieck-poster": { name: "Poster Geodreieck", w: 32 }, sprossenwand: { name: "Sprossenwand", w: 64 }, anzeigetafel: { name: "Anzeigetafel", w: 64 },
+    wimpel: { name: "Wimpelkette", w: 32 }, gemaelde: { name: "Gemälde", w: 64 }, farbkreis: { name: "Farbkreis", w: 32 }, pinnwand: { name: "Pinnwand", w: 32 },
+    bildschirmwand: { name: "Bildschirmwand", w: 64 }, "poster-binaer": { name: "Poster Binärzahlen", w: 32 }, netzwerkplan: { name: "Netzwerkplan", w: 64 },
+  };
+  const RANDDEKO = { // Schlüssel -> { name } (32×32)
+    blumentopf: { name: "Blumentopf" }, muelleimer: { name: "Mülleimer" }, regal: { name: "Regal" }, schrank: { name: "Schrank" }, globus: { name: "Globus" },
+    kartenstaender: { name: "Kartenständer" }, laborwagen: { name: "Laborwagen" }, reagenzglasstaender: { name: "Reagenzglasständer" }, modellkoerper: { name: "Modellkörper" },
+    ballkorb: { name: "Ballkorb" }, turnbank: { name: "Turnbank" }, spind: { name: "Spind" }, staffelei: { name: "Staffelei" }, farbregal: { name: "Farbregal" },
+    serverschrank: { name: "Serverschrank" }, rechnerwagen: { name: "Rechnerwagen" },
+  };
+  const DEKO_JE_THEMA = { // Thema -> { wand: [Schlüssel], rand: [Schlüssel] }
+    sprachen: { wand: ["tafel", "weltkarte", "poster-woerter", "uhr", "fenster"], rand: ["globus", "kartenstaender", "regal", "blumentopf"] },
+    naturwissenschaften: { wand: ["whiteboard", "periodensystem", "poster-zelle", "uhr", "fenster"], rand: ["laborwagen", "reagenzglasstaender", "muelleimer", "blumentopf"] },
+    mathe: { wand: ["tafel", "formeln-tafel", "geodreieck-poster", "uhr", "fenster"], rand: ["schrank", "modellkoerper", "muelleimer", "blumentopf"] },
+    sport: { wand: ["sprossenwand", "anzeigetafel", "wimpel", "uhr"], rand: ["ballkorb", "turnbank", "muelleimer", "spind"] },
+    kunst: { wand: ["gemaelde", "farbkreis", "pinnwand", "fenster", "uhr"], rand: ["staffelei", "farbregal", "blumentopf", "regal"] },
+    informatik: { wand: ["whiteboard", "bildschirmwand", "poster-binaer", "netzwerkplan", "uhr"], rand: ["serverschrank", "rechnerwagen", "muelleimer", "blumentopf"] },
+  };
+  // Je Thema: boden (grafik/kacheln/boden-<thema>-0..3: 0 und 1 häufig, 2 Fleck und 3 Riss selten, zusammen 1 von 15 Kacheln),
+  // wand (kacheln/wand-<thema>-0..2: 2 selten, 1 von 15), wanddeko (wanddeko/<name>.png), randdeko (randdeko/<name>.png).
+  // gewicht = Anteil an der Ziehung; Einträge: { name, pfad (ohne .png, relativ zu grafik/), gewicht, w, h }.
+  const UMGEBUNG = {};
+  Object.keys(DEKO_JE_THEMA).forEach((t) => {
+    const n = THEMA_NAMEN[t];
+    UMGEBUNG[t] = {
+      boden: [["", 14], ["", 14], [" (Fleck)", 1], [" (Riss)", 1]].map((v, k) => ({ name: "Boden " + n + " " + (k + 1) + v[0], pfad: "kacheln/boden-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })),
+      wand: [["", 9], ["", 5], [" (Fleck)", 1]].map((v, k) => ({ name: "Wand " + n + " " + (k + 1) + v[0], pfad: "kacheln/wand-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })),
+      wanddeko: DEKO_JE_THEMA[t].wand.map((k) => ({ name: WANDDEKO[k].name, pfad: "wanddeko/" + k, gewicht: 1, w: WANDDEKO[k].w, h: 32 })),
+      randdeko: DEKO_JE_THEMA[t].rand.map((k) => ({ name: RANDDEKO[k].name, pfad: "randdeko/" + k, gewicht: 1, w: 32, h: 32 })),
+    };
+  });
+  // Alle Einträge ohne Doppelte (nach Pfad), in der Reihenfolge Randdeko, Wanddeko, Boden, Wand (die geteilte Deko zuerst: ein Bild gilt für mehrere Themen).
+  function umgebungEintraege(umgebung) {
+    const aus = [], da = {};
+    ["randdeko", "wanddeko", "boden", "wand"].forEach((art) => Object.keys(umgebung || {}).forEach((t) => (umgebung[t][art] || []).forEach((e) => {
+      if (!da[e.pfad]) { da[e.pfad] = true; aus.push({ name: e.name, pfad: e.pfad + ".png", w: e.w, h: e.h, art }); }
+    })));
+    return aus;
+  }
+
+  // Ganzzahl-Hash aus kleinen Zahlen (kein Zufall, kein Zustand): gleiche Eingabe, gleiches Ergebnis, auf allen Rechnern.
+  function hash() {
+    let h = 0x9e3779b9;
+    for (let k = 0; k < arguments.length; k++) {
+      h = Math.imul(h ^ (arguments[k] | 0), 0x85ebca6b);
+      h ^= h >>> 13;
+      h = Math.imul(h, 0xc2b2ae35);
+      h ^= h >>> 16;
+    }
+    return h >>> 0;
+  }
+  // Kennung eines Raums aus dem Zustand (Schule, Ebene, Raumnummer); im Koop auf beiden Rechnern gleich.
+  function raumKennung(zustand) {
+    const st = zustand && zustand.stockwerk;
+    return hash(zustand && zustand.schule, zustand && zustand.ebene, st && st.aktuell);
+  }
+  // Ein Eintrag der Liste nach Gewicht; h ist ein Hashwert.
+  function waehleGewichtet(liste, h) {
+    let summe = 0;
+    liste.forEach((e) => { summe += e.gewicht; });
+    let r = h % summe;
+    for (const e of liste) { if (r < e.gewicht) return e; r -= e.gewicht; }
+    return liste[0];
+  }
+  // Variante für Boden- bzw. Wandkachel (i, j) im Raum; art "boden" oder "wand". Null, wenn das Thema keine Varianten hat.
+  function variante(thema, art, raumId, i, j) {
+    const u = UMGEBUNG[thema];
+    return u ? waehleGewichtet(u[art], hash(raumId, art === "boden" ? 1 : 2, i, j)) : null;
+  }
+  // Wandteile an der oberen Wand: [{ i, eintrag }], 0 bis 3. Nur dort, wo die ganze Breite aus Wand besteht (nie über Türen) und darunter Boden liegt.
+  function wandDekoPlan(thema, raumId, kacheln) {
+    const u = UMGEBUNG[thema];
+    if (!u || !kacheln || kacheln.length < 2) return [];
+    const oben = kacheln[0], unten = kacheln[1];
+    const anzahl = hash(raumId, 3) % 4;
+    const plan = [], belegt = {};
+    for (let k = 0; k < anzahl; k++) {
+      const frei = u.wanddeko.filter((e) => !plan.some((p) => p.eintrag === e));
+      if (!frei.length) break;
+      const e = frei[hash(raumId, 4, k) % frei.length];
+      const breite = e.w / 32;
+      const orte = [];
+      for (let i = 1; i + breite <= oben.length - 1; i++) {
+        let ok = true;
+        for (let d = -1; d <= breite; d++) { if (belegt[i + d]) ok = false; }
+        for (let d = 0; d < breite && ok; d++) if (oben[i + d] !== "#" || unten[i + d] !== ".") ok = false;
+        if (ok) orte.push(i);
+      }
+      if (!orte.length) continue;
+      const i = orte[hash(raumId, 5, k) % orte.length];
+      for (let d = 0; d < breite; d++) belegt[i + d] = true;
+      plan.push({ i, eintrag: e });
+    }
+    return plan;
+  }
+  // Deko am Rand: [{ i, j, eintrag }], 0 bis 3, auf freiem Boden ('.') an einer Wand, nie neben Gegnern, Gegenständen, Tischen und Start (alle acht Nachbarfelder
+  // nur Boden oder Wand) und nie nah an Türen, Ausgang und Treppe (zwei Felder Abstand). Je zwei Teile mindestens drei Felder auseinander.
+  function randDekoPlan(thema, raumId, kacheln) {
+    const u = UMGEBUNG[thema];
+    if (!u || !kacheln) return [];
+    const zeichen = (i, j) => (kacheln[j] && kacheln[j][i]) || "#";
+    const orte = [];
+    for (let j = 1; j < kacheln.length - 1; j++) {
+      for (let i = 1; i < kacheln[j].length - 1; i++) {
+        if (zeichen(i, j) !== ".") continue;
+        let ok = false;
+        for (let dj = -2; dj <= 2 && ok !== null; dj++) {
+          for (let di = -2; di <= 2; di++) {
+            const z = zeichen(i + di, j + dj);
+            const nah = Math.abs(di) <= 1 && Math.abs(dj) <= 1;
+            if (nah && z !== "." && z !== "#") { ok = null; break; }
+            if (!nah && "TXtS".includes(z)) { ok = null; break; }
+          }
+        }
+        if (ok === null) continue;
+        if (zeichen(i - 1, j) === "#" || zeichen(i + 1, j) === "#" || zeichen(i, j - 1) === "#" || zeichen(i, j + 1) === "#") orte.push({ i, j });
+      }
+    }
+    const anzahl = hash(raumId, 6) % 4;
+    const plan = [];
+    for (let k = 0; k < anzahl; k++) {
+      const frei = u.randdeko.filter((e) => !plan.some((p) => p.eintrag === e));
+      const nah = orte.filter((o) => plan.every((p) => Math.max(Math.abs(p.i - o.i), Math.abs(p.j - o.j)) >= 3));
+      if (!frei.length || !nah.length) break;
+      const o = nah[hash(raumId, 7, k) % nah.length];
+      plan.push({ i: o.i, j: o.j, eintrag: frei[hash(raumId, 8, k) % frei.length] });
+    }
+    return plan;
+  }
+
   const ORDNER_EIGEN = "grafik/";               // selbst gezeichnet: hat Vorrang
   const ORDNER_PLATZHALTER = "grafik/ki-platzhalter/"; // KI-Platzhalter
 
@@ -150,12 +289,29 @@ const Bilder = (function () {
     lade(name, [ORDNER_EIGEN + TABELLE[name], ORDNER_PLATZHALTER + TABELLE[name]]);
   }
 
+  // Bilder der Umgebung (#71) erst laden, wenn Zeichnen sie braucht, und jeden Pfad nur einmal anfragen (auch wenn er fehlt).
+  // Einzeldatei (window.EINGEBETTET): was dort nicht eingebettet ist, gibt es nicht und wird nicht angefragt.
+  function holenUmgebung(pfad) {
+    const name = "umg:" + pfad;
+    if (quelle[name] === undefined && !(name in geladen)) {
+      quelle[name] = null; // angefragt, noch offen
+      const eingebettet = typeof window !== "undefined" && window.EINGEBETTET;
+      if (typeof Image === "undefined") quelle[name] = "fehlt";
+      else if (eingebettet && !eingebettet[ORDNER_EIGEN + pfad + ".png"] && !eingebettet[ORDNER_PLATZHALTER + pfad + ".png"]) quelle[name] = "fehlt";
+      else lade(name, [ORDNER_EIGEN + pfad + ".png", ORDNER_PLATZHALTER + pfad + ".png"]);
+    }
+    return geladen[name] || null;
+  }
+
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
     holen(name) { return geladen[name] || null; },
     // Für den Meldekasten (#54): je Bild Name, Pfad unter grafik/ und Herkunft ("eigen", "ki", "fehlt" oder null = noch offen).
     uebersicht() { return Object.keys(TABELLE).map((name) => ({ name, pfad: TABELLE[name], quelle: quelle[name] || null })); },
     richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
+    UMGEBUNG, umgebungEintraege, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung,
+    // Pfade aller Umgebungsbilder (eigen und Platzhalter) für die Einzeldatei: dort werden nur die eingebettet, die es gibt.
+    umgebungPfade() { return umgebungEintraege(UMGEBUNG).reduce((a, e) => a.concat([ORDNER_EIGEN + e.pfad, ORDNER_PLATZHALTER + e.pfad]), []); },
   };
 })();
 if (typeof module !== "undefined") module.exports = Bilder;

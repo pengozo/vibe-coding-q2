@@ -67,6 +67,7 @@ const Zeichnen = {
     ctx.fillStyle = "#14161c";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     this.thema = this.themaVon(zustand); // Farben des Stockwerk-Themas für Boden und Wände (oder null)
+    this.umg = this.umgebungVon(zustand); // Varianten und Deko des Raums (#71, nur Optik) oder null
     this.jetzt = zustand.tick || 0; // für Pulsieren und Blinken (die Zeichen-Schicht hat keine eigene Uhr)
     this.zeiger = (huelle && huelle.zeiger) || []; // Mauszeiger je Figur für die Blickrichtung (#37, nur Anzeige)
     this.figurenJetzt = spieler; // für die Blickrichtung der Endgegner (nur Anzeige, gemerkt für diesen Durchgang)
@@ -114,6 +115,7 @@ const Zeichnen = {
         else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
         else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste);
       }
+      if (this.umg) { if (j === 0) this.wandDeko(ctx); this.randDeko(ctx, j); } // Deko (#71): Wandteile nach der oberen Wand, Randteile vor den Figuren ihrer Zeile
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
         sortiert[naechster++].zeichne();
       }
@@ -261,6 +263,7 @@ const Zeichnen = {
 
   // Boden: Parkett wechselt zwischen drei Varianten, fest nach Kachelposition.
   boden(ctx, i, j) {
+    if (this.umgBoden(ctx, i, j)) return;
     const f = this.farben;
     const p = this.bildschirm(i, j);
     const variante = (i * 7 + j * 3) % 3;
@@ -273,9 +276,56 @@ const Zeichnen = {
     ctx.strokeRect(p.x + 0.5, p.y + 0.5, this.KACHEL_B - 1, this.KACHEL_H - 1);
   },
 
+  // === Umgebung (#71): Boden- und Wandvarianten, Wand- und Randdeko je Raumthema. Reine Optik: gewählt wird aus Raum und Position (Bilder.variante,
+  //     wandDekoPlan, randDekoPlan), nie aus Zufall oder Zustand. Fehlt ein Bild, gilt der alte Boden bzw. die alte Wand; fehlende Deko bleibt weg. ===
+  umgebungVon(zustand) {
+    const st = zustand.stockwerk, thema = st && st.thema, raum = zustand.raum;
+    if (!thema || !Bilder.UMGEBUNG || !Bilder.UMGEBUNG[thema] || !raum) return null;
+    const id = Bilder.raumKennung(zustand), c = this.umgCache;
+    if (c && c.kacheln === raum.kacheln && c.thema === thema && c.id === id) return c;
+    const rand = {};
+    Bilder.randDekoPlan(thema, id, raum.kacheln).forEach((d) => { (rand[d.j] = rand[d.j] || []).push(d); });
+    return (this.umgCache = { kacheln: raum.kacheln, thema, id, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln), rand });
+  },
+  // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
+  umgBild(pfad, ctx, x, y, von, bis, breite) {
+    const b = Bilder.holenUmgebung(pfad);
+    if (!b) return false;
+    von = von || 0;
+    bis = bis || b.height;
+    const s = this.SKALIERUNG;
+    ctx.drawImage(b, 0, von, b.width, bis - von, Math.round(x), Math.round(y), (breite || b.width) * s, (bis - von) * s);
+    return true;
+  },
+  umgBoden(ctx, i, j) {
+    if (!this.umg) return false;
+    const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j);
+    return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG);
+  },
+  umgWand(ctx, i, j, niedrig) {
+    if (!this.umg) return false;
+    const v = Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
+    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
+  },
+  // Wandteile (Tafel, Uhr, Fenster …): ein 32×32- oder 64×32-Bild deckt die Wandkachel(n) der oberen Reihe, wie das Wandbild selbst.
+  wandDeko(ctx) {
+    for (const d of this.umg.wand) {
+      const p = this.bildschirm(d.i, 0);
+      this.umgBild(d.eintrag.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
+    }
+  },
+  // Randteile (Blumentopf, Regal …) der Zeile j: stehen mit der Unterkante auf ihrer Bodenkachel, Figuren und Gegner kommen danach darüber.
+  randDeko(ctx, j) {
+    for (const d of this.umg.rand[j] || []) {
+      const p = this.bildschirm(d.i, d.j);
+      this.umgBild(d.eintrag.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
+    }
+  },
+
   // Quader auf einer Kachel: Oberseite (um WAND_H nach oben versetzt) + Vorderseite.
   // `niedrig` (unterste Randwand): nur ein schmaler Sockel ohne Versatz, sonst verdeckt er die Figur davor.
   block(ctx, i, j, art, niedrig) {
+    if (art === "wand" && this.umgWand(ctx, i, j, niedrig)) return;
     const f = art === "wand" && this.thema ? { oben: this.thema.farben.wand, vorn: this.thema.farben.wand, kante: "rgba(0,0,0,0.35)" } : this.farben[art];
     const p = this.bildschirm(i, j);
     // Bild (64×64): unten bündig mit der Grundfläche; die niedrige Randwand zeigt nur die unteren 16 Bildzeilen.

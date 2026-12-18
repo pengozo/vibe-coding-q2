@@ -119,6 +119,20 @@ const Meldung = (function () {
     return { bilder: fehlt, ki, kiAnzahl, toene: (toene || []).filter((t) => t.defekt === true).map((t) => ({ name: t.name, pfad: t.pfad })) };
   }
 
+  // Abschnitt "Mehr Abwechslung gewünscht" (#71): Varianten und Deko aus dem Datensatz Bilder.UMGEBUNG, die noch kein Bild haben.
+  // eintraege: Bilder.umgebungEintraege(...) = [{ name, pfad (mit .png, relativ zu grafik/), w, h }]; da: pfad -> true (Bild vorhanden, eigen oder KI),
+  // false (fehlt) oder fehlender Schlüssel (noch offen, zählt nicht). Ergebnis: [{ name, pfad: "grafik/<pfad>", groesse: "32×32" }].
+  function abwechslung(eintraege, da) {
+    return (eintraege || []).filter((e) => da && da[e.pfad] === false).map((e) => ({ name: e.name, pfad: "grafik/" + e.pfad, groesse: e.w + "×" + e.h }));
+  }
+  // Zeilen für die Anzeige: höchstens max (12) Einträge, dann "… und N weitere".
+  function abwechslungZeilen(fehlend, max) {
+    const m = max === undefined ? MAX_ZEILEN : max;
+    const zeilen = fehlend.slice(0, m).map((f) => f.name + " → " + f.pfad + " (" + f.groesse + ")");
+    if (fehlend.length > m) zeilen.push("… und " + (fehlend.length - m) + " weitere");
+    return zeilen;
+  }
+
   function versionAusSkripten(dok) {
     const s = dok.querySelector && dok.querySelector('script[src*="spiel.js"]');
     const m = s && /[?&]v=([^&"]+)/.exec(s.getAttribute("src") || "");
@@ -276,11 +290,50 @@ const Meldung = (function () {
       Object.keys(r.ki).sort().forEach((o) => ul.appendChild(el("li", "grafik/" + o + "/: " + r.ki[o])));
       kiBox.appendChild(ul);
     }
+    // Abschnitt "Mehr Abwechslung gewünscht" (#71): eingeklappt; die Bilder werden erst beim Aufklappen geprüft (einmal, je Pfad eine Anfrage).
+    if (typeof Bilder !== "undefined" && Bilder.UMGEBUNG && typeof fenster.Image === "function") {
+      const eintraege = Bilder.umgebungEintraege(Bilder.UMGEBUNG), da = {};
+      const abschnitt = el("details");
+      abschnitt.id = "fehl-umgebung";
+      abschnitt.appendChild(el("summary", "Mehr Abwechslung gewünscht (" + eintraege.length + " Bilder)"));
+      const abInnen = el("div");
+      abschnitt.appendChild(abInnen);
+      const zeigeAb = () => {
+        abInnen.textContent = "";
+        const offen = eintraege.filter((e) => da[e.pfad] === undefined).length;
+        const zeilen = abwechslungZeilen(abwechslung(eintraege, da));
+        abInnen.appendChild(el("p", "Räume sollen abwechslungsreicher aussehen: Bodenkacheln, Wände und Deko. Alles optional, nichts blockiert."));
+        if (offen) abInnen.appendChild(el("p", "Wird geprüft …"));
+        else if (!zeilen.length) abInnen.appendChild(el("p", "Alles da – danke!"));
+        const ul = el("ul");
+        zeilen.forEach((z) => ul.appendChild(el("li", z)));
+        abInnen.appendChild(ul);
+        abInnen.appendChild(el("p", "PNG, durchsichtiger Hintergrund. Wanddeko deckt die Wandkachel(n) oben: 32×32 oder 64×32. Randdeko steht auf dem Boden: 32×32."));
+      };
+      let geprueft = false;
+      abschnitt.addEventListener("toggle", () => {
+        if (!abschnitt.open || geprueft) return;
+        geprueft = true;
+        eintraege.forEach((e) => {
+          const versuche = ["grafik/" + e.pfad, "grafik/ki-platzhalter/" + e.pfad];
+          const probe = (k) => {
+            if (k >= versuche.length) { da[e.pfad] = false; zeigeAb(); return; }
+            const b = new fenster.Image();
+            b.onload = () => { da[e.pfad] = true; zeigeAb(); };
+            b.onerror = () => probe(k + 1);
+            b.src = versuche[k];
+          };
+          probe(0);
+        });
+      });
+      zeigeAb();
+      box.appendChild(abschnitt);
+    }
     malen();
     [1500, 5000].forEach((ms) => fenster.setTimeout(malen, ms)); // Bilder und Töne melden sich nach und nach
   }
 
-  return { zusatz, daten, nachricht, text, ANTWORT_MS, link, titel, fehlendes, erwartet, versionAusSkripten, starten, MAX_URL };
+  return { zusatz, daten, nachricht, text, ANTWORT_MS, link, titel, fehlendes, erwartet, abwechslung, abwechslungZeilen, versionAusSkripten, starten, MAX_URL };
 })();
 
 if (typeof module !== "undefined") module.exports = Meldung;
