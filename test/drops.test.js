@@ -5,7 +5,7 @@ const Kern = require("../js/kern.js");
 const { GEGENSTAENDE } = Kern;
 const { zufallsTyp, gegenstaendeImRaum } = Kern;
 
-const alleFrei = Object.keys(GEGENSTAENDE);
+const alleFrei = Object.keys(GEGENSTAENDE).filter((t) => GEGENSTAENDE[t].gewicht !== 0); // #66: Kiosk-Ware (Gewicht 0) fällt nicht am Boden
 // Figur, die alle Gegenstände mit Höchststufe schon voll hat (nur Apfel und Pausenbrot wirken noch).
 const ausgereizt = () => {
   const gesammelt = {};

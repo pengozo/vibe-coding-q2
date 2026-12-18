@@ -1247,7 +1247,7 @@ test("Wenn viele verschiedene Seeds benutzt werden, dann kommen alle Typen vor u
     const typ = Kern.neuesSpiel(seed, { raum: GEGENSTANDRAUM }).gegenstaende[0].typ;
     zaehler[typ] = (zaehler[typ] || 0) + 1;
   }
-  for (const typ of ALLE_TYPEN) assert.ok(zaehler[typ] > 40, `${typ}: ${zaehler[typ]}`);
+  for (const typ of ALLE_TYPEN) assert.ok(zaehler[typ] > 15 * Kern.GEGENSTAENDE[typ].gewicht, `${typ}: ${zaehler[typ]}`); // nach Gewicht (#47, #66)
 });
 
 test("Wenn kein 'g' im Raum ist, dann liegt kein Gegenstand darin", () => {
@@ -1549,7 +1549,7 @@ test("Wenn die Figur das Herz schon zweimal aufgehoben hat, dann liegt im Kiosk 
   const spieler = [{ ...mitZehnLeben(3.5, 2.5).spieler[0], gesammelt: { herz: 2 } }];
   const typen = new Set();
   for (let seed = 1; seed <= 400; seed++) for (const w of Kern.kioskWaren(seed, spieler, [], 0, 4)) typen.add(w.typ);
-  assert.deepEqual([...typen].sort(), ["apfel", "lineal", "stift", "turnschuh"]);
+  assert.deepEqual([...typen].sort(), ["apfel", "kioskgutschein", "klassenkasse", "lineal", "stift", "turnschuh"]);
 });
 
 // ---- Breitensuche: Diagonalen ----

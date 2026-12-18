@@ -73,6 +73,8 @@ var Gleichlauf = (function () {
     { name: "Wurfart, Aufladewurf", seed: 53, ticks: 3000, spieler: 2, herzen: 99, felder: { aufladen: 1, wurfart: "bumerang", doppelwurf: 3000 } }, // #56: Ladung beim Halten, größerer Flieger beim Loslassen, dazu Bumerang und Doppelwurf
     { name: "Wurfart im Bossraum", seed: 54, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "bumerang", kreisel: 1, fernlenkung: 1, schwebe: 1, aufladen: 1, durchschlag: 1 } }, // #56: alles zugleich gegen den Endgegner
     { name: "Wurfart mit Werte-Items", seed: 55, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { wurfart: "bumerang", aufladen: 1, waelzer: 1, rueck: 1, nah: 1, kreisel: 1 } }, // #55 + #56: Bumerang nach hinten, geladener großer Wälzer-Flieger, Nahwurf auf dem Rückweg
+    { name: "Wirtschaft, Kiosk", seed: 66, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 12, herzen: 2, muenzPlus: 1, rabatt: 20, sparschwein: 1 } }, // #66: Kioskgutschein (Preise gesenkt), Sparschwein (verliert beim ersten Kauf die Herzen), Klassenkasse
+    { name: "Wirtschaft, Etage", seed: 67, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { muenzPlus: 1, glueck: 1, plan: 1 } }, // #66: doppelte Münzen, Glücksfeder (seltene Drops häufiger), Schulplan (nur Anzeige)
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -92,7 +94,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
@@ -162,6 +164,8 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.schwebe && g.v0 && !(g.kreisel && g.kreisel.rest > 0); })) kenn.schwebe++; // Ticks mit einem schwebenden Flieger (#56)
       if (zustand.spieler.some(function (s) { return s.lade > 0; })) kenn.lade++; // Ticks mit aufgeladenem Wurf (#56)
       if (zustand.geschosse.some(function (g) { return g.fern; })) kenn.fern++; // Ticks mit einem lenkbaren Flieger (#56)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].sparschwein > 0 && !(s.sparschwein > 0); })) kenn.sparbruch++; // das Sparschwein ist beim ersten Kauf zerbrochen (#66)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.muenzPlus > 0 && (s.muenzen || 0) - (vorher.spieler[k].muenzen || 0) >= 2; })) kenn.doppelt++; // eine Münze zählte doppelt (Klassenkasse, #66)
       if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;

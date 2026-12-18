@@ -102,7 +102,7 @@ const Zeichnen = {
     const sortiert = spieler
       .map((s, nr) => ({ y: s.y, zeichne: () => this.figur(ctx, s, nr) }))
       .concat(gegner.map((e) => ({ y: e.y, zeichne: () => this.gegner(ctx, e) })))
-      .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d) })))
+      .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d.preis === undefined ? d : { ...d, preis: Kern.kioskPreisAnzeige(d.preis, spieler) }) }))) // #66: Preis mit Kioskgutschein
       .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
@@ -170,9 +170,11 @@ const Zeichnen = {
         ["Schlag " + zahl(w.schlagSchaden) + plus(w.zuwachs.schlagSchaden) + " · " + zahl(w.schlaegeProSek) + "/s" + plus(w.zuwachs.schlaegeProSek)],
         ["Tempo " + zahl(w.tempo) + plus(w.zuwachs.tempo)],
         ["Rolle: Abklingzeit " + zahl(w.rolleAbkling) + " s" + (w.zuwachs.rolleAbkling < 0 ? " (" + zahl(w.zuwachs.rolleAbkling) + ")" : plus(w.zuwachs.rolleAbkling))],
-        ["Münzen " + w.muenzen],
+        ["Münzen " + w.muenzen + (w.muenzFaktor > 1 ? " (×" + zahl(w.muenzFaktor) + ")" : "")],
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
+      const wirtschaft = [w.rabatt > 0 ? "Kiosk −" + w.rabatt + " %" : "", w.glueck > 1 ? "Glück ×" + zahl(w.glueck) : "", w.plan ? "Schulplan" : "", w.sparschwein ? "Sparschwein: +2 Herzen" : ""].filter(Boolean); // #66
+      if (wirtschaft.length > 0) stat.push(wirtschaft.join(" · "));
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung);
       if (w.wurfart) stat.push("Wurfart: " + w.wurfart.name + " – " + w.wurfart.wirkung); // #56
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
@@ -1674,8 +1676,9 @@ const Zeichnen = {
     // sichtbar: besucht oder Nachbar (durch eine Tür) eines besuchten Raums
     const sichtbar = new Set();
     const striche = [];
+    const plan = zustand.spieler.some((s) => s.plan > 0 && s.herzen > 0); // Schulplan (#66): alle Räume mit Raumart, auch unbesuchte
     st.raeume.forEach((r, nr) => {
-      if (!r.besucht) return;
+      if (!r.besucht && !plan) return;
       sichtbar.add(nr);
       for (const seite of Kern.tuerSeiten(r.kacheln)) {
         const nb = raumAn(r.gitter.x + DELTA[seite][0], r.gitter.y + DELTA[seite][1]);
@@ -1737,7 +1740,7 @@ const Zeichnen = {
         ctx.textBaseline = "middle";
         ctx.fillText("\u20AC", p.x + B / 2, p.y + H / 2 + 1);
       }
-      if (r.besucht && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
+      if ((r.besucht || plan) && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
         ctx.fillStyle = "#1a5c8a";
         ctx.font = "bold 22px sans-serif";
         ctx.textAlign = "center";
