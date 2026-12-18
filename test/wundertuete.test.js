@@ -39,7 +39,10 @@ test("Wenn die Wundertüte genau einen Effekt ziehen kann, dann wirkt er wie der
       nurZiehbar(typ, () => {
         assert.deepEqual(Object.keys(A).filter((k) => k !== "wundertuete"), [typ]);
         const tuete = Kern.tick(start("wundertuete"), AUSLOESEN);
-        const selbst = Kern.tick(start(typ), AUSLOESEN);
+        // Büroklammer-Schwarm (#68): aus der Tüte fliegen schwarm.wunderAnzahl Flieger, aus dem eigenen Glas so viele wie darin sind (Datensatz); verglichen wird mit einem Glas mit wunderAnzahl Stück
+        const eigen = start(typ);
+        if (A[typ].schwarm) eigen.spieler[0] = { ...eigen.spieler[0], ladung: A[typ].schwarm.wunderAnzahl };
+        const selbst = Kern.tick(eigen, AUSLOESEN);
         assert.equal(ohneTuete(tuete), ohneTuete(selbst), typ + " (" + ort + "): die Tüte wirkt anders als der Gegenstand");
         assert.equal(tuete.spieler[0].ladung === 0, selbst.spieler[0].ladung === 0, typ + " (" + ort + "): ausgelöst oder gesperrt wie der Gegenstand");
         // weiterspielen: laufen, werfen, rollen, Notfallknopf

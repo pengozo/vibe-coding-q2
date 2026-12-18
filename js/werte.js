@@ -70,7 +70,12 @@ const Werte = (function () {
       : d && d.magnet ? "Radius " + d.magnet.radius + ", zieht " + komma(d.magnet.dauer) + " s zu " + d.magnet.abstand + " Kacheln vor dir"
       : d && d.kuehl ? "Radius " + d.kuehl.radius + ", " + komma(d.kuehl.dauer) + " s, Schaden x" + String(d.kuehl.faktor).replace(".", ",") + " (Endgegner " + komma(d.kuehl.boss.dauer) + " s, x" + String(d.kuehl.boss.faktor).replace(".", ",") + ")"
       : d && d.flucht ? "Radius " + d.flucht.radius + ", " + komma(d.flucht.dauer) + " s"
-      : d && d.versteck ? komma(d.versteck.dauer) + " s, Tempo x" + String(d.versteck.tempoFaktor).replace(".", ",") : "";
+      : d && d.versteck ? komma(d.versteck.dauer) + " s, Tempo x" + String(d.versteck.tempoFaktor).replace(".", ",")
+      : d && d.marke ? "Radius " + String(d.marke.radius).replace(".", ",") + ", " + d.marke.schaden + " Schaden nach " + komma(d.marke.verzoegerung) + " s" + (d.marke.rueckstoss ? ", Rückstoß" : "") // #68
+      : d && d.attrappe ? "lockt " + komma(d.attrappe.dauer) + " s, hält " + d.attrappe.leben + " Schaden"
+      : d && d.schild ? "blockt " + komma(d.schild.dauer) + " s, du stehst still"
+      : d && d.automat ? komma(d.automat.dauer) + " s, alle " + komma(d.automat.takt) + " s ein Ball (" + d.automat.schaden + " Schaden)"
+      : d && d.schwarm ? "Glas: " + d.ladung + " Kills, ab " + d.schwarm.mindest + " auslösbar, " + d.schwarm.schaden + " Schaden je Flieger" : "";
     const status = [(s.extra || 0) > 0 ? "Mehrschaden +" + s.extra + " bis Raumende" : "", s.trommel ? "Lostrommel gedreht" : "", (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : "",
                     (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : "", (s.versteck || 0) > 0 ? "Versteckspiel " + sek(s.versteck) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
     return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, status, werte } : null;

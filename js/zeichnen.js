@@ -102,6 +102,9 @@ const Zeichnen = {
     this.bodenzonen(ctx, zustand);
     this.strahlen(ctx, zustand); // Tintenstrahl (#60)
 
+    // 1d2. Raum-Objekte (#68): Zielmarken, Attrappe, Schild, Automat
+    this.raumObjekte(ctx, zustand);
+
     // 1e. Knalle und Blitze (#57): Ring um den Flächenschaden, gelber Zickzack des Kabelsalats (nur Darstellung)
     for (const k of zustand.knalle || []) this.knall(ctx, k);
 
@@ -577,6 +580,34 @@ const Zeichnen = {
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  // Raum-Objekte (#68), nur Darstellung: Zielmarke (Ring, der sich zuzieht), Pappaufsteller (Figur mit Pappe), Ordner (Schild), Automat (Kasten mit Ball); in den letzten 60 Ticks blinken sie.
+  raumObjekte(ctx, zustand) {
+    for (const o of zustand.objekte || []) {
+      const a = Kern.AKTIVE[o.typ];
+      if (!a) continue;
+      if (o.art !== "marke" && o.rest < 60 && Math.floor(o.rest / 6) % 2 === 1) continue;
+      const p = this.bildschirm(o.x, o.y);
+      ctx.save();
+      if (o.art === "marke") {
+        const m = a.marke, anteil = Math.max(0, Math.min(1, o.rest / m.verzoegerung)), rx = m.radius * this.KACHEL_B, ry = m.radius * this.KACHEL_H;
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = a.farbe;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = a.farbe; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * (1 - anteil), ry * (1 - anteil), 0, 0, Math.PI * 2); ctx.stroke(); // wächst bis zum Rand: dann schlägt es ein
+      } else {
+        const gr = 40, box = a[o.art], leben = o.art === "attrappe" ? o.leben / box.leben : 1;
+        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, gr * 0.45, gr * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+        if (!this.ersatzBild(ctx, o.typ, p.x - gr / 2, p.y - gr, gr)) { ctx.fillStyle = a.farbe; ctx.fillRect(p.x - gr / 3, p.y - gr * 0.8, gr * 0.66, gr * 0.8); }
+        if (o.art === "attrappe") { ctx.fillStyle = "#333845"; ctx.fillRect(p.x - gr / 3, p.y - gr - 8, gr * 0.66, 5); ctx.fillStyle = "#6bbf6b"; ctx.fillRect(p.x - gr / 3, p.y - gr - 8, gr * 0.66 * Math.max(0, leben), 5); }
+      }
       ctx.restore();
     }
   },
@@ -1614,6 +1645,25 @@ const Zeichnen = {
     versteckspiel(r) { // Pappkarton mit Sehschlitz
       r("#8a6a3c", 2, 4, 12, 11); r("#b08a52", 3, 5, 10, 9); r("#8a6a3c", 2, 3, 12, 2); r("#14161c", 5, 8, 6, 2); r("#f2f2f2", 6, 8, 1, 1); r("#f2f2f2", 9, 8, 1, 1);
     },
+    // Aktive Gegenstände III (#68), Code-Formen bis es Bilder gibt (items/<id>.png)
+    durchsage(r) { // Lautsprecher mit Schallwellen
+      r("#333845", 2, 5, 4, 6); r("#8a8f9c", 5, 3, 4, 10); r("#e0d850", 10, 4, 1, 8); r("#e0d850", 12, 2, 1, 12); r("#e0d850", 14, 5, 1, 6);
+    },
+    stinkbombe(r) { // grüne Kugel mit Zündschnur und Dunst
+      r("#2c4a1a", 4, 6, 8, 8); r("#8bc34a", 5, 6, 6, 8); r("#c5e88a", 6, 7, 2, 2); r("#6b4a2a", 7, 3, 2, 3); r("#f6b73c", 8, 1, 2, 2); r("#9bd35a", 1, 2, 3, 2); r("#9bd35a", 12, 3, 3, 2);
+    },
+    pappaufsteller(r) { // Pappfigur mit Standfuß
+      r("#8a6a3a", 5, 1, 6, 12); r("#d9b57a", 6, 2, 4, 10); r("#f0c8a0", 6, 2, 4, 3); r("#333845", 6, 6, 4, 1); r("#8a6a3a", 3, 13, 10, 2);
+    },
+    aktenordner(r) { // aufrechter Ordner mit Rücken und Schild
+      r("#1e3550", 3, 1, 10, 14); r("#4a78a8", 4, 2, 8, 12); r("#f4f1e4", 5, 4, 6, 4); r("#14161c", 6, 5, 4, 1); r("#c9ced8", 7, 10, 2, 2);
+    },
+    tischtennis(r) { // Automat mit Rohr und Ball
+      r("#333845", 2, 7, 8, 7); r("#e8643c", 3, 8, 6, 5); r("#8a8f9c", 9, 5, 5, 3); r("#f4f1e4", 13, 3, 3, 3); r("#14161c", 3, 14, 2, 1); r("#14161c", 8, 14, 2, 1);
+    },
+    bueroklammerSchwarm(r) { // Glas mit Büroklammern
+      r("#c9ced8", 3, 3, 10, 12); r("#2b3040", 4, 4, 8, 10); r("#b8c4d8", 5, 8, 3, 1); r("#b8c4d8", 8, 10, 3, 1); r("#b8c4d8", 6, 12, 3, 1); r("#8a8f9c", 4, 1, 8, 2); r("#b8c4d8", 9, 6, 2, 1);
+    },
     taschenrechner(r) { // Gerät mit Anzeige und Tasten
       r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
       for (const y of [8, 11]) for (const x of [4, 7, 10]) r("#d8dae0", x, y, 2, 2);
@@ -2194,7 +2244,7 @@ const Zeichnen = {
     const d = s && Kern.AKTIVE[s.aktiv];
     if (!d) return;
     const x = 8, y = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 26 + 8, gr = 44; // unter dem Ortsfeld (ebenenAnzeige)
-    const voll = (s.ladung || 0) >= d.ladung;
+    const voll = (s.ladung || 0) >= (d.schwarm ? d.schwarm.mindest : d.ladung); // Büroklammer-Schwarm (#68): ab mindest Stück im Glas
     const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.55)";

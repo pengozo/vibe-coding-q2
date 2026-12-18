@@ -61,6 +61,10 @@ var Gleichlauf = (function () {
     { name: "Aktiv II im Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["kuehlakku", "tafelmagnet"], nachladen: 100 }, // #60: Kühlakku schwächer auf den Endgegner, Magnet nur auf Helfer
     { name: "Aktiv II, Versteckspiel im Bossraum", seed: 75, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["versteckspiel", "tintenstrahl"], nachladen: 100 }, // #60: Versteckspiel gesperrt, Strahl wirkt
     { name: "Zonen im Bossraum", seed: 63, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["zirkelfalle", "bunsenbrenner"], nachladen: 100 }, // #61: Falle wirkt nicht auf den Endgegner, Flamme schon
+    { name: "Objekte, Durchsage und Stinkbombe", seed: 68, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["durchsage", "stinkbombe"], nachladen: 100 }, // #68: Zielmarken und Flächenschaden mit Verzögerung
+    { name: "Objekte, Attrappe und Ordner", seed: 69, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["pappaufsteller", "aktenordner"], nachladen: 100 }, // #68: Gegner laufen zur Attrappe, der Ordner blockt Schüsse
+    { name: "Objekte, Automat und Schwarm", seed: 70, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["tischtennis", "bueroklammerSchwarm"], nachladen: 100 }, // #68: Automat im Takt, Schwarm aus dem Glas
+    { name: "Objekte im Bossraum", seed: 71, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["durchsage", "pappaufsteller"], nachladen: 100 }, // #68: Durchsage wirkt auch auf den Endgegner, die Attrappe lockt ihn nicht
     { name: "Upgrades", seed: 15, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { durchschlag: 2, abprall: 2, magnet: 3, wurfTempo: 0.1, schutzPlus: 30 } }, // #39: Durchschlag, Abprall, Magnet, Fliegertempo, längere Unverwundbarkeit
     { name: "Fundstücke", seed: 24, ticks: 3000, spieler: 2, herzen: 4, selten: ["feueralarm", "hitzefrei", "pausenklingel", "notenpolster", "klassenbuch", "zeugnis"] }, // #40: alle 150 Ticks legt der Lauf eines der seltenen Fundstücke unter Figur 0 (Reihenfolge wie hier)
     { name: "Fundstücke im Bossraum", seed: 25, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 4, selten: ["feueralarm", "hitzefrei", "zeugnis", "klassenbuch"] }, // Endgegner: Feueralarm und Hitzefrei wirken nicht auf ihn
@@ -133,6 +137,7 @@ var Gleichlauf = (function () {
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0, strahlen: 0, gezogen: 0, gefroren: 0, flieht: 0, wirr: 0, versteckt: 0, sprint: 0, rempelt: 0, gekippt: 0, knappt: 0, gleiten: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    kenn.marke = 0; kenn.attrappe = 0; kenn.schild = 0; kenn.automat = 0; kenn.schwarm = 0; kenn.koeder = 0; // #68
     kenn.knall = 0; kenn.blitz = 0; kenn.klecks = 0; kenn.spritzer = 0; kenn.mine = 0; // #57
     kenn.stern = 0; kenn.metro = 0; kenn.pose = 0; kenn.fleiss = 0; // #64
     kenn.schutzbruch = 0; kenn.notbrot = 0; kenn.rettung = 0; // #65 (notbrot: Notfall-Pausenbrot; kenn.notfall zählt den Notfallknopf aus #58)
@@ -254,6 +259,9 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.schutz || 0) < (vorher.spieler[k].schutz || 0); })) kenn.schutzbruch++; // ein Schutzpunkt ging verloren (#65)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].notfall > 0 && !(s.notfall > 0); })) kenn.notbrot++; // das Notfall-Pausenbrot wirkte (#65)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].entschuldigung > 0 && !(s.entschuldigung > 0); })) kenn.rettung++; // das Entschuldigungsschreiben wirkte (#65)
+      (zustand.objekte || []).forEach(function (o) { if (!vorher.objekte || !vorher.objekte.some(function (q) { return q.art === o.art && q.figur === o.figur && q.x === o.x && q.y === o.y; })) kenn[o.art]++; }); // #68: ein Raum-Objekt aufgestellt (Zielmarke, Attrappe, Schild, Automat)
+      if (zustand.geschosse.some(function (g) { return g.lenkt && g.frist !== undefined && !g.klebt; })) kenn.schwarm++; // Ticks mit Mini-Fliegern des Schwarms (#68)
+      if ((zustand.objekte || []).some(function (o) { return o.art === "attrappe"; })) kenn.koeder++; // Ticks mit Attrappe (#68)
       if (zustand.zonen && zustand.zonen.length > 0) kenn.zonen++; // Ticks mit einer Bodenzone (#61)
       if (zustand.gegner.some(function (g) { return g.brennt > 0; })) kenn.brennt++; // Ticks mit brennendem Gegner (Bunsenbrenner, #61)
       if (zustand.gegner.some(function (g) { return g.fest > 0; })) kenn.fest++; // Ticks mit festgehaltenem Gegner (Zirkelfalle, #61)
