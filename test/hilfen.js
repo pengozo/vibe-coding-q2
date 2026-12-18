@@ -298,7 +298,7 @@ const mitLeben = (z, leben) => ({ ...z, gegner: z.gegner.map((g) => (g.typ === "
 const phasenGrenze = (k) => (k === 0 ? 1 : DATEN.phasen[PHASEN[k]].unter); // Anteil des Maximums, unter dem die Phase k beginnt
 const lebenInPhase = (k, maximum = DATEN.leben) => Math.floor(maximum * (phasenGrenze(k) + (k + 1 < PHASEN.length ? phasenGrenze(k + 1) : 0)) / 2);
 // Höchstwerte einer voll ausgebauten Figur, aus den Datensätzen: jeder Gegenstand und jede Fähigkeit auf maxStufe (null = ohne Wirkung auf diese Werte)
-const SCHLAG_ABKLINGZEIT = 30; // Spielregel (SCHLAG_ABKLINGZEIT im Kern): ein Schlag alle 30 Ticks, trifft je Schlag einmal
+const SCHLAG_ABKLINGZEIT = Kern.SCHLAG_ABKLINGZEIT; // Spielregel aus dem Kern: ein Schlag alle SCHLAG_ABKLINGZEIT Ticks, trifft je Schlag einmal
 const hoechstwerte = () => {
   const s = Kern.neuesSpiel(1, { raum: BOSS_EINZEL }).spieler[0];
   const w = { wurfSchaden: s.wurfSchaden, schlagSchaden: s.schlagSchaden, abklingWurf: s.abklingWurf };

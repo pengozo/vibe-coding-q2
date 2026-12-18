@@ -157,17 +157,17 @@ const Kern = (function () {
     //   voll ausgebaute Figur (inkl. Freischaltungen aus #17):
     //   Wurfschaden 1 + 1 (Stift) + 1 (Scharfer Wurf) + 1 (Taschenrechner) = 4, Wurf alle 20 - 2*2 = 16 Ticks -> 4 / 16 * 60 = 15 pro Sekunde
     //   (am Start 1 / 20 * 60 = 3, also höchstens 5-mal so viel, siehe test/balance.test.js);
-    //   Schlagschaden 2 + 2 (Lineal) + 2 (Kräftiger Schlag) + 1 (Zirkel) = 7, Schlag alle 30 Ticks -> 7 / 30 * 60 = 14 pro Sekunde;
-    //   zusammen 29 pro Sekunde (am Start: 3 + 4 = 7 pro Sekunde, also gut 4-mal weniger).
-    //   leben 650: 650 / 29 = 22,4 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die kurzen Schutzpausen
+    //   Schlagschaden 3 + 2 (Lineal) + 2 (Kräftiger Schlag) + 1 (Zirkel) = 8, Schlag alle 26 Ticks (#38) -> 8 / 26 * 60 = 18,5 pro Sekunde;
+    //   zusammen 33,5 pro Sekunde (am Start: 3 + 6,9 = 9,9 pro Sekunde, also gut 3-mal weniger).
+    //   leben 740 (vor #38: 650 bei 29 pro Sekunde; mit dem stärkeren Nahkampf mitgewachsen, damit die Mindestdauer bleibt): 740 / 33,5 = 22,1 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die kurzen Schutzpausen
     //   beim Phasenwechsel (3 mal 90 Ticks). Mit typischer Ausrüstung (Stufe 6-7, Wurf 3, Schlag 6, halbe Trefferquote) 60 bis 120 Sekunden.
     //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75, Entscheidung der Lehrkraft: zu zweit etwas leichter als allein):
-    //   zwei voll ausgebaute Figuren machen doppelten Schaden (58 pro Sekunde), so dauert es 1137,5 / 58 = 19,6 Sekunden. Das Maximum steht dann als
+    //   zwei voll ausgebaute Figuren machen doppelten Schaden (67 pro Sekunde), so dauert es 1295 / 67 = 19,3 Sekunden. Das Maximum steht dann als
     //   "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf. Ein Test rechnet es nach.
     //   Kommt ein neuer Schadens-Gegenstand dazu, schlägt der Test „Höchstwerte aus den Datensätzen“ an: dann hier nachrechnen.
     // Helfer: erscheinen nach rufVorlauf Ticks Ankündigung (Feld "ruf"), höchstens maxHelfer gleichzeitig, mindestens helferAbstand
     // Kacheln von jeder Figur entfernt; ihr Typ kommt gewichtet aus der Gegnerliste des Stockwerk-Themas.
-    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 650, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 740, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
                    schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
                    geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                    rufErste: 480, rufVorlauf: 30, maxHelfer: 4, helferAbstand: 4,
@@ -204,9 +204,9 @@ const Kern = (function () {
     //   nah an der Maschine steht); das Netz zwingt in die Lücke, die Bälle treiben die Figur dort heraus.
     //   "quer": { lueckeBreite, lueckeSchritt, lueckeUmkehr }: Kreuznetz, jede Salve kommt eine zweite Reihe quer zur ersten ("netzquer", wechselt die Seite) mit eigener Lücke
     //   in Höhe der Figur (gemessen entlang der Richtung zur Figur): sicher steht die Figur nur in der gemeinsamen Lücke beider Reihen.
-    // Leben: 480 mal Schul-Faktor 1,5 (endgegnerLeben von Schule 2) = 720; voll ausgebaut (29 Schaden pro Sekunde, Rechnung bei der Glocke) 24,8 Sekunden
+    // Leben: 540 (vor #38: 480) mal Schul-Faktor 1,5 (endgegnerLeben von Schule 2) = 810; voll ausgebaut (33,5 Schaden pro Sekunde, Rechnung bei der Glocke) 24,2 Sekunden
     // reiner Schaden (mindestSekunden: 24); typisch (Stufe 14) deutlich länger. Koop: 1,75-faches Leben wie bei der Glocke. Ein Test rechnet es nach.
-    ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 480, mindestSekunden: 24, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+    ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 540, mindestSekunden: 24, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
                     schaden: 1, farbe: "#2f7fd6", bild: "boss/ballmaschine", bildGroesse: 64, erfahrung: 15,
                     geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                     phasen: {
@@ -339,7 +339,7 @@ const Kern = (function () {
   const SPIELER_TEMPO = 0.08; // Kacheln pro Tick
   const START_HERZEN = 3;
   const START_WURF_SCHADEN = 1;
-  const START_SCHLAG_SCHADEN = 2;
+  const START_SCHLAG_SCHADEN = 3; // #38: war 2
   const START_STUFE = 1;
   const AUSSEHEN_ANZAHL = 5; // Figurwahl (#35): so viele Aussehen gibt es (Bilder spieler-1 bis spieler-5); sie ändern keinen Wert
   // Power-Rausch (#36): Besiegt eine Figur `serie` Gegner, ohne selbst getroffen zu werden, beginnt ein Rausch von `dauer` Ticks
@@ -355,10 +355,17 @@ const Kern = (function () {
 
   // Nahkampf
   const NETZ_SICHERHEIT = 0.5; // Kacheln Platz, die ein neuer Ball des Netzes mindestens zu einer Figur hält (zusätzlich zu beiden Radien)
-  const SCHLAG_DAUER = 8; // Ticks, die der Trefferbereich besteht
-  const SCHLAG_ABKLINGZEIT = 30; // Ticks bis zum nächsten möglichen Schlag
-  const SCHLAG_RADIUS = 0.5; // Radius des Trefferbereichs
-  const SCHLAG_ABSTAND = 0.7; // Abstand seiner Mitte von der Figurmitte
+  // #38 Nahkampf gestärkt (vorher -> jetzt): Schaden am Start 2 -> 3, Dauer 8 -> 10 Ticks, Abklingzeit 30 -> 26, Radius 0,5 -> 0,65, Abstand 0,7 -> 0,85
+  const SCHLAG_DAUER = 10; // Ticks, die der Trefferbereich besteht (auch die Dauer des Lineal-Schwungs beim Zeichnen)
+  const SCHLAG_ABKLINGZEIT = 26; // Ticks bis zum nächsten möglichen Schlag
+  const SCHLAG_RADIUS = 0.65; // Radius des Trefferbereichs
+  const SCHLAG_ABSTAND = 0.85; // Abstand seiner Mitte von der Figurmitte
+  // Rückstoß (#38): Ein Schlag, der trifft und bei dem der Rückstoß bereit ist, schiebt jeden getroffenen Gegner (nicht den Endgegner) von der Figur weg:
+  // `weite` Kacheln insgesamt, verteilt auf `ticks` Ticks (erst schnell, dann langsamer). Danach ist er für `abklingzeit` Ticks (3 s) nicht bereit
+  // (Feld "rueckstossRest" der Figur, 0 = bereit); Schläge in dieser Zeit machen Schaden ohne Rückstoß. Das Schieben prüft jede Wand, jeden Tisch und jede
+  // geschlossene Tür (schiebe). Ein geschobener Gegner tut in dieser Zeit nichts (kein Gehen, kein Wurf). `unterbricht`: Ein Anlauf (Zielen, Sturm,
+  // Wackeln, Rollen, Strahl) wird abgebrochen, der Gegner beginnt danach von vorn (Phase "warten"); eine Erholung bleibt, wie sie ist.
+  const RUECKSTOSS = { weite: 2.5, ticks: 10, abklingzeit: 180, unterbricht: true };
 
   const GEGNER_BLINKEN = 10; // Ticks Aufblinken nach einem Treffer
   const ANKUNFT_RUHE = 40; // Ticks, die die Gegner eines neu betretenen Raums warten (keine Bewegung, kein Wurf, kein Schaden)
@@ -514,10 +521,11 @@ const Kern = (function () {
   function schlage(s, e) {
     e = e || {};
     let abklingzeit = Math.max(0, (s.abklingzeitSchlag || 0) - 1);
+    const rueckstossRest = Math.max(0, (s.rueckstossRest || 0) - 1);
     let schlag = null;
     if (s.schlag && s.schlag.ticksRest > 1) {
       const { rx, ry, ticksRest } = s.schlag;
-      schlag = { x: s.x + rx * SCHLAG_ABSTAND, y: s.y + ry * SCHLAG_ABSTAND, radius: SCHLAG_RADIUS, ticksRest: ticksRest - 1, rx, ry, getroffen: s.schlag.getroffen };
+      schlag = { x: s.x + rx * SCHLAG_ABSTAND, y: s.y + ry * SCHLAG_ABSTAND, radius: SCHLAG_RADIUS, ticksRest: ticksRest - 1, rx, ry, getroffen: s.schlag.getroffen, rueckstoss: s.schlag.rueckstoss };
     }
     if (e.schlagen && e.ziel && abklingzeit === 0) {
       const dx = e.ziel.x - s.x;
@@ -526,11 +534,11 @@ const Kern = (function () {
       if (laenge > 0) {
         const rx = dx / laenge;
         const ry = dy / laenge;
-        schlag = { x: s.x + rx * SCHLAG_ABSTAND, y: s.y + ry * SCHLAG_ABSTAND, radius: SCHLAG_RADIUS, ticksRest: SCHLAG_DAUER, rx, ry, getroffen: [] };
+        schlag = { x: s.x + rx * SCHLAG_ABSTAND, y: s.y + ry * SCHLAG_ABSTAND, radius: SCHLAG_RADIUS, ticksRest: SCHLAG_DAUER, rx, ry, getroffen: [], rueckstoss: rueckstossRest === 0 }; // rueckstoss: dieser Schlag stößt zurück
         abklingzeit = SCHLAG_ABKLINGZEIT;
       }
     }
-    return { ...s, abklingzeitSchlag: abklingzeit, schlag };
+    return { ...s, abklingzeitSchlag: abklingzeit, rueckstossRest, schlag };
   }
 
   // Schadensbonus der Figur: im Rausch schadenPlus, sonst 0.
@@ -700,6 +708,29 @@ const Kern = (function () {
     return true;
   }
 
+  // Rückstoß (#38): der Gegner bekommt den Stoß (Richtung von der Figur weg) und, wenn RUECKSTOSS.unterbricht, einen zurückgesetzten Anlauf.
+  function stosse(g, figur) {
+    const dx = g.x - figur.x;
+    const dy = g.y - figur.y;
+    const laenge = laengeXY(dx, dy);
+    const ux = laenge > 0 ? dx / laenge : figur.schlag.rx;
+    const uy = laenge > 0 ? dy / laenge : figur.schlag.ry;
+    let neu = { ...g, rueckstoss: { ux, uy, rest: RUECKSTOSS.ticks } };
+    const anlauf = ["zielen", "stuermen", "wackeln", "rollen", "strahl"].includes(g.phase);
+    if (RUECKSTOSS.unterbricht && anlauf) neu = { ...neu, phase: "warten", phaseTicks: 0, zone: null, rollTicks: 0, huepfer: 0, sturmNr: 0 };
+    return neu;
+  }
+
+  // Ein Tick Rückstoß für einen Gegner: Weg dieses Ticks (Summe über alle Ticks = weite, linear abnehmend), Achse für Achse mit Wandprüfung.
+  function schiebeStoss(raum, g, typ) {
+    const n = RUECKSTOSS.ticks;
+    const weg = (RUECKSTOSS.weite * 2 * g.rueckstoss.rest) / (n * (n + 1));
+    const px = schiebe(raum, g.x, g.y, typ.radius, g.rueckstoss.ux * weg, 0);
+    const py = schiebe(raum, px.x, px.y, typ.radius, 0, g.rueckstoss.uy * weg);
+    const rest = g.rueckstoss.rest - 1;
+    return { ...g, x: py.x, y: py.y, blinken: Math.max(0, g.blinken - 1), rueckstoss: rest > 0 ? { ...g.rueckstoss, rest } : null };
+  }
+
   // Schritt 6 im Tick: Der Trefferbereich jedes Schlags trifft jeden Gegner höchstens einmal
   // (die getroffenen ids stehen im Schlag) und nur, wenn keine Wand dazwischen liegt.
   // Liefert { spieler, gegner }.
@@ -712,6 +743,7 @@ const Kern = (function () {
         continue;
       }
       const getroffen = s.schlag.getroffen.slice();
+      let rueckstossRest = s.rueckstossRest || 0;
       for (let k = 0; k < gegner.length; k++) {
         const g = gegner[k];
         if (getroffen.includes(g.id) || g.leben <= 0) continue;
@@ -719,8 +751,13 @@ const Kern = (function () {
         if (!freieSicht(raum, s, g)) continue; // Wand oder Tisch dazwischen
         getroffen.push(g.id);
         gegner[k] = treffe(g, s.schlagSchaden + rauschPlus(s), nr);
+        // Rückstoß: nur, wenn der Schlag ihn trägt, der Gegner wirklich getroffen wurde (keine Schutzpause) und kein Endgegner ist
+        if (s.schlag.rueckstoss && gegner[k] !== g && !GEGNERTYPEN[g.typ].endgegner) {
+          gegner[k] = stosse(gegner[k], s);
+          rueckstossRest = RUECKSTOSS.abklingzeit;
+        }
       }
-      neueSpieler.push({ ...s, schlag: { ...s.schlag, getroffen } });
+      neueSpieler.push({ ...s, rueckstossRest, schlag: { ...s.schlag, getroffen } });
     }
     return { spieler: neueSpieler, gegner };
   }
@@ -1489,6 +1526,7 @@ const Kern = (function () {
     let gerufen = [];
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
+      if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
       const { geschosse, neueGegner, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall, thema, helfer });
@@ -2118,7 +2156,7 @@ const Kern = (function () {
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
-    const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
+    const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, serie: 0, rausch: 0 }];
@@ -2174,6 +2212,8 @@ const Kern = (function () {
     MINI_STOCKWERK, // festes Stockwerk für Tests und Beispiele: neuesSpiel(seed, { stockwerk: Kern.MINI_STOCKWERK })
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
+    SCHLAG_ABKLINGZEIT, // Ticks zwischen zwei Schlägen (Balance-Tests)
+    RUECKSTOSS, // Rückstoß des Schlags (#38): { weite, ticks, abklingzeit, unterbricht }
     THEMEN, // Stockwerk-Themen (Name, Gegnerliste mit Gewichten, Farben)
     THEMA_JE_EBENE, // Ebene -> Schlüssel in THEMEN (Schule 1)
     SCHULEN, // Schulen des Runs: [{ name, themen (je Ebene), faktoren: { leben, tempo, gegnerPlus, endgegnerLeben }, endgegner }]

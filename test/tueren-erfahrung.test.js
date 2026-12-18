@@ -437,7 +437,7 @@ test("Wenn Kräftiger Schlag gewählt wird, dann macht der nächste Schlag mehr 
   const gegner = [{ id: 0, typ: "vokabelheft", x: 3.5, y: 2.5, leben: 10, blinken: 0 }];
   const frei = { ...spiel2.spieler[0], abklingzeitSchlag: 0, schlag: null }; // der Schlag, der das Heft besiegte, ist vorbei
   const ende = Kern.tick({ ...spiel2, spieler: [frei], gegner }, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
-  assert.equal(ende.gegner[0].leben, 10 - 3);
+  assert.equal(ende.gegner[0].leben, 10 - 4);
 });
 
 test("Wenn ein neuer Run beginnt, dann sind Erfahrung, Stufe und Auswahl zurückgesetzt", () => {

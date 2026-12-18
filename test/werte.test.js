@@ -15,11 +15,11 @@ test("Wenn die Figur am Start steht, dann zeigt die Übersicht die Startwerte oh
   assert.equal(w.herzen, 3);
   assert.equal(w.herzenMax, 3);
   assert.equal(w.wurfSchaden, 1);
-  assert.equal(w.schlagSchaden, 2);
+  assert.equal(w.schlagSchaden, start().spieler[0].schlagSchaden); // aus dem Kern (#38: 3)
   assert.equal(w.wuerfeProSek, 3); // alle 20 Ticks bei 60 Ticks pro Sekunde
-  assert.equal(w.schlaegeProSek, 2); // alle 30 Ticks
+  assert.ok(Math.abs(w.schlaegeProSek - 60 / Kern.SCHLAG_ABKLINGZEIT) < 1e-9); // aus dem Kern (#38: alle 26 Ticks)
   assert.equal(w.dpsWurf, 3);
-  assert.equal(w.dpsSchlag, 4);
+  assert.ok(Math.abs(w.dpsSchlag - w.schlagSchaden * w.schlaegeProSek) < 1e-9);
   assert.ok(Math.abs(w.tempo - 0.08 * 60) < 1e-9);
   assert.deepEqual(Object.values(w.zuwachs).filter((v) => v !== 0), []);
   assert.deepEqual(w.faehigkeiten, []);

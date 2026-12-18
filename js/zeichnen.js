@@ -287,9 +287,79 @@ const Zeichnen = {
     ctx.stroke();
   },
 
+  // Rückstoß-Anzeige (#38): ein goldener Ring um die Füße der Figur, solange der Rückstoß bereit ist; in der Abklingzeit füllt sich ein grauer Bogen.
+  rueckstossRing(ctx, s) {
+    if (!(s.herzen > 0) || !Kern.RUECKSTOSS) return;
+    const rest = s.rueckstossRest || 0;
+    const p = this.bildschirm(s.x, s.y);
+    const rx = 0.62 * this.KACHEL_B, ry = 0.62 * this.KACHEL_H;
+    ctx.save();
+    ctx.lineWidth = 4;
+    if (rest === 0) {
+      ctx.strokeStyle = "rgba(255, 214, 64, 0.95)";
+      ctx.shadowColor = "rgba(255, 190, 0, 0.9)";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const anteil = 1 - rest / Kern.RUECKSTOSS.abklingzeit;
+      ctx.strokeStyle = "rgba(190, 195, 205, 0.7)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + anteil * Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  // Das Lineal schwingt (#38): Bild "lineal" (zeigt nach rechts oben) dreht in einem Bogen von -70° bis +70° um die Schlagrichtung, über die Schlagdauer;
+  // dahinter ein heller Bogen. Größer als im Inventar (5-fach), damit es am Beamer auffällt.
+  linealSchwung(ctx, s) {
+    const k = s.schlag;
+    const f = this.bildschirm(s.x, s.y);
+    const mx = k.rx * this.KACHEL_B, my = k.ry * this.KACHEL_H; // Richtung auf dem Bildschirm
+    const basis = Math.atan2(my, mx);
+    const fortschritt = Math.min(1, Math.max(0, (Kern.SCHLAG_DAUER - k.ticksRest) / (Kern.SCHLAG_DAUER - 1)));
+    const halb = (70 * Math.PI) / 180;
+    const winkel = basis - halb + 2 * halb * fortschritt;
+    const px = Math.round(f.x), py = Math.round(f.y - 20); // Hand der Figur
+    const radius = 1.5 * this.KACHEL_B;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.shadowColor = "rgba(255, 255, 255, 0.8)";
+    ctx.shadowBlur = 10;
+    for (let n = 0; n < 4; n++) { // Schweif: vier immer hellere Stücke des Bogens
+      const von = winkel - (4 - n) * 0.16, bis = winkel - (3 - n) * 0.16;
+      ctx.strokeStyle = "rgba(255, 255, 255, " + (0.12 + 0.16 * n) + ")";
+      ctx.lineWidth = 12 + 3 * n;
+      ctx.beginPath();
+      ctx.ellipse(px, py, radius, radius * 0.75, 0, Math.max(basis - halb, von), Math.max(basis - halb, bis));
+      ctx.stroke();
+    }
+    const b = Bilder.holen("lineal");
+    if (b) {
+      ctx.imageSmoothingEnabled = false;
+      const gr = b.width * 5;
+      ctx.translate(px, py);
+      ctx.rotate(winkel);
+      ctx.translate(0.8 * this.KACHEL_B, 0);
+      ctx.rotate(Math.PI / 4); // die Diagonale des Bildes (rechts oben) liegt jetzt entlang der Schlagrichtung
+      ctx.drawImage(b, 0, 0, b.width, b.height, -gr / 2, -gr / 2, gr, gr);
+    } else {
+      ctx.strokeStyle = "#e8c36a";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(px + Math.cos(winkel) * 20, py + Math.sin(winkel) * 20);
+      ctx.lineTo(px + Math.cos(winkel) * 130, py + Math.sin(winkel) * 130);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
   // Trefferbereich des Nahkampfs: Schlagbild (zeigt nach rechts), in Schlagrichtung gedreht (in 90°-Schritten, bleibt scharf),
   // blendet aus. Ohne Bild: halbtransparenter Kreis (auf dem Boden eine Ellipse).
   schlag(ctx, s) {
+    this.rueckstossRing(ctx, s);
     if (!s.schlag) return;
     const k = s.schlag;
     const p = this.bildschirm(k.x, k.y);
@@ -304,6 +374,7 @@ const Zeichnen = {
       ctx.rotate((viertel * Math.PI) / 2);
       ctx.drawImage(b, 0, 0, b.width, b.height, -gr / 2, -gr / 2, gr, gr);
       ctx.restore();
+      this.linealSchwung(ctx, s);
       return;
     }
     ctx.fillStyle = "rgba(255, 240, 160, " + alpha + ")";
@@ -313,6 +384,7 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y, k.radius * this.KACHEL_B, k.radius * this.KACHEL_H, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    this.linealSchwung(ctx, s);
   },
 
   // Geschoss-Farben je Muster der Glocke (Kontrast auch am Beamer: kräftige, verschiedene Farben mit hellem Leuchten). Ohne Muster: das Bild unverändert.
