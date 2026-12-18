@@ -81,6 +81,7 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | Endgegner zu lang, erste Phasen langweilig | Das Ziel „mindestens 45 s“ war erfüllt – aber falsch gewählt | Leben halbiert, neue Phasenfolge, Bullet-Hell-Finale (#29) |
 | Glocke steckt in einem Tisch | Der Test prüfte nur die Mitte der Glocke gegen feste Kacheln | Bossraum immer leer (#29) |
 | Beide Endgegner beim ersten Versuch geschafft (18.12.) | Die Ziele galten für den Mess-Bot – der spielt schwächer als ein Mensch | frühe Phasen beider Bosse dichter |
+| Werte-Übersicht (Tab) stürzt bei langer Zeile ab (#39, beim Probespielen) | `const px` wurde beim Verkleinern der Schrift neu belegt; ging nur, solange kein Text zu breit war | `let px` |
 
 **Lehre:** Ein Akzeptanzkriterium kann erfüllt und trotzdem das falsche sein. Deshalb gehört Probespielen fest in den Ablauf – nach jedem größeren Schritt.
 

@@ -129,7 +129,10 @@ test("Wenn der Ansturm-Gegner ansturmTempo 1.5 hat, dann stürmt er 1.5 Kacheln 
 
 // -- 5. Wahl außerhalb der angebotenen Karten --
 test("Wenn nur zwei Karten angeboten werden und wahl außerhalb liegt, dann bleibt die Wahlphase unverändert", () => {
-  const z = inWahlphase({ gesammelt: { schnellwurf: 3, scharfwurf: 3, kraftschlag: 3 } });
+  const voll = Object.fromEntries(Object.entries(Kern.FAEHIGKEITEN).map(([t, d]) => [t, d.maxStufe]));
+  delete voll.ausdauer;
+  delete voll.spurt;
+  const z = inWahlphase({ gesammelt: voll });
   assert.equal(z.auswahl.length, 2);
   assert.deepEqual([...z.auswahl].sort(), ["ausdauer", "spurt"]);
   for (const wahl of [2, 3, -1, 1.5, "1", NaN, null, undefined]) {

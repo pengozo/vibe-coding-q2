@@ -1292,7 +1292,7 @@ test("Wenn der Spieler über einen Gegenstand läuft, dann ist der Gegenstand we
   const tempo = z.spieler[0].tempo;
   const ende = Kern.tick(z, undefined);
   assert.deepEqual(ende.gegenstaende, []);
-  nahe(ende.spieler[0].tempo, tempo + 0.01);
+  nahe(ende.spieler[0].tempo, tempo + 0.009); // #39: fünf Stufen, die erste bringt 0,009
   assert.deepEqual(ende.spieler[0].gesammelt, { turnschuh: 1 });
 });
 
@@ -1303,13 +1303,13 @@ test("Wenn der Gegenstand weiter als 0.6 von der Figur liegt, dann bleibt er lie
   assert.deepEqual(ende.spieler[0].gesammelt, {});
 });
 
-test("Wenn der Spieler zweimal Turnschuhe aufhebt, dann ist sein Tempo zweimal um 0.01 erhöht", () => {
+test("Wenn der Spieler zweimal Turnschuhe aufhebt, dann ist sein Tempo um die ersten beiden Stufen (0.009 + 0.0075) erhöht", () => {
   const z = mitGegenstand("turnschuh", 1.5, 1.5);
   const tempo = z.spieler[0].tempo;
   const zwei = { ...z, gegenstaende: [{ id: 0, typ: "turnschuh", x: 1.5, y: 1.5 }, { id: 1, typ: "turnschuh", x: 1.5, y: 1.5 }] };
   const ende = Kern.tick(zwei, undefined);
   assert.equal(ende.spieler[0].gesammelt.turnschuh, 2);
-  nahe(ende.spieler[0].tempo, tempo + 0.02);
+  nahe(ende.spieler[0].tempo, tempo + 0.0165);
 });
 
 test("Wenn der Spieler ein Herz aufhebt, dann hat er ein Herz und ein Maximum mehr", () => {
@@ -1342,11 +1342,11 @@ test("Wenn ein Apfel aufgehoben wird, dann geht das auch beliebig oft", () => {
 });
 
 test("Wenn ein Typ seine maxStufe erreicht hat, dann bleibt der Gegenstand liegen", () => {
-  const z = auf("lineal", { gesammelt: { lineal: 2 }, schlagSchaden: 4 });
+  const z = auf("lineal", { gesammelt: { lineal: Kern.GEGENSTAENDE.lineal.maxStufe }, schlagSchaden: 4 });
   const ende = Kern.tick(z, undefined);
   assert.equal(ende.gegenstaende.length, 1);
   assert.equal(ende.spieler[0].schlagSchaden, 4);
-  assert.equal(ende.spieler[0].gesammelt.lineal, 2);
+  assert.equal(ende.spieler[0].gesammelt.lineal, 4);
 });
 
 test("Wenn der Spieler einen Bleistift aufhebt, dann steigt sein Wurf-Schaden um 1 und er trifft stärker", () => {
@@ -1357,9 +1357,9 @@ test("Wenn der Spieler einen Bleistift aufhebt, dann steigt sein Wurf-Schaden um
   assert.equal(z.spieler[0].wurfSchaden, 3);
 });
 
-test("Wenn der Spieler ein Lineal aufhebt, dann steigt sein Schlag-Schaden um 1", () => {
+test("Wenn der Spieler ein Lineal aufhebt, dann steigt sein Schlag-Schaden um 0,75 (erste Stufe)", () => {
   const ende = Kern.tick(auf("lineal"), undefined);
-  assert.equal(ende.spieler[0].schlagSchaden, 4);
+  assert.equal(ende.spieler[0].schlagSchaden, 3.75); // #39: vier Stufen, die erste bringt 0,75
 });
 
 test("Wenn ein Gegenstand aufgehoben wird, dann zeigt die Meldung Name und Wirkung für 120 Ticks", () => {
@@ -1531,7 +1531,7 @@ test("Wenn 3 oder 5 Hefte im Spielraum auf die stillstehende Figur zulaufen, dan
 });
 
 // Alle Typen mit Obergrenze sind ausgeschöpft: aufheben könnte die Figur nur noch den Apfel.
-const AUSGESCHOEPFT = { herz: 2, turnschuh: 3, stift: 2, lineal: 2 };
+const AUSGESCHOEPFT = { herz: 2, turnschuh: 5, stift: 2, lineal: 4 };
 
 test("Wenn die Figur alle Typen mit Obergrenze ausgeschöpft hat, dann lässt jeder Drop einen Apfel fallen", () => {
   let drops = 0;

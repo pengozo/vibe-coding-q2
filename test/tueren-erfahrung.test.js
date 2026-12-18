@@ -299,7 +299,8 @@ test("Wenn der Spieler Fähigkeit 2 wählt, dann ist sie angewendet und das Spie
   assert.equal(ende.auswahl, null);
   assert.equal(ende.spieler[0].gesammelt[typ], 1);
   const wirkung = Kern.FAEHIGKEITEN[typ].wirkung;
-  for (const feld in wirkung) if (feld !== "herzen") assert.ok(Math.abs(ende.spieler[0][feld] - (vorher[feld] + wirkung[feld])) < 1e-9, feld);
+  const erste = Kern.FAEHIGKEITEN[typ].staffel ? Kern.FAEHIGKEITEN[typ].staffel[0] : 1; // #39: die erste Stufe bringt wirkung * staffel[0]
+  for (const feld in wirkung) if (feld !== "herzen") assert.ok(Math.abs(ende.spieler[0][feld] - (vorher[feld] + wirkung[feld] * erste)) < 1e-9, feld);
 });
 
 test("Wenn die Wahl 0, 1 oder 2 getroffen wird, dann wirkt genau die gewählte Fähigkeit", () => {
@@ -327,7 +328,7 @@ test("Wenn dieselbe Lage zweimal entsteht, dann ist die Auswahl dieselbe; bei an
 // Geändert mit #17: "jede Fähigkeit" heißt jetzt "jede freigeschaltete" (gesperrte kommen nie vor, das prüfen die Tests zu #17);
 // mit allen Freischaltungen in den Optionen gilt wieder die ganze Tabelle.
 test("Wenn viele Auswahlen entstehen, dann kommt jede freigeschaltete Fähigkeit vor und keine doppelt in einer Auswahl", () => {
-  const frei = (liste) => Object.keys(Kern.FAEHIGKEITEN).filter((t) => Kern.FAEHIGKEITEN[t].freischaltung === null || liste.includes(t)).sort();
+  const frei = (liste) => Object.keys(Kern.FAEHIGKEITEN).filter((t) => (Kern.FAEHIGKEITEN[t].freischaltung === null || liste.includes(t)) && !Kern.FAEHIGKEITEN[t].schule).sort(); // Schule 1: ohne die Karten nur für Schule 2 (#39)
   for (const liste of [[], ["taschenrechner", "zirkel"]]) {
     const vorgekommen = new Set();
     for (let seed = 1; seed <= 80; seed++) {
@@ -349,7 +350,7 @@ test("Wenn eine Fähigkeit ihre maximale Stufe hat, dann wird sie nicht mehr ang
   for (let seed = 1; seed <= 40; seed++) {
     const a = inWahlphase({ gesammelt: ohneSpurt }, seed).auswahl;
     assert.deepEqual([...a].sort(), ["ausdauer", "schnellwurf", "spurt"]);
-    const b = inWahlphase({ gesammelt: { spurt: 3 } }, seed).auswahl;
+    const b = inWahlphase({ gesammelt: { spurt: Kern.FAEHIGKEITEN.spurt.maxStufe } }, seed).auswahl;
     assert.ok(!b.includes("spurt"));
   }
 });
@@ -369,7 +370,7 @@ test("Wenn alle Fähigkeiten voll ausgebaut sind, dann steigt die Stufe ohne Wah
 });
 
 test("Wenn eine Fähigkeit ihre Stufen erreicht, dann zählt gesammelt mit und die Wirkung addiert sich", () => {
-  let z = inWahlphase({ gesammelt: { schnellwurf: 1 }, abklingWurf: 16 }, 1); // eine Stufe unter der maxStufe (2)
+  let z = inWahlphase({ gesammelt: { schnellwurf: 1 }, abklingWurf: 16 }, 1); // eine Stufe unter der maxStufe
   const n = z.auswahl.indexOf("schnellwurf");
   if (n >= 0) {
     const ende = Kern.tick(z, WAHL(n));
@@ -437,7 +438,7 @@ test("Wenn Kräftiger Schlag gewählt wird, dann macht der nächste Schlag mehr 
   const gegner = [{ id: 0, typ: "vokabelheft", x: 3.5, y: 2.5, leben: 10, blinken: 0 }];
   const frei = { ...spiel2.spieler[0], abklingzeitSchlag: 0, schlag: null }; // der Schlag, der das Heft besiegte, ist vorbei
   const ende = Kern.tick({ ...spiel2, spieler: [frei], gegner }, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
-  assert.equal(ende.gegner[0].leben, 10 - 4);
+  assert.equal(ende.gegner[0].leben, 10 - 3.75); // Schlag 3 + 0,75 (erste von vier Stufen, #39)
 });
 
 test("Wenn ein neuer Run beginnt, dann sind Erfahrung, Stufe und Auswahl zurückgesetzt", () => {

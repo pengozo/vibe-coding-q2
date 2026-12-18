@@ -179,7 +179,7 @@ const Zeichnen = {
         const gross = koop ? koopGross : Math.min(30, (g.hoehe - 2 * rand) / (spalte.length * 1.45 + 0.5));
         let y = rand + 6;
         for (const [text, art] of spalte) {
-          const px = art === "kopf" ? gross * 1.3 : art === "eintrag" ? gross * 0.8 : gross;
+          let px = art === "kopf" ? gross * 1.3 : art === "eintrag" ? gross * 0.8 : gross;
           ctx.font = (art === "eintrag" ? "" : "bold ") + Math.round(px) + "px sans-serif";
           ctx.fillStyle = art === "kopf" ? farben[k] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : "#ffffff";
           while (ctx.measureText(text).width > sb && px > 10) { px -= 1; ctx.font = (art === "eintrag" ? "" : "bold ") + Math.round(px) + "px sans-serif"; }
@@ -1128,6 +1128,24 @@ const Zeichnen = {
     taschenrechner(r) { // Gerät mit Anzeige und Tasten
       r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
       for (const y of [8, 11]) for (const x of [4, 7, 10]) r("#d8dae0", x, y, 2, 2);
+    },
+    // Neue Upgrades (#39), vorläufige Bilder:
+    kreide(r) { // weißes Kreidestück schräg, Staub daneben
+      for (let k = 0; k < 9; k++) { r("#8a8676", 3 + k, 11 - k, 3, 3); r("#f4f1e4", 4 + k, 11 - k, 2, 2); }
+      r("#cfcbbb", 1, 13, 1, 1); r("#cfcbbb", 3, 14, 1, 1); r("#cfcbbb", 13, 13, 1, 1);
+    },
+    gummiband(r) { // orangefarbener Ring
+      r("#7a3a14", 3, 3, 10, 10); r("#e07b2c", 4, 2, 8, 12); r("#e07b2c", 2, 4, 12, 8); r("#7a3a14", 6, 6, 4, 4); r("#f4b070", 4, 4, 3, 1);
+    },
+    flummi(r) { // bunter Hüpfball mit Glanzpunkt
+      r("#6b1a47", 3, 2, 10, 12); r("#6b1a47", 2, 4, 12, 8); r("#e04a9a", 4, 3, 8, 10); r("#e04a9a", 3, 5, 10, 6); r("#4ac0e0", 5, 9, 6, 3); r("#ffffff", 5, 4, 2, 2);
+    },
+    magnet(r) { // rot-weißer Hufeisenmagnet
+      r("#2a2d38", 1, 2, 5, 12); r("#2a2d38", 10, 2, 5, 12); r("#2a2d38", 1, 10, 14, 4);
+      r("#c43b3b", 2, 3, 3, 6); r("#c43b3b", 11, 3, 3, 6); r("#c43b3b", 2, 11, 12, 2); r("#e8e8f0", 2, 3, 3, 2); r("#e8e8f0", 11, 3, 3, 2);
+    },
+    heftumschlag(r) { // blauer Hefteinband mit Etikett
+      r("#1c2f5c", 3, 1, 10, 14); r("#4a78c8", 4, 2, 8, 12); r("#2c4f96", 4, 2, 1, 12); r("#f4f1e4", 6, 5, 5, 4); r("#8a8f9c", 7, 6, 3, 1); r("#8a8f9c", 7, 8, 2, 1);
     },
   },
   // Zeichnet das Ersatzbild zum Typ (oben links bei (x, y), Kantenlänge gr px); false, wenn es keins gibt.
