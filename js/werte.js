@@ -46,6 +46,12 @@ const Werte = (function () {
       typ: t, name: tabelle[t].name, stufe: s.gesammelt[t], max: tabelle[t].maxStufe, wirkung: tabelle[t].beschreibung }));
   }
 
+  // Aktiver Gegenstand der Figur (#42) für die Übersicht: Name, Ladung / Höchstwert, Wirkung; null, wenn sie keinen trägt.
+  function aktivVon(s) {
+    const d = K.AKTIVE[s.aktiv];
+    return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung } : null;
+  }
+
   // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
   function berechne(s) {
     const w = kernwerte(s);
@@ -53,7 +59,7 @@ const Werte = (function () {
     for (const k of SCHLUESSEL) zuwachs[k] = rund(w[k] - STARTWERTE[k]);
     return { ...w, erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
-             faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE) };
+             aktiv: aktivVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE) };
   }
   const alle = (zustand) => zustand.spieler.map(berechne);
 
