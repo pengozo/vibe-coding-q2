@@ -129,7 +129,7 @@ const Bilder = (function () {
     const bild = new Image();
     bild.onload = function () { geladen[name] = bild; version++; };
     bild.onerror = function () { lade(name, versuche.slice(1)); };
-    bild.src = versuche[0];
+    bild.src = (typeof window !== "undefined" && window.EINGEBETTET && window.EINGEBETTET[versuche[0]]) || versuche[0]; // Einzeldatei: Bild als data:-Adresse
   }
   if (typeof Image !== "undefined") for (const name in TABELLE) {
     // Im Online-Paket werden die Bilder gemeinsam geladen, ohne einzelne Fehlanfragen.

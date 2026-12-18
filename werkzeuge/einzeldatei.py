@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Packt das ganze Spiel in EINE HTML-Datei: build/schulschluss.html.
+
+Zweck: Einbettung als "Simulation" auf der Lernplattform der Schule (iframe-Sandbox
+ohne allow-same-origin, CSP default-src 'none'; script/style inline, img/font data:,
+media data:/blob:, höchstens 2 MB, nichts von außen).
+
+Aufruf:  python3 werkzeuge/einzeldatei.py [--theme light|dark]   (--theme wird ignoriert)
+Was passiert:
+  - index.html ist die Basis; alle <script src="js/..."> werden inline eingesetzt (Reihenfolge bleibt).
+  - Bilder: die tatsächlich geladenen Pfade (js/bilder.js wird in Node mit einer Attrappe für Image
+    ausgeführt) und alle ton/*.mp3 kommen als data:-Adressen in window.EINGEBETTET (vor den Skripten);
+    bilder.js und ton.js fragen dort zuerst nach. Fehlt ein Bild (eigenes grafik/ gibt es nicht),
+    steht data:, im Eintrag: der Browser meldet einen Ladefehler, keine CSP-Verletzung.
+  - Musik (ton/musik/) wird nicht eingebettet, das Spiel läuft ohne.
+  - Selbstprüfung nach den Regeln der Plattform (src/content/simulation-rules.ts); bei Verstoß oder
+    mehr als 2 MB Abbruch mit Fehlermeldung.
+Ohne Netz laufen nur lokale Teile; Speicher (localStorage) wirft in der Sandbox und wird im Spiel abgefangen.
+"""
+import base64
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+WURZEL = pathlib.Path(__file__).resolve().parent.parent
+AUSGABE = WURZEL / "build" / "schulschluss.html"
+MAX_BYTES = 2_000_000
+
+# Regeln der Plattform (src/content/simulation-rules.ts, VERBOTEN) nachgebaut
+VERBOTEN = [
+    (r'<script\b[^>]*\ssrc\s*=', '<script src> lädt in der Sandbox nicht'),
+    (r'<link\b[^>]*\shref\s*=\s*["\']?\s*(?!data:)[^\s"\'>]', '<link href> lädt in der Sandbox nicht'),
+    (r'\s(?:src|srcset|poster|data)\s*=\s*["\']?\s*(?:https?:)?//', 'Verweis nach außen (src="http...")'),
+    (r'url\(\s*["\']?\s*(?:https?:)?//', 'url(http...) in CSS'),
+    (r'@import\b', '@import in CSS'),
+    (r'http-equiv\s*=\s*["\']?\s*refresh', '<meta http-equiv="refresh">'),
+]
+
+
+def data_uri(pfad, mime):
+    return "data:" + mime + ";base64," + base64.b64encode(pfad.read_bytes()).decode("ascii")
+
+
+def bildpfade():
+    """Alle Pfade, die js/bilder.js zu laden versucht (Node, Image-Attrappe, die jeden Versuch scheitern lässt)."""
+    skript = (
+        "const p=new Set();global.Image=class{set src(v){p.add(v);setTimeout(()=>this.onerror&&this.onerror(),0)}};"
+        "global.window={};require('./js/bilder.js');setTimeout(()=>console.log(JSON.stringify([...p])),200);"
+    )
+    aus = subprocess.check_output(["node", "-e", skript], cwd=WURZEL, text=True)
+    return json.loads(aus)
+
+
+def selbstpruefung(html):
+    probleme = [grund for muster, grund in VERBOTEN if re.search(muster, html, re.I)]
+    groesse = len(html.encode("utf-8"))
+    if groesse > MAX_BYTES:
+        probleme.append("%d Bytes, höchstens %d erlaubt" % (groesse, MAX_BYTES))
+    return probleme
+
+
+def bauen():
+    html = (WURZEL / "index.html").read_text(encoding="utf-8")
+
+    eingebettet = {}
+    fehlend = 0
+    for pfad in bildpfade():
+        datei = WURZEL / pfad
+        if datei.is_file():
+            eingebettet[pfad] = data_uri(datei, "image/png")
+        else:
+            eingebettet[pfad] = "data:,"
+            fehlend += 1
+    for datei in sorted((WURZEL / "ton").glob("*.mp3")):  # nur oberste Ebene: ton/musik/ bleibt draußen
+        eingebettet["ton/" + datei.name] = data_uri(datei, "audio/mpeg")
+
+    def skript(treffer):
+        js = (WURZEL / treffer.group(1)).read_text(encoding="utf-8")
+        js = re.sub(r"</(script)", r"<\\/\1", js, flags=re.I)  # nie ein vorzeitiges Ende des Tags
+        return "<script>\n" + js + "\n</script>"
+
+    html, n = re.subn(r'<script\s+src="(js/[^"?]+)(?:\?[^"]*)?"\s*></script>', lambda m: skript(m), html)
+    if n == 0:
+        sys.exit("Fehler: keine <script src=\"js/...\"> in index.html gefunden")
+
+    tabelle = json.dumps(eingebettet, separators=(",", ":")).replace("</", "<\\/")
+    html = html.replace("<script>", "<script>\nwindow.EINGEBETTET = " + tabelle + ";\n</script>\n<script>", 1)
+
+    probleme = selbstpruefung(html)
+    groesse = len(html.encode("utf-8"))
+    if probleme:
+        sys.exit("Fehler: " + "; ".join(probleme))
+    AUSGABE.parent.mkdir(exist_ok=True)
+    AUSGABE.write_text(html, encoding="utf-8")
+    print("%s: %d kB (%d Skripte, %d Einträge, %d Bilder fehlen -> data:,)" % (AUSGABE.relative_to(WURZEL), groesse // 1000, n, len(eingebettet), fehlend))
+
+
+if __name__ == "__main__":
+    bauen()
