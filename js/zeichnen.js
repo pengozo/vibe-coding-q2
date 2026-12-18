@@ -63,6 +63,7 @@ const Zeichnen = {
     const gegner = zustand.gegner || [];
     const g = this.groesse(raum);
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
+    this.dpr = dpr || 1;
     ctx.imageSmoothingEnabled = false; // Pixel-Art scharf lassen
     ctx.fillStyle = "#14161c";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
@@ -74,9 +75,9 @@ const Zeichnen = {
     this.ballmaschine = gegner.find((e) => e.typ === "ballmaschine") || null; // bestimmt Farbe und Zeichnung der Tennisbälle
 
     // 1. Boden aller Kacheln (liegt unter allem anderen)
+    this.bodenZeichnen(ctx, raum, g, dpr || 1); // reiner Boden aus der Zwischen-Leinwand (#73), sonst Kachel für Kachel
     for (let j = 0; j < raum.hoehe; j++) {
       for (let i = 0; i < raum.breite; i++) {
-        this.boden(ctx, i, j);
         if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j, zustand); // Treppe liegt wie Boden unter den Figuren
         if (raum.kacheln[j][i] === "P") this.podest(ctx, i, j); // Podest im Schatzraum (#43)
         if (raum.kacheln[j][i] === "W") this.regal(ctx, i, j); // Warenplatz im Schulkiosk (#45)
@@ -259,6 +260,7 @@ const Zeichnen = {
   // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
   bild(ctx, name, x, y, von, bis) {
     let b = Bilder.holen(name);
+    if (this.bildLog && !this.bildLog.some((e) => e[1] === name && e[3] === 0)) this.bildLog.push([(n) => Bilder.holen(n), name, b, 0]);
     if (!b) return false;
     const ton = this.themaFarbe(name);
     if (ton) b = this.getoent(name, b, ton);
@@ -267,6 +269,38 @@ const Zeichnen = {
     const s = this.SKALIERUNG;
     ctx.drawImage(b, 0, von, b.width, bis - von, Math.round(x), Math.round(y), b.width * s, (bis - von) * s);
     return true;
+  },
+
+  // Boden-Zwischenspeicher (#73): der reine Boden (ohne Treppe, Podest, Regal) wird je Raum einmal in eine Zwischen-Leinwand gezeichnet und dann kopiert.
+  // Neu gebaut bei anderem Raum/Thema/Maß/dpr oder wenn sich ein benutztes Bild ändert (nachgeladen). Ohne `document` (Node) wird direkt gezeichnet.
+  bodenZeichnen(ctx, raum, g, dpr) {
+    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); };
+    if (typeof document === "undefined" || !document.createElement) return direkt();
+    const schluessel = [this.umg ? this.umg.thema + "|" + this.umg.id : "-",
+      this.thema ? this.thema.farben.boden : "-", g.breite, g.hoehe, dpr].join("|");
+    let c = this.bodenCache;
+    const gueltig = c && c.kacheln === raum.kacheln && c.schluessel === schluessel && c.bilder.every((e) => e[0](e[1]) === e[2]);
+    if (!gueltig) {
+      let leinwand;
+      try {
+        leinwand = c && c.leinwand ? c.leinwand : document.createElement("canvas");
+        leinwand.width = Math.round(g.breite * dpr);
+        leinwand.height = Math.round(g.hoehe * dpr);
+        const k = leinwand.getContext("2d");
+        if (!k) return direkt();
+        k.setTransform(dpr, 0, 0, dpr, 0, 0);
+        k.imageSmoothingEnabled = false;
+        this.bildLog = [];
+        const bilder = this.bildLog;
+        for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(k, i, j);
+        this.bildLog = null;
+        c = this.bodenCache = { kacheln: raum.kacheln, schluessel, leinwand, bilder, baut: ((c && c.baut) || 0) + 1 };
+      } catch (fehler) { this.bildLog = null; return direkt(); }
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(c.leinwand, 0, 0);
+    ctx.restore();
   },
 
   // Boden: Parkett wechselt zwischen drei Varianten, fest nach Kachelposition.
@@ -298,6 +332,7 @@ const Zeichnen = {
   // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
   umgBild(pfad, ctx, x, y, von, bis, breite) {
     const b = Bilder.holenUmgebung(pfad);
+    if (this.bildLog && !this.bildLog.some((e) => e[1] === pfad && e[3] === 1)) this.bildLog.push([(n) => Bilder.holenUmgebung(n), pfad, b, 1]);
     if (!b) return false;
     von = von || 0;
     bis = bis || b.height;
@@ -859,7 +894,9 @@ const Zeichnen = {
     if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
     const bx = p.x - gr / 2, by = p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG;
     const quelle = Bilder.holen(bildName);
+    const einfach = !e.elite && quelle && klein === 1 && schutz === "" && toenung === "" && !(blinkt && typ.endgegner); // nur Umriss (dunkel) oder weiße Fläche (#73)
     if (e.elite && quelle) this.eliteZeichnen(ctx, bildName, quelle, bx, by, blinkt);
+    else if (einfach && this.umrissZeichnen(ctx, bildName, quelle, blinkt ? "brightness(0) invert(1) " + umriss : umriss, blinkt, bx, by)) { /* aus dem Zwischenspeicher */ }
     else if (!this.bild(ctx, bildName, bx, by)) {
       if (typ.endgegner) this.platzhalterEndgegner(ctx, p, gr, phasenDaten ? phasenDaten.farbe : typ.farbe, e);
       else if (typ.platzhalter) this.platzhalter(ctx, typ, p, rx);
@@ -881,6 +918,39 @@ const Zeichnen = {
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
     else if ((e.phase === "zielen" && e.zone) || e.phase === "wackeln") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
     else if (e.bemerktTicks > 0) this.warnzeichen(ctx, e.bemerktTicks, p, typ); // hat die Figur eben bemerkt (#46)
+  },
+
+  // Umriss-Zwischenspeicher (#73): Gegnerbild samt Filter (dunkler Umriss bzw. weiße Fläche) je Bild, Blinken und dpr einmal in eine kleine Leinwand
+  // gezeichnet (1 px Rand für den Umriss), danach nur kopiert. Höchstens UMRISS_MAX Einträge. Gibt false zurück, wenn nicht möglich (dann zeichnet der Aufrufer direkt).
+  UMRISS_MAX: 96,
+  umrissZeichnen(ctx, name, quelle, filter, blinkt, x, y) {
+    if (typeof document === "undefined" || !document.createElement) return false;
+    const dpr = this.dpr || 1, s = this.SKALIERUNG;
+    const schluessel = name + "|" + (blinkt ? "w" : "n") + "|" + dpr;
+    if (!this.umrissCache) this.umrissCache = new Map();
+    let c = this.umrissCache.get(schluessel);
+    if (!c || c.quelle !== quelle) {
+      try {
+        const leinwand = document.createElement("canvas");
+        leinwand.width = Math.round((quelle.width * s + 2) * dpr);
+        leinwand.height = Math.round((quelle.height * s + 2) * dpr);
+        const k = leinwand.getContext("2d");
+        if (!k) return false;
+        k.setTransform(dpr, 0, 0, dpr, 0, 0);
+        k.imageSmoothingEnabled = false;
+        k.filter = filter;
+        k.drawImage(quelle, 1, 1, quelle.width * s, quelle.height * s);
+        c = { leinwand, quelle };
+      } catch (fehler) { return false; }
+      this.umrissCache.delete(schluessel);
+      this.umrissCache.set(schluessel, c);
+      if (this.umrissCache.size > this.UMRISS_MAX) this.umrissCache.delete(this.umrissCache.keys().next().value); // ältester fliegt raus
+    }
+    const f = ctx.filter;
+    ctx.filter = "none";
+    ctx.drawImage(c.leinwand, Math.round(x) - 1, Math.round(y) - 1, quelle.width * s + 2, quelle.height * s + 2);
+    ctx.filter = f;
+    return true;
   },
 
   // Platzhalter der neuen Gegner (bis es Bilder gibt): Form und Farbe aus typ.platzhalter / typ.farbe, dazu ein Buchstabe.
