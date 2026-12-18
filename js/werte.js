@@ -56,7 +56,10 @@ const Werte = (function () {
   // Aktiver Gegenstand der Figur (#42) für die Übersicht: Name, Ladung / Höchstwert, Wirkung; null, wenn sie keinen trägt.
   function aktivVon(s) {
     const d = K.AKTIVE[s.aktiv];
-    return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung } : null;
+    const sek = (ticks) => String(ticks / K.TICKS_PRO_SEKUNDE).replace(".", ",");
+    const werte = d && d.zone ? "Radius " + String(d.zone.radius).replace(".", ",") + ", " + sek(d.zone.dauer) + " s" + (d.zone.schaden > 0 ? ", " + d.zone.schaden + " Schaden je " + sek(d.zone.takt) + " s" : "") // #61: Bodenzonen
+      : d && d.flamme ? "brennt " + sek(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + sek(d.flamme.brennTakt) + " s" : "";
+    return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, werte } : null;
   }
 
   // Alle Synergien (#44) für die Übersicht: Name, Zutaten, Wirkung und ob sie bei dieser Figur wirken.
