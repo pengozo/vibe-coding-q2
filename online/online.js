@@ -4,6 +4,22 @@
   $("home").inert = false;
   // Figuren (#48): Namen, Anzahl und Werte kommen aus Kern.CHARAKTERE. Die Lobby überträgt nur die Nummer der Figur (1 bis 6).
   const names = Kern.CHARAKTERE.map((c) => c.name);
+  // Fehlt das Bild einer Figur (z. B. der Nerd, #78, bis es gezeichnet ist), zeigt das Bild ein Ersatzporträt aus Formen statt einer leeren Stelle.
+  function ersatzPortrait(img) {
+    if (img.dataset.ersatz) return img; // nur einmal anmelden (die Lobby setzt das Bild öfter)
+    img.dataset.ersatz = "1";
+    img.addEventListener("error", () => {
+      const c = document.createElement("canvas");
+      c.width = 64; c.height = 64;
+      const g = c.getContext("2d");
+      g.fillStyle = "#3f7a4a"; g.fillRect(14, 40, 36, 22); // Pullunder
+      g.fillStyle = "#f1c9a5"; g.beginPath(); g.arc(32, 26, 15, 0, Math.PI * 2); g.fill(); // Kopf
+      g.strokeStyle = "#14161c"; g.lineWidth = 3; g.beginPath(); // Brille
+      g.arc(25, 26, 6, 0, Math.PI * 2); g.moveTo(45, 26); g.arc(39, 26, 6, 0, Math.PI * 2); g.moveTo(31, 26); g.lineTo(33, 26); g.stroke();
+      img.src = c.toDataURL();
+    });
+    return img;
+  }
   const heroes = Kern.CHARAKTERE.map((c, i) => {
     const btn = document.createElement("button");
     btn.className = "hero";
@@ -12,7 +28,7 @@
     btn.setAttribute("aria-pressed", String(i === 0));
     const portrait = document.createElement("span");
     portrait.className = "portrait";
-    const img = document.createElement("img");
+    const img = ersatzPortrait(document.createElement("img"));
     img.src = "grafik/figuren/spieler-" + (i + 1) + ".png";
     img.alt = "";
     const check = document.createElement("span");
@@ -207,8 +223,8 @@
   function renderRoom() {
     const r = room;
     $("copyCode").textContent = r.code;
-    $("p1").src = "grafik/figuren/spieler-" + r.first + ".png";
-    $("p2").src = r.second ? "grafik/figuren/spieler-" + r.second + ".png" : "grafik/figuren/geist.png";
+    ersatzPortrait($("p1")).src = "grafik/figuren/spieler-" + r.first + ".png";
+    (r.second ? ersatzPortrait($("p2")) : $("p2")).src = r.second ? "grafik/figuren/spieler-" + r.second + ".png" : "grafik/figuren/geist.png";
     $("p2").style.opacity = r.second ? "1" : ".45";
     $("name1").textContent = names[r.first - 1] + (!r.role ? " · Du" : " · Host");
     $("name2").textContent = r.second ? names[r.second - 1] + (r.role ? " · Du" : "") : "Frei";
