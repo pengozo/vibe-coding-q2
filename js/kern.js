@@ -250,24 +250,26 @@ const Kern = (function () {
   // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
   // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden).
   // maxStufe: so oft kann man ihn höchstens aufheben (null = beliebig oft). freischaltung: null = von Anfang an.
+  // gewicht (#47): relative Fallhäufigkeit unter den noch wirkenden Typen. Apfel 6 ist der Alltags-Drop, Pausenbrot 1 (heilt zwei Herzen) bleibt selten,
+  // auch wenn nur Apfel und Pausenbrot übrig sind (dann 1 von 7 = 14 %); Stärkungen 2 (je 2 : 6 gegenüber dem Apfel), die Sammelstücke gleich.
   const GEGENSTAENDE = {
     apfel: { name: "Apfel", beschreibung: "ein Herz heilen", wirkung: { herzen: 1 }, maxStufe: null,
-             bild: "items/apfel", farbe: "#d9344a", freischaltung: null },
+             bild: "items/apfel", farbe: "#d9344a", freischaltung: null, gewicht: 6 },
     herz: { name: "Herz", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 1,
-            bild: "items/herz", farbe: "#e0457b", freischaltung: null },
+            bild: "items/herz", farbe: "#e0457b", freischaltung: null, gewicht: 2 },
     turnschuh: { name: "Turnschuh", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
-                 bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
+                 bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null, gewicht: 2 },
     stift: { name: "Spitzer Bleistift", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
-             bild: "items/stift", farbe: "#e6b422", freischaltung: null },
+             bild: "items/stift", farbe: "#e6b422", freischaltung: null, gewicht: 2 },
     lineal: { name: "Lineal", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
-              bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
+              bild: "items/lineal", farbe: "#c9a96a", freischaltung: null, gewicht: 2 },
     // Gesperrt, bis die Bedingung in einem Run erfüllt war (siehe BEDINGUNGEN):
     radiergummi: { name: "Radiergummi", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 1,
-                   bild: "items/schild", farbe: "#e8a0b4", freischaltung: { bedingung: "besiegt", anzahl: 50 } },
+                   bild: "items/schild", farbe: "#e8a0b4", freischaltung: { bedingung: "besiegt", anzahl: 50 }, gewicht: 2 },
     pausenbrot: { name: "Pausenbrot", beschreibung: "zwei Herzen heilen", wirkung: { herzen: 2 }, maxStufe: null,
-                  bild: "items/apfel", farbe: "#c98a3c", freischaltung: { bedingung: "ebene", ebene: 0 } },
+                  bild: "items/apfel", farbe: "#c98a3c", freischaltung: { bedingung: "ebene", ebene: 0 }, gewicht: 1 },
     schulranzen: { name: "Schulranzen", beschreibung: "ein Herz mehr, etwas schneller", wirkung: { herzenMax: 1, herzen: 1, tempo: 0.005 }, maxStufe: 1,
-                   bild: "items/schild", farbe: "#8a5a3a", freischaltung: { bedingung: "schule2" } },
+                   bild: "items/schild", farbe: "#8a5a3a", freischaltung: { bedingung: "schule2" }, gewicht: 2 },
   };
   // Fähigkeiten: gleiches Format wie GEGENSTAENDE (und dieselbe Funktion `wende`), aber man wählt sie beim Stufenaufstieg.
   // maxStufe: so oft kann man sie höchstens wählen; ist sie erreicht, wird sie nicht mehr angeboten.
@@ -481,14 +483,16 @@ const Kern = (function () {
     return { wert: ((t ^ (t >>> 14)) >>> 0) / 4294967296, stand };
   }
 
-  // Zufälliger Gegenstandstyp, aber nur einer, den die erste lebende Figur noch bis zur maxStufe
+  // Nach Gewicht (#47) zufälliger Gegenstandstyp, aber nur einer, den die erste lebende Figur noch bis zur maxStufe
   // aufheben könnte (der Apfel geht immer). Gibt es keine lebende Figur, zählen alle Typen.
   // Liefert { typ, stand }.
   function zufallsTyp(stand, spieler, frei) {
     const z = zufallszahl(stand);
     const s = (spieler || []).find(lebt);
     const typen = Object.keys(GEGENSTAENDE).filter((t) => offen(GEGENSTAENDE, t, frei)).filter((t) => !s || GEGENSTAENDE[t].maxStufe === null || (s.gesammelt[t] || 0) < GEGENSTAENDE[t].maxStufe);
-    return { typ: typen[Math.floor(z.wert * typen.length)], stand: z.stand };
+    const gewichte = {};
+    for (const t of typen) gewichte[t] = GEGENSTAENDE[t].gewicht;
+    return { typ: ziehGewichtet(() => z.wert, gewichte), stand: z.stand }; // ein Zufallswurf wie bisher
   }
 
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
@@ -2229,6 +2233,8 @@ const Kern = (function () {
     schwelle, // Erfahrung für die nächste Stufe (fürs Zeichnen des Balkens)
     GEGENSTAND_RADIUS,
     DROP_CHANCE,
+    zufallsTyp, // zufallsTyp(stand, spieler, frei) -> { typ, stand }, nach Gewicht gezogen (fürs Testen, #47)
+    gegenstaendeImRaum, // gegenstaendeImRaum(kacheln, stand, spieler, frei) -> { gegenstaende, stand } (fürs Testen, #47)
 
     neuesSpiel,
     zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
