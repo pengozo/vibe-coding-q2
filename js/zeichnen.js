@@ -137,6 +137,7 @@ const Zeichnen = {
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
+    this.infoBoxen(ctx, zustand); // Name und Wirkung nah liegender Gegenstände und Waren
     this.aktivWirkung(ctx, zustand); // Schockwelle, Lichtkegel, Zeitlupe (#42)
     this.notfallWirkung(ctx, zustand); // Blitz und Ring des Notfallknopfs (#58)
     this.phasenAnsage(ctx, zustand);
@@ -1790,7 +1791,6 @@ const Zeichnen = {
     this.preisschild(ctx, d); // Ware im Kiosk (#45)
     const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ] || Kern.SELTENE[d.typ] || Kern.SCHAETZE[d.typ];
     const p = this.bildschirm(d.x, d.y);
-    this.schatzBeschriftung(ctx, d, p); // #43
     if (Kern.SELTENE[d.typ]) this.funkeln(ctx, p, typ.farbe, d.id); // seltenes Fundstück (#40): pulsierender Schein und Funken
     if (Kern.AKTIVE[d.typ] || Kern.SCHAETZE[d.typ]) { // aktiver Gegenstand (#42) und Schatz (#43): goldener Ring am Boden, damit er auffällt
       ctx.save();
@@ -1952,25 +1952,44 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Name und Wirkung eines Schatzes über dem Gegenstand, sobald eine lebende Figur näher als 2,5 Kacheln ist (#43, nur Anzeige).
-  schatzBeschriftung(ctx, d, p) {
-    const s = Kern.SCHAETZE[d.typ];
-    if (!s || !(this.figurenJetzt || []).some((f) => f.herzen > 0 && Math.hypot(f.x - d.x, f.y - d.y) < 2.5)) return;
-    ctx.save();
-    ctx.font = "bold 20px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const kopf = p.y - 62;
-    const text = s.name + ": " + s.beschreibung;
-    const breite = ctx.measureText(text).width + 24;
-    ctx.fillStyle = "rgba(20, 22, 28, 0.88)";
-    ctx.fillRect(p.x - breite / 2, kopf - 16, breite, 32);
-    ctx.strokeStyle = "#ffd640";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(p.x - breite / 2, kopf - 16, breite, 32);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText(text, p.x, kopf + 1);
-    ctx.restore();
+  // Infobox zu Gegenständen in der Nähe einer lebenden Figur (Kiosk-Waren, Fundstücke, Boss-Drops, aktive Gegenstände, Schätze #43):
+  // Name (fett), Wirkung (umbrochen) und bei Waren der Preis. Wird über allem gezeichnet und im Spielfeld gehalten (nur Anzeige).
+  infoBoxen(ctx, zustand) {
+    const g = this.groesse(zustand.raum);
+    const messen = (t, px, fett) => { ctx.font = (fett ? "bold " : "") + px + "px sans-serif"; return ctx.measureText(t).width; };
+    const feld = { links: 8, rechts: g.breite - 8, oben: 64, unten: g.hoehe - 8 };
+    for (const d of Textpassen.naheGegenstaende(Kern, zustand.gegenstaende || [], zustand.spieler)) {
+      const info = Textpassen.gegenstandInfo(Kern, d.typ);
+      const preis = d.preis === undefined ? undefined : Kern.kioskPreisAnzeige(d.preis, zustand.spieler);
+      const box = Textpassen.infoBox(info, preis, messen);
+      const p = this.bildschirm(d.x, d.y);
+      const pl = Textpassen.infoPlatz(box, p.x, p.y, feld);
+      const I = Textpassen.INFO;
+      ctx.save();
+      ctx.fillStyle = "rgba(20, 22, 28, 0.94)";
+      ctx.fillRect(pl.x, pl.y, box.b, box.h);
+      ctx.strokeStyle = "#ffd640";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(pl.x, pl.y, box.b, box.h);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const mx = pl.x + box.b / 2;
+      let y = pl.y + I.innen / 2 + 6;
+      ctx.font = "bold " + box.name.px + "px sans-serif";
+      ctx.fillStyle = "#ffffff";
+      box.name.zeilen.forEach((z, i) => ctx.fillText(z, mx, y + i * box.name.zeilenHoehe + box.name.zeilenHoehe / 2));
+      y += box.nameH + 4;
+      ctx.font = box.text.px + "px sans-serif";
+      ctx.fillStyle = "#cfd3dc";
+      box.text.zeilen.forEach((z, i) => ctx.fillText(z, mx, y + i * box.text.zeilenHoehe + box.text.zeilenHoehe / 2));
+      y += box.textH;
+      if (preis !== undefined) {
+        ctx.font = "bold 20px sans-serif";
+        ctx.fillStyle = "#ffd640";
+        ctx.fillText("Preis: " + preis + " Münzen", mx, y + I.preisH / 2);
+      }
+      ctx.restore();
+    }
   },
 
   // Treppe: Bild (Inhalt in den Bildzeilen 4 bis 27), sonst dunkle Stufen mit gelbem Pfeil nach unten.
@@ -2164,24 +2183,23 @@ const Zeichnen = {
       ctx.fillRect(0, g.hoehe / 2 + 64, g.breite, 6);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = "bold 72px sans-serif";
-      ctx.fillText(m.text, g.breite / 2, g.hoehe / 2 - 30);
-      ctx.font = "bold 32px sans-serif";
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(m.unter || "", g.breite / 2, g.hoehe / 2 + 28);
+      this.textKasten(ctx, m.text, { x: g.breite / 2, y: g.hoehe / 2 - 72, b: g.breite - 80, h: 84, max: 72, min: 28, fett: true, mittig: true, farbe: f });
+      this.textKasten(ctx, m.unter || "", { x: g.breite / 2, y: g.hoehe / 2 + 16, b: g.breite - 80, h: 40, max: 32, min: 16, fett: true, mittig: true });
       ctx.restore();
       return;
     }
     ctx.save();
     ctx.globalAlpha = Math.min(1, m.ticksRest / 20);
-    ctx.font = "bold 26px sans-serif";
+    const messen = (t, px, fett) => { ctx.font = (fett ? "bold " : "") + px + "px sans-serif"; return ctx.measureText(t).width; };
+    const r = Textpassen.einpassen(m.text, { breite: g.breite - 120, hoehe: 2 * Math.round(26 * Textpassen.ZEILENFAKTOR), max: 26, min: 16, fett: true, messen }); // lange Texte: umbrechen, nötigenfalls kleiner
+    const breite = Math.max(...r.zeilen.map((z) => messen(z, r.px, true))) + 40, hoehe = r.zeilen.length * r.zeilenHoehe + 14;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const breite = ctx.measureText(m.text).width + 40;
     ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(g.breite / 2 - breite / 2, 14, breite, 44);
+    ctx.fillRect(g.breite / 2 - breite / 2, 14, breite, hoehe);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(m.text, g.breite / 2, 37);
+    ctx.font = "bold " + r.px + "px sans-serif";
+    r.zeilen.forEach((z, i) => ctx.fillText(z, g.breite / 2, 14 + 7 + i * r.zeilenHoehe + r.zeilenHoehe / 2));
     ctx.restore();
   },
 
@@ -2405,6 +2423,22 @@ const Zeichnen = {
     return Array.from({ length: n }, (_, k) => ({ x: x0 + k * (b + luecke), y, b, h }));
   },
 
+  // Text in eine Box setzen (Textpassen): umbrochen, Schrift von max bis min verkleinert; mittig (Standard) oder links, oben in der Box.
+  // o: { x (Mitte bzw. linker Rand), y (oben), b, h, max, min, fett, farbe, links }. Gibt das Ergebnis von Textpassen.einpassen zurück.
+  textKasten(ctx, text, o) {
+    const messen = (t, px, fett) => { ctx.font = (fett ? "bold " : "") + px + "px sans-serif"; return ctx.measureText(t).width; };
+    const r = Textpassen.einpassen(text, { breite: o.b, hoehe: o.h, max: o.max, min: o.min, fett: o.fett, messen });
+    ctx.save();
+    ctx.font = (o.fett ? "bold " : "") + r.px + "px sans-serif";
+    ctx.fillStyle = o.farbe || "#ffffff";
+    ctx.textAlign = o.links ? "left" : "center";
+    ctx.textBaseline = "middle";
+    const y0 = o.mittig ? o.y + (o.h - r.zeilen.length * r.zeilenHoehe) / 2 : o.y;
+    r.zeilen.forEach((z, i) => ctx.fillText(z, o.x, y0 + i * r.zeilenHoehe + r.zeilenHoehe / 2));
+    ctx.restore();
+    return r;
+  },
+
   // Phase levelup: abdunkeln, Überschrift und drei Karten mit Bild (sonst eine Raute in der Farbe), Name, Beschreibung, Taste.
   wahlkarten(ctx, zustand, meine = 0) {
     if (zustand.phase !== "levelup" || !zustand.auswahl) return;
@@ -2423,22 +2457,6 @@ const Zeichnen = {
       const rest = Kern.wahlRest(zustand);
       if (rest !== null) {
         ctx.font = "28px sans-serif";
-  // Text in eine Box setzen (Textpassen): umbrochen, Schrift von max bis min verkleinert; mittig (Standard) oder links, oben in der Box.
-  // o: { x (Mitte bzw. linker Rand), y (oben), b, h, max, min, fett, farbe, links }. Gibt das Ergebnis von Textpassen.einpassen zurück.
-  textKasten(ctx, text, o) {
-    const messen = (t, px, fett) => { ctx.font = (fett ? "bold " : "") + px + "px sans-serif"; return ctx.measureText(t).width; };
-    const r = Textpassen.einpassen(text, { breite: o.b, hoehe: o.h, max: o.max, min: o.min, fett: o.fett, messen });
-    ctx.save();
-    ctx.font = (o.fett ? "bold " : "") + r.px + "px sans-serif";
-    ctx.fillStyle = o.farbe || "#ffffff";
-    ctx.textAlign = o.links ? "left" : "center";
-    ctx.textBaseline = "middle";
-    const y0 = o.mittig ? o.y + (o.h - r.zeilen.length * r.zeilenHoehe) / 2 : o.y;
-    r.zeilen.forEach((z, i) => ctx.fillText(z, o.x, y0 + i * r.zeilenHoehe + r.zeilenHoehe / 2));
-    ctx.restore();
-    return r;
-  },
-
         ctx.fillText("Noch " + rest + " s, dann wird automatisch gewählt", g.breite / 2, g.hoehe / 2 + 50);
       }
       ctx.restore();
@@ -2471,6 +2489,7 @@ const Zeichnen = {
       ctx.stroke();
       const eigenes = Bilder.holen("ding-" + typ); // eigenes Bild; das Ersatzbild ist nur noch der Rückfall
       const bild = eigenes || Bilder.holen(d.bild.split("/")[1]);
+      const K = Textpassen.KARTE, inn = r.b - 2 * K.innen;
       const gr = 64; // 16×16-Bild in vierfacher Größe
       if (!eigenes && this.ersatzBild(ctx, typ, Math.round(mx - gr / 2), r.y + 28, gr)) { /* eigenes Ersatzbild */ }
       else if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 28, gr, gr);
@@ -2487,7 +2506,6 @@ const Zeichnen = {
       this.textKasten(ctx, d.name, { x: mx, y: r.y + K.nameY, b: inn, h: K.nameH, max: 30, min: 16, fett: true, mittig: true });
       this.textKasten(ctx, d.beschreibung, { x: mx, y: r.y + K.textY, b: inn, h: K.textH, max: 22, min: 14, farbe: "#cfd3dc" });
       ctx.fillStyle = "#cfd3dc";
-      const K = Textpassen.KARTE, inn = r.b - 2 * K.innen;
       ctx.font = "20px sans-serif";
       if (d.maxStufe !== null) ctx.fillText("Stufe " + (gesammelt + 1) + " von " + d.maxStufe, mx, r.y + K.stufeY);
       ctx.fillStyle = d.farbe;

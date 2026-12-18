@@ -47,3 +47,37 @@ test("Wenn die Karten gezeichnet werden, dann liegen Beschreibung, Stufe und Tas
   assert.ok(K.stufeY + 12 <= K.tasteY - 18);
   assert.ok(K.tasteY + 18 <= K.h);
 });
+
+const tabellen = ["GEGENSTAENDE", "AKTIVE", "SELTENE", "SCHAETZE"];
+
+test("Wenn es einen Gegenstand irgendeiner Art gibt, dann hat er Name und Wirkung (nichts undefined)", () => {
+  for (const t of tabellen) for (const typ of Object.keys(Kern[t])) {
+    const i = Textpassen.gegenstandInfo(Kern, typ);
+    assert.ok(i && typeof i.name === "string" && i.name && typeof i.text === "string" && i.text && !/undefined/.test(i.name + i.text), typ);
+  }
+  assert.equal(Textpassen.gegenstandInfo(Kern, "muenze"), null);
+});
+
+test("Wenn eine Figur nah an einer Ware steht, dann ist genau die nächste nah; Münzen und weit Entfernte nicht", () => {
+  const f = { x: 5, y: 5, herzen: 3 };
+  const w = (typ, x, y) => ({ id: typ, typ, x, y });
+  const liste = [w("apfel", 5.8, 5), w("herz", 6.2, 5), w("muenze", 5.1, 5), w("pausenbrot", 9, 9)];
+  assert.deepEqual(Textpassen.naheGegenstaende(Kern, liste, [f]).map((d) => d.typ), ["apfel"]);
+  assert.deepEqual(Textpassen.naheGegenstaende(Kern, liste, [{ ...f, x: 9, y: 8.5 }]).map((d) => d.typ), ["pausenbrot"]);
+  assert.deepEqual(Textpassen.naheGegenstaende(Kern, liste, [{ ...f, herzen: 0 }]), []);
+  assert.deepEqual(Textpassen.naheGegenstaende(Kern, [w("muenze", 5, 5)], [f]), []);
+});
+
+test("Wenn die Infobox für einen Gegenstand gesetzt wird, dann passt jeder Text in die Box und die Box bleibt im Spielfeld", () => {
+  const feld = { links: 8, rechts: 1000, oben: 64, unten: 600 };
+  const inn = Textpassen.INFO.breite - 2 * Textpassen.INFO.innen;
+  for (const t of tabellen) for (const typ of Object.keys(Kern[t])) {
+    const box = Textpassen.infoBox(Textpassen.gegenstandInfo(Kern, typ), 12, messen);
+    assert.ok(box.name.passt && box.text.passt, typ);
+    [box.name, box.text].forEach((r, k) => r.zeilen.forEach((z) => assert.ok(messen(z, r.px, k === 0) <= inn, typ + ": " + z)));
+    for (const [ax, ay] of [[0, 0], [1000, 600], [500, 100], [500, 590], [20, 300]]) {
+      const p = Textpassen.infoPlatz(box, ax, ay, feld);
+      assert.ok(p.x >= feld.links && p.x + box.b <= feld.rechts && p.y + box.h <= feld.unten, typ + " " + ax + "," + ay);
+    }
+  }
+});
