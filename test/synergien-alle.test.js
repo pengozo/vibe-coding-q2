@@ -157,3 +157,8 @@ test("Saug-Schwamm: Wenn ein Flieger mehr Geschosse frisst als der Deckel, dann 
   assert.equal(f.durchschlag, 1 + max);
   assert.equal(f.saugPlus, max);
 });
+
+test("Wenn mit einem Gegenstand zwei Synergien zugleich entstehen, dann nennt die Meldung beide (Kaugummi mit Tintenfleck: Klebewand und Klebepfütze)", () => {
+  const z = Kern.tick(spiel([{ aktiv: "tintenfleck", klebt: 1 }]), nichts(0));
+  assert.equal(z.meldung.text, "Synergien: Klebewand + Klebepfütze");
+});

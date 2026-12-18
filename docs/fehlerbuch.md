@@ -77,6 +77,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 51 | #70 | Sammelschlag: nur wer den Tafelmagnet trug, sah die Synergie; der Partner mit Durchsage sah „aus“ | Lehrkraft + Merge-Agent | im Koop |
 | 52 | #70 | Eisfarbe: der Dauerschaden umging Schutzpausen und traf verbündete Gegner (Klassensprecher); den Endgegner traf der Frost dreifach | Merge-Agent (Opus) | Balance, spät |
 | 53 | #67 + #70 | Werte-Übersicht: 21 Synergien mit je zwei Zeilen hätten die Schrift im Koop auf etwa 8 px geschrumpft | Merge-Agent (Opus) | am Beamer |
+| 54 | #44 + #67 | Entstehen zwei Synergien zugleich (Kaugummi mit Tintenfleck: Klebewand und Klebepfütze), nannte die Meldung nur die erste | Browser-Test (Firefox) | beim Spielen |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

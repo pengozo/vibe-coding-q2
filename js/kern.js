@@ -798,7 +798,8 @@ const Kern = (function () {
       const bekannt = s.synergien || [];
       const frisch = aktiveSynergien(s, spieler).filter((id) => !bekannt.includes(id));
       if (frisch.length === 0) return s;
-      meldung = { text: "Synergie: " + SYNERGIEN[frisch[0]].name + " – " + SYNERGIEN[frisch[0]].beschreibung, ticksRest: MELDUNG_DAUER };
+      meldung = { text: frisch.length === 1 ? "Synergie: " + SYNERGIEN[frisch[0]].name + " – " + SYNERGIEN[frisch[0]].beschreibung // mehrere auf einmal (#67): alle Namen, sonst ginge eine verloren
+                                             : "Synergien: " + frisch.map((id) => SYNERGIEN[id].name).join(" + "), ticksRest: MELDUNG_DAUER };
       return { ...s, synergien: bekannt.concat(frisch) };
     });
     return { spieler: aus, meldung };

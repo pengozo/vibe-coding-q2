@@ -73,7 +73,8 @@ test("Wenn eine der Synergien zum ersten Mal wirkt, dann kommt die Meldung, und 
   for (const id of IDS) {
     const z = Kern.tick(mit(VOLL[id]), [{}]);
     assert.ok(z.spieler[0].synergien.includes(id), id + " bekannt");
-    assert.match(z.meldung.text, /^Synergie: /, id);
+    assert.match(z.meldung.text, /^Synergien?: /, id);
+    assert.ok(z.meldung.text.includes(S[id].name), id + " steht in der Meldung");
     const w = Werte.berechne(z.spieler[0]).synergien.find((e) => e.typ === id);
     assert.equal(w.aktiv, true, id);
     assert.equal(w.name, S[id].name);
