@@ -528,6 +528,9 @@ const Kern = (function () {
   // (Feld "rueckstossRest" der Figur, 0 = bereit); Schläge in dieser Zeit machen Schaden ohne Rückstoß. Das Schieben prüft jede Wand, jeden Tisch und jede
   // geschlossene Tür (schiebe). Ein geschobener Gegner tut in dieser Zeit nichts (kein Gehen, kein Wurf). `unterbricht`: Ein Anlauf (Zielen, Sturm,
   // Wackeln, Rollen, Strahl) wird abgebrochen, der Gegner beginnt danach von vorn (Phase "warten"); eine Erholung bleibt, wie sie ist.
+  // Ausweichrolle (#53, Shift): ein schneller Satz von `weite` Kacheln in `ticks` Ticks (0,3 s) in Laufrichtung (ohne: zum Ziel), währenddessen unverwundbar,
+  // kein Wurf/Schlag. Danach gilt die Abklingzeit der Figur (Feld abklingRolle, Start = abklingzeit, Figuren dürfen sie ändern, #48): 72 Ticks = 1,2 s.
+  const ROLLE = { weite: 2.5, ticks: 18, abklingzeit: 72 };
   const RUECKSTOSS = { weite: 2.5, ticks: 10, abklingzeit: 180, unterbricht: true };
 
   const GEGNER_BLINKEN = 10; // Ticks Aufblinken nach einem Treffer
@@ -554,7 +557,7 @@ const Kern = (function () {
     { name: "Allrounder", rolle: "Ausgewogen", staerke: "Keine Schwäche, keine Spitze", schwaeche: "Nichts, was heraussticht", besonderheit: "Gut für den Einstieg",
       werte: {}, gesammelt: {} },
     { name: "Flink", rolle: "Schnell auf den Beinen", staerke: "25 % schneller, Spurt gleich auf Stufe 1", schwaeche: "Schlag nur 2 Schaden", besonderheit: "Weicht fast allem aus",
-      werte: { tempo: SPIELER_TEMPO * 1.25, schlagSchaden: 2 }, gesammelt: { spurt: 1 } }, // Spurt Stufe 1 steckt schon im Tempo (zusammen 25 % mehr); 5 Stufen gibt es insgesamt
+      werte: { tempo: SPIELER_TEMPO * 1.25, schlagSchaden: 2, abklingRolle: 48 }, gesammelt: { spurt: 1 } }, // Spurt Stufe 1 steckt schon im Tempo (zusammen 25 % mehr); 5 Stufen gibt es insgesamt
     { name: "Werfer", rolle: "Fernkämpfer", staerke: "Wurf macht 2 Schaden, Flieger fliegen weiter und schneller", schwaeche: "Schlag nur 1 Schaden, Wurf nur alle 26 Ticks", besonderheit: "Trifft auch den Gegner dahinter",
       werte: { wurfSchaden: 2, abklingWurf: 26, schlagSchaden: 1, durchschlag: 1, wurfTempo: 0.05 }, gesammelt: { kreide: 1, gummiband: 1 } }, // durchschlag und wurfTempo = Wirkung von Kreide und Gummiband auf Stufe 1
     { name: "Kraftpaket", rolle: "Nahkämpfer", staerke: "Schlag macht 4 Schaden, 4 Herzen, nach einem Treffer länger unverwundbar", schwaeche: "Etwas langsamer, Wurf nur alle 24 Ticks", besonderheit: "Hält viel aus",
@@ -564,7 +567,7 @@ const Kern = (function () {
   ];
   // Startwerte, wie sie ohne Wahl gelten (Figur 1 ändert nichts daran)
   const BASISWERTE = { herzen: START_HERZEN, tempo: SPIELER_TEMPO, wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, abklingWurf: ABKLINGZEIT_WURF,
-                       durchschlag: 0, wurfTempo: 0, magnet: 0, erfahrungFaktor: 1 };
+                       durchschlag: 0, wurfTempo: 0, magnet: 0, erfahrungFaktor: 1, abklingRolle: ROLLE.abklingzeit };
   const gueltigeFigur = (n) => Number.isInteger(n) && n >= 1 && n <= AUSSEHEN_ANZAHL;
   // Die Figur s als Figur Nr. nr (1 bis AUSSEHEN_ANZAHL): Aussehen und Startwerte setzen, alles andere bleibt. Nur für Figuren am Start (Titel, neuesSpiel).
   function alsFigur(s, nr) {
@@ -646,6 +649,37 @@ const Kern = (function () {
     let p = schiebe(raum, s.x, s.y, s.radius, rx * s.tempo, 0);
     p = schiebe(raum, p.x, p.y, s.radius, 0, ry * s.tempo);
     return { ...s, x: p.x, y: p.y };
+  }
+
+  // Ausweichrolle (#53), Teil von Schritt 2 im Tick. Feld rolle: Ticks, die die Figur schon gerollt ist (0 = rollt nicht; während rolle > 0 ist sie unverwundbar),
+  // rolleWarten: Abklingzeit, die noch läuft. Eine Rolle endet nach ROLLE.ticks Ticks oder, wenn etwas im Weg ist (sie kommt nur halb so weit wie gewollt).
+  function rolleSchritt(raum, s, e) {
+    e = e || {};
+    if (s.rolle >= ROLLE.ticks) return { ...s, rolle: 0, rolleWarten: s.abklingRolle }; // Ende: die Abklingzeit beginnt
+    let rx = s.rollRx || 0, ry = s.rollRy || 0;
+    let rolle = s.rolle || 0;
+    const warten = rolle > 0 ? s.rolleWarten || 0 : Math.max(0, (s.rolleWarten || 0) - 1);
+    if (rolle === 0) {
+      if (!e.rolle || warten > 0) return { ...s, rolleWarten: warten };
+      rx = (e.rechts ? 1 : 0) - (e.links ? 1 : 0);
+      ry = (e.unten ? 1 : 0) - (e.oben ? 1 : 0);
+      if (rx === 0 && ry === 0 && e.ziel) { rx = e.ziel.x - s.x; ry = e.ziel.y - s.y; }
+      if (rx === 0 && ry === 0) rx = 1;
+      const l = laengeXY(rx, ry);
+      rx /= l;
+      ry /= l;
+    }
+    const weg = ROLLE.weite / ROLLE.ticks;
+    let p = schiebe(raum, s.x, s.y, s.radius, rx * weg, 0);
+    p = schiebe(raum, p.x, p.y, s.radius, 0, ry * weg);
+    const blockiert = laengeXY(p.x - s.x, p.y - s.y) < weg * 0.5;
+    return { ...s, x: p.x, y: p.y, rolle: blockiert ? ROLLE.ticks : rolle + 1, rollRx: rx, rollRy: ry, rolleWarten: warten };
+  }
+
+  // Eine Figur, die rollt oder eben rollen will, rollt (und läuft nicht); sonst läuft sie wie immer.
+  function bewegeOderRolle(raum, s, e) {
+    const r = rolleSchritt(raum, s, e);
+    return (r.rolle || 0) > 0 || (s.rolle || 0) > 0 ? r : bewege(raum, r, e);
   }
 
   // Hat jemand bestätigt? (Enter, Leertaste oder Klick – der Klick kommt als "werfen" an)
@@ -1054,7 +1088,7 @@ const Kern = (function () {
         }
         if (g.von === "gegner") {
           for (let k = 0; k < spieler.length && !weg; k++) {
-            if (!lebt(spieler[k]) || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue;
+            if (!lebt(spieler[k]) || spieler[k].rolle > 0 || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue; // wer rollt (#53), wird nicht getroffen: das Geschoss fliegt durch
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
             if (spieler[k].unverwundbar <= 1) {
               spieler[k] = { ...spieler[k], herzen: Math.max(0, spieler[k].herzen - g.schaden), unverwundbar: UNVERWUNDBAR_DAUER + (spieler[k].schutzPlus || 0) };
@@ -1437,7 +1471,7 @@ const Kern = (function () {
       // Ein Gegner, der am Rand der Figur steht (Abstand = Summe der Radien), berührt sie noch
       const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
         || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl oder Lache
-      if (unverwundbar > 0 || !gegenspieler) return { ...s, unverwundbar };
+      if (unverwundbar > 0 || !(gegenspieler) || s.rolle > 0) return { ...s, unverwundbar };
       return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER + (s.schutzPlus || 0) };
     });
   }
@@ -2703,7 +2737,7 @@ const Kern = (function () {
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
-                       aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
+                       rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
@@ -2761,6 +2795,7 @@ const Kern = (function () {
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     SCHLAG_ABKLINGZEIT, // Ticks zwischen zwei Schlägen (Balance-Tests)
+    ROLLE, // Ausweichrolle (#53): { weite, ticks, abklingzeit }
     RUECKSTOSS, // Rückstoß (#38): { weite, ticks, abklingzeit, unterbricht }
     THEMEN, // Stockwerk-Themen (Name, Gegnerliste mit Gewichten, Farben)
     THEMA_JE_EBENE, // Ebene -> Schlüssel in THEMEN (Schule 1)
@@ -2829,12 +2864,13 @@ const Kern = (function () {
       zustand = aktivSchritt(zustand, eingaben);
       // 2. Spieler bewegen
       // (Wer 0 Herzen hat, ist ausgeschieden: keine Bewegung, kein Wurf, kein Schlag.)
-      let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewege(zustand.raum, s, eingaben && eingaben[nr]) : s));
+      let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]) : s));
       // 3. Abklingzeiten, Wurf und Schlag
       let geschosse = zustand.geschosse.slice();
       spieler = spieler.map((s, nr) => {
         if (!lebt(s)) return { ...s, schlag: null };
-        const e = eingaben && eingaben[nr];
+        const e0 = eingaben && eingaben[nr];
+        const e = (s.rolle || 0) > 0 ? { ...e0, werfen: false, schlagen: false } : e0; // beim Rollen kein Wurf, kein Schlag (#53)
         const w = werfe(s, e);
         geschosse = geschosse.concat(w.neu.map((g) => ({ ...g, figur: nr }))); // wer geworfen hat (für den Rausch-Zähler, #36)
         return schlage(w.spieler, e);

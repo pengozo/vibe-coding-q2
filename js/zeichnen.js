@@ -130,6 +130,7 @@ const Zeichnen = {
     this.muenzenAnzeige(ctx, zustand); // Münzstand je Figur (#45)
     this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
     this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
+    this.rolleLeiste(ctx, spieler[meine] || spieler[0], g); // Abklingzeit der Ausweichrolle (#53)
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
     this.gegenstandsMeldung(ctx, zustand);
@@ -153,7 +154,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 8 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
+    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -165,6 +166,7 @@ const Zeichnen = {
         ["Wurf " + zahl(w.wurfSchaden) + plus(w.zuwachs.wurfSchaden) + " · " + zahl(w.wuerfeProSek) + "/s" + plus(w.zuwachs.wuerfeProSek)],
         ["Schlag " + zahl(w.schlagSchaden) + plus(w.zuwachs.schlagSchaden) + " · " + zahl(w.schlaegeProSek) + "/s" + plus(w.zuwachs.schlaegeProSek)],
         ["Tempo " + zahl(w.tempo) + plus(w.zuwachs.tempo)],
+        ["Rolle: Abklingzeit " + zahl(w.rolleAbkling) + " s" + (w.zuwachs.rolleAbkling < 0 ? " (" + zahl(w.zuwachs.rolleAbkling) + ")" : plus(w.zuwachs.rolleAbkling))],
         ["Münzen " + w.muenzen],
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
@@ -532,7 +534,59 @@ const Zeichnen = {
     ctx.save();
     if (s.unverwundbar > 0 && Math.floor(s.unverwundbar / 4) % 2 === 0) ctx.globalAlpha = 0.35; // blinkt nach einem Treffer
     if (s.herzen <= 0) this.geistStil(ctx); // Koop: wer am Boden liegt, schaut als Geist zu
+    if ((s.rolle || 0) > 0) this.rolleZeichnen(ctx, s, nr);
+    else this.figurZeichnen(ctx, s, nr);
+    ctx.restore();
+  },
+
+  // Ausweichrolle (#53), nur Darstellung: Wischspur hinter der Figur, die Figur dreht sich einmal um sich (in Rollrichtung) und ist leicht gestaucht.
+  rolleZeichnen(ctx, s, nr) {
+    const p = this.bildschirm(s.x, s.y);
+    const dx = (s.rollRx || 0) * this.KACHEL_B, dy = (s.rollRy || 0) * this.KACHEL_H;
+    const fort = (s.rolle || 0) / Kern.ROLLE.ticks; // 0 bis 1
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let k = 1; k <= 4; k++) { // Wischstreifen, nach hinten schwächer
+      ctx.strokeStyle = "rgba(255,255,255," + (0.5 - 0.1 * k) + ")";
+      ctx.lineWidth = 7 - k;
+      ctx.beginPath();
+      ctx.moveTo(p.x - dx * 0.25 * k + dy * 0.05 * k, p.y - 14 * this.SKALIERUNG * 0.5 - dy * 0.25 * k);
+      ctx.lineTo(p.x - dx * 0.25 * (k + 1.2) + dy * 0.05 * k, p.y - 14 * this.SKALIERUNG * 0.5 - dy * 0.25 * (k + 1.2));
+      ctx.stroke();
+    }
+    const mitte = p.y - 12 * this.SKALIERUNG; // Drehpunkt etwa in der Körpermitte
+    ctx.translate(p.x, mitte);
+    ctx.rotate(fort * Math.PI * 2 * ((s.rollRx || 0) < 0 ? -1 : 1));
+    ctx.scale(1, 0.8);
+    ctx.translate(-p.x, -mitte);
     this.figurZeichnen(ctx, s, nr);
+    ctx.restore();
+  },
+
+  // Abklingzeit der Ausweichrolle (#53) unten links: Balken füllt sich, bis die Rolle wieder geht; dann "Rolle: Shift" (Touch: "bereit").
+  rolleLeiste(ctx, s, g) {
+    if (!s || s.herzen <= 0) return;
+    const gesamt = s.abklingRolle || Kern.ROLLE.abklingzeit;
+    const warten = s.rolleWarten || 0;
+    const rollt = (s.rolle || 0) > 0;
+    const bereit = !rollt && warten <= 0;
+    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+    const x = 124, h = 22, y = g.hoehe - h - 8, b = 150; // rechts neben der Münzanzeige
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(x - 2, y - 2, b + 4, h + 4);
+    ctx.fillStyle = "#2b3040";
+    ctx.fillRect(x, y, b, h);
+    ctx.fillStyle = bereit ? "#ffd640" : "#6fb3ff";
+    ctx.fillRect(x, y, b * (rollt ? 0 : 1 - warten / gesamt), h);
+    ctx.strokeStyle = bereit ? "#ffd640" : "#cfd3dc";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, b - 2, h - 2);
+    ctx.font = "bold 15px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = bereit ? "#1a1c24" : "#ffffff";
+    ctx.fillText(rollt ? "Rolle!" : bereit ? (touch ? "Rolle bereit" : "Rolle: Shift") : "Rolle " + Math.ceil(warten / Kern.TICKS_PRO_SEKUNDE * 10) / 10 + " s", x + 8, y + h / 2 + 1);
     ctx.restore();
   },
 

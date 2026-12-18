@@ -366,11 +366,11 @@ test("Wenn die Eingabe kodiert wird, dann hat aktiv ein eigenes Bit, das Ziel un
   assert.equal(G.dekodiere(G.kodiere({ aktiv: true })).ziel, null);
 });
 
-test("Wenn eine Nachricht mit dem aktiv-Bit ankommt, dann wird sie angenommen; Bits über 511 nicht", () => {
+test("Wenn eine Nachricht mit dem aktiv-Bit ankommt, dann wird sie angenommen; Bits über 1023 nicht", () => {
   let t = G.neu({ ich: 0, verzoegerung: 2 });
   const m = ["e", 1, 3].concat(G.kodiere({ aktiv: true }));
   assert.notEqual(G.empfange(t, m), t);
-  assert.equal(G.empfange(t, ["e", 1, 3, 512, 0, 0, 0]), t);
+  assert.equal(G.empfange(t, ["e", 1, 3, 1024, 0, 0, 0]), t);
 });
 
 test("Wenn zwei Teilnehmer dieselbe Eingabefolge mit aktiv spielen, dann ist der Zustand danach bitgleich (Prüfsumme)", () => {

@@ -35,7 +35,8 @@ const Werte = (function () {
     const wuerfeProSek = proSek(m.wurfAbkling);
     const schlaegeProSek = proSek(m.schlagAbkling);
     return { stufe: s.stufe, herzenMax: s.herzenMax, wurfSchaden: m.wurfSchaden, wuerfeProSek, dpsWurf: m.wurfSchaden * wuerfeProSek,
-             schlagSchaden: m.schlagSchaden, schlaegeProSek, dpsSchlag: m.schlagSchaden * schlaegeProSek, tempo: s.tempo * K.TICKS_PRO_SEKUNDE };
+             schlagSchaden: m.schlagSchaden, schlaegeProSek, dpsSchlag: m.schlagSchaden * schlaegeProSek, tempo: s.tempo * K.TICKS_PRO_SEKUNDE,
+             rolleAbkling: (s.abklingRolle === undefined ? K.ROLLE.abklingzeit : s.abklingRolle) / K.TICKS_PRO_SEKUNDE }; // Ausweichrolle (#53): Abklingzeit in Sekunden
   }
   const SCHLUESSEL = Object.keys(kernwerte(messzustand.spieler[0]));
   // Startwerte je Figur (#48): der Zuwachs zählt ab dem Start DIESER Figur (der Flinke läuft von Anfang an schneller; das ist kein Zuwachs)
