@@ -296,9 +296,10 @@ const Zeichnen = {
     return (this.umgCache = { kacheln: raum.kacheln, thema, id, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln), rand });
   },
   // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
-  umgBild(pfad, ctx, x, y, von, bis, breite) {
-    const b = Bilder.holenUmgebung(pfad);
+  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton) {
+    let b = Bilder.holenUmgebung(pfad, ersatz);
     if (!b) return false;
+    if (ton && Bilder.istErsatz(pfad, ersatz)) b = this.getoent("umg:" + pfad, b, ton); // KI-Ersatzkachel (#72): in der Themenfarbe wie das Parkett
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -308,12 +309,13 @@ const Zeichnen = {
   umgBoden(ctx, i, j) {
     if (!this.umg) return false;
     const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j);
-    return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG);
+    return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG, 0, v.ersatz, this.thema && this.thema.farben.boden);
   },
   umgWand(ctx, i, j, niedrig) {
     if (!this.umg) return false;
     const v = Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
-    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
+    const ton = this.thema && this.thema.farben.wand;
+    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton);
   },
   // Wandteile (Tafel, Uhr, Fenster …): ein 32×32- oder 64×32-Bild deckt die Wandkachel(n) der oberen Reihe, wie das Wandbild selbst.
   wandDeko(ctx) {
