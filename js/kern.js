@@ -313,6 +313,9 @@ const Kern = (function () {
                  bild: "items/doppelwurf", farbe: "#d9703c", freischaltung: null },
     flummi: { name: "Flummi", beschreibung: "Flieger prallt ab", wirkung: { abprall: 1 }, maxStufe: 2,
               bild: "items/xp", farbe: "#e04a9a", freischaltung: null, schule: 1 },
+    // Rückwärts-Wurf (#55): bei jedem Wurf fliegt zusätzlich ein schwacher Flieger entgegen der Wurfrichtung; parameter.anteil[k]: sein Schaden (Anteil des Wurfschadens) auf Stufe k + 1
+    rueckwaertswurf: { name: "Rückwärts-Wurf", beschreibung: "zusätzlich ein schwacher Flieger nach hinten", wirkung: { rueck: 1 }, maxStufe: 2,
+                       parameter: { anteil: [0.4, 0.8] }, bild: "items/rueckwaertswurf", farbe: "#6a7fd0", freischaltung: null },
     magnet: { name: "Magnet", beschreibung: "zieht Gegenstände an", wirkung: { magnet: 1 }, maxStufe: 3,
               bild: "items/schild", farbe: "#c43b3b", freischaltung: null, schule: 1 },
     heftumschlag: { name: "Heftumschlag", beschreibung: "länger unverwundbar", wirkung: { schutzPlus: 15 }, maxStufe: 3,
@@ -357,6 +360,18 @@ const Kern = (function () {
                     bild: "items/tafelschwamm", farbe: "#e8d84a", freischaltung: null },
     stundenplan: { name: "Stundenplan", beschreibung: "länger unverwundbar, zieht Gegenstände an", wirkung: { schutzPlus: 40, magnet: 2 }, maxStufe: 1, schule: 1,
                    bild: "items/stundenplan", farbe: "#f4f1e4", freischaltung: null },
+    // Einfache Werte-Items (#55): ändern nur Rate, Schaden, Größe, Entfernung. Die Zahlen stehen hier (Feld "parameter"), der Kern liest sie in `werfe` und `bewegeGeschosse`.
+    // trink: Wurf alle abkling-ten Teile der Abklingzeit, Schaden mal schaden (mindestens min). waelzer: Abklingzeit mal abkling, Schaden mal schaden, Flieger mal gross.
+    // nah: Zuschlag aufs Schaden je geflogener Strecke (Kacheln): erste Zeile, deren bis nicht überschritten ist; der Schaden sinkt nie unter 1.
+    trinkpaeckchen: { name: "Trinkpäckchen", beschreibung: "Wurf dreimal so oft, aber halber Schaden (mindestens 1)", wirkung: { trink: 1 }, maxStufe: 1,
+                      parameter: { abkling: 1 / 3, schaden: 0.5, min: 1 }, bild: "items/trinkpaeckchen", farbe: "#e8923c", freischaltung: null },
+    dickerWaelzer: { name: "Dicker Wälzer", beschreibung: "Wurf langsamer, doppelter Schaden, größerer Flieger", wirkung: { waelzer: 1 }, maxStufe: 1,
+                     parameter: { abkling: 1.5, schaden: 2, gross: 1.5 }, bild: "items/dickerWaelzer", farbe: "#7a4a2a", freischaltung: null },
+    streberSet: { name: "Streber-Set", beschreibung: "kleine Boni auf Wurf, Schlag und Tempo", wirkung: { wurfSchaden: 0.5, schlagSchaden: 0.5, tempo: 0.004 }, maxStufe: 1,
+                  bild: "items/streberSet", farbe: "#3b9a8a", freischaltung: null },
+    nahwurf: { name: "Nahwurf", beschreibung: "Flieger machen aus der Nähe mehr Schaden, aus der Ferne weniger", wirkung: { nah: 1 }, maxStufe: 1,
+               parameter: { staffel: [{ bis: 2, plus: 2 }, { bis: 4, plus: 1 }, { bis: 7, plus: 0 }, { bis: 1000, plus: -1 }] },
+               bild: "items/nahwurf", farbe: "#c9503c", freischaltung: null },
   };
   const FAECHER_WINKEL = { c: 0.9800665778412416, s: 0.19866933079506122 }; // Kosinus und Sinus von 0,2 (Bogenmaß): so weit weichen die äußeren Flieger ab
   const LENK_WEITE = 7; // Kacheln: so weit sieht der Navi-Flieger einen Gegner
@@ -1052,6 +1067,22 @@ const Kern = (function () {
       radius: GESCHOSS_RADIUS,
       schaden: s.wurfSchaden + rauschPlus(s), // der Schaden steht beim Wurf fest (im Rausch etwas mehr)
     };
+    // Werte-Items (#55): Trinkpäckchen (öfter, halber Schaden), Dicker Wälzer (langsamer, doppelter Schaden, größerer Flieger), Nahwurf (merkt sich den Start)
+    let abklingNeu = s.abklingWurf ?? ABKLINGZEIT_WURF;
+    if (s.trink > 0) {
+      const p = SCHAETZE.trinkpaeckchen.parameter;
+      geschoss.schaden = Math.max(p.min, geschoss.schaden * p.schaden);
+      abklingNeu = Math.max(1, Math.round(abklingNeu * p.abkling));
+    }
+    if (s.waelzer > 0) {
+      const p = SCHAETZE.dickerWaelzer.parameter;
+      geschoss.schaden *= p.schaden;
+      geschoss.radius = GESCHOSS_RADIUS * p.gross;
+      geschoss.gross = p.gross;
+      abklingNeu = Math.round(abklingNeu * p.abkling);
+    }
+    if (s.nah > 0) { geschoss.nahX = s.x; geschoss.nahY = s.y; }
+    const rueck = s.rueck > 0 ? { ...geschoss, vx: -geschoss.vx, vy: -geschoss.vy, rueck: true, schaden: geschoss.schaden * FAEHIGKEITEN.rueckwaertswurf.parameter.anteil[Math.min(s.rueck, FAEHIGKEITEN.rueckwaertswurf.maxStufe) - 1] } : null;
     // #39: Durchschlag (durchschlag: so viele weitere Gegner trifft er) und Abprall (prall: so oft prallt er an einer Wand ab); "getroffen" merkt sich,
     // wen er schon getroffen hat (jeden Gegner trifft ein Flieger nur einmal)
     if (s.durchschlag > 0) geschoss.durchschlag = s.durchschlag;
@@ -1066,7 +1097,17 @@ const Kern = (function () {
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     const fertig = s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }));
-    return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu: fertig };
+    return { spieler: { ...s, abklingzeitWurf: abklingNeu }, neu: rueck ? fertig.concat([{ ...rueck, ...merkmale }]) : fertig };
+  }
+
+  // Schaden eines Fliegers am Trefferpunkt (x, y). Mit Nahwurf (#55, Feld nahX/nahY am Flieger) zählt die geflogene Strecke: Zuschlag aus der Staffel des Datensatzes
+  // (ganze Zahlen), der Schaden sinkt nie unter 1; ohne Nahwurf bleibt es der Schaden beim Wurf (ohne Angabe: Standardschaden).
+  function nahSchaden(g, x, y) {
+    const schaden = g.schaden === undefined ? START_WURF_SCHADEN : g.schaden;
+    if (g.nahX === undefined) return schaden;
+    const strecke = laengeXY(x - g.nahX, y - g.nahY);
+    const stufe = SCHAETZE.nahwurf.parameter.staffel.find((z) => strecke <= z.bis);
+    return Math.max(1, schaden + (stufe ? stufe.plus : 0));
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
@@ -1142,7 +1183,7 @@ const Kern = (function () {
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
           const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
           if (darauf && gegner[k].leben > 0 && !(getroffen && getroffen.includes(gegner[k].id)) && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
-            gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden, g.figur); // ohne Angabe: Standardschaden
+            gegner[k] = treffe(gegner[k], nahSchaden(g, x, y), g.figur); // ohne Angabe: Standardschaden
             if (g.spur) gegner[k] = { ...gegner[k], markiert: hatSyn(g, "farbfaecher") ? MARKIERT_DAUER * 2 : MARKIERT_DAUER }; // #43: Textmarker
             if (g.klebt) gegner[k] = { ...gegner[k], klebt: KLEBT_DAUER }; // #43: Kaugummi
             if (getroffen) getroffen = getroffen.concat([gegner[k].id]);
@@ -2792,7 +2833,7 @@ const Kern = (function () {
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
-                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0,
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
