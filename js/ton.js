@@ -63,7 +63,8 @@ const Ton = (function () {
       try {
         const liste = [];
         for (let n = 0; n < POOL; n++) {
-          const a = neuesAudio(ORDNER + name + ".mp3");
+          const pfad = ORDNER + name + ".mp3";
+          const a = neuesAudio((typeof window !== "undefined" && window.EINGEBETTET && window.EINGEBETTET[pfad]) || pfad); // Einzeldatei: Ton als data:-Adresse
           if (a && a.addEventListener) a.addEventListener("error", () => { a.defekt = true; });
           liste.push(a);
         }
