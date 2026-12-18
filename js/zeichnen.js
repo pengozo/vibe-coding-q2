@@ -747,7 +747,7 @@ const Zeichnen = {
       return;
     }
     if (g.frisst > 0 || g.abfang > 0) { // #58: Löschpapier-Flieger (grauer Ring, wächst mit jedem gefressenen Geschoss) und Abfangflieger (grüner Ring)
-      ctx.strokeStyle = g.frisst > 0 ? "#5a6f88" : "#5aa469";
+      ctx.strokeStyle = g.frisst > 0 ? ((g.syn && g.syn.includes("saugSchwamm")) ? "#e8d84a" : "#5a6f88") : ((g.syn && g.syn.includes("fangNavi")) ? "#3fb0c9" : "#5aa469"); // #67: Saug-Schwamm gelb, Fang-Navi türkis
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r * 1.5 + 2, 0, Math.PI * 2); ctx.stroke();
     }
@@ -821,6 +821,10 @@ const Zeichnen = {
       ctx.strokeStyle = "#e0403c";
       ctx.lineWidth = 8 * (1 - fort) + 2;
       ctx.beginPath(); ctx.ellipse(p.x, p.y, (0.5 + 9 * fort) * this.KACHEL_B, (0.5 + 9 * fort) * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
+      if (Kern.aktiveSynergien(s).includes("alarmwelle")) { // #67 Alarmwelle: zweiter, gelber Ring wächst bis zur Weite der Trillerpfeife
+        ctx.strokeStyle = "#f2d95c";
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, (0.3 + (Kern.AKTIVE.trillerpfeife.weite - 0.3) * fort) * this.KACHEL_B, (0.3 + (Kern.AKTIVE.trillerpfeife.weite - 0.3) * fort) * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
     }
   },
