@@ -55,6 +55,11 @@ var Gleichlauf = (function () {
     { name: "Fähigkeit, Schlüssel im Bossraum", seed: 23, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["hausmeisterschluessel", "stoppuhr"] }, // beide im Raum mit dem Endgegner gesperrt
     { name: "Zonen, Fleck und Brenner", seed: 66, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["tintenfleck", "bunsenbrenner"], nachladen: 100 }, // #61: Bodenzone und Flamme (Brennen), Ladung voll
     { name: "Zonen, Falle und Staub", seed: 62, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["zirkelfalle", "kreidestaub"], nachladen: 100 }, // #61: Gegner stehen fest, Wolke folgt der Figur, Schüsse gehen daneben
+    { name: "Aktiv II, Strahl und Magnet", seed: 71, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["tintenstrahl", "tafelmagnet"], nachladen: 100 }, // #60: Strahl trifft alle auf der Linie, Magnet zieht Gegner zu einem Punkt
+    { name: "Aktiv II, Kühlakku und Strafarbeit", seed: 11, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["kuehlakku", "strafarbeit"], nachladen: 100 }, // #60: eingefroren (doppelter Schaden), Flucht
+    { name: "Aktiv II, Versteckspiel", seed: 73, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["versteckspiel", "wundertuete"], nachladen: 100 }, // #60: Gegner laufen wirr (Kern-Zufall), ein Wurf beendet es; Wundertüte kann die neuen Effekte ziehen
+    { name: "Aktiv II im Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["kuehlakku", "tafelmagnet"], nachladen: 100 }, // #60: Kühlakku schwächer auf den Endgegner, Magnet nur auf Helfer
+    { name: "Aktiv II, Versteckspiel im Bossraum", seed: 75, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["versteckspiel", "tintenstrahl"], nachladen: 100 }, // #60: Versteckspiel gesperrt, Strahl wirkt
     { name: "Zonen im Bossraum", seed: 63, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["zirkelfalle", "bunsenbrenner"], nachladen: 100 }, // #61: Falle wirkt nicht auf den Endgegner, Flamme schon
     { name: "Upgrades", seed: 15, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { durchschlag: 2, abprall: 2, magnet: 3, wurfTempo: 0.1, schutzPlus: 30 } }, // #39: Durchschlag, Abprall, Magnet, Fliegertempo, längere Unverwundbarkeit
     { name: "Fundstücke", seed: 24, ticks: 3000, spieler: 2, herzen: 4, selten: ["feueralarm", "hitzefrei", "pausenklingel", "notenpolster", "klassenbuch", "zeugnis"] }, // #40: alle 150 Ticks legt der Lauf eines der seltenen Fundstücke unter Figur 0 (Reihenfolge wie hier)
@@ -106,7 +111,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0, strahlen: 0, gezogen: 0, gefroren: 0, flieht: 0, wirr: 0, versteckt: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.knall = 0; kenn.blitz = 0; kenn.klecks = 0; kenn.spritzer = 0; kenn.mine = 0; // #57
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     for (var t = 0; t < def.ticks; t++) {
@@ -194,6 +199,12 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (s) { return (s.crash || 0) > 0; })) kenn.crash++; // Ticks im Crash (kein Wurf, #59)
       if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.herzen === v.herzen + 1 && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.teilen++; // Pausenbrot geteilt (#59)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)
+      if (zustand.strahlen && zustand.strahlen.length > 0) kenn.strahlen++; // Ticks mit einem Tintenstrahl (#60)
+      if (zustand.gegner.some(function (g) { return g.zug; })) kenn.gezogen++; // Tafelmagnet (#60)
+      if (zustand.gegner.some(function (g) { return g.gefroren > 0; })) kenn.gefroren++; // Kühlakku (#60)
+      if (zustand.gegner.some(function (g) { return g.flieht > 0; })) kenn.flieht++; // Strafarbeit (#60)
+      if (zustand.gegner.some(function (g) { return g.wirr; })) kenn.wirr++; // Versteckspiel (#60)
+      if (zustand.spieler.some(function (s) { return s.versteck > 0; })) kenn.versteckt++;
       if (zustand.zonen && zustand.zonen.length > 0) kenn.zonen++; // Ticks mit einer Bodenzone (#61)
       if (zustand.gegner.some(function (g) { return g.brennt > 0; })) kenn.brennt++; // Ticks mit brennendem Gegner (Bunsenbrenner, #61)
       if (zustand.gegner.some(function (g) { return g.fest > 0; })) kenn.fest++; // Ticks mit festgehaltenem Gegner (Zirkelfalle, #61)

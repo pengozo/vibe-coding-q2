@@ -59,9 +59,14 @@ const Werte = (function () {
     const sek = (n) => Math.ceil(n / K.TICKS_PRO_SEKUNDE) + " s";
     const komma = (ticks) => String(ticks / K.TICKS_PRO_SEKUNDE).replace(".", ","); // Sekunden mit Komma (#61)
     const werte = d && d.zone ? "Radius " + String(d.zone.radius).replace(".", ",") + ", " + komma(d.zone.dauer) + " s" + (d.zone.schaden > 0 ? ", " + d.zone.schaden + " Schaden je " + komma(d.zone.takt) + " s" : "") // #61: Bodenzonen
-      : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s" : "";
+      : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s"
+      : d && d.strahl ? d.strahl.schaden + " Schaden, " + komma(d.strahl.dauer) + " s, Länge " + d.strahl.laenge // #60: Aktive II
+      : d && d.magnet ? "Radius " + d.magnet.radius + ", zieht " + komma(d.magnet.dauer) + " s zu " + d.magnet.abstand + " Kacheln vor dir"
+      : d && d.kuehl ? "Radius " + d.kuehl.radius + ", " + komma(d.kuehl.dauer) + " s, Schaden x" + String(d.kuehl.faktor).replace(".", ",") + " (Endgegner " + komma(d.kuehl.boss.dauer) + " s, x" + String(d.kuehl.boss.faktor).replace(".", ",") + ")"
+      : d && d.flucht ? "Radius " + d.flucht.radius + ", " + komma(d.flucht.dauer) + " s"
+      : d && d.versteck ? komma(d.versteck.dauer) + " s, Tempo x" + String(d.versteck.tempoFaktor).replace(".", ",") : "";
     const status = [(s.extra || 0) > 0 ? "Mehrschaden +" + s.extra + " bis Raumende" : "", s.trommel ? "Lostrommel gedreht" : "", (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : "",
-                    (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
+                    (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : "", (s.versteck || 0) > 0 ? "Versteckspiel " + sek(s.versteck) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
     return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, status, werte } : null;
   }
 
