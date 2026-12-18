@@ -89,7 +89,7 @@ const Musik = (function () {
     if (typeof fenster.Audio === "undefined") return null;
     let speicher = null;
     try { speicher = fenster.localStorage; } catch (fehler) { speicher = null; }
-    const a = abspieler({ neuesAudio: (url) => { if (fenster.EINGEBETTET && !fenster.EINGEBETTET[url]) throw new Error("Musik nicht eingebettet"); /* Einzeldatei (Lernplattform): ohne Musik, still statt CSP-Fehler */ const x = new fenster.Audio(); x.preload = "none"; x.src = url; return x; }, speicher, stumm: () => !!(ton && ton.zustand && ton.zustand.stumm) });
+    const a = abspieler({ neuesAudio: (url) => { if (fenster.EINGEBETTET && !fenster.EINGEBETTET[url]) throw new Error("Musik nicht eingebettet"); /* Einzeldatei (Lernplattform): ohne Musik, still statt CSP-Fehler */ const x = new fenster.Audio(); x.preload = "none"; x.src = (fenster.EINGEBETTET && fenster.EINGEBETTET[url]) || url; return x; }, speicher, stumm: () => !!(ton && ton.zustand && ton.zustand.stumm) });
     const dok = fenster.document;
     let kasten = null, zeit = null;
     function zeige(text) {

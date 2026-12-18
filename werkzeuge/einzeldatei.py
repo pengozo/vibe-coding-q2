@@ -12,7 +12,8 @@ Was passiert:
     ausgeführt) und alle ton/*.mp3 kommen als data:-Adressen in window.EINGEBETTET (vor den Skripten);
     bilder.js und ton.js fragen dort zuerst nach. Fehlt ein Bild (eigenes grafik/ gibt es nicht),
     steht data:, im Eintrag: der Browser meldet einen Ladefehler, keine CSP-Verletzung.
-  - Musik (ton/musik/) wird nicht eingebettet, das Spiel läuft ohne.
+  - Musik (ton/musik/*.mp3) wird mit ffmpeg verkleinert (mono, 22 kHz, 24 kbit/s, Lo-Fi passt zum 8-Bit-Stil)
+    und ebenfalls eingebettet; ohne ffmpeg oder mit --ohne-musik bleibt sie draußen, das Spiel läuft dann still.
   - Selbstprüfung nach den Regeln der Plattform (src/content/simulation-rules.ts); bei Verstoß oder
     mehr als 2 MB Abbruch mit Fehlermeldung.
 Ohne Netz laufen nur lokale Teile; Speicher (localStorage) wirft in der Sandbox und wird im Spiel abgefangen.
@@ -21,8 +22,10 @@ import base64
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 WURZEL = pathlib.Path(__file__).resolve().parent.parent
 AUSGABE = WURZEL / "build" / "schulschluss.html"
@@ -75,6 +78,13 @@ def bauen():
             fehlend += 1
     for datei in sorted((WURZEL / "ton").glob("*.mp3")):  # nur oberste Ebene: ton/musik/ bleibt draußen
         eingebettet["ton/" + datei.name] = data_uri(datei, "audio/mpeg")
+    if "--ohne-musik" not in sys.argv and shutil.which("ffmpeg"):
+        with tempfile.TemporaryDirectory() as tmp:
+            for datei in sorted((WURZEL / "ton" / "musik").glob("*.mp3")):
+                klein = pathlib.Path(tmp) / datei.name
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(datei), "-ac", "1", "-ar", "22050",
+                                "-b:a", "24k", "-map_metadata", "-1", str(klein)], check=True)
+                eingebettet["ton/musik/" + datei.name] = data_uri(klein, "audio/mpeg")
 
     def skript(treffer):
         js = (WURZEL / treffer.group(1)).read_text(encoding="utf-8")

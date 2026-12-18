@@ -28,7 +28,8 @@ test("Wenn die Einzeldatei gebaut ist, dann stehen Bild- und Tonpfade nur in EIN
   assert.ok(!/src="(?:grafik|ton)\//.test(ohneTabelle));
   assert.match(html, /"grafik\/ki-platzhalter\/kacheln\/wand\.png":"data:image\/png;base64,/);
   assert.match(html, /"ton\/schlag\.mp3":"data:audio\/mpeg;base64,/);
-  assert.ok(!/"ton\/musik\/[^"]*":"data:/.test(html), "Musik wird nicht eingebettet");
+  // Musik kommt verkleinert mit hinein, wenn ffmpeg da ist (sonst bleibt sie draußen)
+  if (/"ton\/musik\//.test(html)) assert.match(html, /"ton\/musik\/schule1\.mp3":"data:audio\/mpeg;base64,/);
 });
 
 test("Wenn die Einzeldatei gebaut ist, dann stehen alle Skripte inline in der alten Reihenfolge", () => {
