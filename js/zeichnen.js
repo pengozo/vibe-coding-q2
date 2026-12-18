@@ -115,6 +115,7 @@ const Zeichnen = {
         const unterste = j === raum.hoehe - 1;
         if (zeichen === "#") this.block(ctx, i, j, "wand", unterste);
         else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
+        else if (zeichen === "q") this.gekipptesPult(ctx, i, j); // #62
         else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
         else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste);
       }
@@ -172,7 +173,7 @@ const Zeichnen = {
         ["Wurf " + zahl(w.wurfSchaden) + plus(w.zuwachs.wurfSchaden) + " · " + zahl(w.wuerfeProSek) + "/s" + plus(w.zuwachs.wuerfeProSek)],
         ["Schlag " + zahl(w.schlagSchaden) + plus(w.zuwachs.schlagSchaden) + " · " + zahl(w.schlaegeProSek) + "/s" + plus(w.zuwachs.schlaegeProSek)],
         ["Tempo " + zahl(w.tempo) + plus(w.zuwachs.tempo)],
-        ["Rolle: Abklingzeit " + zahl(w.rolleAbkling) + " s" + (w.zuwachs.rolleAbkling < 0 ? " (" + zahl(w.zuwachs.rolleAbkling) + ")" : plus(w.zuwachs.rolleAbkling))],
+        ["Rolle: Abklingzeit " + zahl(w.rolleAbkling) + " s" + (w.zuwachs.rolleAbkling < 0 ? " (" + zahl(w.zuwachs.rolleAbkling) + ")" : plus(w.zuwachs.rolleAbkling)), "Weite " + zahl(w.rolleWeite) + plus(w.zuwachs.rolleWeite) + (w.rolleSchutz > 0 ? " · danach " + zahl(w.rolleSchutz) + " s geschützt" : "")],
         ["Münzen " + w.muenzen + (w.muenzFaktor > 1 ? " (×" + zahl(w.muenzFaktor) + ")" : "")],
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
@@ -354,6 +355,20 @@ const Zeichnen = {
     ctx.moveTo(p.x, yOben + hoeheOben + 0.5);
     ctx.lineTo(p.x + this.KACHEL_B, yOben + hoeheOben + 0.5);
     ctx.stroke();
+  },
+
+  // Gekipptes Pult (#62): ein niedriger Quader (Deckung), Tischplatte steil nach vorn gekippt, ohne eigenes Bild.
+  gekipptesPult(ctx, i, j) {
+    const f = this.farben.tisch, p = this.bildschirm(i, j), h = Math.round(this.WAND_H * 0.5);
+    ctx.fillStyle = f.vorn;
+    ctx.fillRect(p.x + 2, p.y + this.KACHEL_H - h - 2, this.KACHEL_B - 4, h);
+    ctx.fillStyle = f.oben;
+    ctx.fillRect(p.x + 2, p.y + this.KACHEL_H - h - 2 - Math.round(this.KACHEL_H * 0.45), this.KACHEL_B - 4, Math.round(this.KACHEL_H * 0.45));
+    ctx.strokeStyle = f.kante;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(p.x + 2.5, p.y + this.KACHEL_H - h - 1.5 - Math.round(this.KACHEL_H * 0.45), this.KACHEL_B - 5, h + Math.round(this.KACHEL_H * 0.45) - 1);
+    ctx.fillStyle = f.kante; // drei Tischbeine ragen schräg heraus
+    for (const dx of [0.2, 0.5, 0.8]) ctx.fillRect(p.x + Math.round(this.KACHEL_B * dx), p.y + this.KACHEL_H - h - 2 - Math.round(this.KACHEL_H * 0.45) - 5, 2, 6);
   },
 
   // Rückstoß-Anzeige (#38): ein goldener Ring um die Füße der Figur, solange der Rückstoß bereit ist; in der Abklingzeit füllt sich ein grauer Bogen.
@@ -1324,6 +1339,22 @@ const Zeichnen = {
     },
     stoppuhr(r) { // runde Uhr mit Knopf, Zeigern und Rand
       r("#333845", 5, 0, 6, 2); r("#c9ced8", 7, 2, 2, 1); r("#333845", 3, 3, 10, 12); r("#f2f2f2", 4, 4, 8, 10); r("#5ac0a8", 4, 4, 8, 1); r("#14161c", 7, 5, 1, 4); r("#d9344a", 8, 8, 3, 1);
+    },
+    // Rollen-Gegenstände (#62), Code-Formen bis es Bilder gibt (items/<id>.png)
+    rempelRolle(r) { // Schulterpolster mit Wucht-Strichen
+      r("#333845", 4, 3, 9, 10); r("#c9503c", 5, 4, 7, 8); r("#e8806c", 6, 5, 3, 3); r("#f4f1e4", 0, 5, 3, 1); r("#f4f1e4", 1, 8, 3, 1); r("#f4f1e4", 0, 11, 3, 1);
+    },
+    knappeSache(r) { // Pfeil, der knapp an einem Kreis vorbeizischt, mit Blitz
+      r("#333845", 2, 2, 9, 9); r("#e8c24a", 3, 3, 7, 7); r("#333845", 5, 5, 3, 3); r("#d9344a", 6, 6, 1, 1); r("#f4f1e4", 9, 11, 6, 1); r("#f4f1e4", 12, 9, 3, 1); r("#f4f1e4", 11, 13, 4, 1);
+    },
+    gleitsocken(r) { // Socke mit Gleitstrichen
+      r("#333845", 4, 1, 6, 9); r("#8ad0f0", 5, 1, 4, 8); r("#333845", 4, 8, 11, 5); r("#f4f1e4", 5, 9, 9, 3); r("#8ad0f0", 5, 2, 4, 1); r("#8ad0f0", 5, 4, 4, 1); r("#c9ced8", 0, 10, 3, 1); r("#c9ced8", 1, 12, 3, 1);
+    },
+    pultKippen(r) { // umgefallener Tisch: Platte schräg, Beine ragen heraus
+      r("#6e4c2a", 1, 7, 14, 7); r("#c99a62", 2, 8, 12, 5); r("#8f6538", 2, 12, 12, 2); r("#4a3414", 3, 2, 1, 6); r("#4a3414", 8, 2, 1, 6); r("#4a3414", 12, 2, 1, 6);
+    },
+    flurrennen(r) { // Sportschuh mit Tempostrichen
+      r("#333845", 5, 4, 5, 7); r("#e8503c", 6, 4, 3, 6); r("#333845", 5, 9, 10, 4); r("#f4f1e4", 6, 10, 8, 2); r("#f6b73c", 0, 5, 4, 1); r("#f6b73c", 1, 8, 4, 1); r("#f6b73c", 0, 11, 4, 1);
     },
     // Bodenzonen (#61), Code-Formen bis es Bilder gibt (items/<id>.png)
     tintenfleck(r) { // blauer Klecks mit Spritzern

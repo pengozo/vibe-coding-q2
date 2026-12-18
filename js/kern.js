@@ -4,6 +4,7 @@
 const Kern = (function () {
   // Der Raum im Spiel: '#' = Wand, 'o' = Hindernis (Tisch), '.' = Boden, 'S' = Startfeld (Boden),
   // 'v' = Vokabelheft (Gegner, Boden darunter), 'k' = Kopierer, 'w' = Kolben, 'a' = Spitzer (Gegner), 'g' = Gegenstand (Boden darunter, Typ zufällig aus dem Seed),
+  // 'q' = gekipptes Pult (#62): entsteht im Spiel aus einem Tisch 'o' (Pult kippen), nie in Raumvorlagen,
   // 'T' = Tür im Rand des Raums (geschlossen, solange Gegner leben; führt in den Nachbarraum)
   // 'X' = Ausgangstür in der Wand des Ausgangsraums (zu wie 'T'; offen führt sie in den Sieg), 'B' = Endgegner (Boden darunter)
   const SPIELRAUM = [
@@ -331,6 +332,9 @@ const Kern = (function () {
     // Rückwärts-Wurf (#55): bei jedem Wurf fliegt zusätzlich ein schwacher Flieger entgegen der Wurfrichtung; parameter.anteil[k]: sein Schaden (Anteil des Wurfschadens) auf Stufe k + 1
     rueckwaertswurf: { name: "Rückwärts-Wurf", beschreibung: "zusätzlich ein schwacher Flieger nach hinten", wirkung: { rueck: 1 }, maxStufe: 2,
                        parameter: { anteil: [0.4, 0.8] }, bild: "items/rueckwaertswurf", farbe: "#6a7fd0", freischaltung: null },
+    // Knappe Sache (#62): rollt die Figur durch ein gegnerisches Geschoss, lädt der aktive Gegenstand um parameter.ladung auf (höchstens einmal je Rolle)
+    knappeSache: { name: "Knappe Sache", beschreibung: "Rolle durch ein gegnerisches Geschoss lädt den aktiven Gegenstand um 1 auf", wirkung: { knappe: 1 }, maxStufe: 1,
+                   parameter: { ladung: 1 }, bild: "items/knappeSache", farbe: "#e8c24a", freischaltung: null },
     magnet: { name: "Magnet", beschreibung: "zieht Gegenstände an", wirkung: { magnet: 1 }, maxStufe: 3,
               bild: "items/schild", farbe: "#c43b3b", freischaltung: null, schule: 1 },
     heftumschlag: { name: "Heftumschlag", beschreibung: "länger unverwundbar", wirkung: { schutzPlus: 15 }, maxStufe: 3,
@@ -383,6 +387,10 @@ const Kern = (function () {
     zirkelfalle: { name: "Zirkelfalle", beschreibung: "Kreis: Gegner darin stehen fest, mit Schaden", ladung: 3, effekt: "zone", endgegner: "nicht",
                    zone: { radius: 2, dauer: 300, abstand: 2, folgt: false, langsam: false, fest: true, schaden: 1, takt: 60, verfehlt: false, max: 1 },
                    bild: "items/zirkelfalle", farbe: "#b8bcc8", freischaltung: null },
+    // Flurrennen (#62): effekt "sprint": dauer Ticks läuft die Figur mit tempoFaktor mal Tempo in Blickrichtung (stoppt vor Wand, Tisch und geschlossener Tür) und rempelt jeden berührten
+    // Gegner einmal: schaden Schaden, dazu Rückstoß (der Endgegner nimmt nur den Schaden).
+    flurrennen: { name: "Flurrennen", beschreibung: "1 s Sprint mit dreifachem Tempo, rempelt Gegner weg", ladung: 2, effekt: "sprint", dauer: 60, tempoFaktor: 3, schaden: 2, endgegner: "wirkt",
+                  bild: "items/flurrennen", farbe: "#e8503c", freischaltung: null },
     kreidestaub: { name: "Kreidestaub", beschreibung: "Wolke um dich: Gegner langsam, Schüsse gehen daneben", ladung: 3, effekt: "zone", endgegner: "wirkt",
                    zone: { radius: 2.5, dauer: 240, abstand: 0, folgt: true, langsam: true, fest: false, schaden: 0, takt: 60, verfehlt: true, max: 1 },
                    bild: "items/kreidestaub", farbe: "#f4f1e4", freischaltung: null },
@@ -436,6 +444,17 @@ const Kern = (function () {
     schwebeFlieger: { name: "Schwebe-Flieger", beschreibung: "Flieger wartet, solange die Wurftaste gehalten wird", wirkung: { schwebe: 1 }, maxStufe: 1, flug: { max: 60 },
                       bild: "items/schwebeFlieger", farbe: "#8ad0f0", freischaltung: null },
   };
+  // Rollen-Gegenstände (#62), Teil von SCHAETZE (Schätze auf dem Podest). Neue Felder der Figur: rempel (die Rolle schadet Gegnern, einmal je Gegner und Rolle: parameter.schaden),
+  // gleit (die Rolle nutzt parameter.weite und .ticks statt ROLLE; danach noch parameter.schutz Ticks unverwundbar; die längere Abklingzeit steht in wirkung.abklingRolle),
+  // pult (Rollen gegen einen Tisch 'o' kippt ihn zum Pult 'q': Hindernis bis Raumende, es blockt Gegner und ihre Geschosse, eigene Flieger fliegen darüber).
+  Object.assign(SCHAETZE, {
+    rempelRolle: { name: "Rempel-Rolle", beschreibung: "die Rolle schadet Gegnern, durch die du rollst", wirkung: { rempel: 1 }, maxStufe: 1,
+                   parameter: { schaden: 2 }, bild: "items/rempelRolle", farbe: "#c9503c", freischaltung: null },
+    gleitsocken: { name: "Gleitsocken", beschreibung: "Rolle wird ein weiter, schneller Sprung mit längerer Unverwundbarkeit, dafür längere Abklingzeit", wirkung: { gleit: 1, abklingRolle: 48 }, maxStufe: 1,
+                   parameter: { weite: 5, ticks: 14, schutz: 30 }, bild: "items/gleitsocken", farbe: "#8ad0f0", freischaltung: null },
+    pultKippen: { name: "Pult kippen", beschreibung: "Rollen gegen einen Tisch kippt ihn um: Deckung gegen Geschosse bis Raumende", wirkung: { pult: 1 }, maxStufe: 1,
+                  bild: "items/pultKippen", farbe: "#a8703c", freischaltung: null },
+  });
   const KREISEL_DREH = { c: 0.9689124217106447, s: 0.24740395925452294 }; // Kosinus und Sinus von 0,25 (Bogenmaß): so weit dreht sich ein kreisender Flieger pro Tick
   const LENK_DREH = { c: 0.9975510002532796, s: 0.06994284733753277 }; // Kosinus und Sinus von 0,07: so weit dreht die Fernlenkung pro Tick
   const LENK_TOTZONE = 0.035; // unterhalb dieses Sinus zum Wunschwinkel dreht die Fernlenkung nicht (sonst zittert der Flieger)
@@ -685,18 +704,20 @@ const Kern = (function () {
   const kosinus = (x) => sinus(x + Math.PI / 2);
 
   // Ist die Kachel (i, j) fest? Außerhalb des Raums zählt wie Wand.
-  function istFest(raum, i, j) {
+  // ueber (#62): eigene Flieger fliegen über ein gekipptes Pult 'q' hinweg; für alle anderen ist es fest wie ein Tisch.
+  function istFest(raum, i, j, ueber) {
     const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
+    if (zeichen === "q") return !ueber;
     if (zeichen === "T" || zeichen === "X") return !!raum.tuerenZu; // Tür: zu wie eine Wand, offen wie Boden
     return zeichen === undefined || zeichen === "#" || zeichen === "o"; // 'v' und 'g' sind Boden
   }
 
   // Für Wände ist die Figur ein Quadrat: von x - r bis x + r und von y - r bis y + r.
   // Überlappt dieses Quadrat eine feste Kachel?
-  function stoesstAn(raum, x, y, r) {
+  function stoesstAn(raum, x, y, r, ueber) {
     for (let j = Math.floor(y - r + WINZIG); j <= Math.floor(y + r - WINZIG); j++) {
       for (let i = Math.floor(x - r + WINZIG); i <= Math.floor(x + r - WINZIG); i++) {
-        if (istFest(raum, i, j)) return true;
+        if (istFest(raum, i, j, ueber)) return true;
       }
     }
     return false;
@@ -745,7 +766,8 @@ const Kern = (function () {
   // rolleWarten: Abklingzeit, die noch läuft. Eine Rolle endet nach ROLLE.ticks Ticks oder, wenn etwas im Weg ist (sie kommt nur halb so weit wie gewollt).
   function rolleSchritt(raum, s, e) {
     e = e || {};
-    if (s.rolle >= ROLLE.ticks) return { ...s, rolle: 0, rolleWarten: s.abklingRolle }; // Ende: die Abklingzeit beginnt
+    const R = s.gleit > 0 ? SCHAETZE.gleitsocken.parameter : ROLLE; // Gleitsocken (#62): weiter und schneller
+    if (s.rolle >= R.ticks) return { ...s, rolle: 0, rolleWarten: s.abklingRolle, ...(s.gleit > 0 ? { unverwundbar: Math.max(s.unverwundbar || 0, R.schutz) } : {}) }; // Ende: die Abklingzeit beginnt
     let rx = s.rollRx || 0, ry = s.rollRy || 0;
     let rolle = s.rolle || 0;
     const warten = rolle > 0 ? s.rolleWarten || 0 : Math.max(0, (s.rolleWarten || 0) - 1);
@@ -759,15 +781,73 @@ const Kern = (function () {
       rx /= l;
       ry /= l;
     }
-    const weg = ROLLE.weite / ROLLE.ticks;
+    const weg = R.weite / R.ticks;
     let p = schiebe(raum, s.x, s.y, s.radius, rx * weg, 0);
     p = schiebe(raum, p.x, p.y, s.radius, 0, ry * weg);
     const blockiert = laengeXY(p.x - s.x, p.y - s.y) < weg * 0.5;
-    return { ...s, x: p.x, y: p.y, rolle: blockiert ? ROLLE.ticks : rolle + 1, rollRx: rx, rollRy: ry, rolleWarten: warten };
+    return { ...s, x: p.x, y: p.y, rolle: blockiert ? R.ticks : rolle + 1, rollRx: rx, rollRy: ry, rolleWarten: warten, ...(rolle === 0 ? { rempelt: [], knappt: false } : {}) }; // neue Rolle: Liste der Gerempelten (#62) leer
+  }
+
+  // Flurrennen (#62): die Figur läuft in der Blickrichtung vom Start (sprintRx, sprintRy) mit tempoFaktor mal Tempo; stößt sie an, endet der Sprint.
+  function sprintSchritt(raum, s) {
+    const T = AKTIVE.flurrennen;
+    const weg = s.tempo * T.tempoFaktor;
+    let p = schiebe(raum, s.x, s.y, s.radius, (s.sprintRx || 0) * weg, 0);
+    p = schiebe(raum, p.x, p.y, s.radius, 0, (s.sprintRy || 0) * weg);
+    const blockiert = laengeXY(p.x - s.x, p.y - s.y) < weg * 0.5;
+    return { ...s, x: p.x, y: p.y, sprint: blockiert ? 0 : s.sprint - 1 };
+  }
+
+  // Rollen-Gegenstände (#62), nach dem Fliegen der Geschosse: Wer rollt (Rempel-Rolle) oder sprintet (Flurrennen), schadet jedem berührten Gegner einmal je Rolle bzw. Sprint
+  // (Liste "rempelt" der Figur); der Sprint stößt auch zurück, außer den Endgegner. Knappe Sache: ein gegnerisches Geschoss in der Rolle lädt den aktiven Gegenstand um 1 (einmal je Rolle).
+  // flug = { geschosse, gegner, spieler }; liefert dasselbe.
+  function rollenTreffer(flug) {
+    let gegner = flug.gegner;
+    const spieler = flug.spieler.map((s, nr) => {
+      const rollt = (s.rolle || 0) > 0, sprintet = (s.sprint || 0) > 0;
+      if (!lebt(s) || (!rollt && !sprintet)) return s;
+      let rempelt = s.rempelt || [], ladung = s.ladung || 0, knappt = !!s.knappt;
+      const schaden = sprintet ? AKTIVE.flurrennen.schaden : s.rempel > 0 ? SCHAETZE.rempelRolle.parameter.schaden : 0;
+      if (schaden > 0) {
+        const quelle = { x: s.x, y: s.y, schlag: { rx: s.sprintRx || 1, ry: s.sprintRy || 0 } };
+        gegner = gegner.map((g) => {
+          const typ = GEGNERTYPEN[g.typ];
+          if (g.leben <= 0 || rempelt.includes(g.id) || !beruehrt({ x: g.x, y: g.y, radius: typ.radius }, s)) return g;
+          rempelt = rempelt.concat([g.id]);
+          const n = treffe(g, schaden, nr);
+          return sprintet && !typ.endgegner ? stosse(n, quelle) : n;
+        });
+      }
+      const eigen = AKTIVE[s.aktiv];
+      if (rollt && s.knappe > 0 && !knappt && eigen && flug.geschosse.some((q) => q.von === "gegner" && beruehrt({ x: q.x, y: q.y, radius: q.radius }, s))) {
+        knappt = true;
+        ladung = Math.min(eigen.ladung, ladung + FAEHIGKEITEN.knappeSache.parameter.ladung);
+      }
+      return { ...s, rempelt, knappt, ladung };
+    });
+    return { ...flug, spieler, gegner };
+  }
+
+  // Pult kippen (#62): Rollt eine Figur mit pult gegen einen Tisch 'o' (die Kachel vor ihr in Rollrichtung), wird daraus ein gekipptes Pult 'q'. Liefert den (ggf. neuen) Raum.
+  function pultKippen(raum, spieler) {
+    let kacheln = raum.kacheln;
+    for (const s of spieler) {
+      if (!lebt(s) || !(s.pult > 0) || !((s.rolle || 0) > 0)) continue;
+      const r = s.radius + 0.1;
+      const proben = [];
+      if (Math.abs(s.rollRx) > 0.3) proben.push([s.x + Math.sign(s.rollRx) * r, s.y]);
+      if (Math.abs(s.rollRy) > 0.3) proben.push([s.x, s.y + Math.sign(s.rollRy) * r]);
+      for (const [px, py] of proben) {
+        const i = Math.floor(px), j = Math.floor(py);
+        if (kacheln[j] && kacheln[j][i] === "o") kacheln = kacheln.map((zeile, jj) => (jj === j ? zeile.slice(0, i) + "q" + zeile.slice(i + 1) : zeile));
+      }
+    }
+    return kacheln === raum.kacheln ? raum : { ...raum, kacheln };
   }
 
   // Eine Figur, die rollt oder eben rollen will, rollt (und läuft nicht); sonst läuft sie wie immer.
   function bewegeOderRolle(raum, s, e) {
+    if ((s.sprint || 0) > 0) return sprintSchritt(raum, s); // Flurrennen (#62) überschreibt die Bewegung
     const r = rolleSchritt(raum, s, e);
     return (r.rolle || 0) > 0 || (s.rolle || 0) > 0 ? r : bewege(raum, r, e);
   }
@@ -1081,6 +1161,9 @@ const Kern = (function () {
       } else if (d.effekt === "energie") { // Energydrink (#59): Dauer läuft, danach der Crash (siehe oben und werfe)
         if ((s.energie || 0) > 0 || (s.crash || 0) > 0) return nein;
         mehr = { energie: d.dauer };
+      } else if (d.effekt === "sprint") { // Flurrennen (#62): nicht mitten in einer Rolle
+        if ((s.rolle || 0) > 0 || (s.sprint || 0) > 0) return nein;
+        mehr = { sprint: d.dauer, sprintRx: rx, sprintRy: ry, rempelt: [] };
       } else if (d.effekt === "zone") { // #61: Zone legen (vor der Figur, sonst auf ihr); über dem Höchstwert der Art verschwindet die älteste
         const z = d.zone, vor = z.abstand > 0 && !stoesstAn(raum, s.x + rx * z.abstand, s.y + ry * z.abstand, 0.3);
         const neu = { typ: dTyp, x: vor ? s.x + rx * z.abstand : s.x, y: vor ? s.y + ry * z.abstand : s.y, rest: z.dauer, figur: nr };
@@ -1439,7 +1522,7 @@ const Kern = (function () {
         const xAlt = x, yAlt = y; // die Stelle vor diesem Schritt
         x += vx / schritte;
         y += vy / schritte;
-        weg = stoesstAn(raum, x, y, g.radius);
+        weg = stoesstAn(raum, x, y, g.radius, g.von !== "gegner"); // #62: eigene Flieger fliegen über ein gekipptes Pult
         if (weg && prall > 0) { // Abprall: zurück auf die Stelle davor; die Richtung dreht sich in der Achse, in der er anstößt (in der Ecke in beiden)
           const inX = stoesstAn(raum, x, yAlt, g.radius), inY = stoesstAn(raum, xAlt, y, g.radius);
           if (inX || !inY) vx = -vx;
@@ -3160,7 +3243,7 @@ const Kern = (function () {
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
-                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0,
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
@@ -3296,6 +3379,8 @@ const Kern = (function () {
       // 2. Spieler bewegen
       // (Wer 0 Herzen hat, ist ausgeschieden: keine Bewegung, kein Wurf, kein Schlag.)
       let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]) : s));
+      const gekippt = pultKippen(zustand.raum, spieler); // #62
+      if (gekippt !== zustand.raum) zustand = { ...zustand, raum: gekippt };
       // 3. Abklingzeiten, Wurf und Schlag
       let geschosse = zustand.geschosse.slice();
       spieler = spieler.map((s, nr) => {
@@ -3321,7 +3406,7 @@ const Kern = (function () {
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
       const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
-      const flug = lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0;
+      const flug = rollenTreffer(lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0); // #62: Rempel-Rolle, Flurrennen, Knappe Sache
       // 6. Schlag trifft
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, flug.gegner);
       // 7. Besiegte verschwinden

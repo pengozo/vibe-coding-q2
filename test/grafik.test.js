@@ -76,7 +76,8 @@ test("Wenn ein Ding ein eigenes Bild hat, dann gibt es das Ding im Kern und die 
   }
   // neuere Items haben ihr Bild noch nicht: sie stehen in der Liste fehlender Assets (#54) und werden mit Code-Form gezeichnet
   const nochOhneBild = ["schleichweg", "extraaufgabe", "lostrommel", "wundertuete", "gong", "pausenbrotTeilen", "energydrink", // #59
-                        "tintenfleck", "bunsenbrenner", "zirkelfalle", "kreidestaub"]; // #61
+                        "tintenfleck", "bunsenbrenner", "zirkelfalle", "kreidestaub", // #61
+                        "flurrennen"]; // #62
   for (const ding of [...Object.keys(Kern.AKTIVE).filter((t) => !nochOhneBild.includes(t)), "feueralarm", "navi", "kreide", "magnet", "heftumschlag"]) assert.ok(Bilder.DING_BILDER[ding], ding + " hat ein eigenes Bild");
   for (const datei of ["items/muenze-0.png", "items/muenze-3.png", "raum/podest.png"]) assert.ok(fs.existsSync(path.join(__dirname, "..", "grafik", "ki-platzhalter", datei)), datei);
 });

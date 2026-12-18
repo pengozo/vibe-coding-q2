@@ -83,6 +83,10 @@ var Gleichlauf = (function () {
     { name: "Aktiv I, Gong und Pausenbrot", seed: 53, ticks: 3000, spieler: 2, herzen: 6, aktiv: ["gong", "pausenbrotTeilen"], felder: { herzen: 3 } }, // #59: unverwundbar mit Doppelwurf, Heilung für beide
     { name: "Aktiv I, Energydrink und Wundertüte", seed: 54, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["energydrink", "wundertuete"] }, // #59: Tempo, halbe Abklingzeit, Crash
     { name: "Aktiv I, Bossraum", seed: 55, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["lostrommel", "wundertuete"] }, // #59: Lostrommel gesperrt, Wundertüte nach der Regel des gezogenen Effekts
+    { name: "Rollen-Items, Rempeln und Gleiten", seed: 71, ticks: 3000, spieler: 2, schule: 1, herzen: 99, rolle: true, aktiv: ["trillerpfeife", "stoppuhr"], felder: { rempel: 1, gleit: 1, abklingRolle: 120, knappe: 1 } }, // #62: Rempel-Rolle, Gleitsocken (weit, schnell, danach geschützt), Knappe Sache
+    { name: "Rollen-Items, Pult und Flurrennen", seed: 72, ticks: 3000, spieler: 2, herzen: 99, rolle: true, aktiv: ["flurrennen"], nachladen: 100, felder: { pult: 1 } }, // #62: Rollen gegen Tische kippt sie, Sprint rempelt Gegner weg
+    { name: "Flurrennen im Bossraum", seed: 73, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, rolle: true, aktiv: ["flurrennen"], nachladen: 100, felder: { rempel: 1, pult: 1 } }, // #62: der Endgegner nimmt Schaden, aber keinen Rückstoß
+    { name: "Knappe Sache im Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.35, herzen: 99, rolle: true, aktiv: ["klassenfoto"], felder: { knappe: 1 } }, // #62: Rolle durch Geschosse des Endgegners lädt den aktiven Gegenstand
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -102,7 +106,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0, sprint: 0, rempelt: 0, gekippt: 0, knappt: 0, gleiten: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
@@ -184,6 +188,11 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (s) { return (s.crash || 0) > 0; })) kenn.crash++; // Ticks im Crash (kein Wurf, #59)
       if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.herzen === v.herzen + 1 && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.teilen++; // Pausenbrot geteilt (#59)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)
+      if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.sprint > 0 && !(v.sprint > 0); })) kenn.sprint++; // Flurrennen gestartet (#62)
+      if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && (s.rempelt || []).length > (v.rempelt || []).length && (s.rempelt || []).length > 0; })) kenn.rempelt++; // ein Gegner gerempelt (Rolle oder Sprint, #62)
+      if (zustand.raum.kacheln.join("").split("q").length > vorher.raum.kacheln.join("").split("q").length) kenn.gekippt++; // ein Pult gekippt (#62)
+      if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.knappt && !v.knappt && s.rolle > 0 && s.ladung > v.ladung; })) kenn.knappt++; // Knappe Sache hat geladen (#62)
+      if (zustand.spieler.some(function (s) { return s.gleit > 0 && s.rolle > 0; })) kenn.gleiten++; // Ticks in einer Gleitsocken-Rolle (#62)
       if (zustand.zonen && zustand.zonen.length > 0) kenn.zonen++; // Ticks mit einer Bodenzone (#61)
       if (zustand.gegner.some(function (g) { return g.brennt > 0; })) kenn.brennt++; // Ticks mit brennendem Gegner (Bunsenbrenner, #61)
       if (zustand.gegner.some(function (g) { return g.fest > 0; })) kenn.fest++; // Ticks mit festgehaltenem Gegner (Zirkelfalle, #61)
