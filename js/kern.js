@@ -335,6 +335,24 @@ const Kern = (function () {
                    bild: "items/klassenfoto", farbe: "#8fb5d9", freischaltung: null },
     stoppuhr: { name: "Stoppuhr", beschreibung: "Gegner und ihre Geschosse 3 s halb so schnell", ladung: 4, effekt: "zeitlupe", dauer: 180, endgegner: "gesperrt",
                 bild: "items/stoppuhr", farbe: "#5ac0a8", freischaltung: null },
+    // #59: Aktive Gegenstände I. sprung: springt auf eine zufällige freie Kachel; extraaufgabe: kostet 1 Herz (nie das letzte), bis Raumende schadenPlus mehr Wurf- und
+    // Schlagschaden; trommel: beim nächsten Level-up eine neu gezogene Kartenauswahl (nur die Figur, die die Trommel gedreht hat); wunder: löst einen zufälligen anderen aktiven
+    // Effekt aus (mit dessen Endgegner-Regel); gong: dauer Ticks unverwundbar und doppelter Wurfschaden (zwei Flieger wie beim Klassenfoto); teilen: jede lebende Figur heilt herzen; energie: dauer Ticks
+    // abklingFaktor mal Wurf-Abklingzeit und tempoFaktor mal Tempo, danach sperre Ticks kein Wurf (Crash).
+    schleichweg: { name: "Schleichweg", beschreibung: "springt auf einen zufälligen freien Platz im Raum", ladung: 3, effekt: "sprung", endgegner: "wirkt",
+                   bild: "items/schleichweg", farbe: "#7a8fd9", freischaltung: null },
+    extraaufgabe: { name: "Extraaufgabe", beschreibung: "ein Herz abgeben (nie das letzte), bis Raumende mehr Wurf- und Schlagschaden", ladung: 3, effekt: "extraaufgabe", schadenPlus: 1, herzKosten: 1, endgegner: "wirkt",
+                    bild: "items/extraaufgabe", farbe: "#c9503c", freischaltung: null },
+    lostrommel: { name: "Lostrommel", beschreibung: "beim nächsten Level-up eine neu gezogene Kartenauswahl", ladung: 5, effekt: "trommel", endgegner: "gesperrt",
+                  bild: "items/lostrommel", farbe: "#d9a0e8", freischaltung: null },
+    wundertuete: { name: "Wundertüte", beschreibung: "löst einen zufälligen anderen aktiven Effekt aus", ladung: 4, effekt: "wunder", endgegner: "wirkt",
+                   bild: "items/wundertuete", farbe: "#f08a4b", freischaltung: null },
+    gong: { name: "Gong", beschreibung: "4 s unverwundbar und doppelter Wurfschaden", ladung: 6, effekt: "gong", dauer: 240, endgegner: "wirkt",
+            bild: "items/gong", farbe: "#e0b84a", freischaltung: null },
+    pausenbrotTeilen: { name: "Pausenbrot teilen", beschreibung: "heilt ein Herz, im Koop jede lebende Figur", ladung: 5, effekt: "teilen", herzen: 1, endgegner: "wirkt",
+                        bild: "items/pausenbrotTeilen", farbe: "#8fcf6b", freischaltung: null },
+    energydrink: { name: "Energydrink", beschreibung: "6 s schneller und halbe Wurf-Abklingzeit, danach 3 s kein Wurf", ladung: 3, effekt: "energie", dauer: 360, abklingFaktor: 0.5, tempoFaktor: 1.3, sperre: 180, endgegner: "wirkt",
+                  bild: "items/energydrink", farbe: "#4fd9d0", freischaltung: null },
   };
   // Schätze (#43): Der Schatzraum (je Stockwerk genau einer, Kachel 'P' = Podest) hält einen starken Gegenstand, der ändert, wie man spielt. Format wie GEGENSTAENDE
   // (Funktion `wende`), jeder höchstens einmal pro Run (maxStufe 1, wer ihn schon hat, bekommt ihn nicht noch einmal angeboten). schule: ab welcher Schule (ohne Angabe überall).
@@ -430,6 +448,7 @@ const Kern = (function () {
 
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
+  const SPRUNG_SALZ = 0x3a7c15e1, WUNDER_SALZ = 0x6c1d2f93; // #59: eigene Abwandlungen des Zufallsstands für Schleichweg und Wundertüte (der Stand selbst dreht sich nicht weiter)
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
   const ZEIGEN_DAUER = 24; // Ticks, die die Anzeige der Wirkung (Welle, Kegel) sichtbar bleibt (nur Darstellung)
   const DOPPELWURF_ABSTAND = 0.25; // Klassenfoto: die beiden Würfe fliegen so weit links und rechts der Wurflinie
@@ -652,8 +671,9 @@ const Kern = (function () {
     rx /= laenge;
     ry /= laenge;
     // Erst x, dann y – so gleitet die Figur an Wänden entlang
-    let p = schiebe(raum, s.x, s.y, s.radius, rx * s.tempo, 0);
-    p = schiebe(raum, p.x, p.y, s.radius, 0, ry * s.tempo);
+    const tempo = s.tempo * ((s.energie || 0) > 0 ? AKTIVE.energydrink.tempoFaktor : 1); // Energydrink (#59)
+    let p = schiebe(raum, s.x, s.y, s.radius, rx * tempo, 0);
+    p = schiebe(raum, p.x, p.y, s.radius, 0, ry * tempo);
     return { ...s, x: p.x, y: p.y };
   }
 
@@ -926,15 +946,23 @@ const Kern = (function () {
     let gegner = zustand.gegner;
     let zeitlupe = zustand.zeitlupe || 0;
     const bossDa = gegner.some((g) => g.leben > 0 && GEGNERTYPEN[g.typ].endgegner);
-    const spieler = zustand.spieler.map((alt, nr) => {
+    let teilen = 0; // Herzen, die jede lebende Figur durch das Pausenbrot bekommt (#59)
+    let spieler = zustand.spieler.map((alt, nr) => {
       const s = { ...alt, signal: Math.max(0, (alt.signal || 0) - 1), doppelwurf: Math.max(0, (alt.doppelwurf || 0) - 1),
+                  energie: Math.max(0, (alt.energie || 0) - 1), crash: (alt.energie || 0) === 1 ? AKTIVE.energydrink.sperre : Math.max(0, (alt.crash || 0) - 1), // #59: nach dem Energydrink beginnt der Crash
                   zeigen: alt.zeigen && alt.zeigen.rest > 1 ? { ...alt.zeigen, rest: alt.zeigen.rest - 1 } : null };
       const e = eingaben && eingaben[nr];
       if (!e || !e.aktiv || !lebt(s)) return s;
-      const d = AKTIVE[s.aktiv];
+      const eigen = AKTIVE[s.aktiv];
       const nein = { ...s, signal: SIGNAL_DAUER };
-      if (!d || (s.ladung || 0) < d.ladung) return nein;
-      if (d.endgegner === "gesperrt" && bossDa) return nein;
+      if (!eigen || (s.ladung || 0) < eigen.ladung) return nein;
+      if (eigen.endgegner === "gesperrt" && bossDa) return nein;
+      let d = eigen;
+      if (eigen.effekt === "wunder") { // Wundertüte (#59): der Kern-Zufall zieht einen anderen aktiven Effekt, der mit seiner eigenen Endgegner-Regel läuft
+        const andere = Object.keys(AKTIVE).filter((k) => k !== s.aktiv);
+        d = AKTIVE[andere[Math.floor(zufallszahl((zustand.zufall ^ WUNDER_SALZ ^ Math.imul(zustand.tick + 1, 40503) ^ nr) | 0).wert * andere.length)]];
+        if (d.endgegner === "gesperrt" && bossDa) return nein;
+      }
       let rx = 1, ry = 0; // Blickrichtung (Richtung zum Ziel), für den Kegel und die Anzeige
       if (e.ziel && laengeXY(e.ziel.x - s.x, e.ziel.y - s.y) > 0) {
         const l = laengeXY(e.ziel.x - s.x, e.ziel.y - s.y);
@@ -943,6 +971,7 @@ const Kern = (function () {
       }
       const trifft = (g) => g.leben > 0 && !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
       let doppelwurf = s.doppelwurf;
+      let mehr = {}; // weitere Felder der Figur (#59)
       if (d.effekt === "schockwelle") { // wie der Rückstoß (stosse/schiebeStoss), im Umkreis um die Figur
         const quelle = { x: s.x, y: s.y, schlag: { rx: 1, ry: 0 } };
         gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= d.weite ? stosse(g, quelle) : g));
@@ -957,15 +986,53 @@ const Kern = (function () {
         raum = { ...raum, tuerenZu: false, schluessel: true };
       } else if (d.effekt === "doppelwurf") doppelwurf = d.dauer;
       else if (d.effekt === "zeitlupe") zeitlupe = d.dauer;
-      return { ...s, ladung: 0, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
+      else if (d.effekt === "sprung") { // Schleichweg (#59)
+        const ort = freierPlatz(raum, s, nr, gegner, zustand.spieler, (zustand.zufall ^ SPRUNG_SALZ ^ Math.imul(zustand.tick + 1, 40503) ^ nr) | 0);
+        if (!ort) return nein;
+        mehr = { x: ort.x, y: ort.y };
+      } else if (d.effekt === "extraaufgabe") { // Extraaufgabe (#59): ein Herz weg (nie das letzte), dafür Mehrschaden bis Raumende
+        if (s.herzen < 1 + d.herzKosten || (s.extra || 0) >= d.schadenPlus) return nein;
+        mehr = { herzen: s.herzen - d.herzKosten, extra: d.schadenPlus };
+      } else if (d.effekt === "trommel") { // Lostrommel (#59): einmal je Aufladung, wirkt beim nächsten Level-up dieser Figur
+        if (s.trommel) return nein;
+        mehr = { trommel: true };
+      } else if (d.effekt === "gong") { // Gong (#59): unverwundbar und doppelter Wurf (zwei Flieger nebeneinander)
+        doppelwurf = Math.max(doppelwurf, d.dauer);
+        mehr = { unverwundbar: Math.max(s.unverwundbar || 0, d.dauer) };
+      } else if (d.effekt === "teilen") { // Pausenbrot teilen (#59): die Heilung kommt nach der Schleife (jede lebende Figur)
+        if (!zustand.spieler.some((f) => lebt(f) && f.herzen < f.herzenMax)) return nein;
+        teilen = d.herzen;
+      } else if (d.effekt === "energie") { // Energydrink (#59): Dauer läuft, danach der Crash (siehe oben und werfe)
+        if ((s.energie || 0) > 0 || (s.crash || 0) > 0) return nein;
+        mehr = { energie: d.dauer };
+      }
+      return { ...s, ...mehr, ladung: 0, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
     });
+    if (teilen > 0) spieler = spieler.map((f) => (lebt(f) ? { ...f, herzen: Math.min(f.herzenMax, f.herzen + teilen) } : f));
     return { ...zustand, spieler, gegner, raum, zeitlupe };
+  }
+
+  // Schleichweg (#59): eine zufällige freie Kachelmitte im Raum (nicht fest, keine Tür, kein Gegner und keine andere Figur nah), gewählt mit dem Zufallsstand `stand`;
+  // null, wenn keine frei ist.
+  function freierPlatz(raum, s, nr, gegner, spieler, stand) {
+    const orte = [];
+    for (let j = 0; j < raum.kacheln.length; j++) {
+      for (let i = 0; i < raum.kacheln[j].length; i++) {
+        const c = raum.kacheln[j][i], x = i + 0.5, y = j + 0.5;
+        if (c === "T" || c === "X" || c === "t" || c === "W" || c === "P" || stoesstAn(raum, x, y, s.radius)) continue;
+        if (gegner.some((g) => g.leben > 0 && laengeXY(g.x - x, g.y - y) < GEGNERTYPEN[g.typ].radius + s.radius + 0.5)) continue;
+        if (spieler.some((f, k) => k !== nr && lebt(f) && laengeXY(f.x - x, f.y - y) < f.radius + s.radius + 0.3)) continue;
+        orte.push({ x, y });
+      }
+    }
+    return orte.length === 0 ? null : orte[Math.floor(zufallszahl(stand).wert * orte.length)];
   }
 
   // Raum geschafft: Jede lebende Figur mit aktivem Gegenstand lädt +1 (höchstens bis zur Ladung des Gegenstands).
   function laden(s) {
     const d = AKTIVE[s.aktiv];
-    return d && lebt(s) ? { ...s, ladung: Math.min(d.ladung, (s.ladung || 0) + 1) } : s;
+    const raumEnde = (s.extra || 0) > 0 ? { ...s, extra: 0 } : s; // #59: die Extraaufgabe gilt bis Raumende
+    return d && lebt(s) ? { ...raumEnde, ladung: Math.min(d.ladung, (s.ladung || 0) + 1) } : raumEnde;
   }
 
   // Schritt 1 im Tick: Pause. Esc (pause: true von irgendeinem Spieler) schaltet zwischen
@@ -1006,7 +1073,7 @@ const Kern = (function () {
 
   // Schadensbonus der Figur: im Rausch schadenPlus, sonst 0.
   function rauschPlus(s) {
-    return s.rausch > 0 ? RAUSCH.schadenPlus : 0;
+    return (s.rausch > 0 ? RAUSCH.schadenPlus : 0) + (s.extra || 0); // #59: dazu der Mehrschaden der Extraaufgabe (bis Raumende)
   }
 
   // Schritt 8b im Tick (#36): Serie und Rausch der Figuren fortschreiben. `alt` sind die Figuren vor dem Tick, `neu` danach (mit Treffern),
@@ -1039,7 +1106,7 @@ const Kern = (function () {
   function werfe(s, e) {
     e = e || {};
     const abkling = Math.max(0, (s.abklingzeitWurf || 0) - 1);
-    if (!e.werfen || abkling > 0 || !e.ziel) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] };
+    if (!e.werfen || abkling > 0 || !e.ziel || (s.crash || 0) > 0) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] }; // Crash nach dem Energydrink (#59): kein Wurf
     const dx = e.ziel.x - s.x;
     const dy = e.ziel.y - s.y;
     const laenge = laengeXY(dx, dy);
@@ -1066,7 +1133,8 @@ const Kern = (function () {
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     const fertig = s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }));
-    return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu: fertig };
+    const basis = s.abklingWurf ?? ABKLINGZEIT_WURF;
+    return { spieler: { ...s, abklingzeitWurf: (s.energie || 0) > 0 ? Math.max(1, Math.floor(basis * AKTIVE.energydrink.abklingFaktor)) : basis }, neu: fertig }; // Energydrink (#59): halbe Abklingzeit
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
@@ -1395,6 +1463,27 @@ const Kern = (function () {
   // Karten, die diese Figur beim Aufstieg bekommen kann (#39): freigeschaltet, in dieser Schule schon im Angebot (Feld "schule") und noch nicht ausgereizt.
   const kartenFuer = (s, frei, schule) => Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && (FAEHIGKEITEN[t].schule || 0) <= schule && wirktBei(t, s, FAEHIGKEITEN));
 
+  // Drei Karten aus `typen` ziehen (aus dem Zufallsstand). Mit der Lostrommel (#59, `neu`) wird erst eine Auswahl gezogen und verworfen, dann kommt die neue
+  // (die Karten der ersten sind dann nicht mehr im Topf, wenn genug andere da sind). Liefert { auswahl, stand }.
+  function ziehKarten(typen, stand, neu) {
+    typen = typen.slice();
+    const ziehe = (liste) => {
+      const a = [];
+      while (a.length < AUSWAHL_ANZAHL && liste.length > 0) {
+        const z = zufallszahl(stand);
+        stand = z.stand;
+        a.push(liste.splice(Math.floor(z.wert * liste.length), 1)[0]);
+      }
+      return a;
+    };
+    if (neu) { // Lostrommel: die erste Ziehung fällt weg; die neue kommt aus den übrigen Karten (reichen sie nicht, aus allen)
+      const alt = ziehe(typen.slice());
+      const rest = typen.filter((k) => !alt.includes(k));
+      if (rest.length >= AUSWAHL_ANZAHL) typen = rest;
+    }
+    return { auswahl: ziehe(typen), stand };
+  }
+
   // Stufenaufstieg: Erreicht die erste lebende Figur (im Koop jede Figur, auch ein Geist) mit genug Erfahrung die Schwelle, steigt ihre Stufe
   // (der Überschuss bleibt) und es gibt drei verschiedene Fähigkeiten zur Wahl – nur solche, die noch wirken können.
   // Gibt es keine, steigt sie trotzdem, ohne Wahl. Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl, wahlSpieler, zufall }.
@@ -1406,13 +1495,8 @@ const Kern = (function () {
     const neu = spieler.map((x, k) => (k === nr ? s : x));
     const typen = kartenFuer(s, frei, schule);
     if (typen.length === 0) return aufstieg(neu, stand, frei, schule) || { spieler: neu, auswahl: null, wahlSpieler: null, zufall: stand };
-    const auswahl = [];
-    while (auswahl.length < AUSWAHL_ANZAHL && typen.length > 0) {
-      const z = zufallszahl(stand);
-      stand = z.stand;
-      auswahl.push(typen.splice(Math.floor(z.wert * typen.length), 1)[0]);
-    }
-    return { spieler: neu, auswahl, wahlSpieler: nr, zufall: stand };
+    const karten = ziehKarten(typen, stand, s.trommel);
+    return { spieler: s.trommel ? neu.map((x, k) => (k === nr ? { ...x, trommel: false } : x)) : neu, auswahl: karten.auswahl, wahlSpieler: nr, zufall: karten.stand };
   }
 
   // Koop: Jede Figur (auch ein Geist) steigt für sich auf und bekommt eigene drei Karten, nacheinander aus dem Zufall (erst Figur 0).
@@ -1443,13 +1527,9 @@ const Kern = (function () {
       stufeNeu = true;
       const typen = kartenFuer(s, frei, schule);
       if (typen.length === 0) continue;
-      const auswahl = [];
-      while (auswahl.length < AUSWAHL_ANZAHL && typen.length > 0) {
-        const z = zufallszahl(stand);
-        stand = z.stand;
-        auswahl.push(typen.splice(Math.floor(z.wert * typen.length), 1)[0]);
-      }
-      return { spieler: spieler.map((x, k) => (k === nr ? s : x)), auswahl, zufall: stand, stufeNeu };
+      const karten = ziehKarten(typen, stand, s.trommel);
+      if (s.trommel) s = { ...s, trommel: false }; // Lostrommel (#59): einmal je Aufladung
+      return { spieler: spieler.map((x, k) => (k === nr ? s : x)), auswahl: karten.auswahl, zufall: karten.stand, stufeNeu };
     }
     return { spieler: spieler.map((x, k) => (k === nr ? s : x)), auswahl: null, zufall: stand, stufeNeu };
   }

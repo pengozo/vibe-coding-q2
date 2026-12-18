@@ -66,6 +66,11 @@ var Gleichlauf = (function () {
     { name: "Münzen", seed: 27, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { magnet: 2 } }, // #45: Münzen aus besiegten Gegnern, vom Magneten gezogen
     { name: "Rolle, Etage", seed: 41, ticks: 3000, spieler: 2, herzen: 99, rolle: true }, // #53: Ausweichrolle (Bit 9): Wände, Tische, Gegner
     { name: "Rolle, Netz", seed: 42, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, rolle: true }, // #53: Rolle durch Geschosse und Netz
+    { name: "Aktiv I, Schleichweg und Extraaufgabe", seed: 51, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["schleichweg", "extraaufgabe"] }, // #59: Sprung auf freie Kachel, Mehrschaden bis Raumende
+    { name: "Aktiv I, Trommel und Wundertüte", seed: 52, ticks: 4000, spieler: 2, herzen: 99, aktiv: ["lostrommel", "wundertuete"], felder: { erfahrung: 40 } }, // #59: neue Kartenauswahl beim Level-up, zufälliger Effekt
+    { name: "Aktiv I, Gong und Pausenbrot", seed: 53, ticks: 3000, spieler: 2, herzen: 6, aktiv: ["gong", "pausenbrotTeilen"], felder: { herzen: 3 } }, // #59: unverwundbar mit Doppelwurf, Heilung für beide
+    { name: "Aktiv I, Energydrink und Wundertüte", seed: 54, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["energydrink", "wundertuete"] }, // #59: Tempo, halbe Abklingzeit, Crash
+    { name: "Aktiv I, Bossraum", seed: 55, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["lostrommel", "wundertuete"] }, // #59: Lostrommel gesperrt, Wundertüte nach der Regel des gezogenen Effekts
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -85,7 +90,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -147,6 +152,13 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) < (vorher.spieler[k].muenzen || 0); })) kenn.kauf++; // eine Ware gekauft (#45)
       if (zustand.spieler.some(function (s, k) { return s.rolle === 1 && !(vorher.spieler[k] && vorher.spieler[k].rolle > 0); })) kenn.rolle++; // eine Ausweichrolle beginnt (#53)
       if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
+      if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER && s.aktiv === "schleichweg" && (s.x !== v.x || s.y !== v.y); })) kenn.sprung++; // Schleichweg gesprungen (#59)
+      if (zustand.spieler.some(function (s) { return (s.extra || 0) > 0; })) kenn.extra++; // Ticks mit Mehrschaden der Extraaufgabe (#59)
+      if (zustand.spieler.some(function (s, k) { return s.trommel && !(vorher.spieler[k] && vorher.spieler[k].trommel); })) kenn.trommel++; // Lostrommel gedreht (#59)
+      if (zustand.spieler.some(function (s) { return (s.doppelwurf || 0) > 0 && s.unverwundbar > 0; })) kenn.gong++; // Ticks mit Gong-Wirkung, auch zufällig durch die Wundertüte (#59)
+      if (zustand.spieler.some(function (s) { return (s.energie || 0) > 0; })) kenn.energie++; // Ticks mit Energydrink (#59)
+      if (zustand.spieler.some(function (s) { return (s.crash || 0) > 0; })) kenn.crash++; // Ticks im Crash (kein Wurf, #59)
+      if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.herzen === v.herzen + 1 && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.teilen++; // Pausenbrot geteilt (#59)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;

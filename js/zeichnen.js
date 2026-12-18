@@ -170,7 +170,7 @@ const Zeichnen = {
         ["Münzen " + w.muenzen],
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
-      if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung);
+      if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung + (w.aktiv.status ? " [" + w.aktiv.status + "]" : ""));
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
         [e.name + " " + (e.max === null ? e.stufe + "×" : "Stufe " + e.stufe + " von " + e.max) + " – " + e.wirkung, false])));
@@ -1748,6 +1748,13 @@ const Zeichnen = {
       ctx.fill();
     }
     const signal = (s.signal || 0) > 0 && Math.floor((s.signal || 0) / 4) % 2 === 1;
+    if ((s.crash || 0) > 0 || (s.energie || 0) > 0 || (s.extra || 0) > 0 || s.trommel) { // #59: laufende Wirkung unter dem Feld (Energie, Crash = Wurf gesperrt, Mehrschaden, Trommel)
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = (s.crash || 0) > 0 ? "#ff6a5a" : "#ffd640";
+      ctx.fillText((s.crash || 0) > 0 ? "Crash: Wurf gesperrt " + Math.ceil(s.crash / Kern.TICKS_PRO_SEKUNDE) + " s" : (s.energie || 0) > 0 ? "Energie " + Math.ceil(s.energie / Kern.TICKS_PRO_SEKUNDE) + " s" : (s.extra || 0) > 0 ? "Mehrschaden +" + s.extra : "Lostrommel bereit", x, y + gr + 6);
+    }
     ctx.lineWidth = 3;
     ctx.strokeStyle = signal ? "#ff4040" : voll ? "#ffd640" : "#cfd3dc";
     if (voll) { ctx.shadowColor = "rgba(255, 200, 0, 0.9)"; ctx.shadowBlur = 8; }
