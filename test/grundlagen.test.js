@@ -1551,7 +1551,7 @@ test("Wenn die Figur das Herz schon zweimal aufgehoben hat, dann liegt im Kiosk 
   const spieler = [{ ...mitZehnLeben(3.5, 2.5).spieler[0], gesammelt: { herz: 2 } }];
   const typen = new Set();
   for (let seed = 1; seed <= 400; seed++) for (const w of Kern.kioskWaren(seed, spieler, [], 0, 4)) typen.add(w.typ);
-  assert.deepEqual([...typen].sort(), ["apfel", "kioskgutschein", "klassenkasse", "lineal", "stift", "turnschuh"]);
+  assert.deepEqual([...typen].sort(), ["apfel", "kioskgutschein", "klassenkasse", "lineal", "notfallPausenbrot", "stift", "turnschuh"]);
 });
 
 // ---- Breitensuche: Diagonalen ----

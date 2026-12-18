@@ -113,7 +113,7 @@ const Werte = (function () {
     const zuwachs = {};
     for (const k of SCHLUESSEL) zuwachs[k] = rund(w[k] - start[k]);
     const c = s.figur > 0 ? K.CHARAKTERE[s.figur - 1] : null; // Figur mit Namen und Besonderheit (null: Standardwerte ohne Wahl)
-    return { ...w, muenzen: s.muenzen || 0, muenzFaktor: 1 + (s.muenzPlus || 0), rabatt: s.rabatt || 0, glueck: K.glueckFaktor([s]), plan: s.plan > 0, sparschwein: s.sparschwein > 0, /* Wirtschaft (#66) */ erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
+    return { ...w, muenzen: s.muenzen || 0, muenzFaktor: 1 + (s.muenzPlus || 0), rabatt: s.rabatt || 0, glueck: K.glueckFaktor([s]), plan: s.plan > 0, sparschwein: s.sparschwein > 0, /* Wirtschaft (#66) */ schutzpunkte: s.schutz || 0, notfall: s.notfall > 0, entschuldigung: s.entschuldigung > 0, fluch: s.fluch > 0, /* Rettung (#65); Schlüssel "schutzpunkte", weil "schutz" die Liste aus #58 ist */ erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
              serien: serienVon(s), rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
              aktiv: aktivVon(s), wurfart: wurfartVon(s), schutz: schutzVon(s, schule), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };

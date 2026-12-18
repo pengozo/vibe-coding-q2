@@ -186,6 +186,8 @@ const Zeichnen = {
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
       const wirtschaft = [w.rabatt > 0 ? "Kiosk −" + w.rabatt + " %" : "", w.glueck > 1 ? "Glück ×" + zahl(w.glueck) : "", w.plan ? "Schulplan" : "", w.sparschwein ? "Sparschwein: +2 Herzen" : ""].filter(Boolean); // #66
+      const rettung = [w.schutzpunkte > 0 ? "Schutzpunkte " + w.schutzpunkte : "", w.notfall ? "Notfall-Pausenbrot bereit" : "", w.entschuldigung ? "Entschuldigung bereit" : "", w.fluch ? "Nachsitzen: Gegner zäher, mehr Beute" : ""].filter(Boolean); // #65
+      if (rettung.length > 0) stat.push(rettung.join(" · "));
       if (wirtschaft.length > 0) stat.push(wirtschaft.join(" · "));
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung + (w.aktiv.status ? " [" + w.aktiv.status + "]" : ""));
       if (w.aktiv && w.aktiv.werte) stat.push("      " + w.aktiv.werte); // #61: Radius, Dauer, Schaden der Bodenzonen
@@ -2144,6 +2146,22 @@ const Zeichnen = {
       ctx.beginPath();
       ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // Schutzpunkte (Federmäppchen, #65) getrennt von den Herzen: blaue Schilde hinter der Herzreihe
+    for (let k = 0; k < (s.schutz || 0); k++) {
+      const x = 8 + s.herzenMax * (16 * this.SKALIERUNG + 4) + 12 + k * 30, y = 8 + 4;
+      ctx.fillStyle = "#4a86d8";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 24, y);
+      ctx.lineTo(x + 24, y + 14);
+      ctx.quadraticCurveTo(x + 24, y + 26, x + 12, y + 30);
+      ctx.quadraticCurveTo(x, y + 26, x, y + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
   },
 

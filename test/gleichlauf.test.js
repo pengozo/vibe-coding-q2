@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "79FF2E2A";
+const FESTER_CODE = "5D01AFCD";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -183,6 +183,7 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(summe("sprint") >= 20 && summe("rempelt") >= 10, "Flurrennen und Rempeln (#62): " + summe("sprint") + " / " + summe("rempelt"));
   assert.ok(summe("gekippt") >= 1 && lauf("Knappe Sache im Bossraum").kenn.knappt >= 1 && lauf("Rollen-Items, Rempeln und Gleiten").kenn.gleiten >= 50, "Pult gekippt, Knappe Sache, Gleitsocken (#62): " + summe("gekippt") + " / " + summe("knappt") + " / " + summe("gleiten"));
   assert.ok(lauf("Koop, vereinte Freischaltungen").kenn.vereint === 3 && lauf("Koop, vereinte Freischaltungen").kenn.vereintImRaum > 100, "vereinte Freischaltungen aus beiden Listen (#19): " + lauf("Koop, vereinte Freischaltungen").kenn.vereintImRaum);
+  assert.ok(summe("schutzbruch") >= 2 && summe("notbrot") >= 1 && summe("rettung") >= 1, "Rettung und Risiko (#65): Schutz " + summe("schutzbruch") + ", Notfall-Pausenbrot " + summe("notbrot") + ", Entschuldigung " + summe("rettung"));
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");
