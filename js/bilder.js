@@ -44,6 +44,9 @@ const Bilder = (function () {
     farbtopf: "gegner/farbtopf.png",
     "farbtopf-klecks": "gegner/farbtopf-klecks.png", // kurz beim Fallenlassen einer Lache
     "farbtopf-schritt": "gegner/farbtopf-schritt.png",
+    notenblatt: "gegner/notenblatt.png", // Schule 3 (#75)
+    reagenzglas: "gegner/reagenzglas.png",
+    buecherstapel: "gegner/buecherstapel.png",
     tennisball: "kampf/tennisball.png", // Rückfall der Bälle der Ballmaschine
     papierflieger: "kampf/papierflieger.png", // Geschoss der Gegner
     warnung: "kampf/warnung.png", // "!" beim Anlauf

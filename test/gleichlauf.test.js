@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "6F736FF1";
+const FESTER_CODE = "709BE23D";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -163,6 +163,10 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Neue Gegner").kenn.strahl > 10, "Strahl des Beamers");
   assert.ok(lauf("Neue Gegner").kenn.rollen > 10, "Basketball rollt");
   assert.ok(lauf("Neue Gegner").kenn.lachen > 10, "Lachen des Farbtopfs");
+  assert.ok(lauf("Schule 3, Notenblätter").kenn.noten > 10, "Noten des Notenblatts im Takt (#75)");
+  assert.ok(lauf("Schule 3, Reagenzgläser").kenn.warnen > 10 && lauf("Schule 3, Reagenzgläser").kenn.pfuetze > 10, "Reagenzglas warnt, Pfütze mit Schaden liegt (#75)");
+  assert.ok(lauf("Schule 3, Bücherstapel").kenn.schatten > 10 && lauf("Schule 3, Bücherstapel").kenn.kippt > 5, "Bücherstapel: Schatten, dann Kippen (#75)");
+  assert.ok(lauf("Schule 3, Bibliothek").kenn.elite > 100, "verstärkte Gegner in Schule 3 (#75)");
   assert.ok(lauf("Ballmaschine").kenn.ball > 10, "Bälle der Ballmaschine unterwegs");
   assert.ok(lauf("Ballmaschine, Netzangriff").kenn.netz > 10, "Netz der Ballmaschine unterwegs");
   assert.ok(lauf("Ballmaschine, Matchball").kenn.netz > 10, "Netz bis ins Finale");

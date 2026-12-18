@@ -92,6 +92,7 @@ const Zeichnen = {
 
     // 1b2. Gefahrenflächen der neuen Gegner (Lichtkegel des Beamers, Lachen des Farbtopfs, Richtungspfeil des Basketballs) liegen auf dem Boden
     for (const e of gegner) this.gefahrflaechen(ctx, e);
+    for (const pf of zustand.pfuetzen || []) this.pfuetze(ctx, pf); // Pfützen geplatzter Reagenzgläser (#75)
 
     // 1c. Helfer-Ankündigung der Glocke: Kreise auf dem Boden, die sich zuziehen, bis die Helfer erscheinen
     for (const e of gegner) {
@@ -686,6 +687,15 @@ const Zeichnen = {
       ctx.stroke();
       return;
     }
+    if (g.von === "gegner" && g.muster === "note") { // Note des Notenblatts (#75): schwarze Note mit Hals, kein Papierflieger
+      const nx = Math.round(p.x), ny = Math.round(p.y - this.GESCHOSS_HOEHE);
+      ctx.fillStyle = "#f4f0e0";
+      ctx.beginPath(); ctx.arc(nx, ny, r + 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#202030";
+      ctx.beginPath(); ctx.ellipse(nx - 2, ny + 3, r * 0.9, r * 0.65, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(nx + r * 0.5, ny - r * 1.6, 2, r * 1.9 + 3);
+      return;
+    }
     if (g.von === "gegner") { // Gegner-Geschoss: Papierflieger, der in Flugrichtung zeigt (sonst ein rotes Viereck)
       const flieger = this.fliegerMit(g.muster);
       ctx.save();
@@ -1122,7 +1132,7 @@ const Zeichnen = {
     if (e.schutz > 0) this.schutzschild(ctx, e, p, typ);
     const a = this.anlaufVon(e);
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
-    else if ((e.phase === "zielen" && e.zone) || e.phase === "wackeln") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
+    else if ((e.phase === "zielen" && (e.zone || e.linien)) || e.phase === "wackeln" || e.phase === "warnen") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
     else if (e.bemerktTicks > 0) this.warnzeichen(ctx, e.bemerktTicks, p, typ); // hat die Figur eben bemerkt (#46)
   },
 
@@ -1193,6 +1203,30 @@ const Zeichnen = {
       ctx.fillRect(p.x - rx + 2, mitte - 14, rx * 2 - 4, 7);
       ctx.fillStyle = "#ffd84a"; // Tropfen
       ctx.fillRect(p.x + rx * 0.35, mitte - 7, 5, 11);
+    } else if (form === "blatt") { // Notenblatt: helles Blatt mit Notenlinien und einer Note
+      ctx.fillRect(p.x - rx * 1.1, mitte - 16, rx * 2.2, 32);
+      ctx.strokeRect(p.x - rx * 1.1, mitte - 16, rx * 2.2, 32);
+      ctx.strokeStyle = "#555";
+      ctx.lineWidth = 1;
+      for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(p.x - rx * 0.9, mitte - 9 + k * 5); ctx.lineTo(p.x + rx * 0.9, mitte - 9 + k * 5); ctx.stroke(); }
+      ctx.fillStyle = "#202030";
+      ctx.beginPath(); ctx.ellipse(p.x - 3, mitte + 6, 4, 3, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(p.x, mitte - 8, 2, 14);
+    } else if (form === "glas") { // Reagenzglas: hohes Glas mit grüner Flüssigkeit und Korken
+      ctx.fillStyle = "rgba(220, 240, 255, 0.85)";
+      ctx.fillRect(p.x - rx * 0.55, mitte - 17, rx * 1.1, 34);
+      ctx.strokeRect(p.x - rx * 0.55, mitte - 17, rx * 1.1, 34);
+      ctx.fillStyle = typ.farbe;
+      ctx.fillRect(p.x - rx * 0.55 + 1, mitte - 2, rx * 1.1 - 2, 18);
+      ctx.fillStyle = "#a8743a";
+      ctx.fillRect(p.x - rx * 0.6, mitte - 21, rx * 1.2, 6);
+    } else if (form === "stapel") { // Bücherstapel: drei schiefe Bücher übereinander
+      const farben = ["#8a5a35", "#3a6ea5", "#a83a3a"];
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = farben[k];
+        ctx.fillRect(p.x - rx * (1.2 - k * 0.1) + k * 3, mitte + 8 - k * 11, rx * 2.4 - k * 6, 10);
+        ctx.strokeRect(p.x - rx * (1.2 - k * 0.1) + k * 3, mitte + 8 - k * 11, rx * 2.4 - k * 6, 10);
+      }
     } else { // kasten
       ctx.fillRect(p.x - rx * 1.3, mitte - 14, rx * 2.6, 30);
       ctx.strokeRect(p.x - rx * 1.3, mitte - 14, rx * 2.6, 30);
@@ -1229,6 +1263,11 @@ const Zeichnen = {
         else this.flaeche(ctx, l, typ.lachenRadius, l.rest < 40 && Math.floor(l.rest / 4) % 2 === 0 ? "rgba(255, 90, 160, 0.3)" : "rgba(255, 90, 160, 0.6)", "rgba(255, 216, 74, 0.9)", false);
       }
     }
+    if (e.typ === "buecherstapel" && e.linien && (e.phase === "zielen" || e.phase === "kippen")) this.kippLinien(ctx, e, typ);
+    if (e.typ === "reagenzglas" && e.phase === "warnen") { // Warnring: so groß wird die Pfütze, blinkt bis zum Platzen
+      this.flaeche(ctx, e, typ.pfuetzeRadius, "rgba(150, 255, 90, " + (0.05 + 0.2 * (1 - (e.phaseTicks || 0) / typ.warnDauer)).toFixed(2) + ")",
+        Math.floor((e.phaseTicks || 0) / 4) % 2 === 0 ? "rgba(255, 70, 70, 0.9)" : "rgba(230, 255, 120, 0.9)", true);
+    }
     if (e.typ === "basketball" && e.phase === "wackeln" && e.richtung) {
       const a = this.bildschirm(e.x, e.y);
       const b = this.bildschirm(e.x + e.richtung.x * 2.2, e.y + e.richtung.y * 2.2);
@@ -1245,6 +1284,42 @@ const Zeichnen = {
       ctx.stroke();
       ctx.restore();
     }
+  },
+
+  // Pfütze (#75): im Vorlauf nur der gestrichelte Rand, dann gefüllt (grünlich, mit Blasen); die letzte Sekunde blinkt sie.
+  pfuetze(ctx, pf) {
+    if (pf.vor > 0) { this.flaeche(ctx, pf, pf.radius, "rgba(150, 255, 90, 0.08)", "rgba(200, 255, 90, 0.9)", true); return; }
+    this.flaeche(ctx, pf, pf.radius, pf.rest < 60 && Math.floor(pf.rest / 4) % 2 === 0 ? "rgba(150, 255, 90, 0.25)" : "rgba(120, 230, 70, 0.55)", "rgba(230, 255, 120, 0.9)", false);
+    const p = this.bildschirm(pf.x, pf.y);
+    ctx.save();
+    ctx.fillStyle = "rgba(235, 255, 190, 0.8)";
+    for (let k = 0; k < 4; k++) { // Blasen, die langsam aufsteigen
+      const a = k * 1.7 + 0.5, h = ((this.jetzt * 0.5 + k * 9) % 18);
+      ctx.beginPath();
+      ctx.arc(p.x + Math.cos(a) * pf.radius * this.KACHEL_B * 0.5, p.y + Math.sin(a) * pf.radius * this.KACHEL_H * 0.5 - h, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  // Schatten und Fall des Bücherstapels (#75): eine Linie (Breite 2 * kippRadius) vom Stapel zum Ende; im Vorlauf blinkt der dunkle Schatten und füllt sich, beim Kippen leuchtet er rot.
+  kippLinien(ctx, e, typ) {
+    const kippt = e.phase === "kippen";
+    const fuell = kippt ? 1 : 1 - Math.min(1, (e.phaseTicks || 0) / typ.vorlauf);
+    const blinkt = Math.floor((e.phaseTicks || 0) / 5) % 2 === 0;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const l of e.linien) {
+      const a = this.bildschirm(l.x, l.y), b = this.bildschirm(l.ex, l.ey);
+      ctx.strokeStyle = kippt ? "rgba(255, 60, 60, 0.75)" : "rgba(20, 10, 30, " + (0.25 + 0.3 * fuell).toFixed(2) + ")";
+      ctx.lineWidth = typ.kippRadius * 2 * this.KACHEL_H;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.strokeStyle = kippt ? "rgba(255, 230, 200, 0.95)" : blinkt ? "rgba(255, 70, 70, 0.9)" : "rgba(255, 210, 60, 0.8)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash(kippt ? [] : [10, 8]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.restore();
   },
 
   // Eine Fläche (Kreis im Spiel, Ellipse auf dem Bildschirm) um den Spielpunkt "ort" mit Radius r Kacheln.

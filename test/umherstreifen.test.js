@@ -12,9 +12,9 @@ const mitGegner = (zeichen, x, raum, mehr = {}) => {
 const abstand = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const festeKacheln = (raum) => { const f = []; raum.forEach((zeile, j) => [...zeile].forEach((c, i) => { if ("#oT".includes(c)) f.push([i, j]); })); return f; };
 
-test("Wenn der Datensatz geladen ist, dann hat jeder Gegnertyp außer Kolben und Endgegnern Sichtweite, Vergessenszeit und Streiftempo", () => {
+test("Wenn der Datensatz geladen ist, dann hat jeder Gegnertyp außer Kolben, Bücherstapel (steht still, #75) und Endgegnern Sichtweite, Vergessenszeit und Streiftempo", () => {
   for (const [name, d] of Object.entries(T)) {
-    if (d.endgegner || d.muster === "wanderer") { assert.equal(d.sichtweite, undefined, name); continue; }
+    if (d.endgegner || d.muster === "wanderer" || d.muster === "kipper") { assert.equal(d.sichtweite, undefined, name); continue; }
     assert.ok(d.sichtweite >= 5 && d.sichtweite <= 12, name + " sichtweite " + d.sichtweite);
     assert.ok(d.vergessen >= 120 && d.vergessen <= 600, name + " vergessen " + d.vergessen);
     assert.ok(d.streifTempo > 0 && d.streifTempo <= 0.6, name + " streifTempo " + d.streifTempo);
