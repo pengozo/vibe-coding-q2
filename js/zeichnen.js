@@ -129,6 +129,63 @@ const Zeichnen = {
     this.gegenstandsMeldung(ctx, zustand);
     this.zeichneMeldung(ctx, zustand, huelle); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
     this.wahlkarten(ctx, zustand, meine); // Stufenaufstieg: drei Karten zur Wahl
+    this.werteUebersicht(ctx, zustand, huelle); // Tab gedrückt (oder Knopf): Werte der Figur(en), das Spiel läuft weiter
+  },
+
+  // Werte-Übersicht (#41): dunkle, halbtransparente Fläche über dem Spielfeld, solange huelle.werte gilt (nur im Spiel und in der Pause).
+  // Eine Figur: links Werte, rechts Fähigkeiten und Gegenstände; im Koop beide Figuren nebeneinander. Gerechnet wird in Werte (js/werte.js).
+  werteUebersicht(ctx, zustand, huelle) {
+    if (!huelle || !huelle.werte || (zustand.phase !== "spiel" && zustand.phase !== "pause")) return;
+    const g = this.groesse(zustand.raum);
+    const alle = Werte.alle(zustand);
+    const koop = alle.length > 1;
+    const rand = 24;
+    const breite = (g.breite - 3 * rand) / alle.length - (alle.length - 1) * 0;
+    ctx.save();
+    ctx.fillStyle = "rgba(8,10,16,0.93)";
+    ctx.fillRect(0, 0, g.breite, g.hoehe);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const farben = ["#ffd866", "#7fd4ff"];
+    const zeilenZahl = (w) => 7 + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0);
+    const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
+    alle.forEach((w, k) => {
+      const x0 = koop ? rand + k * (breite + rand) : rand;
+      const b = koop ? breite : g.breite - 2 * rand;
+      const zahl = Werte.zahl, plus = (n) => Werte.plus(n);
+      const stat = [
+        ["Stufe " + w.stufe + plus(w.zuwachs.stufe), "Erfahrung " + w.erfahrung + " / " + w.erfahrungNoetig],
+        ["Herzen " + w.herzen + " / " + w.herzenMax + plus(w.zuwachs.herzenMax)],
+        ["Wurf " + zahl(w.wurfSchaden) + plus(w.zuwachs.wurfSchaden) + " · " + zahl(w.wuerfeProSek) + "/s" + plus(w.zuwachs.wuerfeProSek)],
+        ["Schlag " + zahl(w.schlagSchaden) + plus(w.zuwachs.schlagSchaden) + " · " + zahl(w.schlaegeProSek) + "/s" + plus(w.zuwachs.schlaegeProSek)],
+        ["Tempo " + zahl(w.tempo) + plus(w.zuwachs.tempo)],
+        ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
+      ].map((z) => z.join("   "));
+      if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
+      const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
+        [e.name + " " + (e.max === null ? e.stufe + "×" : "Stufe " + e.stufe + " von " + e.max) + " – " + e.wirkung, false])));
+      const zeilen = [[koop ? "Figur " + (k + 1) : "Werte", "kopf"]].concat(stat.map((z) => [z, "wert"]))
+        .concat(liste("Fähigkeiten", w.faehigkeiten).map((z) => [z[0], z[1] ? "titel" : "eintrag"]))
+        .concat(liste("Gegenstände", w.gegenstaende).map((z) => [z[0], z[1] ? "titel" : "eintrag"]));
+      // Eine Figur: Werte links, Listen rechts; Koop: alles untereinander, die Schrift passt sich der Zeilenzahl an.
+      const spalten = koop ? [zeilen] : [zeilen.slice(0, 1 + stat.length), zeilen.slice(1 + stat.length)];
+      spalten.forEach((spalte, s) => {
+        const sb = koop ? b : (b - rand) / 2;
+        const sx = x0 + s * (sb + rand);
+        const gross = koop ? koopGross : Math.min(30, (g.hoehe - 2 * rand) / (spalte.length * 1.45 + 0.5));
+        let y = rand + 6;
+        for (const [text, art] of spalte) {
+          const px = art === "kopf" ? gross * 1.3 : art === "eintrag" ? gross * 0.8 : gross;
+          ctx.font = (art === "eintrag" ? "" : "bold ") + Math.round(px) + "px sans-serif";
+          ctx.fillStyle = art === "kopf" ? farben[k] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : "#ffffff";
+          while (ctx.measureText(text).width > sb && px > 10) { px -= 1; ctx.font = (art === "eintrag" ? "" : "bold ") + Math.round(px) + "px sans-serif"; }
+          y += px * 0.75;
+          ctx.fillText(text, sx, y);
+          y += px * 0.7 + (art === "titel" ? 2 : 0);
+        }
+      });
+    });
+    ctx.restore();
   },
 
   // Bildschirm-Koordinate der Bodenfläche einer Kachel (oben links).

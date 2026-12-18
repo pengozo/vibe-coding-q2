@@ -31,7 +31,7 @@
   Fehler.zustandLiefern(() => zustand); // für den Fehlerkasten und den Fehlerbericht
 
   // Zurücksetzen (nur auf dem Titelbildschirm): erst fragen (R oder Knopf), beim zweiten Mal löschen. Enter/Start bricht ab.
-  const huelle = { frageZuruecksetzen: false };
+  const huelle = { frageZuruecksetzen: false, werte: false }; // werte: Werte-Übersicht (#41) offen (Tab gehalten oder Knopf getippt)
   const knopf = document.getElementById("zuruecksetzen");
   function zuruecksetzen() {
     if (zustand.phase !== "titel") return;
@@ -55,6 +55,21 @@
     else if (["Enter", "NumpadEnter", "Space", "Escape"].includes(e.code)) huelle.frageZuruecksetzen = false;
   });
   if (knopf) knopf.addEventListener("click", zuruecksetzen);
+
+  // Werte-Übersicht (#41): Tab halten zeigt sie (kein Fokuswechsel), Loslassen und Fensterwechsel blenden sie aus; auf dem iPad schaltet der Knopf um.
+  window.addEventListener("keydown", (e) => {
+    if (e.code !== "Tab") return;
+    e.preventDefault();
+    huelle.werte = true;
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code !== "Tab") return;
+    e.preventDefault();
+    huelle.werte = false;
+  });
+  window.addEventListener("blur", () => { huelle.werte = false; });
+  const werteKnopf = document.getElementById("werte-knopf");
+  if (werteKnopf) werteKnopf.addEventListener("click", () => { huelle.werte = !huelle.werte; });
 
   // Sofort speichern, sobald eine Freischaltung dazukommt (nicht erst am Run-Ende): Wird das Fenster mitten im Run geschlossen,
   // bleibt sie erhalten. Gespeichert werden nur meine eigenen plus die neu erspielten (#20: keine geschenkten vom Mitspieler);
