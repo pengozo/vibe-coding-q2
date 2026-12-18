@@ -83,6 +83,7 @@ var Gleichlauf = (function () {
     { name: "Aktiv I, Gong und Pausenbrot", seed: 53, ticks: 3000, spieler: 2, herzen: 6, aktiv: ["gong", "pausenbrotTeilen"], felder: { herzen: 3 } }, // #59: unverwundbar mit Doppelwurf, Heilung für beide
     { name: "Aktiv I, Energydrink und Wundertüte", seed: 54, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["energydrink", "wundertuete"] }, // #59: Tempo, halbe Abklingzeit, Crash
     { name: "Aktiv I, Bossraum", seed: 55, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["lostrommel", "wundertuete"] }, // #59: Lostrommel gesperrt, Wundertüte nach der Regel des gezogenen Effekts
+    { name: "Koop, vereinte Freischaltungen", seed: 20, ticks: 3000, spieler: 2, herzen: 99, vereint: [["zirkel", "unbekannt"], ["taschenrechner", "zirkel", "radiergummi"]] }, // #19: Freischaltungen von Host und Gast vereint; die Gegenstände im Raum kommen aus dem gemeinsamen Pool
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -94,6 +95,7 @@ var Gleichlauf = (function () {
     if (def.ebene !== undefined) opt.ebene = def.ebene;
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
+    if (def.vereint) opt.freigeschaltet = Kern.vereinigt(def.vereint[0], def.vereint[1]);
     var eins = Kern.neuesSpiel(def.seed, opt);
     if (def.figur) { opt.figur = def.figur; opt.spielerAnzahl = def.spieler; } else if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
     var zustand = Kern.neuesSpiel(def.seed, opt);
@@ -104,6 +106,7 @@ var Gleichlauf = (function () {
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
+    kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -139,6 +142,7 @@ var Gleichlauf = (function () {
       if (zustand.phase === "spiel" && (vorher.phase === "vorbei" || vorher.phase === "sieg")) kenn.neustart++;
       if (zustand.neuFreigeschaltet.length > vorher.neuFreigeschaltet.length) kenn.freischaltung++;
       if (vorher.spieler.length === zustand.spieler.length && zustand.spieler.some(function (s, k) { return s.herzen < vorher.spieler[k].herzen; })) kenn.treffer++;
+      if (def.vereint && zustand.gegenstaende.some(function (g) { return zustand.freigeschaltet.indexOf(g.typ) >= 0; })) kenn.vereintImRaum++;
       if (zustand.gegner.some(function (g) { return g.typ === "spitzer"; })) kenn.spitzer++;
       if (zustand.gegner.some(function (g) { return g.elite; })) kenn.elite++; // Ticks mit verstärktem Gegner im Raum
       if (zustand.gegner.some(function (g) { return g.klein; })) kenn.geteilt++; // Ticks mit kleinen Heften (nach dem Teilen)

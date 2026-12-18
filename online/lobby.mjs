@@ -9,7 +9,7 @@ const error = (message, status = 400) => result({ message }, status);
 const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (v) => alphabet[v % 32]).join("");
 const key = () => crypto.randomUUID();
 const maxIdle = 35_000;
-const info = "first,second,seed,started,lastHost,lastGuest";
+const info = "first,second,seed,started,lastHost,lastGuest,hostVer,hostFrei,guestVer,guestFrei";
 
 // Grenzen (für Tests über env.GRENZEN änderbar). Eine ganze Klasse kann hinter EINER Adresse sitzen (Schulnetz):
 // darum sind die Grenzen je Quelle großzügig; sie halten nur Skripte auf, die die Lobby fluten.
@@ -46,6 +46,18 @@ export function signalGueltig(s) {
   if (zeilen.length < 5 || zeilen.length > 100 || zeilen[0] !== "v=0" || !zeilen.every((z) => SDP_ZEILE.test(z))) return false;
   const medien = zeilen.filter((z) => z.startsWith("m="));
   return medien.length === 1 && /^m=application \d{1,5} [A-Za-z/]{3,20} [a-z0-9-]{1,30}$/.test(medien[0]);
+}
+// Spielversion (#19): Build-Kennung, acht Hexzeichen; Freischaltungen: höchstens 40 Typ-Namen. Beides ist kein Personenbezug.
+// Gespeichert wird die Liste als Text "typ,typ"; fehlt die Angabe (alter Client), ist sie null.
+export const VERSION = /^[0-9A-F]{8}$/;
+const TYP = /^[A-Za-z0-9_]{1,30}$/;
+export function freiGueltig(f) {
+  return Array.isArray(f) && f.length <= 40 && f.every((t) => typeof t === "string" && TYP.test(t)) && new Set(f).size === f.length;
+}
+function angaben(ver, frei) {
+  if (ver !== undefined && !(typeof ver === "string" && VERSION.test(ver))) return null;
+  if (frei !== undefined && !freiGueltig(frei)) return null;
+  return { ver: ver ?? null, frei: frei === undefined ? null : frei.join(",") };
 }
 const ganz = (v, bis) => Number.isInteger(v) && v >= 0 && v <= bis;
 function packetValid(p) {
@@ -86,7 +98,7 @@ export async function lobby(request, env, quelle = "?") {
   } catch {
     return error("Ungültige Anfrage.");
   }
-  const { action, code, token, role, skin, packet } = data || {};
+  const { action, code, token, role, skin, packet, ver, frei } = data || {};
   const db = env.DB;
   if (!db) return error("Lobby nicht verfügbar.", 503);
   const now = env.jetzt ? env.jetzt() : Date.now();
@@ -105,6 +117,8 @@ export async function lobby(request, env, quelle = "?") {
   }
   if (action === "create" || action === "join") {
     if (!Number.isInteger(skin) || skin < 1 || skin > 5) return error("Bitte wähle eine Figur.");
+    const angabe = angaben(ver, frei);
+    if (!angabe) return error("Ungültige Angaben zur Spielversion.");
     const secret = key();
     if (action === "create") {
       const offen = await db.prepare("SELECT COUNT(*) AS n FROM rooms WHERE touched >= ?").bind(now - maxIdle).first();
@@ -115,10 +129,10 @@ export async function lobby(request, env, quelle = "?") {
           seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
         const row = await db
           .prepare(
-            "INSERT OR IGNORE INTO rooms (code,host,first,seed,touched,lastHost) VALUES (?,?,?,?,?,?) RETURNING " +
+            "INSERT OR IGNORE INTO rooms (code,host,first,seed,touched,lastHost,hostVer,hostFrei) VALUES (?,?,?,?,?,?,?,?) RETURNING " +
               info,
           )
-          .bind(id, secret, skin, seed, now, now)
+          .bind(id, secret, skin, seed, now, now, angabe.ver, angabe.frei)
           .first();
         if (row) return result({ ...row, code: id, token: secret, role: 0 });
       }
@@ -128,10 +142,10 @@ export async function lobby(request, env, quelle = "?") {
       return error("Gib den sechsstelligen Code ein.");
     const row = await db
       .prepare(
-        "UPDATE rooms SET guest=?,second=?,lastGuest=?,touched=? WHERE code=? AND started=0 AND (guest IS NULL OR lastGuest<?) AND lastHost>=? RETURNING " +
+        "UPDATE rooms SET guest=?,second=?,lastGuest=?,touched=?,guestVer=?,guestFrei=? WHERE code=? AND started=0 AND (guest IS NULL OR lastGuest<?) AND lastHost>=? RETURNING " +
           info,
       )
-      .bind(secret, skin, now, now, code, now - maxIdle, now - maxIdle)
+      .bind(secret, skin, now, now, angabe.ver, angabe.frei, code, now - maxIdle, now - maxIdle)
       .first();
     if (!row) return error("Lobby nicht gefunden, abgelaufen oder bereits voll.", 409);
     return result({ ...row, code, token: secret, role: 1 });
@@ -154,7 +168,7 @@ export async function lobby(request, env, quelle = "?") {
     if (role === 1)
       await db
         .prepare(
-          "UPDATE rooms SET guest=NULL,second=NULL,lastGuest=0,b=NULL WHERE code=? AND guest=? AND started=0",
+          "UPDATE rooms SET guest=NULL,second=NULL,lastGuest=0,b=NULL,guestVer=NULL,guestFrei=NULL WHERE code=? AND guest=? AND started=0",
         )
         .bind(code, token)
         .run();
@@ -167,6 +181,9 @@ export async function lobby(request, env, quelle = "?") {
   const vals = [now, now];
   if (action === "start") {
     if (role !== 0) return error("Nur der Host kann starten.", 403);
+    // Verschiedene Spielversionen: kein Start (die Clients zeigen es schon vorher an; das hier schützt vor verfälschten Clients).
+    const raum = await db.prepare("SELECT hostVer,guestVer FROM rooms WHERE code=? AND host=?").bind(code, token).first();
+    if (raum && raum.hostVer !== raum.guestVer) return error("Die Spielversionen sind verschieden. Beide Seite neu laden (Strg+F5).", 409);
     update = ",started=1";
     condition = " AND guest IS NOT NULL AND lastGuest>=?";
   }
