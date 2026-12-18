@@ -713,12 +713,45 @@ const Kern = (function () {
                  zutaten: [{ feld: "klebt", name: "Kaugummi" }, { immer: true, name: "Rückstoß" }] },
     turboNavi: { name: "Turbo-Navi", beschreibung: "Schnelle Navi-Flieger lenken doppelt so stark",
                  zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "wurfTempo", name: "Flieger-Tempo" }] },
+    // #67 Teil A. Zusätzliche Zutatenarten: { feld, werte: [...], name } = das Feld hat einen dieser Werte (für Wurfart und getragenen Aktiven, die Texte sind);
+    // { felder: [...], name } = mindestens eines dieser Felder ist größer als 0 (Zutat mit "oder"). endgegner: Regel gegenüber dem Endgegner (wie bei den Gegenständen).
+    doppelterUmschlag: { name: "Doppelter Umschlag", beschreibung: "Der Schutzumschlag lädt sich nach 10 Sekunden wieder auf", endgegner: "wirkt", bild: "items/doppelterUmschlag",
+                         zutaten: [{ feld: "umschlag", name: "Schutzumschlag" }, { feld: "schutzPlus", name: "Heftumschlag" }] },
+    magnetKreis: { name: "Magnet-Kreis", beschreibung: "Der Radiergummi zieht Münzen und Funde in seinem Umkreis an", endgegner: "–", bild: "items/magnetKreis",
+                   zutaten: [{ feld: "radierkreis", name: "Radiergummi-Kreis" }, { feld: "magnet", name: "Magnet" }] },
+    farbenfleck: { name: "Farbenfleck", beschreibung: "Der Klecks färbt alle Gegner im Umkreis mit dem Textmarker an", endgegner: "wirkt", bild: "items/farbenfleck",
+                   zutaten: [{ feld: "klecks", name: "Klecks-Flieger" }, { feld: "spur", name: "Textmarker" }] },
+    helferFaecher: { name: "Helfer-Fächer", beschreibung: "Der Banknachbar wirft im Fächer: drei Flieger statt einem", endgegner: "–", bild: "items/helferFaecher",
+                     zutaten: [{ feld: "banknachbar", name: "Banknachbar" }, { feld: "faecher", name: "Dreifachlocher" }] },
+    // Rückbahn: "Flummi/Kreide" ist mehrdeutig, deshalb genügt eines von beiden (Abprall oder Durchschlag); die Wirkung hängt nicht davon ab, welches es ist.
+    rueckbahn: { name: "Rückbahn", beschreibung: "Der Bumerang prallt auf dem Rückweg an Wänden ab, statt zu verschwinden", endgegner: "–", bild: "items/rueckbahn",
+                 zutaten: [{ feld: "wurfart", werte: ["bumerang"], name: "Bumerang-Lineal" }, { felder: ["abprall", "durchschlag"], name: "Flummi oder Kreide" }] },
+    // Klebepfütze: "Tintenfleck oder Kreidestaub" ist mehrdeutig, deshalb zählt der getragene Aktive als Zutat, wenn er einer von beiden ist; die Zone wirkt
+    // dann weiter, auch wenn die Figur den Aktiven inzwischen abgelegt hat (geprüft wird nur das Kaugummi und die Art der Zone).
+    klebepfuetze: { name: "Klebepfütze", beschreibung: "Gegner in Tintenfleck oder Kreidestaub kleben fest und stehen still", endgegner: "wirkt", bild: "items/klebepfuetze",
+                    zutaten: [{ feld: "aktiv", werte: ["tintenfleck", "kreidestaub"], name: "Tintenfleck oder Kreidestaub" }, { feld: "klebt", name: "Kaugummi" }] },
+  };
+  // Werte der Synergien aus #67 Teil A (Ticks: 60 je Sekunde; Radien in Kacheln)
+  const SYN_A = {
+    umschlagLaden: 10 * 60, // doppelterUmschlag: so viele Ticks, bis der abgefangene Treffer des Umschlags wieder zählt (10 s)
+    kreisRadius: 2.5, // magnetKreis: Gegenstände bis zu so weit vom Radiergummi werden zur Figur gezogen
+    fleckRadius: 2.5, // farbenfleck: alle Gegner so nah am getroffenen Gegner werden markiert
+    rueckPrall: 2, // rueckbahn: so oft prallt der Bumerang auf dem Rückweg an einer Wand ab
+    helferAnteil: 3, // helferFaecher: der Wurf des Banknachbarn teilt sich auf so viele Flieger (Gesamtschaden bleibt)
+    pfuetzeArten: ["tintenfleck", "kreidestaub"], // klebepfuetze: in Zonen dieser Aktiven kleben Gegner fest
   };
   const KLEBT_WAND_DAUER = 90; // Ticks, die ein Gegner mit der Klebewand an der Wand festsitzt
 
   // Welche Synergien wirken bei dieser Figur? (Liste von Schlüsseln aus SYNERGIEN)
   function aktiveSynergien(s) {
-    return Object.keys(SYNERGIEN).filter((id) => SYNERGIEN[id].zutaten.every((z) => z.immer || s[z.feld] > 0));
+    return Object.keys(SYNERGIEN).filter((id) => SYNERGIEN[id].zutaten.every((z) => zutatDa(s, z)));
+  }
+  // Hat die Figur diese Zutat? immer = Grundregel; werte = das Feld hat einen dieser Werte; felder = mindestens eines ist größer als 0; sonst ist das Feld größer als 0.
+  function zutatDa(s, z) {
+    if (z.immer) return true;
+    if (z.werte) return z.werte.includes(s[z.feld]);
+    if (z.felder) return z.felder.some((f) => s[f] > 0);
+    return s[z.feld] > 0;
   }
   const hatSyn = (g, id) => !!g.syn && g.syn.includes(id); // trägt dieser Flieger die Synergie? (beim Wurf aus der Figur übernommen)
 
@@ -1572,7 +1605,7 @@ const Kern = (function () {
         const a = AKTIVE[z.typ], d = a.zone;
         if (laengeXY(g.x - z.x, g.y - z.y) > d.radius || (boss && a.endgegner === "nicht")) continue;
         if (d.langsam && !(g.klebt > 0) && zustand.tick % 2 === 0) g = { ...g, klebt: 2 };
-        if (d.fest) g = { ...g, fest: 2 };
+        if (d.fest || (SYN_A.pfuetzeArten.includes(z.typ) && spieler[z.figur] && spieler[z.figur].klebt > 0)) g = { ...g, fest: 2 }; // #67: Klebepfütze: Gegner in Tintenfleck und Kreidestaub stehen still
         if (d.schaden > 0 && zustand.tick % d.takt === 0) g = treffe(g, d.schaden, z.figur);
       }
       if (g.brennt > 0) {
@@ -1828,6 +1861,12 @@ const Kern = (function () {
     return aus;
   }
 
+  // Doppelter Umschlag (#67): zählt die Ladezeit des Umschlags herunter; bei 0 fängt er wieder einen Treffer ab (Feld umschlagLaedt kommt nur bei dieser Synergie vor).
+  function umschlagLadeSchritt(s) {
+    if (!(s.umschlagLaedt > 0)) return s;
+    return s.umschlagLaedt <= 1 ? { ...s, umschlagLaedt: 0, umschlagWeg: false } : { ...s, umschlagLaedt: s.umschlagLaedt - 1 };
+  }
+
   // Schritt 2b im Tick: Puffer der Positionen und Stand des Radiergummis (nur bei Figuren mit Begleitern; alle anderen bleiben unverändert).
   function begleiterSchritt(s, tick) {
     if (!lebt(s)) return s;
@@ -1989,7 +2028,7 @@ const Kern = (function () {
 
   // Bumerang (#56): hat der Flieger die Umkehr erreicht, beginnt der Rückweg; jeder Gegner kann wieder getroffen werden (ein Treffer je Weg).
   function bumerangKehrt(g) {
-    return { ...g, bumerang: { ...g.bumerang, rest: 0, rueck: true }, getroffen: [], durchschlag: g.bumerang.durch };
+    return { ...g, bumerang: { ...g.bumerang, rest: 0, rueck: true }, getroffen: [], durchschlag: g.bumerang.durch, ...(hatSyn(g, "rueckbahn") ? { prall: Math.max(g.prall || 0, SYN_A.rueckPrall) } : {}) }; // #67: Rückbahn: Rückweg prallt ab
   }
 
   // Schritt 4b im Tick (#56): die Bahn der Flieger mit besonderer Flugbahn für diesen Tick (Eingabe nur der eigenen Figur `g.figur`):
@@ -2145,7 +2184,7 @@ const Kern = (function () {
   // (Herzen sinken auch ohne Treffer: Extraaufgabe, zerbrochenes Sparschwein).
   function nimmTreffer(s, schaden) {
     const unverwundbar = UNVERWUNDBAR_DAUER + (s.schutzPlus || 0), trefferZahl = (s.trefferZahl || 0) + 1;
-    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar, trefferZahl };
+    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar, trefferZahl, ...(aktiveSynergien(s).includes("doppelterUmschlag") ? { umschlagLaedt: SYN_A.umschlagLaden } : {}) }; // #67: Doppelter Umschlag lädt sich wieder auf
     return { ...figurSchaden(s, schaden), unverwundbar, trefferZahl }; // #65: Schutzpunkte, Notfall-Pausenbrot, Entschuldigungsschreiben (der Umschlag fängt vorher ab und schont die Schutzpunkte)
   }
 
@@ -2237,6 +2276,7 @@ const Kern = (function () {
           bumerang = kehrt.bumerang;
           getroffen = kehrt.getroffen;
           durch = kehrt.durchschlag;
+          prall = kehrt.prall === undefined ? prall : kehrt.prall; // #67: Rückbahn
           vx = -vx;
           vy = -vy;
           x = xAlt;
@@ -2273,6 +2313,10 @@ const Kern = (function () {
                 const Kl = SCHAETZE.klecksFlieger.flug;
                 flaecheSchaden(gegner, ich.x, ich.y, Kl.radius, treffer * Kl.schaden, g.figur, ich.id);
                 knalle.push({ art: "klecks", x: ich.x, y: ich.y, radius: Kl.radius });
+                if (hatSyn(g, "farbenfleck")) { // #67: Farbenfleck: alle Gegner im Umkreis werden wie vom Textmarker markiert
+                  for (let m = 0; m < gegner.length; m++) if (gegner[m].leben > 0 && laengeXY(gegner[m].x - ich.x, gegner[m].y - ich.y) < SYN_A.fleckRadius + GEGNERTYPEN[gegner[m].typ].radius) gegner[m] = { ...gegner[m], markiert: MARKIERT_DAUER };
+                  knalle.push({ art: "farbfleck", x: ich.x, y: ich.y, radius: SYN_A.fleckRadius });
+                }
               }
               if (g.kabel) {
                 const Ka = SCHAETZE.kabelsalat.flug;
@@ -2485,12 +2529,15 @@ const Kern = (function () {
   // freie Sicht hat, rutscht pro Tick MAGNET_TEMPO Kacheln auf die nächste solche Figur zu. Liefert die neue Liste der Gegenstände.
   function magnetZiehen(raum, spieler, gegenstaende) {
     if (!spieler.some((s) => s.magnet > 0 && lebt(s))) return gegenstaende;
+    const kreise = spieler.map((s) => (s.magnet > 0 && s.radierkreis > 0 && lebt(s) && aktiveSynergien(s).includes("magnetKreis") ? begleiterPunkte(s).find((b) => b.art === "radiergummikreis") || null : null)); // #67: Magnet-Kreis: der Radiergummi ist ein zweiter Mittelpunkt
     return gegenstaende.map((g) => {
       let beste = null;
       let abstand = Infinity;
-      for (const s of spieler) {
+      for (let nr = 0; nr < spieler.length; nr++) {
+        const s = spieler[nr];
         const d = laengeXY(s.x - g.x, s.y - g.y);
-        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && g.preis === undefined && (g.typ === "muenze" || (GEGENSTAENDE[g.typ] && wirktBei(g.typ, s))) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
+        const reicht = d <= s.magnet || (kreise[nr] !== null && laengeXY(kreise[nr].x - g.x, kreise[nr].y - g.y) <= SYN_A.kreisRadius);
+        if (s.magnet > 0 && lebt(s) && reicht && d < abstand && g.preis === undefined && (g.typ === "muenze" || (GEGENSTAENDE[g.typ] && wirktBei(g.typ, s))) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
       }
       if (!beste || abstand === 0) return g;
       const schritt = Math.min(MAGNET_TEMPO, abstand);
@@ -3789,7 +3836,7 @@ const Kern = (function () {
   // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf
   // und ist dann UNVERWUNDBAR_DAUER Ticks unverwundbar (ausdrücklich gesetzt: bei einem Geist steht der Zähler sonst irgendwo still).
   function aufstehen(s) {
-    const s1 = s.umschlagWeg || s.alarmWeg ? { ...s, umschlagWeg: false, alarmWeg: false } : s; // #58: Schutzumschlag und Alarmfolie wirken in jedem Raum neu
+    const s1 = s.umschlagWeg || s.alarmWeg || s.umschlagLaedt ? { ...s, umschlagWeg: false, alarmWeg: false, ...(s.umschlagLaedt ? { umschlagLaedt: 0 } : {}) } : s; // #58: Schutzumschlag und Alarmfolie wirken in jedem Raum neu
     const s2 = s1.raumTreffer ? { ...s1, raumTreffer: 0 } : s1; // #64: Fleißkärtchen zählt Treffer je Raum
     return lebt(s2) ? s2 : { ...s2, herzen: Math.max(1, Math.ceil(s2.herzenMax / 2)), unverwundbar: UNVERWUNDBAR_DAUER };
   }
@@ -4338,6 +4385,7 @@ const Kern = (function () {
     KNALL_DAUER, // Dauer der Knall-Anzeige (#57)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
+    SYN_A, // Werte der Synergien aus #67 Teil A (fürs Testen)
     SYNERGIEN, aktiveSynergien, // Synergien (#44): Datensatz und aktive Schlüssel einer Figur; fürs Zeichnen, die Werte-Übersicht und Testen
     fallenArt, // was ein besiegter Gegner fallen lässt (für Tests, #65)
     RETTUNG, // Werte zu Federmäppchen, Notfall-Pausenbrot, Entschuldigung, Nachsitzen-Zettel (#65)
@@ -4400,7 +4448,7 @@ const Kern = (function () {
       let spieler = zustand.spieler.map((s, nr) => (lebt(s) && !(s.still > 0) ? bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]) : s)); // #68: wer hinter dem Aktenordner steht (still), bewegt sich nicht
       const gekippt = pultKippen(zustand.raum, spieler); // #62
       if (gekippt !== zustand.raum) zustand = { ...zustand, raum: gekippt };
-      spieler = spieler.map((s) => begleiterSchritt(s, zustand.tick)); // 2b. Begleiter (#63): Positionspuffer, Stand des Radiergummis
+      spieler = spieler.map((s) => umschlagLadeSchritt(begleiterSchritt(s, zustand.tick))); // 2b. Begleiter (#63): Positionspuffer, Stand des Radiergummis
       // 3. Abklingzeiten, Wurf und Schlag
       let geschosse = zustand.geschosse.slice();
       spieler = spieler.map((s, nr) => {
@@ -4411,7 +4459,11 @@ const Kern = (function () {
         geschosse = geschosse.concat(w.neu.map((g) => ({ ...g, figur: nr }))); // wer geworfen hat (für den Rausch-Zähler, #36)
         if (w.neu.length > 0 && s.banknachbar > 0) { // Banknachbar (#63): wirft mit, in dieselbe Richtung, mit eigenem Schaden
           const b = begleiterPunkte(s).find((p) => p.art === "banknachbar");
-          if (b) geschosse.push({ x: b.x, y: b.y, vx: w.neu[0].vx, vy: w.neu[0].vy, radius: GESCHOSS_RADIUS, schaden: BEGLEITER.banknachbar.schaden, figur: nr });
+          const helfer = (vx, vy, schaden) => ({ x: b.x, y: b.y, vx, vy, radius: GESCHOSS_RADIUS, schaden, figur: nr });
+          if (b && aktiveSynergien(s).includes("helferFaecher")) { // #67: Helfer-Fächer: drei Flieger im Winkel, der Gesamtschaden bleibt
+            const v = w.neu[0], teil = BEGLEITER.banknachbar.schaden / SYN_A.helferAnteil;
+            for (const r of [-1, 0, 1]) { const d = dreheXY(v.vx, v.vy, FAECHER_WINKEL, r); geschosse.push(helfer(d.x, d.y, teil)); }
+          } else if (b) geschosse.push(helfer(w.neu[0].vx, w.neu[0].vy, BEGLEITER.banknachbar.schaden));
         }
         return schlage(w.spieler, e);
       });

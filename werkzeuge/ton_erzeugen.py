@@ -49,6 +49,13 @@ TOENE = {
     "glas_platzt": ("glass test tube shattering, short sharp glass break with tiny tinkles, video game sound effect", 0.7),
     "buecher_kippen": ("stack of heavy books toppling over and thudding onto a wooden floor, short, video game sound effect", 1.0),
     "note": ("single short bright musical note pluck, xylophone-like blip, retro video game sound effect", 0.5),
+    # Synergien (#67 Teil A)
+    "doppelterUmschlag": ("soft magical recharge shimmer with a quick paper shield snapping back up, short, retro video game sound effect", 0.8),
+    "magnetKreis": ("low magnetic hum with a soft rubbery sweep pulling small coins inward, short, retro video game sound effect", 0.8),
+    "farbenfleck": ("wet splat of a paint blob followed by a bright highlighter squeak, short, cartoon video game sound effect", 0.6),
+    "helferFaecher": ("three quick paper airplane whooshes in a spread fan, short, light video game sound effect", 0.6),
+    "rueckbahn": ("boomerang whoosh returning with a small rubbery bounce off a wall, short, cartoon video game sound effect", 0.8),
+    "klebepfuetze": ("thick sticky gum squelch with a gooey stretch and pop, short, cartoon video game sound effect", 0.8),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.
