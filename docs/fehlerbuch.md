@@ -112,4 +112,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 18.12. abends | 41 von 48 | 982 | 36 + 6 beim Spielen | > 120 |
 | 18.12. Mittag | 47 von 67 | 1010 | 39 + 6 beim Spielen | > 130 |
 | 18.12. nachmittags | 56 von 75 | 1161 | 42 + 6 beim Spielen | > 150 |
-| 18.12. abends | 67 von 75 | 1259 | 45 + 7 beim Spielen | > 170 |
+| 18.12. abends | 66 von 70 | 1259 | 45 + 7 beim Spielen | > 170 |
