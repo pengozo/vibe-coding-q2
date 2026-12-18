@@ -36,3 +36,21 @@ Die Einstellung bleibt im Browser gespeichert (`schulschluss-ton`).
 
 `werkzeuge/ton_erzeugen.py` erzeugt die Töne mit ElevenLabs (`python3 werkzeuge/ton_erzeugen.py --liste` zeigt, was fehlt).
 Der API-Schlüssel liegt außerhalb des Repos und kommt nie hinein.
+
+## Musik (#50)
+
+Im Ordner `musik/`, alles `mp3`, ohne Gesang:
+
+| Datei | Wann sie spielt |
+|---|---|
+| `schule1.mp3`, `schule2.mp3` | Schleife (60 s) während des Laufs in Schule 1 bzw. 2 |
+| `boss_glocke.mp3`, `boss_ballmaschine.mp3` | Schleife (60 s), sobald im Raum ein Endgegner lebt und die Ankunftsruhe vorbei ist; nach dem Sieg zurück zur Schleife der Schule |
+| `sieg.mp3`, `vorbei.mp3` | Jingle (10 s), einmal bei Sieg bzw. „Run vorbei“, danach Stille |
+
+Auf dem Titelbild ist es still. Stücke wechseln mit etwa 0,8 Sekunden Überblendung; Pause (Esc) dämpft auf etwa 30 %.
+Es spielt erst nach der ersten Eingabe (Browser-Regel). Eine Musikdatei wird erst geladen, wenn sie gebraucht wird; fehlt sie, bleibt es still.
+
+Tasten: **M** schaltet auch die Musik stumm (wie die Töne), **,** und **.** machen die Musik leiser / lauter (Stufen von 5 %). Gespeichert unter `schulschluss-musik`.
+
+Herkunft: erzeugt mit ElevenLabs Music über den bezahlten Zugang der Lehrkraft (kommerziell nutzbar), mit `python3 werkzeuge/ton_erzeugen.py --musik`.
+Der API-Schlüssel liegt außerhalb des Repos und kommt nie hinein. Eigene Stücke: gleicher Dateiname, mp3, nahtlos schleifend, höchstens 1 MB.

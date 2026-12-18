@@ -28,14 +28,14 @@ test("Wenn die Einzeldatei gebaut ist, dann stehen Bild- und Tonpfade nur in EIN
   assert.ok(!/src="(?:grafik|ton)\//.test(ohneTabelle));
   assert.match(html, /"grafik\/ki-platzhalter\/kacheln\/wand\.png":"data:image\/png;base64,/);
   assert.match(html, /"ton\/schlag\.mp3":"data:audio\/mpeg;base64,/);
-  assert.ok(!html.includes("ton/musik/"));
+  assert.ok(!/"ton\/musik\/[^"]*":"data:/.test(html), "Musik wird nicht eingebettet");
 });
 
-test("Wenn die Einzeldatei gebaut ist, dann stehen alle zehn Skripte inline in der alten Reihenfolge", () => {
+test("Wenn die Einzeldatei gebaut ist, dann stehen alle Skripte inline in der alten Reihenfolge", () => {
   const index = fs.readFileSync(path.join(wurzel, "index.html"), "utf8");
   const namen = [...index.matchAll(/<script src="js\/([a-z]+)\.js/g)].map((m) => m[1]);
-  assert.equal(namen.length, 10);
+  assert.ok(namen.length >= 10);
   assert.equal((html.match(/<script>/g) || []).length, namen.length + 1);
-  const stellen = [fs.readFileSync(path.join(wurzel, "js", namen[0] + ".js"), "utf8").slice(0, 60), fs.readFileSync(path.join(wurzel, "js", namen[9] + ".js"), "utf8").slice(0, 60)].map((s) => html.indexOf(s));
+  const stellen = [fs.readFileSync(path.join(wurzel, "js", namen[0] + ".js"), "utf8").slice(0, 60), fs.readFileSync(path.join(wurzel, "js", namen[namen.length - 1] + ".js"), "utf8").slice(0, 60)].map((s) => html.indexOf(s));
   assert.ok(stellen[0] > 0 && stellen[1] > stellen[0]);
 });

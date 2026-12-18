@@ -22,6 +22,8 @@
 
   // Töne (#49, js/ton.js): fehlt die Datei oder der Browser Audio, läuft das Spiel einfach still weiter.
   const ton = typeof Ton === "undefined" ? null : Ton.starten(window);
+  // Musik (#50, js/musik.js): Schleife je Schule, Bossmusik, Jingles; M (Ton) schaltet sie mit stumm.
+  const musik = typeof Musik === "undefined" ? null : Musik.starten(window, ton);
 
   const TICK_MS = 1000 / Kern.TICKS_PRO_SEKUNDE;
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
@@ -118,6 +120,7 @@
     }
     if (rest >= TICK_MS) rest = 0; // Rückstand verwerfen
 
+    if (musik) musik.schritt(zustand, jetzt); // Musik folgt dem Zustand (nur Hülle, der Kern weiß nichts davon)
     if (zustand.phase !== "titel") huelle.frageZuruecksetzen = false;
     knopfAnzeigen();
     huelle.eigene = eigene; // meine Freischaltungen (für „neu freigeschaltet“ nur für mich)
