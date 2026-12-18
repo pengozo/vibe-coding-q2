@@ -406,7 +406,12 @@ const Zeichnen = {
   },
 
   figurZeichnen(ctx, s, nr) {
-    const bildName = "spieler-" + (nr % 2 + 1) + "-" + this.laufbild(s, nr || 0);
+    // Aussehen (#35): Feld "aussehen" der Figur (1 bis 5), sonst wie bisher nach der Nummer. Im Rausch (#36) die Power-Bilder (fehlt eins, das normale);
+    // in der letzten Sekunde wechseln sie mit den normalen, als Warnung.
+    const aussehen = s.aussehen || (nr % 2 + 1);
+    const lauf = this.laufbild(s, nr || 0);
+    const imRausch = s.rausch > 0 && (s.rausch > Kern.TICKS_PRO_SEKUNDE || Math.floor(s.rausch / 8) % 2 === 0);
+    const bildName = ["spieler-" + aussehen + (imRausch ? "-power" : "") + "-" + lauf, "spieler-" + aussehen + "-" + lauf].find((n) => Bilder.holen(n)) || "spieler-" + aussehen + "-" + lauf;
     const f = this.farben;
     const p = this.bildschirm(s.x, s.y);
     const rx = s.radius * this.KACHEL_B;
@@ -415,6 +420,12 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, rx * 1.1, ry * 1.1, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (imRausch) { // goldener Schein am Boden, pulsiert
+      ctx.fillStyle = "rgba(255,214,64," + (0.35 + 0.2 * Math.abs(Math.sin(this.jetzt / 8))) + ")";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx * 1.9, ry * 1.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Bild: unten mittig am Fußpunkt (die freien Zeilen unter den Füßen werden abgezogen)
     const gr = 32 * this.SKALIERUNG;
@@ -1320,6 +1331,52 @@ const Zeichnen = {
       y += groesse * 0.8;
     }
     if (mitUebersicht) this.freischaltungsUebersicht(ctx, zustand, huelle, y + 14, g, touch, mitHinweis);
+    if (zustand.phase === "titel") this.figurwahl(ctx, zustand, touch);
+    ctx.restore();
+  },
+
+  // Figurwahl (#35) links auf dem Titelbildschirm: je Figur ein Feld mit Vorschau, "Figur n" und Pfeilen. Die Felder in px (auch für das Antippen).
+  figurwahlRechtecke(anzahl) {
+    return Array.from({ length: anzahl }, (_, k) => ({ x: 20 + k * 190, y: 250, b: 170, h: 230 }));
+  },
+
+  figurwahl(ctx, zustand, touch) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    this.figurwahlRechtecke(zustand.spieler.length).forEach((r, nr) => {
+      const a = zustand.spieler[nr].aussehen || nr + 1;
+      const mx = r.x + r.b / 2;
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.strokeStyle = "#cfd3dc";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.b, r.h, 14);
+      ctx.fill();
+      ctx.stroke();
+      const gr = 128; // 32 Bildpixel mal 4
+      const vorschau = Bilder.holen("spieler-" + a);
+      if (vorschau) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(vorschau, mx - gr / 2, r.y + 40, gr, gr);
+      } else {
+        ctx.fillStyle = "#cfd3dc";
+        ctx.beginPath();
+        ctx.arc(mx, r.y + 104, 40, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 24px sans-serif";
+      ctx.fillText((zustand.spieler.length > 1 ? "Spieler " + (nr + 1) + ": " : "") + "Figur " + a, mx, r.y + 20);
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillStyle = "#ffd84a";
+      ctx.fillText("\u25C0", r.x + 18, r.y + 104);
+      ctx.fillText("\u25B6", r.x + r.b - 18, r.y + 104);
+      ctx.fillStyle = "#9aa1b0";
+      ctx.font = "16px sans-serif";
+      ctx.fillText(touch ? "Antippen: nächste" : "\u2190 \u2192 wählen", mx, r.y + r.h - 22);
+      ctx.fillText("(nur das Aussehen)", mx, r.y + r.h - 44);
+    });
     ctx.restore();
   },
 

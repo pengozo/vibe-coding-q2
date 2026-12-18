@@ -11,6 +11,7 @@ const Eingabe = {
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
     let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
     let wahl = null; // Taste 1/2/3 oder Klick auf eine Wahlkarte (0, 1, 2); gilt nur für einen Tick
+    let figurWechsel = 0; // Pfeil links (-1) / rechts (+1) auf dem Titelbildschirm: Figur wechseln (#35); gilt nur für einen Tick
     let klick = null; // letzter Klick (Spielkoordinaten), noch nicht abgeholt: ob er einer Wahlkarte gilt, entscheidet `eingaben` mit dem Zustand, für den es die Eingabe erzeugt
     const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
 
@@ -25,6 +26,7 @@ const Eingabe = {
       if (e.code === "Escape" && !e.repeat) pause = true;
       const ziffer = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
       if (ziffer !== undefined && !e.repeat) wahl = ziffer;
+      if ((e.code === "ArrowLeft" || e.code === "ArrowRight") && !e.repeat) figurWechsel = e.code === "ArrowLeft" ? -1 : 1;
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
         e.preventDefault(); // Leertaste soll die Seite nicht scrollen
@@ -126,6 +128,7 @@ const Eingabe = {
       // Wahlphase: ein Klick oder Tippen auf eine Karte wählt sie und wirft nicht. Entschieden wird mit dem Zustand,
       // für den diese Eingabe erzeugt wird (nicht mit dem vom vorigen Tick: der Klick kann die ersten Frames der Wahlphase treffen).
       const karten = zustand && zustand.phase === "levelup" ? Zeichnen.eigeneAuswahl(zustand, 0) : null; // Koop: Figur 0 (später die eigene Figur, #19)
+      const klick0 = klick;
       if (klick && karten) {
         const px = klick.x * Zeichnen.KACHEL_B, py = klick.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H; // Spielkoordinaten → zurück in px
         const treffer = Zeichnen.wahlkartenRechtecke(zustand.raum, karten.length)
@@ -135,6 +138,17 @@ const Eingabe = {
         tippZiel = null;
       }
       klick = null;
+      // Titelbildschirm: Pfeiltasten wechseln die Figur; ein Klick oder Tippen auf die Vorschau auch (nächste) und startet nicht (#35).
+      let wechsel = zustand && zustand.phase === "titel" ? figurWechsel : 0;
+      if (klick0 && zustand && zustand.phase === "titel") {
+        const px = klick0.x * Zeichnen.KACHEL_B, py = klick0.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H;
+        if (Zeichnen.figurwahlRechtecke(zustand.spieler.length).some((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h)) {
+          wechsel = 1;
+          geklickt.werfen = geklickt.schlagen = gedrueckt.werfen = gedrueckt.schlagen = false;
+          tippZiel = null;
+        }
+      }
+      figurWechsel = 0;
       // Wahlphase (auch beim Warten auf den Mitspieler): Maus, Knöpfe und Tippen werfen/schlagen nicht, und eine jetzt gehaltene
       // Taste feuert nach der Wahlphase nicht sofort (wer weiter feuern will, drückt neu).
       if (zustand && zustand.phase === "levelup") {
@@ -148,6 +162,7 @@ const Eingabe = {
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
       const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen };
       if (wahl !== null) e.wahl = wahl;
+      if (wechsel) e.figur = wechsel;
       wahl = null;
       tippZiel = null;
       // Auf Titel-, „Run vorbei“- und Sieg-Bildschirm zählt nur ein neuer Klick, nicht eine noch gehaltene Taste.

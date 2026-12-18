@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "0FC8C7D4";
+const FESTER_CODE = "F9853B9E";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -164,6 +164,7 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Ballmaschine").kenn.ball > 10, "Bälle der Ballmaschine unterwegs");
   assert.ok(lauf("Ballmaschine, Netzangriff").kenn.netz > 10, "Netz der Ballmaschine unterwegs");
   assert.ok(lauf("Ballmaschine, Matchball").kenn.netz > 10, "Netz bis ins Finale");
+  assert.ok(summe("rausch") >= 300, "Ticks im Power-Rausch (#36): " + summe("rausch"));
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");
