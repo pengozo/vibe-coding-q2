@@ -95,6 +95,17 @@ const Werte = (function () {
     return Object.keys(K.SYNERGIEN).map((t) => ({ typ: t, name: K.SYNERGIEN[t].name, zutaten: K.SYNERGIEN[t].zutaten.map((z) => z.name), wirkung: K.SYNERGIEN[t].beschreibung, aktiv: aktiv.includes(t) }));
   }
 
+  // Serien (#64): Zeilen für die Übersicht (aktueller Bonus, Zähler, Höchstwert); leer ohne die Gegenstände.
+  function serienVon(s) {
+    const S = K.SERIEN, zeilen = [];
+    if (s.sternchen > 0) zeilen.push("Sternchenheft: +" + K.serienPlus(s, true) + " Wurf (" + (s.sternZ || 0) + " Treffer in Folge, je " + S.sternchen.je + " +" + S.sternchen.plus + ", höchstens +" + S.sternchen.max + ")");
+    if (s.metronom > 0) zeilen.push("Metronom: +" + (K.serienPlus(s, true) - (s.sternchen > 0 ? K.serienPlus({ ...s, metronom: 0 }, true) : 0)) + " (" + (s.metroZ || 0) + " Kills in Folge, je " + S.metronom.je + " +" + S.metronom.plus + ", höchstens +" + S.metronom.max + ")");
+    if (s.siegerpose > 0) zeilen.push("Siegerpose: " + Math.round(S.siegerpose.dauer / K.TICKS_PRO_SEKUNDE * 10) / 10 + " s unverwundbar nach jedem Sieg");
+    if (s.fleiss > 0) zeilen.push("Fleißkärtchen: +" + S.fleiss.muenzen + " Münze für einen Raum ohne Treffer");
+    if (zeilen.length > 0) zeilen.push("Rausch und Serien zusammen höchstens +" + S.deckel + " Schaden");
+    return zeilen;
+  }
+
   // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
   function berechne(s, schule) {
     const w = kernwerte(s);
@@ -104,7 +115,7 @@ const Werte = (function () {
     const c = s.figur > 0 ? K.CHARAKTERE[s.figur - 1] : null; // Figur mit Namen und Besonderheit (null: Standardwerte ohne Wahl)
     return { ...w, muenzen: s.muenzen || 0, muenzFaktor: 1 + (s.muenzPlus || 0), rabatt: s.rabatt || 0, glueck: K.glueckFaktor([s]), plan: s.plan > 0, sparschwein: s.sparschwein > 0, /* Wirtschaft (#66) */ erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
-             rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
+             serien: serienVon(s), rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
              aktiv: aktivVon(s), wurfart: wurfartVon(s), schutz: schutzVon(s, schule), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
   }
   const alle = (zustand) => zustand.spieler.map((s) => berechne(s, zustand.schule));

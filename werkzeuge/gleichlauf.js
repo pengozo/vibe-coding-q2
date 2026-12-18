@@ -87,6 +87,8 @@ var Gleichlauf = (function () {
     { name: "Flächen im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "wasserbombe", kreisel: 1, rueck: 1 } }, // #57: Flächenschaden gegen den Endgegner, auch aus dem Kreisel und nach hinten
     { name: "Wirtschaft, Kiosk", seed: 66, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 12, herzen: 2, muenzPlus: 1, rabatt: 20, sparschwein: 1 } }, // #66: Kioskgutschein (Preise gesenkt), Sparschwein (verliert beim ersten Kauf die Herzen), Klassenkasse
     { name: "Wirtschaft, Etage", seed: 67, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { muenzPlus: 1, glueck: 1, plan: 1 } }, // #66: doppelte Münzen, Glücksfeder (seltene Drops häufiger), Schulplan (nur Anzeige)
+    { name: "Serien, Etage", seed: 66, ticks: 4000, spieler: 2, schule: 1, herzen: 8, felder: { sternchen: 1, metronom: 1, siegerpose: 1, fleiss: 1, muenzen: 0 } }, // #64: Sternchenheft, Metronom, Siegerpose, Fleißkärtchen mit Rausch und Treffern
+    { name: "Serien im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { sternchen: 1, metronom: 1, siegerpose: 1, fleiss: 1 } }, // #64: Helfer fallen, Glocke lebt
     { name: "Aktiv I, Schleichweg und Extraaufgabe", seed: 51, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["schleichweg", "extraaufgabe"] }, // #59: Sprung auf freie Kachel, Mehrschaden bis Raumende
     { name: "Aktiv I, Trommel und Wundertüte", seed: 52, ticks: 4000, spieler: 2, herzen: 99, aktiv: ["lostrommel", "wundertuete"], felder: { erfahrung: 40 } }, // #59: neue Kartenauswahl beim Level-up, zufälliger Effekt
     { name: "Aktiv I, Gong und Pausenbrot", seed: 53, ticks: 3000, spieler: 2, herzen: 6, aktiv: ["gong", "pausenbrotTeilen"], felder: { herzen: 3 } }, // #59: unverwundbar mit Doppelwurf, Heilung für beide
@@ -100,7 +102,7 @@ var Gleichlauf = (function () {
     { name: "Schutz im Bossraum", seed: 59, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 6, felder: { notfallMax: 1, umschlag: 1, alarm: 1, herzen: 6 } }, // #58: Schutzumschlag und Alarmfolie (löst den Notfallknopf beim Treffer aus) gegen die Muster der Glocke
     { name: "Abwehr, Abfangflieger im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { abfang: 1, doppelwurf: 3000 } }, // #58: eigene Flieger zerstören Geschosse der Glocke
     { name: "Abwehr, Löschpapier und Parade", seed: 61, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { frisst: 3, parade: 1, faecher: 1 } }, // #58: Flieger fressen Geschosse und wachsen, der Schlag dreht Geschosse um
-    { name: "Koop, vereinte Freischaltungen", seed: 20, ticks: 3000, spieler: 2, herzen: 99, vereint: [["zirkel", "unbekannt"], ["taschenrechner", "zirkel", "radiergummi"]] }, // #19: Freischaltungen von Host und Gast vereint; die Gegenstände im Raum kommen aus dem gemeinsamen Pool
+    { name: "Koop, vereinte Freischaltungen", seed: 22, ticks: 3000, spieler: 2, herzen: 99, vereint: [["zirkel", "unbekannt"], ["taschenrechner", "zirkel", "radiergummi"]] }, // #19: Freischaltungen von Host und Gast vereint; die Gegenstände im Raum kommen aus dem gemeinsamen Pool
     { name: "Begleiter, Nachbar und Maskottchen", seed: 63, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, felder: { banknachbar: 1, maskottchen: 2 } }, // #63: folgt mit Verzögerung (Puffer), wirft mit, fängt Geschosse ab
     { name: "Begleiter, Radiergummi-Kreis", seed: 67, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { radierkreis: 1 } }, // #63: kreist (Winkel aus dem Tick), blockt Geschosse, schadet je Umlauf einmal
     { name: "Begleiter im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { banknachbar: 1, maskottchen: 2, radierkreis: 1 } }, // #63: alle drei gegen den Endgegner (er wird getroffen, seine Geschosse gefangen)
@@ -126,6 +128,7 @@ var Gleichlauf = (function () {
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0, strahlen: 0, gezogen: 0, gefroren: 0, flieht: 0, wirr: 0, versteckt: 0, sprint: 0, rempelt: 0, gekippt: 0, knappt: 0, gleiten: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.knall = 0; kenn.blitz = 0; kenn.klecks = 0; kenn.spritzer = 0; kenn.mine = 0; // #57
+    kenn.stern = 0; kenn.metro = 0; kenn.pose = 0; kenn.fleiss = 0; // #64
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
@@ -207,6 +210,13 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.fern; })) kenn.fern++; // Ticks mit einem lenkbaren Flieger (#56)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].sparschwein > 0 && !(s.sparschwein > 0); })) kenn.sparbruch++; // das Sparschwein ist beim ersten Kauf zerbrochen (#66)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.muenzPlus > 0 && (s.muenzen || 0) - (vorher.spieler[k].muenzen || 0) >= 2; })) kenn.doppelt++; // eine Münze zählte doppelt (Klassenkasse, #66)
+      zustand.spieler.forEach(function (s, k) { // #64: Serien-Gegenstände (höchster Zähler, Siegerpose-Schutz ohne Treffer, Bonusmünze des Fleißkärtchens)
+        var v = vorher.spieler[k];
+        if ((s.sternZ || 0) > kenn.stern) kenn.stern = s.sternZ;
+        if ((s.metroZ || 0) > kenn.metro) kenn.metro = s.metroZ;
+        if (v && s.siegerpose > 0 && s.herzen >= v.herzen && s.unverwundbar > v.unverwundbar) kenn.pose++;
+        if (v && s.fleiss > 0 && (s.muenzen || 0) - (v.muenzen || 0) === Kern.SERIEN.fleiss.muenzen && zustand.gegner.length === 0 && vorher.gegner.length > 0) kenn.fleiss++;
+      });
       if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
       if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER && s.aktiv === "schleichweg" && (s.x !== v.x || s.y !== v.y); })) kenn.sprung++; // Schleichweg gesprungen (#59)
       if (zustand.spieler.some(function (s) { return (s.extra || 0) > 0; })) kenn.extra++; // Ticks mit Mehrschaden der Extraaufgabe (#59)

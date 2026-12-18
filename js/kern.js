@@ -314,7 +314,22 @@ const Kern = (function () {
                    bild: "items/banknachbar", farbe: "#6aa0d8", freischaltung: null, gewicht: 1 },
     klassenmaskottchen: { name: "Klassenmaskottchen", beschreibung: "Folgt dir und fängt gegnerische Geschosse ab (" + BEGLEITER.klassenmaskottchen.treffer + " Treffer)", wirkung: { maskottchen: BEGLEITER.klassenmaskottchen.treffer }, maxStufe: 1, endgegner: "wirkt",
                           bild: "items/klassenmaskottchen", farbe: "#e8b84a", freischaltung: null, gewicht: 1 },
+    // Serien und Belohnungen (#64). Neue Felder der Figur: sternchen, metronom, siegerpose, fleiss (1 = Gegenstand da), dazu die Zähler sternZ (Treffer in Folge),
+    // metroZ (Kills in Folge ohne Treffer) und raumTreffer (1, sobald die Figur in diesem Raum getroffen wurde). Zahlen: siehe SERIEN.
+    sternchenheft: { name: "Sternchenheft", beschreibung: "Wurfschaden steigt mit Treffern in Folge", wirkung: { sternchen: 1 }, maxStufe: 1,
+                     bild: "items/sternchenheft", farbe: "#f2d95c", freischaltung: null, gewicht: 1 },
+    metronom: { name: "Metronom", beschreibung: "mehr Schaden für Kills in Folge ohne Treffer", wirkung: { metronom: 1 }, maxStufe: 1,
+                bild: "items/metronom", farbe: "#8a6a4a", freischaltung: null, gewicht: 1 },
+    siegerpose: { name: "Siegerpose", beschreibung: "nach jedem besiegten Gegner kurz unverwundbar", wirkung: { siegerpose: 1 }, maxStufe: 1,
+                  bild: "items/siegerpose", farbe: "#e8a23b", freischaltung: null, gewicht: 1 },
+    fleisskaertchen: { name: "Fleißkärtchen", beschreibung: "Raum ohne Treffer geräumt: eine Münze mehr", wirkung: { fleiss: 1 }, maxStufe: 1,
+                       bild: "items/fleisskaertchen", farbe: "#7fc47f", freischaltung: null, gewicht: 1 },
   };
+  // Serien (#64): Sternchenheft (je `je` Treffer in Folge +`plus` Wurfschaden, höchstens `max`), Metronom (je `je` Kills in Folge ohne Treffer +`plus` Schaden auf Wurf und Schlag,
+  // höchstens `max`), Siegerpose (`dauer` Ticks unverwundbar nach jedem besiegten Gegner), Fleißkärtchen (`muenzen` Bonus, wenn ein Raum ohne Treffer geräumt wird).
+  // deckel: Rausch (#36) und beide Boni zusammen geben höchstens so viel Schaden (der Rausch allein bringt 1: die Serien kommen nur bis 2 oben drauf).
+  // Rechnung: Wurf 1 + Deckel 2 = 3, also +200 % im besten Fall, aber nur nach 4 Treffern in Folge ohne eigenen Treffer (die Gegner haben 2 bis 3 Leben).
+  const SERIEN = { sternchen: { je: 2, plus: 1, max: 2 }, metronom: { je: 2, plus: 1, max: 1 }, siegerpose: { dauer: 45 }, fleiss: { muenzen: 1 }, deckel: 2 };
   const GLUECK_PLUS = 0.5; // Glücksfeder: Chancen auf seltene Drops (Fundstücke, aktive Gegenstände, Endgegner-Beute) mal 1,5
   const SPARSCHWEIN_HERZEN = 2; // so viele Herzen verliert die Figur, sobald sie die erste Münze ausgibt (muss zur Wirkung des Sparschweins passen)
   // Fähigkeiten: gleiches Format wie GEGENSTAENDE (und dieselbe Funktion `wende`), aber man wählt sie beim Stufenaufstieg.
@@ -1456,9 +1471,36 @@ const Kern = (function () {
     return { ...s, abklingzeitSchlag: abklingzeit, rueckstossRest, schlag };
   }
 
+  // Serien (#64): Schadensbonus aus Sternchenheft (nur beim Wurf) und Metronom (Wurf und Schlag) nach den Zählern der Figur.
+  function serienPlus(s, wurf) {
+    const st = SERIEN.sternchen, me = SERIEN.metronom;
+    return (wurf && s.sternchen > 0 ? Math.min(st.max, Math.floor((s.sternZ || 0) / st.je) * st.plus) : 0)
+         + (s.metronom > 0 ? Math.min(me.max, Math.floor((s.metroZ || 0) / me.je) * me.plus) : 0);
+  }
+
+  // Schritt 8c im Tick (#64): Zähler der Serien-Gegenstände. `alt`: Figuren vor dem Tick, `neu`: danach, `gegnerAlt`/`gegnerNeu`: Gegner vor und nach den Treffern
+  // (ein Treffer der Figur: Leben gesunken, "letzter" ist sie), `besiegte`: in diesem Tick gefallen, `geraeumt`: der letzte Gegner des Raums ist gefallen.
+  // Ein eigener Treffer (über nimmTreffer gezählt, Feld trefferZahl; auch der vom Schutzumschlag abgefangene) setzt Sternchenheft und Metronom auf 0
+  // und merkt sich im Raum "raumTreffer". Siegerpose und Fleißkärtchen belohnen danach.
+  function serienWeiter(alt, neu, gegnerAlt, gegnerNeu, besiegte, geraeumt) {
+    return neu.map((s, nr) => {
+      if (!lebt(s)) return s;
+      const getroffen = !!alt[nr] && (s.trefferZahl || 0) > (alt[nr].trefferZahl || 0);
+      const kills = besiegte.filter((g) => g.letzter === nr).length;
+      const treffer = gegnerNeu.filter((g) => g.letzter === nr && gegnerAlt.some((a) => a.id === g.id && a.leben > g.leben)).length;
+      let n = s;
+      if (s.sternchen > 0) n = { ...n, sternZ: getroffen ? 0 : (s.sternZ || 0) + treffer };
+      if (s.metronom > 0) n = { ...n, metroZ: getroffen ? 0 : (s.metroZ || 0) + kills };
+      if (getroffen && !s.raumTreffer) n = { ...n, raumTreffer: 1 };
+      if (s.siegerpose > 0 && kills > 0) n = { ...n, unverwundbar: Math.max(n.unverwundbar, SERIEN.siegerpose.dauer) };
+      if (s.fleiss > 0 && geraeumt && !n.raumTreffer) n = { ...n, muenzen: (n.muenzen || 0) + SERIEN.fleiss.muenzen };
+      return n;
+    });
+  }
+
   // Schadensbonus der Figur: im Rausch schadenPlus, sonst 0.
-  function rauschPlus(s) {
-    return (s.rausch > 0 ? RAUSCH.schadenPlus : 0) + (s.extra || 0); // #59: dazu der Mehrschaden der Extraaufgabe (bis Raumende)
+  function rauschPlus(s, wurf) {
+    return Math.min(SERIEN.deckel, (s.rausch > 0 ? RAUSCH.schadenPlus : 0) + serienPlus(s, wurf)) + (s.extra || 0); // #59: dazu der Mehrschaden der Extraaufgabe (bis Raumende)
   }
 
   // Schritt 8b im Tick (#36): Serie und Rausch der Figuren fortschreiben. `alt` sind die Figuren vor dem Tick, `neu` danach (mit Treffern),
@@ -1563,7 +1605,7 @@ const Kern = (function () {
       vx: (dx / laenge) * (GESCHOSS_TEMPO + (s.wurfTempo || 0)),
       vy: (dy / laenge) * (GESCHOSS_TEMPO + (s.wurfTempo || 0)),
       radius: GESCHOSS_RADIUS,
-      schaden: s.wurfSchaden + rauschPlus(s), // der Schaden steht beim Wurf fest (im Rausch etwas mehr)
+      schaden: s.wurfSchaden + rauschPlus(s, true), // der Schaden steht beim Wurf fest (im Rausch etwas mehr)
     };
     // Werte-Items (#55): Trinkpäckchen (öfter, halber Schaden), Dicker Wälzer (langsamer, doppelter Schaden, größerer Flieger), Nahwurf (merkt sich den Start)
     let abklingNeu = s.abklingWurf ?? ABKLINGZEIT_WURF;
@@ -1816,10 +1858,12 @@ const Kern = (function () {
   }
 
   // Ein Treffer auf die Figur (#58): Der Schutzumschlag fängt den ersten je Raum ab (kein Schaden, aber dieselbe Unverwundbarkeit danach), sonst verliert sie schaden Herzen.
+  // trefferZahl (#64): zählt jeden Treffer (auch den vom Umschlag abgefangenen); Serien und Fleißkärtchen erkennen daran einen Treffer, nicht an gesunkenen Herzen
+  // (Herzen sinken auch ohne Treffer: Extraaufgabe, zerbrochenes Sparschwein).
   function nimmTreffer(s, schaden) {
-    const unverwundbar = UNVERWUNDBAR_DAUER + (s.schutzPlus || 0);
-    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar };
-    return { ...s, herzen: Math.max(0, s.herzen - schaden), unverwundbar };
+    const unverwundbar = UNVERWUNDBAR_DAUER + (s.schutzPlus || 0), trefferZahl = (s.trefferZahl || 0) + 1;
+    if (s.umschlag > 0 && !s.umschlagWeg) return { ...s, umschlagWeg: true, unverwundbar, trefferZahl };
+    return { ...s, herzen: Math.max(0, s.herzen - schaden), unverwundbar, trefferZahl };
   }
 
   // Eine Figur lebt, solange sie mindestens ein Herz hat.
@@ -3193,7 +3237,8 @@ const Kern = (function () {
   // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf
   // und ist dann UNVERWUNDBAR_DAUER Ticks unverwundbar (ausdrücklich gesetzt: bei einem Geist steht der Zähler sonst irgendwo still).
   function aufstehen(s) {
-    const s2 = s.umschlagWeg || s.alarmWeg ? { ...s, umschlagWeg: false, alarmWeg: false } : s; // #58: Schutzumschlag und Alarmfolie wirken in jedem Raum neu
+    const s1 = s.umschlagWeg || s.alarmWeg ? { ...s, umschlagWeg: false, alarmWeg: false } : s; // #58: Schutzumschlag und Alarmfolie wirken in jedem Raum neu
+    const s2 = s1.raumTreffer ? { ...s1, raumTreffer: 0 } : s1; // #64: Fleißkärtchen zählt Treffer je Raum
     return lebt(s2) ? s2 : { ...s2, herzen: Math.max(1, Math.ceil(s2.herzenMax / 2)), unverwundbar: UNVERWUNDBAR_DAUER };
   }
 
@@ -3692,6 +3737,7 @@ const Kern = (function () {
     TICKS_PRO_SEKUNDE,
     AUSSEHEN_ANZAHL, // Figurwahl (#35): Aussehen 1 bis AUSSEHEN_ANZAHL
     CHARAKTERE, // Figuren mit eigenen Werten (#48): Datensatz, Figur n = Eintrag n - 1
+    SERIEN, serienPlus, // Serien und Belohnungen (#64): Zahlen und Schadensbonus einer Figur
     RAUSCH, // Power-Rausch (#36): { serie, dauer, schadenPlus, endetBeiTreffer }
     WAHL_ZEITLIMIT, // Koop: Ticks, bis die Wahlphase automatisch wählt (#20)
     UNVERWUNDBAR_DAUER, // Ticks nach Treffer und nach dem Aufstehen
@@ -3853,7 +3899,7 @@ const Kern = (function () {
       const alarm = alarmSchritt(zustand.spieler, spieler, fund.geschosse, zustand.schule);
       spieler = alarm.spieler;
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
-      spieler = rausch.spieler;
+      spieler = serienWeiter(zustand.spieler, rausch.spieler, gegner, nahkampf.gegner, besiegte, zustand.gegner.length > 0 && lebende.length === 0);
       const synergie = synergienMelden(spieler, gesammelt.meldung); // #44
       spieler = synergie.spieler;
       const vorbei = spieler.every((s) => !lebt(s));
