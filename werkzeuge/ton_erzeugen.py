@@ -38,6 +38,8 @@ TOENE = {
     "gegenstand": ("short bright pickup chime, item collected, retro video game sound", 0.5),
     "tuer": ("classroom wooden door opening with a short creak and click, video game sound effect", 0.8),
     "glocke": ("loud old school bell ringing briefly, metallic clang, single short ring", 1.5),
+    "muenze": ("tiny bright coin pickup chime, single short metallic ding, retro video game", 0.5),
+    "kauf": ("cheerful cash register purchase sound, short ka-ching, retro video game", 0.7),
     "ballmaschine": ("tennis ball launcher machine firing a ball, pneumatic thump pop, short", 0.5),
 }
 
