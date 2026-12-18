@@ -3,7 +3,9 @@
 Zusatz zum Offline-Spiel. Das Offline-Spiel (`index.html`, Einzeldatei für die Lernplattform) enthält diesen Teil **nicht** und läuft weiter ohne Server.
 Lobby, Zurückspulen und Menü stammen aus dem Schüler-Beitrag PR #51; Absicherung, Prüfsummen und die Anbindung an die Figuren des Kerns sind ergänzt.
 
-Wählt jeweils eine der fünf Figuren (dieselben wie im Offline-Spiel, mit ihren Startwerten aus `Kern.CHARAKTERE`). Eine Person erstellt die Lobby und teilt den Einladungslink oder den sechsstelligen Code. Die zweite tritt bei. Der Host startet die Runde. Beide brauchen dieselbe Spielversion und dieselbe Lobby.
+Wählt jeweils eine der fünf Figuren (dieselben wie im Offline-Spiel, mit ihren Startwerten aus `Kern.CHARAKTERE`). Eine Person erstellt die Lobby und teilt den Einladungslink oder den sechsstelligen Code. Die zweite tritt bei. Der Host startet die Runde. Beide brauchen dieselbe Spielversion und dieselbe Lobby: Beim Verbinden meldet jeder seine Build-Kennung; passt sie nicht, steht bei beiden eine klare Meldung („Seite neu laden“), und der Host kann nicht starten.
+
+**Freischaltungen:** Jeder meldet beim Beitreten seine freigeschalteten Gegenstände und Fähigkeiten. Im gemeinsamen Run gilt die Vereinigung (erst die Liste des Hosts, dann was beim Gast dazukommt, `Kern.vereinigt`); beide Rechner bilden sie aus denselben Angaben. Im Browser des Gasts wird davon nichts gespeichert, außer was im Run neu erspielt wird.
 
 ## Lokal testen
 
@@ -63,10 +65,11 @@ Der frühere reine Gleichschritt mit fester Eingabeverzögerung ist entfernt: Er
 
 ## Datenschutz: was übertragen und gespeichert wird
 
-- **Keine Namen, keine Konten.** Die Lobby kennt je Raum nur: Code, zwei zufällige Platz-Geheimnisse, Nummern der beiden Figuren, Startwert, Zeit der letzten Aktivität, das letzte Eingabepaket je Platz und – kurz beim Verbindungsaufbau – die Verbindungsaushandlung.
+- **Keine Namen, keine Konten.** Die Lobby kennt je Raum nur: Code, zwei zufällige Platz-Geheimnisse, Nummern der beiden Figuren, Startwert, Zeit der letzten Aktivität, je Platz die Build-Kennung (acht Hexzeichen, aus dem Spielcode) und die Liste der Freischaltungen (Typ-Namen wie `zirkel`, höchstens 40), das letzte Eingabepaket je Platz und – kurz beim Verbindungsaufbau – die Verbindungsaushandlung.
 - **Die Verbindungsaushandlung (SDP) enthält Netzwerkadressen** des eigenen Geräts (im Schulnetz die lokale Adresse, oft als `….local`-Name verschleiert). Sie liegt nur in den ersten Sekunden im Raum und geht an den Mitspieler. Bei „Direkt“ sehen sich beide Geräte gegenseitig mit ihrer Adresse.
 - **Die Lobby speichert keine IP-Adressen.** Fürs Rate-Limit zählt sie Anfragen je Adresse nur im Arbeitsspeicher, höchstens eine Minute lang, nicht in der Datenbank und nicht in einer Protokolldatei.
 - **Cloudflare:** Läuft die Lobby als Worker, verarbeitet Cloudflare als Betreiber die Adressen aller Anfragen und kann sie in eigenen Protokollen führen. Das liegt außerhalb dieses Codes. Für den Unterricht ist der eigene Schulserver die datensparsamere Wahl.
 - Räume verfallen 35 Sekunden nach dem letzten Kontakt; beim Verlassen einer laufenden Partie wird der Raum sofort gelöscht. Es werden keine Kamera- oder Mikrofondaten angefordert.
 - Übertragt den Code nur an die mitspielende Person: Wer ihn kennt, kann den freien Platz belegen.
-- Fortschritte (Freischaltungen) bleiben im Browser des jeweiligen Geräts.
+- Fortschritte (Freischaltungen) bleiben im Browser des jeweiligen Geräts; nur die Typ-Namen der Freischaltungen gehen für die Dauer der Lobby an den Mitspieler und an den Server (Räume verfallen nach 35 Sekunden, siehe oben).
+- **Datenbank aktualisieren:** Die Tabelle `rooms` hat seit #19 die Spalten `hostVer`, `hostFrei`, `guestVer`, `guestFrei`. Der lokale Server legt sie neu an; auf einer bestehenden D1-Datenbank einmal `ALTER TABLE rooms ADD COLUMN hostVer text;` (und ebenso für die drei anderen) ausführen.

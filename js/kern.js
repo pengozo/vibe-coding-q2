@@ -663,6 +663,9 @@ const Kern = (function () {
   }
   // Anzeige „Neu freigeschaltet“: nur Typen, die ich (mein Rechner, `eigene`) vorher nicht hatte. Im Koop zählt ein vom Mitspieler
   // mitgebrachter Typ im Run als neu erspielt (siehe pruefeFreischaltungen), für den Mitbringer ist er aber nicht neu.
+  // Koop (#19): die Freischaltungen beider Spieler für den gemeinsamen Run: erst die des Hosts, dann was beim Gast dazukommt (gültig, ohne Doppelte).
+  // Beide Rechner bekommen dieselben zwei Listen und rechnen daher dieselbe Liste.
+  const vereinigt = (host, gast) => bereinigt((Array.isArray(host) ? host : []).concat(Array.isArray(gast) ? gast : []));
   function neuFuerMich(eigene, zustand) {
     return (zustand.neuFreigeschaltet || []).filter((t) => !(eigene || []).includes(t));
   }
@@ -3616,6 +3619,7 @@ const Kern = (function () {
     WAHL_ZEITLIMIT, // Koop: Ticks, bis die Wahlphase automatisch wählt (#20)
     UNVERWUNDBAR_DAUER, // Ticks nach Treffer und nach dem Aufstehen
     wahlRest, // wahlRest(zustand) -> Restsekunden der Koop-Wahl oder null (fürs Zeichnen)
+    vereinigt, // vereinigt(hostListe, gastListe) -> gemeinsame Freischaltungen im Koop (#19)
     neuFuerMich, // neuFuerMich(eigene, zustand) -> neu freigeschaltete Typen, die ich vorher nicht hatte
     AUSWAHL_ANZAHL, // Karten je Stufenaufstieg (fürs Testen, #28)
     HILFEN: { laenge: laengeXY, sinus, kosinus }, // fürs Testen (#27)
