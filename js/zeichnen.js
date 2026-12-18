@@ -109,6 +109,7 @@ const Zeichnen = {
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
       .map((s, nr) => ({ y: s.y, zeichne: () => this.figur(ctx, s, nr) }))
+      .concat(spieler.flatMap((s) => Kern.begleiterPunkte(s).map((b) => ({ y: b.y, zeichne: () => this.begleiter(ctx, b) })))) // Begleiter (#63)
       .concat(gegner.map((e) => ({ y: e.y, zeichne: () => this.gegner(ctx, e) })))
       .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d.preis === undefined ? d : { ...d, preis: Kern.kioskPreisAnzeige(d.preis, spieler) }) }))) // #66: Preis mit Kioskgutschein
       .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
@@ -807,6 +808,46 @@ const Zeichnen = {
       ctx.fillStyle = t.farbe;
       ctx.fillRect(x, y + h - 3, b, 3);
       x += b + 10;
+    }
+    ctx.restore();
+  },
+
+  // Begleiter (#63): Banknachbar, Klassenmaskottchen, Radiergummi. Erst das eigene Bild (items/<id>.png), sonst eine einfache Code-Form (Rückfall, #22).
+  begleiter(ctx, b) {
+    const d = Kern.GEGENSTAENDE[b.art] || Kern.SCHAETZE[b.art];
+    const p = this.bildschirm(b.x, b.y);
+    const gr = 22 * this.SKALIERUNG;
+    ctx.fillStyle = this.farben.schatten;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const hoehe = b.art === "radiergummikreis" ? 12 : 4;
+    if (this.bild(ctx, "ding-" + b.art, p.x - gr / 2, p.y - hoehe - gr / 2)) return;
+    if (this.bild(ctx, d.bild.split("/")[1], p.x - gr / 2, p.y - hoehe - gr / 2)) return;
+    ctx.save();
+    ctx.fillStyle = d.farbe;
+    ctx.strokeStyle = "#1a1c24";
+    ctx.lineWidth = 2;
+    if (b.art === "radiergummikreis") { // rosa Quader mit weißem Streifen
+      ctx.fillRect(p.x - 9, p.y - hoehe - 5, 18, 10);
+      ctx.strokeRect(p.x - 9, p.y - hoehe - 5, 18, 10);
+      ctx.fillStyle = "#4a6fb5";
+      ctx.fillRect(p.x - 3, p.y - hoehe - 5, 6, 10);
+    } else { // kleiner Helfer: Körper und Kopf; das Maskottchen hat Ohren
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y - 8, 7, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 20, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (b.art === "klassenmaskottchen") {
+        ctx.beginPath();
+        ctx.arc(p.x - 5, p.y - 26, 3, 0, Math.PI * 2);
+        ctx.arc(p.x + 5, p.y - 26, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   },

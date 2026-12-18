@@ -101,6 +101,9 @@ var Gleichlauf = (function () {
     { name: "Abwehr, Abfangflieger im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { abfang: 1, doppelwurf: 3000 } }, // #58: eigene Flieger zerstören Geschosse der Glocke
     { name: "Abwehr, Löschpapier und Parade", seed: 61, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { frisst: 3, parade: 1, faecher: 1 } }, // #58: Flieger fressen Geschosse und wachsen, der Schlag dreht Geschosse um
     { name: "Koop, vereinte Freischaltungen", seed: 20, ticks: 3000, spieler: 2, herzen: 99, vereint: [["zirkel", "unbekannt"], ["taschenrechner", "zirkel", "radiergummi"]] }, // #19: Freischaltungen von Host und Gast vereint; die Gegenstände im Raum kommen aus dem gemeinsamen Pool
+    { name: "Begleiter, Nachbar und Maskottchen", seed: 63, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, felder: { banknachbar: 1, maskottchen: 2 } }, // #63: folgt mit Verzögerung (Puffer), wirft mit, fängt Geschosse ab
+    { name: "Begleiter, Radiergummi-Kreis", seed: 67, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { radierkreis: 1 } }, // #63: kreist (Winkel aus dem Tick), blockt Geschosse, schadet je Umlauf einmal
+    { name: "Begleiter im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { banknachbar: 1, maskottchen: 2, radierkreis: 1 } }, // #63: alle drei gegen den Endgegner (er wird getroffen, seine Geschosse gefangen)
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -126,6 +129,7 @@ var Gleichlauf = (function () {
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
+    kenn.puffer = 0; kenn.nachbar = 0; kenn.gefangen = 0; kenn.radiert = 0; // #63
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -232,6 +236,10 @@ var Gleichlauf = (function () {
       if (zustand.zonen && zustand.zonen.length > 0) kenn.zonen++; // Ticks mit einer Bodenzone (#61)
       if (zustand.gegner.some(function (g) { return g.brennt > 0; })) kenn.brennt++; // Ticks mit brennendem Gegner (Bunsenbrenner, #61)
       if (zustand.gegner.some(function (g) { return g.fest > 0; })) kenn.fest++; // Ticks mit festgehaltenem Gegner (Zirkelfalle, #61)
+      if (zustand.spieler.some(function (s) { return (s.puffer || []).length >= 2; })) kenn.puffer++; // Ticks mit Positionspuffer der Begleiter (#63)
+      if (zustand.geschosse.some(function (g, k) { return g.von === undefined && zustand.geschosse.some(function (h, m) { return m !== k && h.von === undefined && h.figur === g.figur && h.vx === g.vx && h.vy === g.vy && (h.x !== g.x || h.y !== g.y); }); })) kenn.nachbar++; // Ticks mit zwei gleich gerichteten Fliegern einer Figur: der Banknachbar warf mit (#63)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.maskottchen < vorher.spieler[k].maskottchen; })) kenn.gefangen++; // das Maskottchen fing ein Geschoss (#63)
+      if (zustand.gegner.some(function (g) { return g.radiert && vorher.gegner.some(function (a) { return a.id === g.id && !(a.radiert && JSON.stringify(a.radiert) === JSON.stringify(g.radiert)); }); })) kenn.radiert++; // der Radiergummi-Kreis traf einen Gegner (#63)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

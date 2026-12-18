@@ -257,6 +257,22 @@ const Kern = (function () {
   const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", e: "beamer", u: "basketball", f: "farbtopf", B: "schulglocke" };
   ZEICHEN_ZU_GEGNER.M = "ballmaschine"; // 'M' = Endgegner von Schule 2 (#33), steht nur im Ausgangsraum von Schule 2 (siehe SCHULEN und setzeAusgang)
 
+  // Begleiter (#63): Helfer, die der Figur folgen oder um sie kreisen. Jede Figur hat ihre eigenen (Felder der Figur: banknachbar, maskottchen = Treffer, die es noch hält,
+  // radierkreis; dazu "puffer" = die letzten Positionen der Figur, neueste zuletzt, nie länger als `puffer`; ein Sprung von mehr als `sprung` Kacheln, z. B. beim Raumwechsel,
+  // leert ihn). Alle Zahlen stehen hier, die Rechnung steht in begleiterPunkte, begleiterSchritt, begleiterFaengt und kreisSchritt.
+  //   verzoegerung: so viele Ticks hinter der Figur läuft der Helfer (Platz im Puffer). radius: Größe für Geschosse und Berührung.
+  //   banknachbar: wirft bei jedem Wurf der Figur mit in dieselbe Richtung, mit eigenem Schaden. klassenmaskottchen: fängt gegnerische Geschosse ab, hält so viele Treffer.
+  //   radiergummikreis: kreist im Abstand `abstand` um die Figur; Winkel = Eintrag [tick % umlauf] der Ganzzahl-Tabellen kos und sin (Tausendstel, volle Drehung in `umlauf` Ticks);
+  //   fängt Geschosse ab (ohne Verschleiß) und macht bei Berührung `schaden`, jeden Gegner höchstens einmal je Umlauf.
+  const BEGLEITER = {
+    puffer: 40, sprung: 2,
+    banknachbar: { verzoegerung: 14, radius: 0.22, schaden: 1 },
+    klassenmaskottchen: { verzoegerung: 32, radius: 0.28, treffer: 2 },
+    radiergummikreis: { abstand: 1.1, radius: 0.3, schaden: 2, umlauf: 48,
+      kos: [1000, 991, 966, 924, 866, 793, 707, 609, 500, 383, 259, 131, 0, -131, -259, -383, -500, -609, -707, -793, -866, -924, -966, -991, -1000, -991, -966, -924, -866, -793, -707, -609, -500, -383, -259, -131, 0, 131, 259, 383, 500, 609, 707, 793, 866, 924, 966, 991],
+      sin: [0, 131, 259, 383, 500, 609, 707, 793, 866, 924, 966, 991, 1000, 991, 966, 924, 866, 793, 707, 609, 500, 383, 259, 131, 0, -131, -259, -383, -500, -609, -707, -793, -866, -924, -966, -991, -1000, -991, -966, -924, -866, -793, -707, -609, -500, -383, -259, -131] },
+  };
+
   // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
   // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden, abklingWurf, durchschlag, wurfTempo, abprall, magnet, schutzPlus).
   // maxStufe: so oft kann man ihn höchstens aufheben (null = beliebig oft). freischaltung: null = von Anfang an.
@@ -293,6 +309,11 @@ const Kern = (function () {
                  bild: "items/schulplan", farbe: "#b9c7e0", freischaltung: null, gewicht: 1 },
     sparschwein: { name: "Sparschwein", beschreibung: "zwei Herzen mehr, bis die erste Münze ausgegeben wird", wirkung: { herzenMax: 2, herzen: 2, sparschwein: 1 }, maxStufe: 1,
                    bild: "items/sparschwein", farbe: "#f0a0b8", freischaltung: null, gewicht: 1 },
+    // Begleiter (#63), Fundstücke: Werte in BEGLEITER. endgegner: "–" = nicht betroffen, "wirkt" = wie sonst (im Endgegner-Raum gilt dasselbe).
+    banknachbar: { name: "Banknachbar", beschreibung: "Ein Helfer folgt dir und wirft mit", wirkung: { banknachbar: 1 }, maxStufe: 1, endgegner: "–",
+                   bild: "items/banknachbar", farbe: "#6aa0d8", freischaltung: null, gewicht: 1 },
+    klassenmaskottchen: { name: "Klassenmaskottchen", beschreibung: "Folgt dir und fängt gegnerische Geschosse ab (" + BEGLEITER.klassenmaskottchen.treffer + " Treffer)", wirkung: { maskottchen: BEGLEITER.klassenmaskottchen.treffer }, maxStufe: 1, endgegner: "wirkt",
+                          bild: "items/klassenmaskottchen", farbe: "#e8b84a", freischaltung: null, gewicht: 1 },
   };
   const GLUECK_PLUS = 0.5; // Glücksfeder: Chancen auf seltene Drops (Fundstücke, aktive Gegenstände, Endgegner-Beute) mal 1,5
   const SPARSCHWEIN_HERZEN = 2; // so viele Herzen verliert die Figur, sobald sie die erste Münze ausgibt (muss zur Wirkung des Sparschweins passen)
@@ -480,6 +501,9 @@ const Kern = (function () {
                   bild: "items/kabelsalat", farbe: "#f0d030", freischaltung: null },
     klecksFlieger: { name: "Klecks-Flieger", beschreibung: "jeder Treffer macht kleinen Flächenschaden ringsum", wirkung: { klecks: 1 }, maxStufe: 1, flug: { radius: 1.2, schaden: 0.4 },
                      bild: "items/klecksFlieger", farbe: "#2a6bd0", freischaltung: null },
+    // Begleiter (#63), Schatz: der Radiergummi kreist um die Figur (Werte in BEGLEITER.radiergummikreis)
+    radiergummikreis: { name: "Radiergummi-Kreis", beschreibung: "Ein Radiergummi kreist um dich: blockt Geschosse, schadet Gegnern", wirkung: { radierkreis: 1 }, maxStufe: 1, endgegner: "wirkt",
+                        bild: "items/radiergummikreis", farbe: "#f0a8b8", freischaltung: null },
   };
   const KNALL_DAUER = 10; // Ticks, die ein Knall oder Blitz sichtbar bleibt (nur Darstellung, Feld "knalle" im Zustand)
   // Rollen-Gegenstände (#62), Teil von SCHAETZE (Schätze auf dem Podest). Neue Felder der Figur: rempel (die Rolle schadet Gegnern, einmal je Gegner und Rolle: parameter.schaden),
@@ -1463,6 +1487,55 @@ const Kern = (function () {
   }
 
   // Wurf: Abklingzeit herunterzählen; ist der Spieler bereit und zielt er, entsteht ein Geschoss.
+  // Begleiter (#63): Kreise der Helfer einer Figur: [{ art, x, y, radius }]. Der Banknachbar und das Maskottchen stehen dort, wo die Figur vor `verzoegerung` Ticks war
+  // (ohne Puffer bei der Figur selbst); der Radiergummi liegt auf dem Kreis um die Figur (Winkel aus der Tabelle, Eintrag kreisNr = tick % umlauf).
+  function begleiterPunkte(s) {
+    if (!(s.banknachbar > 0 || s.maskottchen > 0 || s.radierkreis > 0) || !lebt(s)) return [];
+    const aus = [], alt = s.puffer || [];
+    const puffer = alt.length > 0 && laengeXY(s.x - alt[alt.length - 1].x, s.y - alt[alt.length - 1].y) > BEGLEITER.sprung ? [] : alt; // gerade in einen anderen Raum gesprungen: der alte Puffer gilt nicht mehr
+    const hinten = (v) => puffer[Math.max(0, puffer.length - 1 - v)] || s;
+    if (s.banknachbar > 0) aus.push({ art: "banknachbar", x: hinten(BEGLEITER.banknachbar.verzoegerung).x, y: hinten(BEGLEITER.banknachbar.verzoegerung).y, radius: BEGLEITER.banknachbar.radius });
+    if (s.maskottchen > 0) aus.push({ art: "klassenmaskottchen", x: hinten(BEGLEITER.klassenmaskottchen.verzoegerung).x, y: hinten(BEGLEITER.klassenmaskottchen.verzoegerung).y, radius: BEGLEITER.klassenmaskottchen.radius });
+    if (s.radierkreis > 0) {
+      const K = BEGLEITER.radiergummikreis, n = (s.kreisNr || 0) % K.umlauf;
+      aus.push({ art: "radiergummikreis", x: s.x + (K.abstand * K.kos[n]) / 1000, y: s.y + (K.abstand * K.sin[n]) / 1000, radius: K.radius });
+    }
+    return aus;
+  }
+
+  // Schritt 2b im Tick: Puffer der Positionen und Stand des Radiergummis (nur bei Figuren mit Begleitern; alle anderen bleiben unverändert).
+  function begleiterSchritt(s, tick) {
+    if (!lebt(s)) return s;
+    if (s.radierkreis > 0) s = { ...s, kreisNr: tick % BEGLEITER.radiergummikreis.umlauf };
+    if (!(s.banknachbar > 0 || s.maskottchen > 0)) return s;
+    const alt = s.puffer || [], letzte = alt[alt.length - 1];
+    const sprung = letzte && laengeXY(s.x - letzte.x, s.y - letzte.y) > BEGLEITER.sprung;
+    return { ...s, puffer: (sprung ? [] : alt).concat([{ x: s.x, y: s.y }]).slice(-BEGLEITER.puffer) };
+  }
+
+  // Fängt ein Begleiter der Figur das gegnerische Geschoss (Kreis x, y, radius) ab? Liefert die Art ("klassenmaskottchen", "radiergummikreis") oder null.
+  function begleiterFaengt(s, x, y, radius) {
+    for (const b of begleiterPunkte(s)) if (b.art !== "banknachbar" && beruehrt({ x, y, radius }, b)) return b.art;
+    return null;
+  }
+
+  // Der Radiergummi-Kreis (#63) schadet Gegnern bei Berührung (auch dem Endgegner); jeden Gegner je Figur höchstens einmal je Umlauf (Feld "radiert": Figur -> Tick des letzten Treffers).
+  function kreisSchritt(tick, spieler, gegner) {
+    const K = BEGLEITER.radiergummikreis;
+    spieler.forEach((s, nr) => {
+      for (const b of begleiterPunkte(s)) {
+        if (b.art !== "radiergummikreis") continue;
+        gegner = gegner.map((g) => {
+          const letzter = g.radiert && g.radiert[nr];
+          if (g.leben <= 0 || (letzter !== undefined && tick - letzter < K.umlauf) || !beruehrt(b, { ...g, radius: GEGNERTYPEN[g.typ].radius })) return g;
+          const getroffen = treffe(g, K.schaden, nr);
+          return getroffen === g ? g : { ...getroffen, radiert: { ...(g.radiert || {}), [nr]: tick } };
+        });
+      }
+    });
+    return gegner;
+  }
+
   // Liefert den Spieler und die neuen Geschosse (am Anfang der Liste ändert sich nichts).
   // Aufgeladener Wurf (#56): Wurftaste halten lädt (Feld "lade", je Tick + 1 bis flug.max); erst beim Loslassen fliegt ein Flieger, dessen Schaden und Radius mit der Ladung wachsen.
   function werfe(s, e) {
@@ -1817,6 +1890,10 @@ const Kern = (function () {
           weg = false;
         }
         if (g.von === "gegner") {
+          for (let k = 0; k < spieler.length && !weg; k++) { // Begleiter (#63): Maskottchen und Radiergummi fangen das Geschoss ab (das Maskottchen verliert einen Treffer)
+            const fang = begleiterFaengt(spieler[k], x, y, g.radius);
+            if (fang) { weg = true; if (fang === "klassenmaskottchen") spieler[k] = { ...spieler[k], maskottchen: spieler[k].maskottchen - 1 }; }
+          }
           for (let k = 0; k < spieler.length && !weg; k++) {
             if (!lebt(spieler[k]) || spieler[k].rolle > 0 || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue; // wer rollt (#53), wird nicht getroffen: das Geschoss fliegt durch
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
@@ -3637,6 +3714,8 @@ const Kern = (function () {
     STANDARD_THEMA, // Thema fester Stockwerke und einzelner Räume
     STREIFEN, // Datensatz des Umherstreifens (#46)
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
+    BEGLEITER, // Begleiter (#63): Werte; begleiterPunkte fürs Zeichnen
+    begleiterPunkte,
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
     glueckFaktor, kioskPreis, kioskPreisAnzeige, GLUECK_PLUS, // Wirtschaft (#66): Faktor auf seltene Drops, Kiosk-Preis mit Rabatt; fürs Zeichnen, die Werte-Übersicht und Testen
     ENDGEGNER_BEUTE, // Beute der Endgegner (#52): Anzahl, Chance auf einen aktiven Gegenstand, Streuradius
@@ -3706,6 +3785,7 @@ const Kern = (function () {
       let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]) : s));
       const gekippt = pultKippen(zustand.raum, spieler); // #62
       if (gekippt !== zustand.raum) zustand = { ...zustand, raum: gekippt };
+      spieler = spieler.map((s) => begleiterSchritt(s, zustand.tick)); // 2b. Begleiter (#63): Positionspuffer, Stand des Radiergummis
       // 3. Abklingzeiten, Wurf und Schlag
       let geschosse = zustand.geschosse.slice();
       spieler = spieler.map((s, nr) => {
@@ -3714,6 +3794,10 @@ const Kern = (function () {
         const e = (s.rolle || 0) > 0 ? { ...e0, werfen: false, schlagen: false } : e0; // beim Rollen kein Wurf, kein Schlag (#53)
         const w = werfe(s, e);
         geschosse = geschosse.concat(w.neu.map((g) => ({ ...g, figur: nr }))); // wer geworfen hat (für den Rausch-Zähler, #36)
+        if (w.neu.length > 0 && s.banknachbar > 0) { // Banknachbar (#63): wirft mit, in dieselbe Richtung, mit eigenem Schaden
+          const b = begleiterPunkte(s).find((p) => p.art === "banknachbar");
+          if (b) geschosse.push({ x: b.x, y: b.y, vx: w.neu[0].vx, vy: w.neu[0].vy, radius: GESCHOSS_RADIUS, schaden: BEGLEITER.banknachbar.schaden, figur: nr });
+        }
         return schlage(w.spieler, e);
       });
       // 3b. Bodenzonen und Brennen (#61)
@@ -3739,7 +3823,7 @@ const Kern = (function () {
       const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
       const flug = rollenTreffer(lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0); // #62: Rempel-Rolle, Flurrennen, Knappe Sache
       // 6. Schlag trifft
-      const nahkampf = schlagTrifft(zustand.raum, flug.spieler, flug.gegner);
+      const nahkampf = schlagTrifft(zustand.raum, flug.spieler, kreisSchritt(zustand.tick, flug.spieler, flug.gegner)); // 5b: Radiergummi-Kreis (#63) schadet bei Berührung
       // 6b. Lineal-Parade (#58): der Schlag dreht gegnerische Geschosse um
       flug.geschosse = paradeSchritt(nahkampf.spieler, flug.geschosse);
       // 7. Besiegte verschwinden
