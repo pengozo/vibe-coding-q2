@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "652DA815";
+const FESTER_CODE = "47A8549D";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -172,6 +172,10 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Glocke, Sieg").kenn.beute >= 1 && summe("beute") >= 2, "Beute der Endgegner (#52) fällt: " + summe("beute"));
   assert.ok(lauf("Wurfart, Bumerang und Fernlenkung").kenn.bumerang >= 50 && lauf("Wurfart im Bossraum").kenn.bumerang >= 50, "Bumerang auf dem Rückweg (#56): " + summe("bumerang"));
   assert.ok(lauf("Wurfart, Kreisel und Schweben").kenn.kreisel >= 50 && lauf("Wurfart, Kreisel und Schweben").kenn.schwebe >= 20, "Kreisel und Schwebe-Flieger (#56): " + summe("kreisel") + " / " + summe("schwebe"));
+  assert.ok(lauf("Objekte, Durchsage und Stinkbombe").kenn.marke >= 20 && lauf("Objekte, Durchsage und Stinkbombe").kenn.knall >= 5, "Zielmarken schlagen ein (#68)");
+  assert.ok(lauf("Objekte, Attrappe und Ordner").kenn.attrappe >= 10 && lauf("Objekte, Attrappe und Ordner").kenn.schild >= 10 && lauf("Objekte, Attrappe und Ordner").kenn.koeder > 300, "Attrappe und Ordner (#68)");
+  assert.ok(lauf("Objekte, Automat und Schwarm").kenn.automat >= 10 && lauf("Objekte, Automat und Schwarm").kenn.schwarm > 100, "Automat und Schwarm (#68)");
+  assert.ok(lauf("Objekte im Bossraum").kenn.marke >= 10 && lauf("Objekte im Bossraum").kenn.attrappe >= 10, "Raum-Objekte im Bossraum (#68)");
   assert.ok(lauf("Wurfart, Aufladewurf").kenn.lade >= 50, "aufgeladener Wurf (#56): " + summe("lade"));
   assert.ok(lauf("Flächen, Wasserbombe").kenn.knall >= 20 && lauf("Flächen im Bossraum").kenn.knall >= 20 && lauf("Flächen, Knetmine").kenn.knall >= 3 && lauf("Flächen, Knetmine").kenn.mine >= 100, "Knalle der Wasserbombe und Knetmine (#57): " + summe("knall") + " / " + summe("mine"));
   assert.ok(lauf("Flächen, Spritze, Kabelsalat und Klecks").kenn.spritzer >= 100 && summe("blitz") >= 10 && summe("klecks") >= 10, "Spritzer, Blitze und Klecks (#57): " + summe("spritzer") + " / " + summe("blitz") + " / " + summe("klecks"));

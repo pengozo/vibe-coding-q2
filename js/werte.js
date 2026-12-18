@@ -59,7 +59,12 @@ const Werte = (function () {
     const sek = (n) => Math.ceil(n / K.TICKS_PRO_SEKUNDE) + " s";
     const komma = (ticks) => String(ticks / K.TICKS_PRO_SEKUNDE).replace(".", ","); // Sekunden mit Komma (#61)
     const werte = d && d.zone ? "Radius " + String(d.zone.radius).replace(".", ",") + ", " + komma(d.zone.dauer) + " s" + (d.zone.schaden > 0 ? ", " + d.zone.schaden + " Schaden je " + komma(d.zone.takt) + " s" : "") // #61: Bodenzonen
-      : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s" : "";
+      : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s"
+      : d && d.marke ? "Radius " + String(d.marke.radius).replace(".", ",") + ", " + d.marke.schaden + " Schaden nach " + komma(d.marke.verzoegerung) + " s" + (d.marke.rueckstoss ? ", Rückstoß" : "") // #68
+      : d && d.attrappe ? "lockt " + komma(d.attrappe.dauer) + " s, hält " + d.attrappe.leben + " Schaden"
+      : d && d.schild ? "blockt " + komma(d.schild.dauer) + " s, du stehst still"
+      : d && d.automat ? komma(d.automat.dauer) + " s, alle " + komma(d.automat.takt) + " s ein Ball (" + d.automat.schaden + " Schaden)"
+      : d && d.schwarm ? "Glas: " + d.ladung + " Kills, ab " + d.schwarm.mindest + " auslösbar, " + d.schwarm.schaden + " Schaden je Flieger" : "";
     const status = [(s.extra || 0) > 0 ? "Mehrschaden +" + s.extra + " bis Raumende" : "", s.trommel ? "Lostrommel gedreht" : "", (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : "",
                     (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
     return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, status, werte } : null;
