@@ -24,9 +24,9 @@
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
-  const optionen = (freigeschaltet) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet }); // index.html#muster: Raum mit allen Gegnermustern
+  const optionen = (freigeschaltet, aussehen) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet, aussehen }); // index.html#muster: Raum mit allen Gegnermustern
   let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
-  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene));
+  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen())); // zuletzt gewählte Figur (#35)
   const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
   Fehler.zustandLiefern(() => zustand); // für den Fehlerkasten und den Fehlerbericht
 
@@ -40,7 +40,7 @@
     } else {
       Speicher.loeschen();
       eigene = [];
-      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([]));
+      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([], zustand.spieler.map((s) => s.aussehen))); // die Figurwahl bleibt beim Zurücksetzen
       huelle.frageZuruecksetzen = false;
     }
     knopfAnzeigen();
@@ -91,6 +91,7 @@
       const vorher = zustand;
       zustand = Kern.tick(zustand, eingaben(zustand));
       speichereNeues(vorher, zustand);
+      if (zustand.phase === "titel" && zustand.spieler.some((s, k) => s.aussehen !== vorher.spieler[k].aussehen)) Speicher.speichernAussehen(zustand.spieler.map((s) => s.aussehen)); // Figurwahl merken (#35)
       rest -= TICK_MS;
       ticks++;
     }

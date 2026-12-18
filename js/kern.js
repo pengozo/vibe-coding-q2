@@ -341,6 +341,14 @@ const Kern = (function () {
   const START_WURF_SCHADEN = 1;
   const START_SCHLAG_SCHADEN = 2;
   const START_STUFE = 1;
+  const AUSSEHEN_ANZAHL = 5; // Figurwahl (#35): so viele Aussehen gibt es (Bilder spieler-1 bis spieler-5); sie ändern keinen Wert
+  // Power-Rausch (#36): Besiegt eine Figur `serie` Gegner, ohne selbst getroffen zu werden, beginnt ein Rausch von `dauer` Ticks
+  // (300 / 60 Ticks pro Sekunde = 5 s) mit `schadenPlus` mehr Schaden je Wurf und Schlag. Ein Treffer setzt die Serie auf 0; ein
+  // laufender Rausch bleibt dabei (endetBeiTreffer: false). Wird im Rausch die Serie wieder voll, beginnt die Dauer von vorn.
+  // Rechnung zur Balance: +1 Schaden = am Start Wurf 1 -> 2 und Schlag 2 -> 3, voll ausgebaut Wurf 4 -> 5 (+25 %) und Schlag 7 -> 8 (+14 %),
+  // zusammen 29 -> 34,75 Schaden pro Sekunde (+20 %). Dauerhaft im Rausch wäre die Glocke (650 Leben) in 18,7 statt 22,4 s besiegt; weil
+  // der Rausch nur 5 s hält und gegen die Glocke nur die Helfer neue Serien liefern, bleibt der Kampf deutlich darüber (test/rausch.test.js).
+  const RAUSCH = { serie: 3, dauer: 300, schadenPlus: 1, endetBeiTreffer: false };
   const AUSWAHL_ANZAHL = 3; // so viele Fähigkeiten zur Wahl beim Stufenaufstieg
   // Erfahrung für die nächste Stufe: Stufe 1 braucht 3, Stufe 2 braucht 5, Stufe 3 braucht 7 ...
   const schwelle = (stufe) => 2 * stufe + 1;
@@ -443,6 +451,16 @@ const Kern = (function () {
     return (eingaben || []).some((e) => e && (e.bestaetigen || e.werfen));
   }
 
+  // Figurwahl (#35) auf dem Titelbildschirm: Eingabe { figur: 1 } = nächstes, { figur: -1 } = voriges Aussehen (reihum 1 bis 5).
+  // Ändert nur das Feld "aussehen", sonst nichts. Ohne Wechsel kommt dieselbe Liste zurück.
+  function figurWahl(spieler, eingaben) {
+    return spieler.map((s, nr) => {
+      const e = eingaben && eingaben[nr];
+      if (!e || !e.figur) return s;
+      return { ...s, aussehen: (s.aussehen - 1 + (e.figur > 0 ? 1 : AUSSEHEN_ANZAHL - 1)) % AUSSEHEN_ANZAHL + 1 };
+    });
+  }
+
   // Der Zufall dreht sich weiter (einfacher Zufallsgenerator); gleicher Stand -> gleicher nächster Stand.
   function naechsterZufall(zufall) {
     return (Math.imul(zufall, 1103515245) + 12345) & 0x7fffffff;
@@ -515,6 +533,36 @@ const Kern = (function () {
     return { ...s, abklingzeitSchlag: abklingzeit, schlag };
   }
 
+  // Schadensbonus der Figur: im Rausch schadenPlus, sonst 0.
+  function rauschPlus(s) {
+    return s.rausch > 0 ? RAUSCH.schadenPlus : 0;
+  }
+
+  // Schritt 8b im Tick (#36): Serie und Rausch der Figuren fortschreiben. `alt` sind die Figuren vor dem Tick, `neu` danach (mit Treffern),
+  // `besiegte` die in diesem Tick besiegten Gegner; wer sie zuletzt getroffen hat (Feld "letzter"), bekommt sie in seine Serie.
+  // Ein Treffer ist ein Anstieg von "unverwundbar" (nur ein Treffer setzt es hoch; ein Heilen im selben Tick verdeckt ihn nicht).
+  // Reihenfolge: Rausch zählt herunter, Besiegte zählen in die Serie (bei `serie` Stück beginnt der Rausch), der Treffer setzt die Serie auf 0.
+  // Liefert { spieler, begonnen } (begonnen: eine Figur hat in diesem Tick einen neuen Rausch bekommen).
+  function rauschWeiter(alt, neu, besiegte) {
+    let begonnen = false;
+    const spieler = neu.map((s, nr) => {
+      if (!lebt(s)) return s;
+      let serie = (s.serie || 0) + besiegte.filter((g) => g.letzter === nr).length;
+      let rausch = Math.max(0, (s.rausch || 0) - 1);
+      if (serie >= RAUSCH.serie) {
+        serie = 0;
+        rausch = RAUSCH.dauer;
+        begonnen = true;
+      }
+      if (alt[nr] && s.unverwundbar > alt[nr].unverwundbar) {
+        serie = 0;
+        if (RAUSCH.endetBeiTreffer) rausch = 0;
+      }
+      return { ...s, serie, rausch };
+    });
+    return { spieler, begonnen };
+  }
+
   // Wurf: Abklingzeit herunterzählen; ist der Spieler bereit und zielt er, entsteht ein Geschoss.
   // Liefert den Spieler und die neuen Geschosse (am Anfang der Liste ändert sich nichts).
   function werfe(s, e) {
@@ -531,16 +579,17 @@ const Kern = (function () {
       vx: (dx / laenge) * GESCHOSS_TEMPO,
       vy: (dy / laenge) * GESCHOSS_TEMPO,
       radius: GESCHOSS_RADIUS,
-      schaden: s.wurfSchaden, // der Schaden steht beim Wurf fest
+      schaden: s.wurfSchaden + rauschPlus(s), // der Schaden steht beim Wurf fest (im Rausch etwas mehr)
     };
     return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu: [geschoss] };
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
   // In einer Schutzpause (Feld "schutz" > 0) bleibt er unverletzt (der Treffer verbraucht trotzdem das Geschoss).
-  function treffe(g, schaden) {
+  // `figur`: Nummer der treffenden Figur (merkt sich, wer zuletzt getroffen hat: wer ihn besiegt, bekommt den Rausch-Zähler, #36).
+  function treffe(g, schaden, figur) {
     if (g.schutz > 0) return g;
-    return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN };
+    return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN, ...(figur === undefined ? {} : { letzter: figur }) };
   }
 
   // Eine Figur lebt, solange sie mindestens ein Herz hat.
@@ -601,7 +650,7 @@ const Kern = (function () {
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
           const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
           if (darauf && gegner[k].leben > 0 && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
-            gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden); // ohne Angabe: Standardschaden
+            gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden, g.figur); // ohne Angabe: Standardschaden
             weg = true;
           }
         }
@@ -657,7 +706,7 @@ const Kern = (function () {
   function schlagTrifft(raum, spieler, gegner) {
     gegner = gegner.slice();
     const neueSpieler = [];
-    for (const s of spieler) {
+    for (const [nr, s] of spieler.entries()) {
       if (!s.schlag) {
         neueSpieler.push(s);
         continue;
@@ -669,7 +718,7 @@ const Kern = (function () {
         if (!beruehrt(s.schlag, { ...g, radius: GEGNERTYPEN[g.typ].radius })) continue;
         if (!freieSicht(raum, s, g)) continue; // Wand oder Tisch dazwischen
         getroffen.push(g.id);
-        gegner[k] = treffe(g, s.schlagSchaden);
+        gegner[k] = treffe(g, s.schlagSchaden + rauschPlus(s), nr);
       }
       neueSpieler.push({ ...s, schlag: { ...s.schlag, getroffen } });
     }
@@ -2057,6 +2106,7 @@ const Kern = (function () {
   // optionen.freigeschaltet: [Typ, ...] schon freigeschaltete Typen (Hülle: aus dem localStorage)
   // optionen.schule: Nummer der Schule (Standard 0) | optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
   // optionen.spielerAnzahl: 1 (Standard) oder 2 (Koop): so viele neue Figuren am Start
+  // optionen.aussehen: [a, ...] Aussehen je neuer Figur (1 bis 5; fehlt es oder ist es ungültig: Figur 1 hat 1, Figur 2 hat 2)
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
@@ -2071,10 +2121,14 @@ const Kern = (function () {
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
-                       erfahrung: 0, stufe: START_STUFE }];
+                       erfahrung: 0, stufe: START_STUFE, aussehen: 1, serie: 0, rausch: 0 }];
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
+    neueSpieler.forEach((s, k) => { // Figurwahl: optionen.aussehen[k] (1 bis AUSSEHEN_ANZAHL), sonst Figur k + 1
+      const a = optionen && optionen.aussehen && optionen.aussehen[k];
+      s.aussehen = Number.isInteger(a) && a >= 1 && a <= AUSSEHEN_ANZAHL ? a : k + 1;
+    });
     const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
     const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
     const gegner = roh.gegner;
@@ -2109,6 +2163,8 @@ const Kern = (function () {
 
   return {
     TICKS_PRO_SEKUNDE,
+    AUSSEHEN_ANZAHL, // Figurwahl (#35): Aussehen 1 bis AUSSEHEN_ANZAHL
+    RAUSCH, // Power-Rausch (#36): { serie, dauer, schadenPlus, endetBeiTreffer }
     WAHL_ZEITLIMIT, // Koop: Ticks, bis die Wahlphase automatisch wählt (#20)
     UNVERWUNDBAR_DAUER, // Ticks nach Treffer und nach dem Aufstehen
     wahlRest, // wahlRest(zustand) -> Restsekunden der Koop-Wahl oder null (fürs Zeichnen)
@@ -2149,7 +2205,7 @@ const Kern = (function () {
   // wie "Ebene 0" oder "Stufe 8" gelten mitten im Run; so steht auch bei "vorbei" und "sieg" schon alles im Zustand.
   function tickOhnePruefung(zustand, eingaben) {
       // 0. Titelbildschirm und "Run vorbei": nichts bewegt sich, bis bestätigt wird
-      if (zustand.phase === "titel") return { ...zustand, phase: bestaetigt(eingaben) ? "spiel" : "titel" };
+      if (zustand.phase === "titel") return { ...zustand, phase: bestaetigt(eingaben) ? "spiel" : "titel", spieler: figurWahl(zustand.spieler, eingaben) };
       if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
@@ -2157,8 +2213,9 @@ const Kern = (function () {
         // neuer Run: neuer Zufallsstand, sofort im Spiel
         // (ein erzeugtes Stockwerk wird neu erzeugt, ein vorgegebenes bleibt)
         const freigeschaltet = (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []);
-        const spielerAnzahl = zustand.spieler.length; // der Neustart behält die Spielerzahl (Koop)
-        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel", freigeschaltet, spielerAnzahl } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel", freigeschaltet, spielerAnzahl });
+        const spielerAnzahl = zustand.spieler.length; // der Neustart behält die Spielerzahl (Koop) und das Aussehen
+        const aussehen = zustand.spieler.map((s) => s.aussehen);
+        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel", freigeschaltet, spielerAnzahl, aussehen } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel", freigeschaltet, spielerAnzahl, aussehen });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
@@ -2174,7 +2231,7 @@ const Kern = (function () {
         if (!lebt(s)) return { ...s, schlag: null };
         const e = eingaben && eingaben[nr];
         const w = werfe(s, e);
-        geschosse = geschosse.concat(w.neu);
+        geschosse = geschosse.concat(w.neu.map((g) => ({ ...g, figur: nr }))); // wer geworfen hat (für den Rausch-Zähler, #36)
         return schlage(w.spieler, e);
       });
       // 4. Gegner bewegen
@@ -2205,6 +2262,8 @@ const Kern = (function () {
       const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
       // 8. Berührung kostet Herzen
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
+      const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
+      spieler = rausch.spieler;
       const vorbei = spieler.every((s) => !lebt(s));
       const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall, zustand.freigeschaltet);
       if (stufe) spieler = stufe.spieler;
@@ -2214,7 +2273,8 @@ const Kern = (function () {
       const raum = zustand.raum.tuerenZu === (lebende.length > 0) ? zustand.raum : { ...zustand.raum, tuerenZu: lebende.length > 0 };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
-                    gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall, meldung: gesammelt.meldung,
+                    gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall,
+                    meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)

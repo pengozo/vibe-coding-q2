@@ -48,11 +48,15 @@ const Bilder = (function () {
     papierflieger: "kampf/papierflieger.png", // Geschoss der Gegner
     warnung: "kampf/warnung.png", // "!" beim Anlauf
   };
-  // Spielfigur: "spieler-1-<richtung>-<bild>.png", Richtung oben/unten/links/rechts, Bild 0 bis 3
-  for (const nr of [1, 2]) {
-    for (const richtung of ["oben", "unten", "links", "rechts"]) {
-      for (let k = 0; k < 4; k++) {
-        TABELLE["spieler-" + nr + "-" + richtung + "-" + k] = "figuren/spieler-" + nr + "-" + richtung + "-" + k + ".png";
+  // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 5, Richtung oben/unten/links/rechts,
+  // Bild 0 bis 3; dazu die Vorschau "spieler-<n>[-power].png"
+  for (const nr of [1, 2, 3, 4, 5]) {
+    for (const art of ["", "-power"]) {
+      TABELLE["spieler-" + nr + art] = "figuren/spieler-" + nr + art + ".png";
+      for (const richtung of ["oben", "unten", "links", "rechts"]) {
+        for (let k = 0; k < 4; k++) {
+          TABELLE["spieler-" + nr + art + "-" + richtung + "-" + k] = "figuren/spieler-" + nr + art + "-" + richtung + "-" + k + ".png";
+        }
       }
     }
   }
