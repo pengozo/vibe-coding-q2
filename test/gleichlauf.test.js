@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "423C9EFA";
+const FESTER_CODE = "D9D7F42C";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -176,6 +176,8 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Flächen, Wasserbombe").kenn.knall >= 20 && lauf("Flächen im Bossraum").kenn.knall >= 20 && lauf("Flächen, Knetmine").kenn.knall >= 3 && lauf("Flächen, Knetmine").kenn.mine >= 100, "Knalle der Wasserbombe und Knetmine (#57): " + summe("knall") + " / " + summe("mine"));
   assert.ok(lauf("Flächen, Spritze, Kabelsalat und Klecks").kenn.spritzer >= 100 && summe("blitz") >= 10 && summe("klecks") >= 10, "Spritzer, Blitze und Klecks (#57): " + summe("spritzer") + " / " + summe("blitz") + " / " + summe("klecks"));
   assert.ok(summe("fern") >= 20, "gelenkte Flieger (#56): " + summe("fern"));
+  assert.ok(summe("sprint") >= 20 && summe("rempelt") >= 10, "Flurrennen und Rempeln (#62): " + summe("sprint") + " / " + summe("rempelt"));
+  assert.ok(summe("gekippt") >= 1 && lauf("Knappe Sache im Bossraum").kenn.knappt >= 1 && lauf("Rollen-Items, Rempeln und Gleiten").kenn.gleiten >= 50, "Pult gekippt, Knappe Sache, Gleitsocken (#62): " + summe("gekippt") + " / " + summe("knappt") + " / " + summe("gleiten"));
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");

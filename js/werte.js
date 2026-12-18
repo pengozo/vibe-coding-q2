@@ -36,7 +36,8 @@ const Werte = (function () {
     const schlaegeProSek = proSek(m.schlagAbkling);
     return { stufe: s.stufe, herzenMax: s.herzenMax, wurfSchaden: m.wurfSchaden, wuerfeProSek, dpsWurf: m.wurfSchaden * wuerfeProSek,
              schlagSchaden: m.schlagSchaden, schlaegeProSek, dpsSchlag: m.schlagSchaden * schlaegeProSek, tempo: s.tempo * K.TICKS_PRO_SEKUNDE,
-             rolleAbkling: (s.abklingRolle === undefined ? K.ROLLE.abklingzeit : s.abklingRolle) / K.TICKS_PRO_SEKUNDE }; // Ausweichrolle (#53): Abklingzeit in Sekunden
+             rolleAbkling: (s.abklingRolle === undefined ? K.ROLLE.abklingzeit : s.abklingRolle) / K.TICKS_PRO_SEKUNDE, // Ausweichrolle (#53): Abklingzeit in Sekunden
+             rolleWeite: s.gleit > 0 ? K.SCHAETZE.gleitsocken.parameter.weite : K.ROLLE.weite, rolleSchutz: s.gleit > 0 ? K.SCHAETZE.gleitsocken.parameter.schutz / K.TICKS_PRO_SEKUNDE : 0 }; // #62: Weite in Kacheln, Schutz nach der Gleitsocken-Rolle in Sekunden
   }
   const SCHLUESSEL = Object.keys(kernwerte(messzustand.spieler[0]));
   // Startwerte je Figur (#48): der Zuwachs zählt ab dem Start DIESER Figur (der Flinke läuft von Anfang an schneller; das ist kein Zuwachs)
@@ -59,6 +60,7 @@ const Werte = (function () {
     const sek = (n) => Math.ceil(n / K.TICKS_PRO_SEKUNDE) + " s";
     const komma = (ticks) => String(ticks / K.TICKS_PRO_SEKUNDE).replace(".", ","); // Sekunden mit Komma (#61)
     const werte = d && d.zone ? "Radius " + String(d.zone.radius).replace(".", ",") + ", " + komma(d.zone.dauer) + " s" + (d.zone.schaden > 0 ? ", " + d.zone.schaden + " Schaden je " + komma(d.zone.takt) + " s" : "") // #61: Bodenzonen
+      : d && d.effekt === "sprint" ? komma(d.dauer) + " s Sprint, Tempo ×" + d.tempoFaktor + ", " + d.schaden + " Schaden und Rückstoß" // #62
       : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s"
       : d && d.strahl ? d.strahl.schaden + " Schaden, " + komma(d.strahl.dauer) + " s, Länge " + d.strahl.laenge // #60: Aktive II
       : d && d.magnet ? "Radius " + d.magnet.radius + ", zieht " + komma(d.magnet.dauer) + " s zu " + d.magnet.abstand + " Kacheln vor dir"
