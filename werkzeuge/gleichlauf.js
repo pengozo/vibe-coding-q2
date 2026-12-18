@@ -22,7 +22,7 @@ var Gleichlauf = (function () {
   // Raum mit den neuen Gegnern der Schule 2 (#31): zweimal Beamer (e), Basketball (u), Farbtopf (f); Tür rechts bleibt zu, bis alle besiegt sind
   var NEUERAUM = ["####################", "#..................#", "#...e.........u....#", "#..................#", "#.......oo.........#", "#..S....oo...f.....#", "#..................#", "#...u.........e....#", "#..................#", "#.......f..........#", "#..................#", "####################"];
 
-  // Läufe: { name, seed, ticks, spieler, raum, ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten) }
+  // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
     { name: "Etage 2", seed: 2, ticks: 4000, spieler: 2 },
@@ -41,6 +41,9 @@ var Gleichlauf = (function () {
     { name: "Ballmaschine", seed: 12, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, herzen: 99 },
     { name: "Ballmaschine, Netzangriff", seed: 13, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99 },
     { name: "Ballmaschine, Matchball", seed: 14, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.1, herzen: 99 },
+    { name: "Fähigkeit, Pfeife und Stoppuhr", seed: 21, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["trillerpfeife", "stoppuhr"] }, // #42: aktive Gegenstände, Ladung voll; der Bot drückt die Leertaste
+    { name: "Fähigkeit, Projektor und Foto", seed: 22, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["overheadprojektor", "klassenfoto"] },
+    { name: "Fähigkeit, Schlüssel im Bossraum", seed: 23, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["hausmeisterschluessel", "stoppuhr"] }, // beide im Raum mit dem Endgegner gesperrt
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -56,8 +59,9 @@ var Gleichlauf = (function () {
     var zustand = Kern.neuesSpiel(def.seed, opt);
     if (def.glockeLeben) zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner ? Object.assign({}, g, { leben: Math.floor(g.leben * def.glockeLeben) }) : g; }) });
     if (def.herzen) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, { herzen: def.herzen, herzenMax: def.herzen }); }) });
+    if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, sieg: 0, vorbei: 0, neustart: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -75,7 +79,7 @@ var Gleichlauf = (function () {
         }
         var g = zustand.gegner[Math.floor(z() * zustand.gegner.length)];
         var ziel = g && z() < 0.8 ? { x: Math.round(g.x * 256) / 256, y: Math.round(g.y * 256) / 256 } : { x: Math.floor(z() * 20 * 256) / 256, y: Math.floor(z() * 12 * 256) / 256 };
-        var e = { oben: richtung[p].oben, unten: richtung[p].unten, links: richtung[p].links, rechts: richtung[p].rechts, ziel: ziel, werfen: z() < 0.7, schlagen: z() < 0.2, bestaetigen: z() < 0.02 };
+        var e = { oben: richtung[p].oben, unten: richtung[p].unten, links: richtung[p].links, rechts: richtung[p].rechts, ziel: ziel, werfen: z() < 0.7, schlagen: z() < 0.2, bestaetigen: z() < 0.02, aktiv: z() < 0.03 };
         if (zustand.phase === "levelup" && z() < 0.2) e.wahl = Math.floor(z() * 3);
         ein.push(e);
       }
@@ -100,6 +104,8 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.muster === "netz"; })) kenn.netz++; // Reihen des Netzes unterwegs
       if (zustand.spieler.some(function (s) { return s.rausch > 0; })) kenn.rausch++; // Ticks im Power-Rausch (#36)
       if (zustand.gegner.some(function (g) { return g.rueckstoss; })) kenn.rueckstoss++; // Ticks mit zurückgestoßenem Gegner (#38)
+      if (zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].sichtweite !== undefined && !(g.aufmerksam > 0) && g.streifZiel !== undefined; })) kenn.streifen++; // Ticks mit umherstreifendem Gegner (#46)
+      if (zustand.spieler.some(function (s) { return s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.aktiv++; // aktive Fähigkeit ausgelöst (#42): Zahl der Ticks mit einer Auslösung
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

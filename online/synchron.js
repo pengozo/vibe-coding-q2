@@ -29,7 +29,8 @@ function network(initial, role, Kern, Gleichschritt) {
   }
   function predict() {
     if (frame - received >= 16) return Gleichschritt.NEUTRAL;
-    return [lastMove[0] & ~64, 0, lastMove[2], lastMove[3]];
+    // Einmalige Eingaben (Bestätigen, Fähigkeit) nie in den nächsten Schritt übernehmen.
+    return [lastMove[0] & ~(64 | 256), 0, lastMove[2], lastMove[3]];
   }
   return {
     get state() {
@@ -53,7 +54,7 @@ function network(initial, role, Kern, Gleichschritt) {
     advance(read) {
       if (frame - received >= 48) return false;
       const e = read(state);
-      const move = Gleichschritt.kodiere(e.werfen || e.schlagen ? e : { ...e, ziel: null });
+      const move = Gleichschritt.kodiere(e.werfen || e.schlagen || e.aktiv ? e : { ...e, ziel: null });
       local.set(frame, move);
       recent.push(move);
       if (recent.length > 112) recent.shift();

@@ -540,6 +540,11 @@ dialog::backdrop {
     height: 40px;
   }
 }
+@media (max-width: 430px) {
+  .pad { gap: 1.5vw; }
+  .pad > button { width: 17vw; height: 17vw; font-size: min(.9rem, 3.7vw); }
+  .pad .stick { width: 24vw; height: 24vw; }
+}
 @media (pointer: coarse) and (orientation: landscape) {
   .pad {
     position: fixed;

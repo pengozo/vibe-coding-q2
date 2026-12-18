@@ -32,7 +32,7 @@ test("Wenn zwei Figuren gewählt sind, dann startet nur der Host und beide bekom
   await send("join", { code: a.code, skin: 2 }, 409);
   await send("start", b, 403);
   await send("start", a);
-  const packet = { from: 0, ack: 0, moves: [[8, 0, 0, 0]] };
+  const packet = { from: 0, ack: 0, moves: [Gleichschritt.kodiere({ aktiv: true, ziel: { x: 2, y: 1 } })] };
   await send("sync", { ...a, packet });
   const update = await send("sync", b);
   assert.equal(update.started, 1);
@@ -61,12 +61,28 @@ test("Wenn Eingaben ungültig sind, dann weist die Lobby sie zurück", async (t)
   await send("start", a);
   for (const packet of [
     { from: -1, moves: [] },
-    { from: 0, moves: [[256, 0, 0, 0]] },
+    { from: 0, moves: [[512, 0, 0, 0]] },
     { from: 0, moves: [], signal: "abc" },
     { from: 0, moves: [], ack: -1 },
   ]) {
     await send("sync", { ...a, packet }, 400);
   }
+});
+
+test("Wenn beide ihre Fähigkeit nutzen, dann stimmen Ziel, Ladung und Auslösezeitpunkt überein", () => {
+  const start = Kern.neuesSpiel(114, { phase: "spiel", spielerAnzahl: 2 });
+  start.spieler.forEach(s => Object.assign(s, { aktiv: "overheadprojektor", ladung: 3 }));
+  const inputs = start.spieler.map((s, i) => ({ aktiv: true, ziel: { x: s.x, y: s.y + (i ? 1 : -1) } }));
+  const sims = [0, 1].map(role => network(start, role, Kern, Gleichschritt));
+  sims.forEach((sim, i) => sim.advance(() => inputs[i]));
+  sims.forEach((sim, i) => sim.receive(sims[1-i].packet()));
+  const expected = Kern.tick(start, inputs);
+  assert.deepEqual(expected.spieler.map(s => s.ladung), [0, 0]);
+  sims.forEach(sim => {
+    assert.deepEqual(sim.stable, expected);
+    sim.advance(() => ({}));
+    assert.deepEqual(sim.state, Kern.tick(expected, [{}, {}]));
+  });
 });
 
 test("Wenn die Verbindung abreißt, dann endet der Vorlauf nach 48 Schritten", () => {

@@ -14,7 +14,7 @@ const kopie = (o) => JSON.parse(JSON.stringify(o));
 test("Wenn eine Eingabe kodiert und dekodiert wird, dann kommt dieselbe gerasterte Eingabe heraus", () => {
   const roh = { rechts: true, werfen: true, wahl: 2, ziel: { x: 7.123456, y: 3.999 } };
   const e = G.dekodiere(G.kodiere(roh));
-  assert.deepEqual(e, { oben: false, unten: false, links: false, rechts: true, werfen: true, schlagen: false, bestaetigen: false, ziel: { x: 1824 / 256, y: 1024 / 256 }, wahl: 2, pause: false });
+  assert.deepEqual(e, { oben: false, unten: false, links: false, rechts: true, werfen: true, schlagen: false, bestaetigen: false, aktiv: false, ziel: { x: 1824 / 256, y: 1024 / 256 }, wahl: 2, pause: false });
   assert.deepEqual(G.kodiere(e), G.kodiere(roh), "noch einmal kodiert: dieselben Zahlen");
 });
 
@@ -91,7 +91,7 @@ test("Wenn eine Nachricht für einen schon gespielten Schritt oder unverständli
   assert.equal(r.gelaufen, true);
   const alt = G.empfange(r.teilnehmer, nachrichtFuer(1, 0, { rechts: true }));
   assert.deepEqual(alt, r.teilnehmer);
-  for (const m of [null, undefined, "e", [], ["x", 1, 2], ["e"], ["e", 1, -1, 0, 0, 0, 0], ["e", 1, 1.5, 0, 0, 0, 0], ["e", 1, 3, 0, 0, 0], ["e", 1, 3, 0, 0, "a", 0], ["e", 1, 3, 0, 0, 0.5, 0], ["e", 1, 3, 0, 4, 0, 0], ["e", 1, 3, 256, 0, 0, 0], ["e", 1, 3, 0, 0, 32768, 0], ["e", 1, 3, 0, 0, 0, -32769], ["e", 1, 2147483648, 0, 0, 0, 0], ["e", 2, 3, 0, 0, 0, 0], ["e", 0.5, 3, 0, 0, 0, 0]]) {
+  for (const m of [null, undefined, "e", [], ["x", 1, 2], ["e"], ["e", 1, -1, 0, 0, 0, 0], ["e", 1, 1.5, 0, 0, 0, 0], ["e", 1, 3, 0, 0, 0], ["e", 1, 3, 0, 0, "a", 0], ["e", 1, 3, 0, 0, 0.5, 0], ["e", 1, 3, 0, 4, 0, 0], ["e", 1, 3, 512, 0, 0, 0], ["e", 1, 3, 0, 0, 32768, 0], ["e", 1, 3, 0, 0, 0, -32769], ["e", 1, 2147483648, 0, 0, 0, 0], ["e", 2, 3, 0, 0, 0, 0], ["e", 0.5, 3, 0, 0, 0, 0]]) {
     assert.deepEqual(G.empfange(r.teilnehmer, m), r.teilnehmer, "ignoriert: " + JSON.stringify(m));
   }
 });

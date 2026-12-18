@@ -826,6 +826,7 @@ test("Wenn eine lange Folge mit Gegnern, Treffern, Run-Ende und Neustart zweimal
   const eingabe = (i) => (i < 100 ? aktiv : passiv[i % passiv.length]);
   const lauf = (log) => {
     let z = Kern.neuesSpiel(5, { stockwerk: Kern.MINI_STOCKWERK });
+    z = { ...z, gegner: z.gegner.map((g) => ({ ...g, aufmerksam: 99999 })) }; // die Gegner haben die Figur schon bemerkt (#46) und greifen an, auch wenn sie nur steht
     for (let i = 0; i < 1500; i++) {
       const kopie = JSON.stringify(z);
       const neu = Kern.tick(z, eingabe(i));
@@ -1457,7 +1458,7 @@ test("Wenn derselbe Gegner mit gleichem Zufallsstand besiegt wird, dann fällt d
 
 test("Wenn viele Drops fallen, dann kommen alle Gegenstandstypen vor", () => {
   const typen = new Set();
-  for (let seed = 1; seed <= 400; seed++) for (const g of besiegen(seed).gegenstaende) typen.add(g.typ);
+  for (let seed = 1; seed <= 400; seed++) for (const g of besiegen(seed).gegenstaende) if (!Kern.AKTIVE[g.typ]) typen.add(g.typ); // aktive Gegenstände (#42): siehe aktiv.test.js
   assert.deepEqual([...typen].sort(), [...ALLE_TYPEN].sort());
 });
 
@@ -1537,7 +1538,7 @@ test("Wenn die Figur alle Typen mit Obergrenze ausgeschöpft hat, dann lässt je
   for (let seed = 1; seed <= 400; seed++) {
     const z = mitZehnLeben(3.5, 2.5, { gesammelt: AUSGESCHOEPFT });
     const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
-    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende) {
+    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende.filter((d) => !Kern.AKTIVE[d.typ])) { // aktive (#42) sind eine eigene Reihe
       drops++;
       assert.equal(g.typ, "apfel");
     }
@@ -1550,7 +1551,7 @@ test("Wenn die Figur das Herz schon zweimal aufgehoben hat, dann fällt kein Her
   for (let seed = 1; seed <= 400; seed++) {
     const z = mitZehnLeben(3.5, 2.5, { gesammelt: { herz: 2 } });
     const start = { ...z, zufall: seed, gegner: [{ ...z.gegner[0], leben: 1 }] };
-    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende) typen.add(g.typ);
+    for (const g of Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]).gegenstaende) if (!Kern.AKTIVE[g.typ]) typen.add(g.typ);
   }
   assert.deepEqual([...typen].sort(), ["apfel", "lineal", "stift", "turnschuh"]);
 });

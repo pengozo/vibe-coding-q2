@@ -23,7 +23,7 @@ function packetValid(p) {
         m.length === 4 &&
         m.every(Number.isInteger) &&
         m[0] >= 0 &&
-        m[0] <= 255 &&
+        m[0] <= 511 &&
         m[1] >= 0 &&
         m[1] <= 3 &&
         Math.abs(m[2]) <= 32768 &&
