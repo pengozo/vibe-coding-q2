@@ -66,6 +66,8 @@ var Gleichlauf = (function () {
     { name: "Münzen", seed: 27, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { magnet: 2 } }, // #45: Münzen aus besiegten Gegnern, vom Magneten gezogen
     { name: "Rolle, Etage", seed: 41, ticks: 3000, spieler: 2, herzen: 99, rolle: true }, // #53: Ausweichrolle (Bit 9): Wände, Tische, Gegner
     { name: "Rolle, Netz", seed: 42, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, rolle: true }, // #53: Rolle durch Geschosse und Netz
+    { name: "Wirtschaft, Kiosk", seed: 66, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 12, herzen: 2, muenzPlus: 1, rabatt: 20, sparschwein: 1 } }, // #66: Kioskgutschein (Preise gesenkt), Sparschwein (verliert beim ersten Kauf die Herzen), Klassenkasse
+    { name: "Wirtschaft, Etage", seed: 67, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { muenzPlus: 1, glueck: 1, plan: 1 } }, // #66: doppelte Münzen, Glücksfeder (seltene Drops häufiger), Schulplan (nur Anzeige)
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -85,7 +87,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, sparbruch: 0, doppelt: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -146,6 +148,8 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) > (vorher.spieler[k].muenzen || 0); })) kenn.muenzen++; // eine Münze aufgehoben (#45)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) < (vorher.spieler[k].muenzen || 0); })) kenn.kauf++; // eine Ware gekauft (#45)
       if (zustand.spieler.some(function (s, k) { return s.rolle === 1 && !(vorher.spieler[k] && vorher.spieler[k].rolle > 0); })) kenn.rolle++; // eine Ausweichrolle beginnt (#53)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].sparschwein > 0 && !(s.sparschwein > 0); })) kenn.sparbruch++; // das Sparschwein ist beim ersten Kauf zerbrochen (#66)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.muenzPlus > 0 && (s.muenzen || 0) - (vorher.spieler[k].muenzen || 0) >= 2; })) kenn.doppelt++; // eine Münze zählte doppelt (Klassenkasse, #66)
       if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;

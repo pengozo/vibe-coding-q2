@@ -279,7 +279,22 @@ const Kern = (function () {
                   bild: "items/apfel", farbe: "#c98a3c", freischaltung: { bedingung: "ebene", ebene: 0 }, gewicht: 1 },
     schulranzen: { name: "Schulranzen", beschreibung: "ein Herz mehr, etwas schneller", wirkung: { herzenMax: 1, herzen: 1, tempo: 0.005 }, maxStufe: 1,
                    bild: "items/schild", farbe: "#8a5a3a", freischaltung: { bedingung: "schule2" }, gewicht: 2 },
+    // Wirtschaft und Karte (#66). Neue Felder der Figur: muenzPlus (Münzen zählen so viel Mal mehr), rabatt (Prozent Nachlass im Kiosk), glueck (seltene Drops häufiger,
+    // siehe glueckFaktor), plan (Schulplan: die Mini-Karte zeigt alle Räume samt Raumart), sparschwein (1, solange keine Münze ausgegeben wurde; dann fallen die zwei Herzen weg).
+    // Kiosk-Ware hat gewicht 0: sie liegt nur im Kiosk (Datensatz KIOSK), fällt nicht am Boden.
+    klassenkasse: { name: "Klassenkasse", beschreibung: "Münzen zählen doppelt", wirkung: { muenzPlus: 1 }, maxStufe: 1,
+                    bild: "items/klassenkasse", farbe: "#d9b441", freischaltung: null, gewicht: 0 },
+    kioskgutschein: { name: "Kioskgutschein", beschreibung: "alle Kiosk-Preise 20 Prozent günstiger", wirkung: { rabatt: 20 }, maxStufe: 1,
+                      bild: "items/kioskgutschein", farbe: "#4fae6b", freischaltung: null, gewicht: 0 },
+    gluecksfeder: { name: "Glücksfeder", beschreibung: "seltene Drops häufiger", wirkung: { glueck: 1 }, maxStufe: 1,
+                    bild: "items/gluecksfeder", farbe: "#8ed6e8", freischaltung: null, gewicht: 1 },
+    schulplan: { name: "Schulplan", beschreibung: "Mini-Karte zeigt alle Räume samt Raumart", wirkung: { plan: 1 }, maxStufe: 1,
+                 bild: "items/schulplan", farbe: "#b9c7e0", freischaltung: null, gewicht: 1 },
+    sparschwein: { name: "Sparschwein", beschreibung: "zwei Herzen mehr, bis die erste Münze ausgegeben wird", wirkung: { herzenMax: 2, herzen: 2, sparschwein: 1 }, maxStufe: 1,
+                   bild: "items/sparschwein", farbe: "#f0a0b8", freischaltung: null, gewicht: 1 },
   };
+  const GLUECK_PLUS = 0.5; // Glücksfeder: Chancen auf seltene Drops (Fundstücke, aktive Gegenstände, Endgegner-Beute) mal 1,5
+  const SPARSCHWEIN_HERZEN = 2; // so viele Herzen verliert die Figur, sobald sie die erste Münze ausgibt (muss zur Wirkung des Sparschweins passen)
   // Fähigkeiten: gleiches Format wie GEGENSTAENDE (und dieselbe Funktion `wende`), aber man wählt sie beim Stufenaufstieg.
   // maxStufe: so oft kann man sie höchstens wählen; ist sie erreicht, wird sie nicht mehr angeboten.
   // Die Schlüssel dürfen nicht zugleich Gegenstände sein (beide Zähler stehen in `gesammelt`).
@@ -417,6 +432,7 @@ const Kern = (function () {
     sortiment: {
       apfel: { preis: 2, gewicht: 0 }, pausenbrot: { preis: 4, gewicht: 0 }, herz: { preis: 8, gewicht: 3 }, turnschuh: { preis: 6, gewicht: 2 },
       stift: { preis: 7, gewicht: 2 }, lineal: { preis: 6, gewicht: 2 }, radiergummi: { preis: 8, gewicht: 2 }, schulranzen: { preis: 10, gewicht: 2, schule: 1 },
+      klassenkasse: { preis: 12, gewicht: 1 }, kioskgutschein: { preis: 5, gewicht: 1 }, // #66
     },
     preisFaktor: [1, 1.5],
     blinkDauer: 30,
@@ -724,18 +740,27 @@ const Kern = (function () {
   function zufallsTyp(stand, spieler, frei) {
     const z = zufallszahl(stand);
     const s = (spieler || []).find(lebt);
-    const typen = Object.keys(GEGENSTAENDE).filter((t) => offen(GEGENSTAENDE, t, frei)).filter((t) => !s || GEGENSTAENDE[t].maxStufe === null || (s.gesammelt[t] || 0) < GEGENSTAENDE[t].maxStufe);
+    const typen = Object.keys(GEGENSTAENDE).filter((t) => GEGENSTAENDE[t].gewicht !== 0 && offen(GEGENSTAENDE, t, frei)).filter((t) => !s || GEGENSTAENDE[t].maxStufe === null || (s.gesammelt[t] || 0) < GEGENSTAENDE[t].maxStufe);
     const gewichte = {};
     for (const t of typen) gewichte[t] = GEGENSTAENDE[t].gewicht;
     return { typ: ziehGewichtet(() => z.wert, gewichte), stand: z.stand }; // ein Zufallswurf wie bisher
   }
+
+  // Glücksfeder (#66): Faktor auf die Chancen seltener Drops; 1, wenn keine lebende Figur sie hat, sonst 1 + GLUECK_PLUS. Die Ziehungen selbst bleiben gleich,
+  // nur die Schwelle der Chance wächst (die Zufallszahl wird nicht verbraucht).
+  const glueckFaktor = (spieler) => 1 + GLUECK_PLUS * Math.min(1, (spieler || []).filter(lebt).reduce((n, s) => Math.max(n, s.glueck || 0), 0));
+
+  // Preis einer Kiosk-Ware für diese Figur (#66): Kioskgutschein senkt ihn um `rabatt` Prozent, nach unten gerundet, mindestens 1.
+  const kioskPreis = (preis, s) => Math.max(1, Math.floor((preis * (100 - ((s && s.rabatt) || 0))) / 100));
+  // Was die Anzeige im Kiosk nennt: der niedrigste Preis unter den lebenden Figuren (jede zahlt beim Kauf ihren eigenen).
+  const kioskPreisAnzeige = (preis, spieler) => (spieler || []).filter(lebt).reduce((n, s) => Math.min(n, kioskPreis(preis, s)), preis);
 
   // Aktiver Gegenstand (#42) mit der Chance `chance`, sonst null; nie einer, den eine lebende Figur schon trägt. Gewürfelt wird aus einer Abwandlung des Stands,
   // ohne ihn weiterzudrehen: Die übrigen Ziehungen (Gegenstandstyp, Drops, Karten) bleiben genau, wie sie waren.
   const AKTIV_SALZ = 0x5bd1e995;
   function aktiverTyp(stand, spieler, chance) {
     const w = zufallszahl((stand ^ AKTIV_SALZ) | 0);
-    if (w.wert >= chance) return null;
+    if (w.wert >= chance * glueckFaktor(spieler)) return null;
     const getragen = (spieler || []).filter(lebt).map((s) => s.aktiv);
     const typen = Object.keys(AKTIVE).filter((t) => !getragen.includes(t));
     return typen.length === 0 ? null : typen[Math.floor(zufallszahl(w.stand).wert * typen.length)];
@@ -746,7 +771,7 @@ const Kern = (function () {
   const SELTEN_SALZ = 0x2c1b3a49;
   function seltenerTyp(stand, spieler, chance) {
     const w = zufallszahl((stand ^ SELTEN_SALZ) | 0);
-    if (w.wert >= chance) return null;
+    if (w.wert >= chance * glueckFaktor(spieler)) return null;
     const gewichte = {};
     for (const t of Object.keys(SELTENE)) gewichte[t] = SELTENE[t].gewicht / (1 + SELTEN_SERIE * (spieler || []).reduce((n, s) => n + ((s.gesammelt && s.gesammelt[t]) || 0), 0));
     const z = zufallszahl(w.stand);
@@ -852,7 +877,7 @@ const Kern = (function () {
       let typ = k === 0 ? aktiverTyp((w.stand ^ BEUTE_SALZ) | 0, lebende, B.aktivChance) : null;
       if (!typ) {
         const gewichte = {};
-        for (const t of Object.keys(GEGENSTAENDE)) if (offen(GEGENSTAENDE, t, frei) && lebende.some((s) => wirktBei(t, s))) gewichte[t] = GEGENSTAENDE[t].gewicht;
+        for (const t of Object.keys(GEGENSTAENDE)) if (GEGENSTAENDE[t].gewicht !== 0 && offen(GEGENSTAENDE, t, frei) && lebende.some((s) => wirktBei(t, s))) gewichte[t] = GEGENSTAENDE[t].gewicht;
         if (Object.keys(gewichte).length === 0) continue;
         w = zufallszahl(w.stand);
         typ = ziehGewichtet(() => w.wert, gewichte);
@@ -1288,6 +1313,7 @@ const Kern = (function () {
     const d = tabelle[typ];
     if (d.maxStufe !== null && (s.gesammelt[typ] || 0) >= d.maxStufe) return false;
     if (d.wirkung.herzen && !d.wirkung.herzenMax && s.herzen >= s.herzenMax) return false;
+    if (d.wirkung.sparschwein && (s.ausgegeben || 0) > 0) return false; // #66: wer schon Münzen ausgegeben hat, spart nicht mehr
     return true;
   }
 
@@ -1299,6 +1325,14 @@ const Kern = (function () {
     for (const feld in wirkung) if (feld !== "herzen") neu[feld] = (s[feld] ?? 0) + wirkung[feld] * faktor; // ?? 0: auch eine ältere Figur ohne das Feld
     if (wirkung.herzen) neu.herzen = Math.min(neu.herzenMax, s.herzen + wirkung.herzen);
     return neu;
+  }
+
+  // Sparschwein (#66): Die erste ausgegebene Münze (Kauf im Kiosk) nimmt dem Sparschwein seine Herzen; mindestens 1 Herz bleibt. Merkt sich das in "ausgegeben".
+  function sparschweinBricht(s) {
+    s = { ...s, ausgegeben: (s.ausgegeben || 0) + 1 };
+    if (!(s.sparschwein > 0)) return s;
+    const max = s.herzenMax - SPARSCHWEIN_HERZEN * s.sparschwein;
+    return { ...s, sparschwein: 0, herzenMax: max, herzen: Math.max(1, Math.min(s.herzen, max)) };
   }
 
   // Magnet (#39): Ein Gegenstand, der höchstens `magnet` Kacheln (Feld der Figur) von einer lebenden Figur entfernt ist, bei der er wirkt und zu der er
@@ -1331,7 +1365,7 @@ const Kern = (function () {
         if (!beruehrt(s, { x: gegenstand.x, y: gegenstand.y, radius: GEGENSTAND_RADIUS })) continue;
         if (gegenstand.typ === "muenze") { // #45: Münze wird Münzstand der Figur, die sie berührt
           uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
-          s = { ...s, muenzen: (s.muenzen || 0) + gegenstand.wert };
+          s = { ...s, muenzen: (s.muenzen || 0) + gegenstand.wert * (1 + (s.muenzPlus || 0)) }; // #66: Klassenkasse
           continue;
         }
         if (AKTIVE[gegenstand.typ]) {
@@ -1358,8 +1392,10 @@ const Kern = (function () {
         }
         if (!wirktBei(gegenstand.typ, s)) continue;
         if (gegenstand.preis !== undefined) { // #45: Ware im Kiosk: nur mit genug Münzen, sonst blinkt der Preis rot
-          if ((s.muenzen || 0) < gegenstand.preis) { uebrig = uebrig.map((g) => (g.id === gegenstand.id ? { ...g, blinkt: KIOSK.blinkDauer } : g)); continue; }
-          s = { ...s, muenzen: (s.muenzen || 0) - gegenstand.preis };
+          const preis = kioskPreis(gegenstand.preis, s); // #66: Kioskgutschein
+          if ((s.muenzen || 0) < preis) { uebrig = uebrig.map((g) => (g.id === gegenstand.id ? { ...g, blinkt: KIOSK.blinkDauer } : g)); continue; }
+          s = { ...s, muenzen: (s.muenzen || 0) - preis };
+          if (preis > 0) s = sparschweinBricht(s); // #66
         }
         s = wende(gegenstand.typ, s);
         uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
@@ -2865,6 +2901,7 @@ const Kern = (function () {
     STREIFEN, // Datensatz des Umherstreifens (#46)
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
+    glueckFaktor, kioskPreis, kioskPreisAnzeige, GLUECK_PLUS, // Wirtschaft (#66): Faktor auf seltene Drops, Kiosk-Preis mit Rabatt; fürs Zeichnen, die Werte-Übersicht und Testen
     ENDGEGNER_BEUTE, // Beute der Endgegner (#52): Anzahl, Chance auf einen aktiven Gegenstand, Streuradius
     KIOSK, // Münzen und Schulkiosk (#45): Chancen, Werte, Sortiment, Preise; fürs Zeichnen und Testen
     kioskWaren, // kioskWaren(stand, spieler, frei, schule, anzahl) -> [{ typ, preis }] (fürs Testen)
