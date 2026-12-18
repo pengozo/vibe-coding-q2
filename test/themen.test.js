@@ -50,7 +50,7 @@ test("Wenn viele Räume erzeugt werden, dann entsprechen die Anteile der Typen u
 
 test("Wenn alle Themen zusammengenommen werden, dann kommen alle vier Gegnertypen vor", () => {
   const typen = new Set(Object.values(Kern.THEMEN).flatMap((t) => Object.keys(t.gegner)));
-  const normale = Object.keys(Kern.GEGNERTYPEN).filter((typ) => !Kern.GEGNERTYPEN[typ].endgegner); // der Endgegner steht in keinem Thema
+  const normale = Object.keys(Kern.GEGNERTYPEN).filter((typ) => !Kern.GEGNERTYPEN[typ].endgegner && !Kern.GEGNERTYPEN[typ].nurHelfer); // Endgegner und ihre Helfer (Zahnrad) stehen in keinem Thema
   assert.deepStrictEqual([...typen].sort(), normale.sort());
 });
 
