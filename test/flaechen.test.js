@@ -127,3 +127,12 @@ test("Wenn die Figur eine Flächen-Wurfart trägt, dann zeigt die Tab-Übersicht
   assert.equal(w.wurfart.name, "Wasserbombe");
   assert.ok(w.gegenstaende.some((e) => e.typ === "kabelsalat"));
 });
+
+test("Wenn die Figur mit einem sichtbaren Knall den Raum wechselt, dann ist im neuen Raum kein Knall mehr zu sehen", () => {
+  const H = require("./hilfen.js");
+  const vorher = H.nachRechts(H.etage(H.RAUM_LEER, H.RAUM_ENDE));
+  const z = H.wechselt(H.LINKS)({ ...vorher, knalle: [{ art: "knall", x: 3, y: 3, radius: 1.6, rest: Kern.KNALL_DAUER }] });
+  assert.notEqual(z.stockwerk.aktuell, vorher.stockwerk.aktuell);
+  assert.deepEqual(z.knalle, []);
+  assert.deepEqual(Kern.neuesSpiel(1, { raum: RAUM, phase: "spiel" }).knalle, []);
+});

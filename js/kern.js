@@ -3106,6 +3106,7 @@ const Kern = (function () {
       ruhe: gegner.length > 0 ? ANKUNFT_RUHE : 0,
       zonen: [], // Bodenzonen (#61) enden beim Raumwechsel
       strahlen: [], // Tintenstrahlen (#60) ebenso
+      knalle: [], // Knalle und Blitze (#57): nicht in den neuen Raum mitnehmen
     };
   }
 
@@ -3599,6 +3600,7 @@ const Kern = (function () {
       ...(spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur); wahlTicks: Ticks der Wahlphase (Zeitlimit)
       zonen: [], // Bodenzonen (#61): { typ, x, y, rest, figur }
       strahlen: [], // Tintenstrahlen (#60): { typ, x, y, ex, ey, rest, figur, getroffen }
+      knalle: [], // Knalle und Blitze (#57), nur Darstellung: { art, x, y, radius | x2, y2, rest }
       zeitlupe: 0, // Stoppuhr (#42): Restticks, in denen Gegner und ihre Geschosse halb so schnell sind
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
