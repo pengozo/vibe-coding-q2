@@ -13,6 +13,7 @@ const Eingabe = {
     let aktiv = false; // Leertaste oder Knopf „Fähigkeit“ (#42): löst die aktive Fähigkeit aus; gilt nur für einen Tick
     let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
     let wahl = null; // Taste 1/2/3 oder Klick auf eine Wahlkarte (0, 1, 2); gilt nur für einen Tick
+    let figurenwahl = false; // Taste F oder Knopf nach dem Run (#48): zurück zum Titel mit der Figurenwahl; gilt nur für einen Tick
     let figurWechsel = 0; // Pfeil links (-1) / rechts (+1) auf dem Titelbildschirm: Figur wechseln (#35); gilt nur für einen Tick
     let klick = null; // letzter Klick (Spielkoordinaten), noch nicht abgeholt: ob er einer Wahlkarte gilt, entscheidet `eingaben` mit dem Zustand, für den es die Eingabe erzeugt
     const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
@@ -28,7 +29,8 @@ const Eingabe = {
       if (e.code === "Escape" && !e.repeat) pause = true;
       const ziffer = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
       if (ziffer !== undefined && !e.repeat) wahl = ziffer;
-      if ((e.code === "ArrowLeft" || e.code === "ArrowRight") && !e.repeat) figurWechsel = e.code === "ArrowLeft" ? -1 : 1;
+      if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD"].includes(e.code) && !e.repeat) figurWechsel = e.code === "ArrowLeft" || e.code === "KeyA" ? -1 : 1; // Titel: Figur wählen (A/D wie beim Laufen)
+      if (e.code === "KeyF" && !e.repeat) figurenwahl = true; // nach dem Run: zurück zur Figurenwahl (#48)
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
         if (e.code === "Space" && !e.repeat) aktiv = true; // auf dem Titel startet sie das Spiel (bestaetigen), im Lauf löst sie die Fähigkeit aus (Kern)
@@ -147,12 +149,19 @@ const Eingabe = {
         tippZiel = null;
       }
       klick = null;
-      // Titelbildschirm: Pfeiltasten wechseln die Figur; ein Klick oder Tippen auf die Vorschau auch (nächste) und startet nicht (#35).
+      // Titelbildschirm (#48): Pfeiltasten und A/D wechseln die Figur; ein Klick oder Tippen auf eine Karte wählt genau diese und startet nicht.
+      // Nach dem Run: Klick oder Tippen auf den Knopf "Figur wählen" geht zurück zur Wahl.
       let wechsel = zustand && zustand.phase === "titel" ? figurWechsel : 0;
-      if (klick0 && zustand && zustand.phase === "titel") {
+      let figurNr = 0;
+      let wahlKnopf = false;
+      if (klick0 && zustand && (zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg")) {
         const px = klick0.x * Zeichnen.KACHEL_B, py = klick0.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H;
-        if (Zeichnen.figurwahlRechtecke(zustand.spieler.length).some((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h)) {
-          wechsel = 1;
+        const drin = (r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h;
+        const treffer = zustand.phase === "titel" ? Zeichnen.figurwahlRechtecke().findIndex(drin) : -1;
+        const knopf = zustand.phase !== "titel" && zustand.sperre === 0 && drin(Zeichnen.figurenwahlKnopf(zustand.raum));
+        if (treffer >= 0 || knopf) {
+          figurNr = treffer + 1;
+          wahlKnopf = knopf;
           geklickt.werfen = geklickt.schlagen = gedrueckt.werfen = gedrueckt.schlagen = false;
           tippZiel = null;
         }
@@ -172,6 +181,9 @@ const Eingabe = {
       const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, aktiv, zeiger };
       if (wahl !== null) e.wahl = wahl;
       if (wechsel) e.figur = wechsel;
+      if (figurNr > 0) e.figurNr = figurNr;
+      if (figurenwahl || wahlKnopf) e.figurenwahl = true;
+      figurenwahl = false;
       wahl = null;
       tippZiel = null;
       // Auf Titel-, „Run vorbei“- und Sieg-Bildschirm zählt nur ein neuer Klick, nicht eine noch gehaltene Taste.

@@ -28,7 +28,7 @@ var Gleichlauf = (function () {
     { gitter: { x: 1, y: 0 }, typ: "schatz", kacheln: ["####################", "#..................#", "#..................#", "TP.................#", "#..................#", "#..................#", "#..................#", "####################"] }
   ];
 
-  // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, stockwerk (eigene Räume statt Erzeugung), selten (Liste seltener Fundstücke, die der Lauf nacheinander unter Figur 0 legt), ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten), felder (Werte, die beide Figuren zusätzlich haben, z. B. neue Upgrades) }
+  // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, figur (Figur je Spieler, #48), stockwerk (eigene Räume statt Erzeugung), selten (Liste seltener Fundstücke, die der Lauf nacheinander unter Figur 0 legt), ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten), felder (Werte, die beide Figuren zusätzlich haben, z. B. neue Upgrades) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
     { name: "Etage 2", seed: 2, ticks: 4000, spieler: 2 },
@@ -55,6 +55,8 @@ var Gleichlauf = (function () {
     { name: "Fundstücke im Bossraum", seed: 25, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 4, selten: ["feueralarm", "hitzefrei", "zeugnis", "klassenbuch"] }, // Endgegner: Feueralarm und Hitzefrei wirken nicht auf ihn
     { name: "Schatzraum", seed: 24, ticks: 3000, spieler: 2, stockwerk: SCHATZSTOCKWERK, schule: 1, herzen: 99 }, // #43: Podest mit Schatz, den die Bots aufheben können
     { name: "Schätze", seed: 25, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { faecher: 1, lenkt: 1, spur: 1, klebt: 1 } }, // #43: Fächer, Navi, Textmarker, Kaugummi
+    { name: "Figuren, Werfer und Kraftpaket", seed: 31, ticks: 4000, spieler: 2, figur: [3, 4] }, // #48: beide Figuren mit eigenen Werten (Wurf, Schlag, Herzen, Tempo), ohne viele Herzen
+    { name: "Figuren, Flink und Glückspilz", seed: 32, ticks: 4000, spieler: 2, schule: 1, figur: [2, 5] }, // #48: Tempo, Spurt, Magnet, Erfahrungsfaktor, nur 2 Herzen
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -67,7 +69,7 @@ var Gleichlauf = (function () {
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
     var eins = Kern.neuesSpiel(def.seed, opt);
-    if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
+    if (def.figur) { opt.figur = def.figur; opt.spielerAnzahl = def.spieler; } else if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
     var zustand = Kern.neuesSpiel(def.seed, opt);
     if (def.glockeLeben) zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner ? Object.assign({}, g, { leben: Math.floor(g.leben * def.glockeLeben) }) : g; }) });
     if (def.herzen) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, { herzen: def.herzen, herzenMax: def.herzen }); }) });
