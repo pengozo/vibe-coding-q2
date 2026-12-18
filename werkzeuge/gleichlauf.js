@@ -108,6 +108,10 @@ var Gleichlauf = (function () {
     { name: "Begleiter im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { banknachbar: 1, maskottchen: 2, radierkreis: 1 } }, // #63: alle drei gegen den Endgegner (er wird getroffen, seine Geschosse gefangen)
     { name: "Rettung, Etage", seed: 65, ticks: 4000, spieler: 2, schule: 1, herzen: 3, felder: { schutz: 3, notfall: 1, entschuldigung: 1, fluch: 1 } }, // #65: Schutzpunkte (Geschosse weg), Notfall-Pausenbrot, Entschuldigungsschreiben, Nachsitzen-Zettel
     { name: "Rettung, Bossraum", seed: 66, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 2, felder: { schutz: 2, notfall: 1, entschuldigung: 1 } }, // #65: alles wirkt auch im Endgegner-Raum
+    { name: "Aktiv IV, Taschengeld und Snack", seed: 71, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["taschengeld", "snackautomat"], nachladen: 100, felder: { muenzen: 30, konfetti: 1 } }, // #69: Münzen kosten, Kern-Zufall am Automaten, Konfetti-Ring
+    { name: "Aktiv IV, Fundbüro und Zettelpost", seed: 72, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["fundbuero", "zettelpost"], nachladen: 100 }, // #69: Gegenstände einsammeln, Ladung an den Partner
+    { name: "Aktiv IV, Klassensprecher", seed: 73, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["klassensprecher", "klassensprecher"], nachladen: 100 }, // #69: verbündete Gegner
+    { name: "Aktiv IV, Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["taschengeld", "klassensprecher"], nachladen: 100, felder: { muenzen: 30, konfetti: 1 } }, // #69: Blitz trifft den Endgegner, Klassensprecher nicht
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -132,6 +136,7 @@ var Gleichlauf = (function () {
     kenn.knall = 0; kenn.blitz = 0; kenn.klecks = 0; kenn.spritzer = 0; kenn.mine = 0; // #57
     kenn.stern = 0; kenn.metro = 0; kenn.pose = 0; kenn.fleiss = 0; // #64
     kenn.schutzbruch = 0; kenn.notbrot = 0; kenn.rettung = 0; // #65 (notbrot: Notfall-Pausenbrot; kenn.notfall zählt den Notfallknopf aus #58)
+    kenn.team = 0; kenn.konfetti = 0; // #69
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
@@ -256,6 +261,8 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g, k) { return g.von === undefined && zustand.geschosse.some(function (h, m) { return m !== k && h.von === undefined && h.figur === g.figur && h.vx === g.vx && h.vy === g.vy && (h.x !== g.x || h.y !== g.y); }); })) kenn.nachbar++; // Ticks mit zwei gleich gerichteten Fliegern einer Figur: der Banknachbar warf mit (#63)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.maskottchen < vorher.spieler[k].maskottchen; })) kenn.gefangen++; // das Maskottchen fing ein Geschoss (#63)
       if (zustand.gegner.some(function (g) { return g.radiert && vorher.gegner.some(function (a) { return a.id === g.id && !(a.radiert && JSON.stringify(a.radiert) === JSON.stringify(g.radiert)); }); })) kenn.radiert++; // der Radiergummi-Kreis traf einen Gegner (#63)
+      if (zustand.gegner.some(function (g) { return g.team > 0; })) kenn.team++; // Ticks mit verbündetem Gegner (Klassensprecher, #69)
+      if (zustand.spieler.some(function (s) { return s.konfetti > 0 && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.konfetti++; // ein Auslösen mit Konfetti-Ring (#69)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

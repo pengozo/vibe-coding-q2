@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "5D01AFCD";
+const FESTER_CODE = "1C49BA71";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -184,6 +184,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(summe("gekippt") >= 1 && lauf("Knappe Sache im Bossraum").kenn.knappt >= 1 && lauf("Rollen-Items, Rempeln und Gleiten").kenn.gleiten >= 50, "Pult gekippt, Knappe Sache, Gleitsocken (#62): " + summe("gekippt") + " / " + summe("knappt") + " / " + summe("gleiten"));
   assert.ok(lauf("Koop, vereinte Freischaltungen").kenn.vereint === 3 && lauf("Koop, vereinte Freischaltungen").kenn.vereintImRaum > 100, "vereinte Freischaltungen aus beiden Listen (#19): " + lauf("Koop, vereinte Freischaltungen").kenn.vereintImRaum);
   assert.ok(summe("schutzbruch") >= 2 && summe("notbrot") >= 1 && summe("rettung") >= 1, "Rettung und Risiko (#65): Schutz " + summe("schutzbruch") + ", Notfall-Pausenbrot " + summe("notbrot") + ", Entschuldigung " + summe("rettung"));
+  assert.ok(lauf("Aktiv IV, Taschengeld und Snack").kenn.kauf >= 10 && lauf("Aktiv IV, Taschengeld und Snack").kenn.konfetti >= 10, "Münzen ausgegeben, Konfetti-Ring (#69): " + summe("konfetti"));
+  assert.ok(lauf("Aktiv IV, Klassensprecher").kenn.team >= 100, "verbündeter Gegner (#69): " + summe("team"));
+  assert.ok(lauf("Aktiv IV, Bossraum").kenn.konfetti >= 5 && lauf("Aktiv IV, Fundbüro und Zettelpost").kenn.aktiv >= 10, "Bossraum und Fundbüro/Zettelpost (#69)");
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");

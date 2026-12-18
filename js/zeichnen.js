@@ -2280,10 +2280,10 @@ const Zeichnen = {
       ctx.restore();
     }
     for (const e of zustand.gegner) { // Schätze (#43): markiert (gelbgrüner Ring, Textmarker) oder festgeklebt (rosa Ring, Kaugummi)
-      if (!(e.markiert > 0) && !(e.klebt > 0) && !(e.haftet > 0)) continue;
+      if (!(e.markiert > 0) && !(e.klebt > 0) && !(e.haftet > 0) && !(e.team > 0)) continue;
       const p = this.bildschirm(e.x, e.y);
       ctx.save();
-      ctx.strokeStyle = e.markiert > 0 ? "rgba(200, 240, 40, 0.95)" : "rgba(240, 138, 192, 0.95)";
+      ctx.strokeStyle = e.team > 0 ? "rgba(90, 164, 224, 0.95)" : e.markiert > 0 ? "rgba(200, 240, 40, 0.95)" : "rgba(240, 138, 192, 0.95)"; // Verbündeter (Klassensprecher, #69): blauer Ring
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, 0.45 * this.KACHEL_B, 0.45 * this.KACHEL_H, 0, 0, Math.PI * 2);
