@@ -3,6 +3,8 @@
 Ein Informatik-LK baut gemeinsam eine Browser-App mit einer KI (Claude Code).
 Der Kurs entscheidet, was gebaut wird, die KI schreibt den Code.
 
+Das Spiel startet offline über `index.html`. Zu zweit über das Netz: siehe [online/README.md](online/README.md) (eigener kleiner Server, nicht Teil des Offline-Spiels).
+
 Der Weg folgt den Skills von Matt Pocock (https://github.com/mattpocock/skills):
 
 1. `/grill-me` – die KI fragt uns aus, bis klar ist, was die App können soll

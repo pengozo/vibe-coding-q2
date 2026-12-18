@@ -1494,6 +1494,21 @@ const Kern = (function () {
     throw new Error("Der Raum braucht ein Startfeld 'S'.");
   }
 
+  // Startplätze (Koop, #19): Figur 1 steht auf dem Startfeld, jede weitere auf dem ersten freien Nachbarfeld ('.') in der festen
+  // Reihenfolge rechts, links, unten, oben; ist keines frei, auf dem Startfeld. Gilt für jedes Spiel mit mehreren Figuren
+  // (neuer Run, Neustart, neues Stockwerk), online wie lokal: die Hülle versetzt nichts selbst.
+  const START_NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  function startplaetze(kacheln, anzahl) {
+    const start = startpunkt(kacheln);
+    const plaetze = [start];
+    for (let k = 1; k < anzahl; k++) {
+      const frei = START_NACHBARN.map(([a, b]) => ({ x: start.x + a, y: start.y + b }))
+        .find((p) => (kacheln[p.y - 0.5] || "")[p.x - 0.5] === "." && !plaetze.some((q) => q.x === p.x && q.y === p.y));
+      plaetze.push(frei || start);
+    }
+    return plaetze;
+  }
+
   // Breitensuche (BFS) auf dem Kachelraster: Wie kommt man von Kachel "start" nach Kachel "ziel"?
   // Kürzester Weg = wenigste Schritte; eine Diagonale zählt als 1 Schritt.
   // Idee: Wir besuchen zuerst alle Kacheln mit 1 Schritt Abstand, dann alle mit 2 Schritten usw.
@@ -2756,7 +2771,8 @@ const Kern = (function () {
     });
     // Figuren mit eigenen Werten (#48): optionen.figur[k] = Nummer der Figur; gültig: Aussehen und Startwerte dieser Figur, sonst bleibt es bei den Standardwerten (figur 0)
     const neueFiguren = neueSpieler.map((s, k) => { const f = optionen && optionen.figur && optionen.figur[k]; return gueltigeFigur(f) ? alsFigur(s, f) : s; });
-    const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueFiguren;
+    const plaetze = startplaetze(kacheln, (optionen && optionen.spieler ? optionen.spieler : neueFiguren).length);
+    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null })) : neueFiguren).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
     const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
     const gegner = roh.gegner;
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);

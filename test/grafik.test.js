@@ -61,3 +61,19 @@ test("Wenn eine Datei zu einem Namen der Tabelle fehlt, dann steht das im Test (
   for (const ph of ["aufschlag", "ballwechsel", "netzangriff", "matchball"]) for (let k = 0; k < 8; k++) namen.push("kampf/" + Bilder.ballBildName(ph, 3 * k));
   for (const n of namen) assert.ok(fs.existsSync(__dirname + "/../grafik/ki-platzhalter/" + n + ".png"), n);
 });
+
+// Bilder aus PR #51: eigene Bilder für Gegenstände, Fähigkeiten, Fundstücke und Schätze
+test("Wenn ein Ding ein eigenes Bild hat, dann gibt es das Ding im Kern und die Datei im Platzhalter-Ordner", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const Kern = require("../js/kern.js");
+  const Bilder = require("../js/bilder.js");
+  const dinge = { ...Kern.GEGENSTAENDE, ...Kern.FAEHIGKEITEN, ...Kern.AKTIVE, ...Kern.SELTENE, ...Kern.SCHAETZE };
+  const namen = Object.keys(Bilder.DING_BILDER);
+  assert.ok(namen.length >= 30, "Zahl der eigenen Bilder: " + namen.length);
+  for (const ding of namen) {
+    assert.ok(dinge[ding], ding + " ist ein Ding im Kern");
+    assert.ok(fs.existsSync(path.join(__dirname, "..", "grafik", "ki-platzhalter", "items", Bilder.DING_BILDER[ding] + ".png")), "Datei für " + ding);
+  }
+  for (const ding of [...Object.keys(Kern.AKTIVE), "feueralarm", "navi", "kreide", "magnet", "heftumschlag"]) assert.ok(Bilder.DING_BILDER[ding], ding + " hat ein eigenes Bild");
+  for (const datei of ["items/muenze-0.png", "items/muenze-3.png", "raum/podest.png"]) assert.ok(fs.existsSync(path.join(__dirname, "..", "grafik", "ki-platzhalter", datei)), datei);
+});

@@ -48,6 +48,21 @@ const Bilder = (function () {
     papierflieger: "kampf/papierflieger.png", // Geschoss der Gegner
     warnung: "kampf/warnung.png", // "!" beim Anlauf
   };
+  // Eigene Bilder der Gegenstände, Fähigkeiten, Fundstücke und Schätze (Pixelgrafiken aus PR #51, als KI-Platzhalter vorerst akzeptiert):
+  // Ding (Schlüssel im Kern) -> Datei in items/. Bildname in dieser Tabelle: "ding-<schlüssel>". Fehlt das PNG, zeichnet `Zeichnen` wie vorher
+  // (Ersatzbild aus dem Code, sonst das geteilte Bild aus dem Datensatz, sonst die Raute). Zeugnis, Tafelschwamm und Stundenplan haben noch kein Bild.
+  const DING_BILDER = {
+    trillerpfeife: "trillerpfeife", overheadprojektor: "overheadprojektor", hausmeisterschluessel: "hausmeisterschluessel", klassenfoto: "klassenfoto", stoppuhr: "stoppuhr", // aktive Gegenstände (#42)
+    feueralarm: "feueralarm", hitzefrei: "hitzefrei", pausenklingel: "pausenklingel", notenpolster: "notenpolster", klassenbuch: "klassenbuch", // seltene Fundstücke (#40)
+    dreifachlocher: "dreifachlocher", textmarker: "textmarker", kaugummi: "kaugummi", brotdose: "brotdose", navi: "navi-flieger", gummischleuder: "abprall", // Schätze (#43)
+    schnellwurf: "schnellwurf", scharfwurf: "scharfwurf", kraftschlag: "kraftschlag", ausdauer: "ausdauer", spurt: "spurt", taschenrechner: "taschenrechner", zirkel: "zirkel", // Karten
+    gummiband: "gummiband", kreide: "durchschlag", flummi: "abprall", magnet: "xp-magnet", heftumschlag: "schutzzeit",
+    pausenbrot: "pausenbrot", radiergummi: "radiergummi", schulranzen: "schulranzen", // Gegenstände am Boden
+  };
+  for (const ding in DING_BILDER) TABELLE["ding-" + ding] = "items/" + DING_BILDER[ding] + ".png";
+  for (let k = 0; k < 4; k++) TABELLE["muenze-" + k] = "items/muenze-" + k + ".png"; // Münze am Boden (#45), vier Bilder einer Drehung
+  TABELLE.podest = "raum/podest.png"; // Podest im Schatzraum (#43)
+
   // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 5, Richtung oben/unten/links/rechts,
   // Bild 0 bis 3; dazu die Vorschau "spieler-<n>[-power].png"
   for (const nr of [1, 2, 3, 4, 5]) {
@@ -137,7 +152,7 @@ const Bilder = (function () {
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
     holen(name) { return geladen[name] || null; },
-    richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName,
+    richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
   };
 })();
 if (typeof module !== "undefined") module.exports = Bilder;

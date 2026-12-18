@@ -1256,6 +1256,7 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y, 12 - schweben, (12 - schweben) * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
     const gr = 16 * this.SKALIERUNG;
+    if (this.bild(ctx, "ding-" + d.typ, p.x - gr / 2, p.y - hoehe - gr / 2)) return; // eigenes Bild (Bilder.DING_BILDER); das Ersatzbild ist nur noch der Rückfall
     if (this.ersatzBild(ctx, d.typ, p.x - gr / 2, p.y - hoehe - gr / 2, gr)) return;
     if (this.bild(ctx, typ.bild.split("/")[1], p.x - gr / 2, p.y - hoehe - gr / 2)) return;
     ctx.fillStyle = typ.farbe;
@@ -1282,6 +1283,13 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
+    const bild = Bilder.holen("muenze-" + ((Math.floor(Date.now() / 130) + d.id) % 4 + 4) % 4); // Drehung in vier Bildern (nur Darstellung)
+    if (bild) {
+      const gr = bild.width * ((d.wert || 1) >= 5 ? 3 : 2); // nur ganze Vergrößerungen (scharf); wertvolle Münzen sind größer
+      ctx.drawImage(bild, Math.round(p.x - gr / 2), Math.round(y - gr / 2), gr, gr);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "#ffd640";
     ctx.strokeStyle = "#b8860b";
     ctx.lineWidth = 2;
@@ -1371,6 +1379,12 @@ const Zeichnen = {
   // Podest im Schatzraum (#43): runder Steinsockel mit goldenem Rand auf dem Boden; der Gegenstand schwebt darüber (siehe `gegenstand`).
   podest(ctx, i, j) {
     const p = this.bildschirm(i + 0.5, j + 0.5);
+    const bild = Bilder.holen("podest");
+    if (bild) { // Bild 32×32: steht mit der Unterkante auf der Kachel
+      const gr = bild.width * this.SKALIERUNG;
+      ctx.drawImage(bild, Math.round(p.x - gr / 2), Math.round(p.y + this.KACHEL_H / 2 - gr), gr, gr);
+      return;
+    }
     ctx.save();
     ctx.fillStyle = "#5a5f70";
     ctx.beginPath();
@@ -1668,8 +1682,9 @@ const Zeichnen = {
     ctx.fillRect(x - 2, y - 2, gr + 12 + d.ladung * 34 + (voll ? 130 : 0), gr + 4);
     ctx.fillStyle = "#2b3040";
     ctx.fillRect(x, y, gr, gr);
-    const bild = Bilder.holen(d.bild.split("/")[1]);
-    if (this.ersatzBild(ctx, s.aktiv, x + 6, y + 6, 32)) { /* eigenes Ersatzbild */ }
+    const eigenes = Bilder.holen("ding-" + s.aktiv); // eigenes Bild; das Ersatzbild ist nur noch der Rückfall
+    const bild = eigenes || Bilder.holen(d.bild.split("/")[1]);
+    if (!eigenes && this.ersatzBild(ctx, s.aktiv, x + 6, y + 6, 32)) { /* eigenes Ersatzbild */ }
     else if (bild) ctx.drawImage(bild, x + 6, y + 6, 32, 32);
     else {
       ctx.fillStyle = d.farbe;
@@ -1827,9 +1842,10 @@ const Zeichnen = {
       ctx.roundRect(r.x, r.y, r.b, r.h, 16);
       ctx.fill();
       ctx.stroke();
-      const bild = Bilder.holen(d.bild.split("/")[1]);
+      const eigenes = Bilder.holen("ding-" + typ); // eigenes Bild; das Ersatzbild ist nur noch der Rückfall
+      const bild = eigenes || Bilder.holen(d.bild.split("/")[1]);
       const gr = 64; // 16×16-Bild in vierfacher Größe
-      if (this.ersatzBild(ctx, typ, Math.round(mx - gr / 2), r.y + 36, gr)) { /* eigenes Ersatzbild */ }
+      if (!eigenes && this.ersatzBild(ctx, typ, Math.round(mx - gr / 2), r.y + 36, gr)) { /* eigenes Ersatzbild */ }
       else if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 36, gr, gr);
       else {
         ctx.fillStyle = d.farbe;

@@ -1,0 +1,531 @@
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  $("home").inert = false;
+  // Figuren (#48): Namen, Anzahl und Werte kommen aus Kern.CHARAKTERE. Die Lobby überträgt nur die Nummer der Figur (1 bis 5).
+  const names = Kern.CHARAKTERE.map((c) => c.name);
+  const heroes = Kern.CHARAKTERE.map((c, i) => {
+    const btn = document.createElement("button");
+    btn.className = "hero";
+    btn.dataset.skin = String(i + 1);
+    btn.title = c.rolle + ": " + c.staerke + ". " + c.schwaeche + ".";
+    btn.setAttribute("aria-pressed", String(i === 0));
+    const portrait = document.createElement("span");
+    portrait.className = "portrait";
+    const img = document.createElement("img");
+    img.src = "grafik/figuren/spieler-" + (i + 1) + ".png";
+    img.alt = "";
+    const check = document.createElement("span");
+    check.className = "check";
+    check.textContent = "✓";
+    portrait.append(img, check);
+    const label = document.createElement("span");
+    label.textContent = c.name;
+    btn.append(portrait, label);
+    $("roster").append(btn);
+    return btn;
+  });
+  let skin = 1,
+    room = null,
+    playing = false,
+    requesting = false;
+  // Töne (#49) und Musik (#50) wie im Offline-Spiel: js/ton.js und js/musik.js; M schaltet stumm, , und . regeln die Musik.
+  const ton = typeof Ton === "undefined" ? null : Ton.starten(window);
+  const musik = typeof Musik === "undefined" ? null : Musik.starten(window, ton);
+  const MENUE_TON = { 500: "muenze", 620: "aufstieg", 720: "gegenstand", 830: "aufstieg", 880: "tuer" };
+  function tone(freq = 500) {
+    if (ton) ton.spiele(MENUE_TON[freq] || "muenze");
+  }
+  function soundAnzeigen() {
+    const an = !!ton && !ton.zustand.stumm;
+    const label = an ? "Ton ausschalten" : "Ton einschalten";
+    $("sound").title = label;
+    $("sound").setAttribute("aria-label", label);
+    $("waves").setAttribute("d", an ? "M16 8q4 4 0 8M19 5q7 7 0 14" : "M16 9l6 6m0-6-6 6");
+  }
+  soundAnzeigen();
+  $("sound").onclick = () => {
+    if (ton) ton.stummUmschalten();
+    soundAnzeigen();
+    tone();
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyM") setTimeout(soundAnzeigen, 0);
+  });
+  $("help").onclick = () => $("manual").showModal();
+  $("closeHelp").onclick = () => $("manual").close();
+  heroes.forEach((btn, i) => {
+    btn.onclick = () => {
+      skin = i + 1;
+      heroes.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      tone();
+    };
+  });
+  function msg(text) {
+    $("error").textContent = text;
+  }
+  function joinMode(on) {
+    $("actions").hidden = $("solo").hidden = on;
+    $("joinForm").hidden = !on;
+    msg("");
+    if (on && !$("code").value) $("code").focus();
+  }
+  const inviteCode = new URLSearchParams(location.search).get("lobby") || "";
+  if (/^[A-Z2-9]{6}$/i.test(inviteCode)) {
+    $("code").value = inviteCode.toUpperCase();
+    joinMode(true);
+  }
+  $("code").oninput = () => {
+    $("code").value = $("code")
+      .value.toUpperCase()
+      .replace(/[^A-Z2-9]/g, "");
+    msg("");
+  };
+  $("joinOpen").onclick = () => joinMode(true);
+  $("cancel").onclick = () => {
+    joinMode(false);
+    history.replaceState(null, "", location.pathname);
+  };
+  $("create").onclick = () => enter(false);
+  $("joinForm").onsubmit = (e) => {
+    e.preventDefault();
+    enter(true);
+  };
+  $("solo").onclick = () => begin(null);
+  $("leave").onclick = () => leave();
+  $("exit").onclick = () => leave();
+  $("start").onclick = () => {
+    if (room && !room.role && room.second) {
+      room.startWanted = true;
+      $("start").disabled = true;
+      poll(room);
+    }
+  };
+  async function copy(s) {
+    try {
+      await navigator.clipboard.writeText(s);
+      msg(s.includes("://") ? "Einladungslink kopiert." : "Code kopiert.");
+      tone(720);
+    } catch {
+      window.prompt("Zum Kopieren markieren", s);
+    }
+  }
+  $("invite").onclick = () => copy(location.origin + location.pathname + "?lobby=" + room.code);
+  $("copyCode").onclick = () => copy(room.code);
+  async function api(action, data, leaving = false) {
+    const r = await fetch("api/lobby", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ action, ...data }),
+      keepalive: leaving,
+      signal: leaving ? undefined : AbortSignal.timeout(7000),
+    });
+    const payload = await r.json();
+    if (!r.ok) {
+      const err = new Error(payload.message || "Die Lobby ist nicht erreichbar.");
+      err.code = r.status;
+      throw err;
+    }
+    return payload;
+  }
+  function credentials(r) {
+    return { role: r.role, code: r.code, token: r.token };
+  }
+  function disconnect() {
+    if (!room) return;
+    const old = room;
+    room = null;
+    clearTimeout(old.timer);
+    old.link?.close();
+    api("leave", credentials(old), true).catch(() => {});
+  }
+  function leave(reason = "") {
+    disconnect();
+    if (playing) {
+      location.replace(location.pathname + (reason ? "?ende=1" : ""));
+      return;
+    }
+    $("waiting").hidden = true;
+    $("select").hidden = false;
+    joinMode(false);
+    msg(reason);
+    history.replaceState(null, "", location.pathname);
+  }
+  if (new URLSearchParams(location.search).has("ende")) {
+    msg("Verbindung beendet. Erstelle eine neue Lobby oder tritt erneut bei.");
+    history.replaceState(null, "", location.pathname);
+  }
+  window.addEventListener("pagehide", () => disconnect());
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) location.replace(location.pathname);
+  });
+  async function enter(join) {
+    if (requesting || room || playing) return;
+    const code = $("code").value.trim().toUpperCase();
+    if (join && code.length !== 6) return msg("Bitte gib einen sechsstelligen Code ein.");
+    requesting = true;
+    msg(join ? "Lobby wird gesucht …" : "Lobby wird erstellt …");
+    for (const b of document.querySelectorAll("#select button")) b.disabled = true;
+    try {
+      const data = await api(join ? "join" : "create", { skin, code });
+      room = { ...data, lastOk: performance.now() };
+      msg("");
+      $("waiting").hidden = false;
+      $("select").hidden = true;
+      tone(620);
+      renderRoom();
+      poll(room);
+    } catch (e) {
+      msg(e.code ? e.message : "Verbindung fehlgeschlagen. Bitte versuche es erneut.");
+    } finally {
+      requesting = false;
+      for (const b of document.querySelectorAll("#select button")) b.disabled = false;
+    }
+  }
+  function renderRoom() {
+    const r = room;
+    $("copyCode").textContent = r.code;
+    $("p1").src = "grafik/figuren/spieler-" + r.first + ".png";
+    $("p2").src = r.second ? "grafik/figuren/spieler-" + r.second + ".png" : "grafik/figuren/geist.png";
+    $("p2").style.opacity = r.second ? "1" : ".45";
+    $("name1").textContent = names[r.first - 1] + (!r.role ? " · Du" : " · Host");
+    $("name2").textContent = r.second ? names[r.second - 1] + (r.role ? " · Du" : "") : "Frei";
+    $("message").textContent = r.role
+      ? "Du bist dabei. Der Host startet das Spiel."
+      : r.second
+        ? "Ihr seid zu zweit. Bereit?"
+        : "Teile den Link oder den Code mit einer zweiten Person.";
+    $("start").hidden = $("invite").hidden = !!r.role;
+    $("start").disabled = !r.second || !!r.startWanted;
+  }
+  // Die Lobby vermittelt eine WebRTC-Verbindung ohne externe STUN- oder TURN-Dienste.
+  // Wenn keine direkte Route verfügbar ist, überträgt die Lobby weiter die Eingaben.
+  function quickLink(r) {
+    let pc,
+      channel,
+      signal = null,
+      accepted = false,
+      stopped = false,
+      seen = 0,
+      sent = -1;
+    const born = performance.now();
+    function close() {
+      stopped = true;
+      signal = null;
+      seen = 0;
+      try {
+        channel?.close();
+        pc?.close();
+      } catch {}
+    }
+    const active = () =>
+      !stopped && channel?.readyState === "open" && seen > 0 && performance.now() - seen < 320;
+    function attach(ch) {
+      if (stopped || channel || ch.label !== "q2-input") {
+        ch.close();
+        return;
+      }
+      channel = ch;
+      ch.onclose = () => {
+        seen = 0;
+        if (room === r) poll(r);
+      };
+      ch.onmessage = (e) => {
+        if (room !== r || stopped || typeof e.data !== "string" || e.data.length > 7000) return;
+        try {
+          if (!sim.receive(JSON.parse(e.data))) return; // unverständlich: ignorieren (Prüfung in Synchron.receive)
+          seen = performance.now();
+          signal = null;
+        } catch {
+          close();
+        }
+      };
+    }
+    async function publish(description) {
+      if (stopped) return;
+      await pc.setLocalDescription(description);
+      if (pc.iceGatheringState !== "complete") {
+        await new Promise((resolve) => {
+          const end = () => {
+            pc.removeEventListener("icegatheringstatechange", check);
+            resolve();
+          };
+          const check = () => {
+            if (pc.iceGatheringState === "complete") end();
+          };
+          pc.addEventListener("icegatheringstatechange", check);
+          setTimeout(end, 1600);
+          check();
+        });
+      }
+      if (!stopped && pc.localDescription?.sdp.length <= 6000) signal = pc.localDescription.sdp;
+    }
+    try {
+      pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: "max-bundle" });
+      if (r.role) pc.ondatachannel = (e) => attach(e.channel);
+      else {
+        attach(pc.createDataChannel("q2-input", { ordered: false, maxRetransmits: 0 }));
+        pc.createOffer().then(publish).catch(close);
+      }
+    } catch {
+      close();
+    }
+    return {
+      close,
+      active,
+      get signal() {
+        if (!stopped && performance.now() - born > 13000 && !seen) close();
+        return performance.now() - born < 4500 ? signal || undefined : undefined;
+      },
+      async accept(sdp) {
+        if (!sdp && accepted && r.role) signal = null;
+        if (!sdp || accepted || stopped || typeof sdp !== "string" || sdp.length > 6000) return;
+        accepted = true;
+        try {
+          if (!sdp.includes("m=application") || /m=(audio|video)/.test(sdp)) return close();
+          await pc.setRemoteDescription({ type: r.role ? "offer" : "answer", sdp });
+          if (r.role) await publish(await pc.createAnswer());
+          else signal = null;
+        } catch {
+          close();
+        }
+      },
+      send() {
+        if (stopped || channel?.readyState !== "open" || channel.bufferedAmount > 16384) return;
+        const n = sim.frame;
+        if (sent === n && performance.now() - (this.sentTime || 0) < 100) return;
+        try {
+          channel.send(JSON.stringify(sim.packet()));
+          this.sentTime = performance.now();
+          sent = n;
+        } catch {
+          close();
+        }
+      },
+    };
+  }
+  function status(r) {
+    const txt =
+      sim.gap <= -47 ? "Warte auf Mitspieler …" : (r.link?.active() ? "Direkt" : "Koop") + " · " + r.code;
+    if ($("status").textContent !== txt) $("status").textContent = txt;
+  }
+  let sim = null;
+  async function poll(r) {
+    if (r.busy || r !== room) return;
+    clearTimeout(r.timer);
+    r.busy = true;
+    const started = performance.now();
+    try {
+      const packet = sim ? { ...sim.packet(), signal: r.link?.signal } : undefined;
+      const result = await api(r.startWanted && !playing ? "start" : "sync", { ...credentials(r), packet });
+      if (r !== room) return;
+      r.lastOk = performance.now();
+      if (r.retry) {
+        msg("");
+        r.retry = false;
+      }
+      if (result.second !== r.second) {
+        r.second = result.second;
+        if (!r.second) r.startWanted = false;
+        renderRoom();
+        if (r.second) tone(830);
+      }
+      if (result.started && !playing) begin(r);
+      if (sim && result.peer) {
+        const remote = JSON.parse(result.peer);
+        r.link?.accept(remote.signal);
+        sim.receive(remote);
+      }
+      if (playing) status(r);
+    } catch (e) {
+      if (r !== room) return;
+      if ($("abbruch").open) return disconnect(); // die Meldung zum Abbruch bleibt stehen, auch wenn der Mitspieler schon gegangen ist
+      if (e.code === 410 || e.code === 403 || e.fatal || performance.now() - r.lastOk > 30000)
+        return leave(e.message);
+      if (playing && !r.link?.active()) {
+        r.retry = true;
+        $("status").textContent = "Verbindung wird wiederhergestellt …";
+      }
+      if (!playing) {
+        msg("Verbindung wird wiederhergestellt …");
+        r.retry = true;
+      }
+    } finally {
+      r.busy = false;
+      if (r === room) {
+        const delay = playing
+          ? r.link?.active()
+            ? 2100
+            : Math.max(8, 78 - (performance.now() - started))
+          : r.startWanted
+            ? 20
+            : r.second
+              ? 225
+              : 700;
+        r.next = performance.now() + delay;
+        r.timer = setTimeout(() => poll(r), delay);
+      }
+    }
+  }
+
+  // Start: beide Rechner rufen den Kern mit demselben Seed und denselben Figuren-Nummern auf (Startwerte aus Kern.CHARAKTERE,
+  // Startplätze aus dem Kern). Die Hülle verändert den Zustand nicht.
+  function spawn(seed, figur) {
+    return Kern.neuesSpiel(seed, {
+      phase: "spiel",
+      figur,
+      spielerAnzahl: figur.length,
+      freigeschaltet: figur.length === 1 ? Speicher.laden() : [],
+    });
+  }
+  // Ende des Runs mit klarer Meldung statt Einfrieren (#21): Prüfsummen weichen ab oder der Mitspieler ist nicht mehr zu erreichen.
+  function abbruch(titel, text) {
+    if ($("abbruch").open) return;
+    $("abbruchTitel").textContent = titel;
+    $("abbruchText").textContent = text;
+    $("neueLobby").onclick = () => leave();
+    $("abbruch").addEventListener("cancel", (e) => e.preventDefault());
+    $("abbruch").showModal();
+  }
+  const STILLSTAND_MS = 10000; // so lange ohne Eingaben des Mitspielers: Run beenden
+  function begin(r) {
+    if (playing) return;
+    playing = true;
+    tone(880);
+    $("home").hidden = true;
+    $("game").hidden = false;
+    const canvas = $("leinwand"),
+      ctx = canvas.getContext("2d", { alpha: false }),
+      role = r?.role || 0,
+      skins = r ? [r.first, r.second] : [skin];
+    $("you").textContent = (r ? "P" + (role + 1) + " · " : "Solo · ") + names[skins[role] - 1];
+    $("pause").hidden = !!r;
+    $("status").textContent = r ? "Koop · " + r.code : "Esc · Pause";
+    let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins);
+    const dpr = Zeichnen.anpassen(canvas, z.raum);
+    canvas.style.setProperty("--ratio", String(canvas.width / canvas.height));
+    canvas.focus();
+    const input = Eingabe.starten(window, canvas, role);
+    let replay = false,
+      werte = false;
+    const zeiger = [];
+    $("werte").onclick = () => {
+      werte = !werte;
+      canvas.focus();
+    };
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Tab" && document.activeElement === canvas) {
+        e.preventDefault();
+        werte = true;
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Tab") werte = false;
+    });
+    window.addEventListener("blur", () => {
+      werte = false;
+    });
+    $("again").onclick = () => {
+      replay = true;
+      canvas.focus();
+    };
+    function read(state) {
+      const e = input(state)[0];
+      zeiger[role] = e.zeiger;
+      if (replay) {
+        e.bestaetigen = true;
+        replay = false;
+      }
+      return e;
+    }
+    if (r) {
+      sim = Synchron.neu(z, role, Kern, Gleichschritt);
+      r.link = quickLink(r);
+    }
+    // Nur die Anzeige glätten. Treffer und Nachberechnung verwenden die exakten Positionen.
+    let shown = null,
+      shownAt = 0;
+    function view(state, now) {
+      const dt = Math.min(3, Math.max(0.5, (now - shownAt) * 0.06));
+      shownAt = now;
+      if (
+        !shown ||
+        shown.stockwerk.aktuell !== state.stockwerk.aktuell ||
+        shown.ebene !== state.ebene ||
+        state.tick < shown.tick ||
+        state.phase !== "spiel" ||
+        shown.phase !== state.phase
+      )
+        return (shown = state);
+      const spieler = state.spieler.map((s, i) => {
+        const a = shown.spieler[i],
+          dx = s.x - a.x,
+          dy = s.y - a.y,
+          d = Math.hypot(dx, dy);
+        if (d < 0.005 || d > 3.5 || a.herzen <= 0 !== s.herzen <= 0) return s;
+        const fraction = Math.min(
+          1,
+          (1.55 * s.tempo * dt) / d,
+          i === role || r.link.active() ? 1 : 1 - Math.exp(-dt * 0.58),
+        );
+        return fraction === 1 ? s : { ...s, x: a.x + dx * fraction, y: a.y + dy * fraction };
+      });
+      return (shown = { ...state, spieler });
+    }
+    let last = 0,
+      acc = 0,
+      own = Speicher.laden(),
+      prevNew = 0,
+      gehoert = z,
+      lief = performance.now(),
+      beendet = false;
+    function animate(now) {
+      if (!playing || (r && room !== r)) return;
+      if (last && now - last > 1000) lief = now; // das eigene Fenster war im Hintergrund: das zählt nicht als Stillstand des Mitspielers
+      acc += last ? Math.min(100, now - last) : 0;
+      last = now;
+      let n = 0;
+      while (acc >= 1000 / 60 && n++ < 6) {
+        if (sim) {
+          if (!sim.advance(read)) {
+            acc = 0;
+            break;
+          }
+          lief = now;
+        } else z = Kern.tick(z, [read(z)]);
+        acc -= 1000 / 60;
+      }
+      if (sim) {
+        if (sim.gap > 2) sim.advance(read);
+        r.link.send();
+        if (!r.link.active() && !r.busy && r.next > performance.now() + 240) poll(r);
+        if (!r.retry && !beendet) status(r);
+        z = sim.state;
+        if (!beendet && sim.abweichung) {
+          beendet = true;
+          $("status").textContent = "Spiele laufen auseinander";
+          abbruch("Spiele laufen auseinander", "Eure beiden Rechner haben bei Schritt " + sim.abweichung.schritt + " verschiedene Spielstände berechnet (Prüfsumme " +
+            sim.abweichung.eigene.toString(16) + " gegen " + sim.abweichung.fremde.toString(16) + "). Der Run ist beendet. Startet eine neue Lobby.");
+        } else if (!beendet && now - lief > STILLSTAND_MS) {
+          beendet = true;
+          abbruch("Verbindung verloren", "Vom Mitspieler kommt seit " + STILLSTAND_MS / 1000 + " Sekunden nichts mehr. Der Run ist beendet. Startet eine neue Lobby.");
+        }
+      }
+      const stable = sim ? sim.stable : z;
+      if (stable.neuFreigeschaltet.length > prevNew) {
+        own = Kern.zuSpeichern(own, stable);
+        Speicher.speichern(own);
+      }
+      prevNew = stable.neuFreigeschaltet.length;
+      if (ton && gehoert !== z) ton.abspielen(Ton.ereignisse(gehoert, z)); // Töne aus dem Vergleich alt/neu (angezeigter Stand: sofort hörbar)
+      gehoert = z;
+      if (musik) musik.schritt(z, now);
+      const hide = !(z.phase === "vorbei" || z.phase === "sieg") || z.sperre > 0;
+      if ($("again").hidden !== hide) $("again").hidden = hide;
+      Zeichnen.zeichne(ctx, sim ? view(z, now) : z, dpr, { meineFigur: role, zeiger, werte, eigene: own });
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  }
+})();
