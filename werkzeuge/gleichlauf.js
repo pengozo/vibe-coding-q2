@@ -22,7 +22,13 @@ var Gleichlauf = (function () {
   // Raum mit den neuen Gegnern der Schule 2 (#31): zweimal Beamer (e), Basketball (u), Farbtopf (f); Tür rechts bleibt zu, bis alle besiegt sind
   var NEUERAUM = ["####################", "#..................#", "#...e.........u....#", "#..................#", "#.......oo.........#", "#..S....oo...f.....#", "#..................#", "#...u.........e....#", "#..................#", "#.......f..........#", "#..................#", "####################"];
 
-  // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, selten (Liste seltener Fundstücke, die der Lauf nacheinander unter Figur 0 legt), ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten), felder (Werte, die beide Figuren zusätzlich haben, z. B. neue Upgrades) }
+  // Zwei Räume für den Schatzraum (#43): links der Start mit zwei Heften (die Tür öffnet, wenn sie besiegt sind), rechts der Schatzraum mit Podest 'P'
+  var SCHATZSTOCKWERK = [
+    { gitter: { x: 0, y: 0 }, kacheln: ["####################", "#..................#", "#...v..............#", "#..S...........v...T", "#..................#", "#..................#", "#..................#", "####################"] },
+    { gitter: { x: 1, y: 0 }, typ: "schatz", kacheln: ["####################", "#..................#", "#..................#", "TP.................#", "#..................#", "#..................#", "#..................#", "####################"] }
+  ];
+
+  // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, stockwerk (eigene Räume statt Erzeugung), selten (Liste seltener Fundstücke, die der Lauf nacheinander unter Figur 0 legt), ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten), felder (Werte, die beide Figuren zusätzlich haben, z. B. neue Upgrades) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
     { name: "Etage 2", seed: 2, ticks: 4000, spieler: 2 },
@@ -47,6 +53,8 @@ var Gleichlauf = (function () {
     { name: "Upgrades", seed: 15, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { durchschlag: 2, abprall: 2, magnet: 3, wurfTempo: 0.1, schutzPlus: 30 } }, // #39: Durchschlag, Abprall, Magnet, Fliegertempo, längere Unverwundbarkeit
     { name: "Fundstücke", seed: 24, ticks: 3000, spieler: 2, herzen: 4, selten: ["feueralarm", "hitzefrei", "pausenklingel", "notenpolster", "klassenbuch", "zeugnis"] }, // #40: alle 150 Ticks legt der Lauf eines der seltenen Fundstücke unter Figur 0 (Reihenfolge wie hier)
     { name: "Fundstücke im Bossraum", seed: 25, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 4, selten: ["feueralarm", "hitzefrei", "zeugnis", "klassenbuch"] }, // Endgegner: Feueralarm und Hitzefrei wirken nicht auf ihn
+    { name: "Schatzraum", seed: 24, ticks: 3000, spieler: 2, stockwerk: SCHATZSTOCKWERK, schule: 1, herzen: 99 }, // #43: Podest mit Schatz, den die Bots aufheben können
+    { name: "Schätze", seed: 25, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { faecher: 1, lenkt: 1, spur: 1, klebt: 1 } }, // #43: Fächer, Navi, Textmarker, Kaugummi
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -56,6 +64,7 @@ var Gleichlauf = (function () {
     var opt = { phase: "spiel" };
     if (def.raum) opt.raum = def.raum;
     if (def.ebene !== undefined) opt.ebene = def.ebene;
+    if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
     var eins = Kern.neuesSpiel(def.seed, opt);
     if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
@@ -65,7 +74,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -116,6 +125,11 @@ var Gleichlauf = (function () {
       if (zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].sichtweite !== undefined && !(g.aufmerksam > 0) && g.streifZiel !== undefined; })) kenn.streifen++; // Ticks mit umherstreifendem Gegner (#46)
       if (zustand.spieler.some(function (s) { return s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.aktiv++; // aktive Fähigkeit ausgelöst (#42): Zahl der Ticks mit einer Auslösung
       if (zustand.meldung && zustand.meldung.gross && zustand.meldung.ticksRest === Kern.SELTEN_MELDUNG_DAUER) kenn.fundstueck++; // ein seltenes Fundstück wurde aufgehoben (#40)
+      if (zustand.gegenstaende.some(function (g) { return Kern.SCHAETZE[g.typ]; })) kenn.schatz++; // Ticks mit einem Schatz am Boden (#43)
+      if (zustand.spieler.some(function (s, k) { return Object.keys(Kern.SCHAETZE).some(function (t) { return (s.gesammelt[t] || 0) > ((vorher.spieler[k] && vorher.spieler[k].gesammelt[t]) || 0); }); })) kenn.aufgehoben++; // ein Schatz aufgehoben (#43)
+      if (zustand.gegner.some(function (g) { return g.markiert > 0; })) kenn.markiert++; // Ticks mit markiertem Gegner (Textmarker, #43)
+      if (zustand.gegner.some(function (g) { return g.klebt > 0; })) kenn.klebt++; // Ticks mit festgeklebtem Gegner (Kaugummi, #43)
+      if (zustand.geschosse.some(function (g) { return g.lenkt; })) kenn.lenkt++; // Ticks mit Navi-Flieger (#43)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

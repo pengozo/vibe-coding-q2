@@ -336,6 +336,37 @@ const Kern = (function () {
     stoppuhr: { name: "Stoppuhr", beschreibung: "Gegner und ihre Geschosse 3 s halb so schnell", ladung: 4, effekt: "zeitlupe", dauer: 180, endgegner: "gesperrt",
                 bild: "items/stoppuhr", farbe: "#5ac0a8", freischaltung: null },
   };
+  // Schätze (#43): Der Schatzraum (je Stockwerk genau einer, Kachel 'P' = Podest) hält einen starken Gegenstand, der ändert, wie man spielt. Format wie GEGENSTAENDE
+  // (Funktion `wende`), jeder höchstens einmal pro Run (maxStufe 1, wer ihn schon hat, bekommt ihn nicht noch einmal angeboten). schule: ab welcher Schule (ohne Angabe überall).
+  // Neue Felder der Figur: faecher (drei Flieger im Fächer, zusammen so viel Schaden wie einer), lenkt (Flieger lenken zum nächsten Gegner), spur (getroffene Gegner
+  // werden markiert und schaden Gegnern daneben), klebt (getroffene Gegner sind langsamer). Die übrigen nutzen Felder aus #39 (abprall, durchschlag, schutzPlus, magnet).
+  const SCHAETZE = {
+    dreifachlocher: { name: "Dreifachlocher", beschreibung: "drei Flieger im Fächer", wirkung: { faecher: 1 }, maxStufe: 1,
+                      bild: "items/dreifachlocher", farbe: "#8a8f9c", freischaltung: null },
+    navi: { name: "Navi-Flieger", beschreibung: "Flieger lenken zum nächsten Gegner", wirkung: { lenkt: 1 }, maxStufe: 1,
+            bild: "items/navi", farbe: "#3fb0c9", freischaltung: null },
+    gummischleuder: { name: "Gummischleuder", beschreibung: "Flieger prallen zweimal ab", wirkung: { abprall: 2 }, maxStufe: 1,
+                      bild: "items/gummischleuder", farbe: "#d9703c", freischaltung: null },
+    textmarker: { name: "Textmarker", beschreibung: "Getroffene Gegner färben andere an: die leiden mit", wirkung: { spur: 1 }, maxStufe: 1,
+                  bild: "items/textmarker", farbe: "#f2e23c", freischaltung: null },
+    kaugummi: { name: "Kaugummi", beschreibung: "Getroffene Gegner kleben fest: langsamer", wirkung: { klebt: 1 }, maxStufe: 1,
+                bild: "items/kaugummi", farbe: "#f08ac0", freischaltung: null },
+    brotdose: { name: "Brotdose", beschreibung: "zwei Herzen mehr, etwas langsamer", wirkung: { herzenMax: 2, herzen: 2, tempo: -0.008 }, maxStufe: 1,
+                bild: "items/brotdose", farbe: "#6bbf6b", freischaltung: null },
+    tafelschwamm: { name: "Tafelschwamm", beschreibung: "Flieger treffen zwei Gegner mehr", wirkung: { durchschlag: 2 }, maxStufe: 1, schule: 1,
+                    bild: "items/tafelschwamm", farbe: "#e8d84a", freischaltung: null },
+    stundenplan: { name: "Stundenplan", beschreibung: "länger unverwundbar, zieht Gegenstände an", wirkung: { schutzPlus: 40, magnet: 2 }, maxStufe: 1, schule: 1,
+                   bild: "items/stundenplan", farbe: "#f4f1e4", freischaltung: null },
+  };
+  const FAECHER_WINKEL = { c: 0.9800665778412416, s: 0.19866933079506122 }; // Kosinus und Sinus von 0,2 (Bogenmaß): so weit weichen die äußeren Flieger ab
+  const LENK_WEITE = 7; // Kacheln: so weit sieht der Navi-Flieger einen Gegner
+  const LENK_STAERKE = 0.12; // Anteil der Richtung zum Gegner, der pro Tick zur Flugrichtung kommt
+  const MARKIERT_DAUER = 150; // Ticks, die ein getroffener Gegner mit dem Textmarker markiert bleibt
+  const MARKIERT_TAKT = 25; // alle so viele Ticks verlieren Gegner neben einem markierten 1 Leben
+  const MARKIERT_WEITE = 1.6; // Kacheln
+  const KLEBT_DAUER = 120; // Ticks, die ein getroffener Gegner mit dem Kaugummi langsam ist (er bewegt sich nur jeden zweiten Tick)
+  const SCHATZ_SALZ = 0x2c9277b5;
+
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
@@ -615,11 +646,59 @@ const Kern = (function () {
     return { spieler, gegner, geschosse };
   }
 
+  // Schatz fürs Podest (#43): zufällig aus den Schätzen dieser Schule, die noch keine Figur hat (null, wenn alle weg sind). Gewürfelt wird aus einer Abwandlung
+  // des Stands, ohne ihn weiterzudrehen (die übrigen Ziehungen bleiben, wie sie waren).
+  function schatzTyp(stand, spieler, schule) {
+    const gehabt = (spieler || []).flatMap((s) => Object.keys(s.gesammelt || {}).filter((t) => s.gesammelt[t] > 0));
+    const typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !gehabt.includes(t));
+    return typen.length === 0 ? null : typen[Math.floor(zufallszahl((stand ^ SCHATZ_SALZ) | 0).wert * typen.length)];
+  }
+
+  // Welcher Raum eines Stockwerks wird der Schatzraum? Nie der Start und nie der Treppen-/Ausgangsraum; gewählt aus dem Stand (ohne ihn zu verbrauchen).
+  function schatzraumNr(stand, anzahl, treppe) {
+    const kandidaten = Array.from({ length: anzahl }, (_, n) => n).filter((n) => n !== 0 && n !== treppe);
+    return kandidaten.length === 0 ? -1 : kandidaten[Math.floor(zufallszahl((stand ^ (SCHATZ_SALZ + 1)) | 0).wert * kandidaten.length)];
+  }
+
+  // Ein Raum wird zum Schatzraum: keine Gegner, keine Gegenstände, auf der freien Kachel nahe der Mitte das Podest 'P'.
+  function machSchatzraum(zeilen) {
+    for (const zeile of zeilen) for (let i = 0; i < zeile.length; i++) if ("vkwaefuMg".includes(zeile[i])) zeile[i] = ".";
+    setzeTreppe(zeilen, freieKacheln(zeilen), "P");
+  }
+
+  // Schritt 4b im Tick (#43, Textmarker): Markierte Gegner zählen herunter; alle MARKIERT_TAKT Ticks verliert jeder Gegner (nicht der Endgegner) in der Nähe
+  // eines markierten (nicht er selbst) ein Leben. Liefert die neue Gegnerliste.
+  function markierSchritt(gegner) {
+    if (!gegner.some((g) => g.markiert > 0)) return gegner;
+    return gegner.map((g) => {
+      const leidet = g.leben > 0 && !GEGNERTYPEN[g.typ].endgegner && gegner.some((q) => q !== g && q.markiert > 0 && q.markiert % MARKIERT_TAKT === 0 && laengeXY(q.x - g.x, q.y - g.y) <= MARKIERT_WEITE);
+      const neu = leidet ? treffe(g, 1) : g;
+      return g.markiert > 0 ? { ...neu, markiert: g.markiert - 1 } : neu;
+    });
+  }
+
+  // Navi-Flieger (#43): Die Flugrichtung (vx, vy) dreht sich pro Tick ein Stück zum nächsten lebenden Gegner in Sichtweite; das Tempo bleibt. Liefert { vx, vy }.
+  function lenke(g, vx, vy, gegner) {
+    let ziel = null;
+    let abstand = LENK_WEITE;
+    for (const e of gegner) {
+      const d = laengeXY(e.x - g.x, e.y - g.y);
+      if (e.leben > 0 && d < abstand && !(g.getroffen && g.getroffen.includes(e.id))) { ziel = e; abstand = d; }
+    }
+    const tempo = laengeXY(vx, vy);
+    if (!ziel || abstand === 0 || tempo === 0) return { vx, vy };
+    const nx = vx / tempo + ((ziel.x - g.x) / abstand) * LENK_STAERKE;
+    const ny = vy / tempo + ((ziel.y - g.y) / abstand) * LENK_STAERKE;
+    const l = laengeXY(nx, ny);
+    return { vx: (nx / l) * tempo, vy: (ny / l) * tempo };
+  }
+
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
-  function gegenstaendeImRaum(kacheln, stand, spieler, frei) {
+  function gegenstaendeImRaum(kacheln, stand, spieler, frei, schule = 0) {
     const gegenstaende = [];
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
+        if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
         if (kacheln[j][i] !== "g") continue;
         const z = zufallsTyp(stand, spieler, frei);
         stand = z.stand;
@@ -771,7 +850,13 @@ const Kern = (function () {
     // Klassenfoto (#42): zwei Würfe nebeneinander (senkrecht zur Wurfrichtung versetzt) statt einem
     const doppel = (s.doppelwurf || 0) > 0;
     const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
-    return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu };
+    // Schätze (#43): Navi lenkt, Textmarker markiert, Kaugummi klebt (je ein Merkmal am Flieger), der Dreifachlocher fächert jeden Wurf auf drei Flieger auf
+    // (die äußeren weichen um 0,2 ab, jeder macht ein Drittel des Schadens: der Gesamtschaden bleibt, nur die Streuung ändert sich)
+    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}) };
+    const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
+      : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
+    const fertig = s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }));
+    return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu: fertig };
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
@@ -813,6 +898,7 @@ const Kern = (function () {
       let prall = g.prall;
       let durch = g.durchschlag || 0; // #39: so viele weitere Gegner trifft das Geschoss noch
       let getroffen = g.getroffen; // #39: Gegner, die dieses Geschoss schon getroffen hat
+      if (g.lenkt && g.von !== "gegner") ({ vx, vy } = lenke(g, vx, vy, gegner)); // #43: Navi-Flieger
       let weg = false;
       for (let n = 0; n < schritte && !weg; n++) {
         const xAlt = x, yAlt = y; // die Stelle vor diesem Schritt
@@ -845,13 +931,15 @@ const Kern = (function () {
           const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
           if (darauf && gegner[k].leben > 0 && !(getroffen && getroffen.includes(gegner[k].id)) && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
             gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden, g.figur); // ohne Angabe: Standardschaden
+            if (g.spur) gegner[k] = { ...gegner[k], markiert: MARKIERT_DAUER }; // #43: Textmarker
+            if (g.klebt) gegner[k] = { ...gegner[k], klebt: KLEBT_DAUER }; // #43: Kaugummi
             if (getroffen) getroffen = getroffen.concat([gegner[k].id]);
             if (durch > 0) durch -= 1; // Durchschlag (#39): fliegt weiter, trifft nur diesen Gegner nicht noch einmal
             else weg = true;
           }
         }
       }
-      if (!weg) uebrig.push({ ...g, x, y, ...(prall === undefined ? {} : { vx, vy, prall }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }) });
+      if (!weg) uebrig.push({ ...g, x, y, ...(prall === undefined && !g.lenkt ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }) });
     }
     return { geschosse: uebrig, gegner, spieler };
   }
@@ -997,7 +1085,7 @@ const Kern = (function () {
       let abstand = Infinity;
       for (const s of spieler) {
         const d = laengeXY(s.x - g.x, s.y - g.y);
-        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && wirktBei(g.typ, s) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
+        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && GEGENSTAENDE[g.typ] && wirktBei(g.typ, s) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
       }
       if (!beste || abstand === 0) return g;
       const schritt = Math.min(MAGNET_TEMPO, abstand);
@@ -1029,6 +1117,13 @@ const Kern = (function () {
           ausgeloest.push(gegenstand.typ);
           s = { ...s, gesammelt: { ...s.gesammelt, [gegenstand.typ]: (s.gesammelt[gegenstand.typ] || 0) + 1 } };
           meldung = { text: SELTENE[gegenstand.typ].name + "!", unter: SELTENE[gegenstand.typ].beschreibung, typ: gegenstand.typ, gross: true, ticksRest: SELTEN_MELDUNG_DAUER };
+          continue;
+        }
+        if (SCHAETZE[gegenstand.typ]) { // #43: Schatz vom Podest, wirkt bis zum Ende des Runs
+          if ((s.gesammelt[gegenstand.typ] || 0) > 0) continue;
+          s = wende(gegenstand.typ, s, SCHAETZE);
+          uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
+          meldung = { text: SCHAETZE[gegenstand.typ].name + ": " + SCHAETZE[gegenstand.typ].beschreibung, ticksRest: MELDUNG_DAUER };
           continue;
         }
         if (!wirktBei(gegenstand.typ, s)) continue;
@@ -1807,6 +1902,7 @@ const Kern = (function () {
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
       if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
+      if (g.klebt > 0) { g = { ...g, klebt: g.klebt - 1 }; if (g.klebt % 2 === 0) return { ...g, blinken: Math.max(0, g.blinken - 1) }; } // Kaugummi (#43): bewegt sich nur jeden zweiten Tick
       if (g.geblendet > 0) return { ...g, geblendet: g.geblendet - 1, blinken: Math.max(0, g.blinken - 1) }; // geblendet (Overheadprojektor, #42): steht still
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
@@ -1984,7 +2080,7 @@ const Kern = (function () {
       const roh = verstaerke(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zufall, zustand.schule);
       gegner = roh.gegner.map((g) => ({ ...g, id: g.id + naechsteId }));
       zufall = roh.stand;
-      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet);
+      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet, zustand.schule);
       gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
       zufall = neu.stand;
       naechsteId += gegner.length;
@@ -2319,13 +2415,13 @@ const Kern = (function () {
   }
 
   // Die Treppe ('t') kommt auf die freie Kachel, die der Raummitte am nächsten liegt und von der Tür aus erreichbar ist (ohne Zufall).
-  function setzeTreppe(zeilen, frei) {
+  function setzeTreppe(zeilen, frei, zeichen = "t") {
     const raum = { breite: RAUM_BREITE, hoehe: RAUM_HOEHE, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
     const tuer = [].concat(...zeilen.map((zeile, j) => zeile.map((c, i) => (c === "T" ? { i, j } : null)))).find(Boolean);
     const mitte = (k) => laengeXY(k.i - RAUM_BREITE / 2 + 0.5, k.j - RAUM_HOEHE / 2 + 0.5);
     const geordnet = frei.slice().sort((a, b) => mitte(a) - mitte(b) || a.j - b.j || a.i - b.i);
     const ort = geordnet.find((k) => wegZu(raum, tuer, k) !== null) || geordnet[0];
-    if (ort) zeilen[ort.j][ort.i] = "t";
+    if (ort) zeilen[ort.j][ort.i] = zeichen;
   }
 
   // Ausgangsraum (Erdgeschoss): Die Ausgangstür 'X' kommt in die Randwand, möglichst gegenüber der ersten Tür (sonst an eine andere
@@ -2372,6 +2468,7 @@ const Kern = (function () {
       }
     }
     const treppe = [...abstand.keys()].reduce((beste, k) => (abstand.get(k) > abstand.get(beste) ? k : beste), 0);
+    const schatzNr = schatzraumNr(stand, orte.length, treppe); // #43
     const definition = orte.map((ort, n) => {
       // Seiten dieses Raums, an denen ein verbundener Nachbar liegt: dort kommt eine Tür hin
       const seiten = Object.keys(SEITEN).filter((s) => {
@@ -2398,7 +2495,8 @@ const Kern = (function () {
       const gegenstaende = wuerfel === 0 ? 1 : 0;
       for (let k = 0; k < gegenstaende; k++) setzeZufaellig(z, zeilen, frei, "g");
       if (n === treppe && ebene > 0) setzeTreppe(zeilen, frei); // im Erdgeschoss gibt es keine Treppe
-      const typ = n === 0 ? "start" : n === treppe ? (ebene > 0 ? "treppe" : "ausgang") : gegenstaende > 0 ? "gegenstand" : "normal";
+      if (n === schatzNr) machSchatzraum(zeilen); // #43: leer, mit Podest
+      const typ = n === schatzNr ? "schatz" : n === 0 ? "start" : n === treppe ? (ebene > 0 ? "treppe" : "ausgang") : gegenstaende > 0 ? "gegenstand" : "normal";
       return { gitter: ort, kacheln: zeilen.map((zeile) => zeile.join("")), typ };
     });
     return { definition, stand: z.stand };
@@ -2509,6 +2607,7 @@ const Kern = (function () {
     STREIFEN, // Datensatz des Umherstreifens (#46)
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
+    SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
     SELTENE, // seltene Fundstücke (#40): Name, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SELTEN_MELDUNG_DAUER, SELTEN_CHANCE_DROP, SELTEN_CHANCE_RAUM,
@@ -2576,7 +2675,7 @@ const Kern = (function () {
       const gegnerSchritt = ruhe > 0 || lahm
         ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
         : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
-      const gegner = gegnerSchritt.gegner;
+      const gegner = markierSchritt(gegnerSchritt.gegner); // Textmarker (#43)
       geschosse = geschosse.concat(gegnerSchritt.geschosse);
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];

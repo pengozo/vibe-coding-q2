@@ -77,6 +77,7 @@ const Zeichnen = {
       for (let i = 0; i < raum.breite; i++) {
         this.boden(ctx, i, j);
         if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j, zustand); // Treppe liegt wie Boden unter den Figuren
+        if (raum.kacheln[j][i] === "P") this.podest(ctx, i, j); // Podest im Schatzraum (#43)
       }
     }
 
@@ -1168,9 +1169,37 @@ const Zeichnen = {
       r("#1c2f5c", 3, 1, 10, 14); r("#4a78c8", 4, 2, 8, 12); r("#2c4f96", 4, 2, 1, 12); r("#f4f1e4", 6, 5, 5, 4); r("#8a8f9c", 7, 6, 3, 1); r("#8a8f9c", 7, 8, 2, 1);
     },
   },
+  // Vorläufige Bilder der Schätze (#43), 16×16 wie oben
+  SCHATZ_BILDER: {
+    dreifachlocher(r) { // Locher mit drei Löchern und Hebel
+      r("#2a2d38", 1, 5, 14, 9); r("#8a8f9c", 2, 6, 12, 7); r("#c9ced8", 2, 6, 12, 2); r("#14161c", 4, 10, 2, 2); r("#14161c", 7, 10, 2, 2); r("#14161c", 10, 10, 2, 2); r("#d9344a", 3, 2, 10, 3);
+    },
+    navi(r) { // Papierflieger mit Peilkreis
+      r("#1c4a5c", 1, 8, 14, 3); r("#3fb0c9", 2, 8, 12, 2); r("#e8f4f8", 6, 4, 6, 5); r("#8fd0e0", 7, 9, 4, 3); r("#d9344a", 12, 2, 2, 2);
+    },
+    gummischleuder(r) { // Astgabel mit Gummiband
+      r("#4a2c12", 7, 8, 2, 7); r("#4a2c12", 3, 2, 2, 7); r("#4a2c12", 11, 2, 2, 7); r("#4a2c12", 4, 7, 8, 2); r("#e07b2c", 5, 3, 1, 5); r("#e07b2c", 10, 3, 1, 5); r("#e07b2c", 5, 7, 6, 1);
+    },
+    textmarker(r) { // gelber Textmarker mit Strich
+      r("#4a4410", 2, 5, 11, 6); r("#f2e23c", 3, 6, 9, 4); r("#333845", 12, 6, 3, 4); r("#ffffff", 4, 7, 4, 1); r("#f2e23c", 1, 13, 14, 2);
+    },
+    kaugummi(r) { // rosa Kaugummiblase
+      r("#8a2c5c", 4, 3, 8, 10); r("#8a2c5c", 3, 5, 10, 6); r("#f08ac0", 5, 4, 6, 8); r("#f08ac0", 4, 6, 8, 4); r("#ffffff", 5, 5, 2, 2);
+    },
+    brotdose(r) { // grüne Dose mit Deckel und Griff
+      r("#1c4a1c", 1, 5, 14, 9); r("#6bbf6b", 2, 6, 12, 7); r("#3a8a3a", 2, 6, 12, 2); r("#e8e8f0", 6, 3, 4, 2); r("#f4d98c", 4, 9, 8, 2);
+    },
+    tafelschwamm(r) { // gelb-schwarzer Schwamm
+      r("#2a2d38", 2, 5, 12, 8); r("#e8d84a", 3, 6, 10, 6); r("#333845", 3, 10, 10, 2); r("#c9b830", 5, 7, 2, 2); r("#c9b830", 9, 8, 2, 2);
+    },
+    stundenplan(r) { // Tabelle mit farbigen Feldern
+      r("#333845", 1, 1, 14, 14); r("#f4f1e4", 2, 2, 12, 12); for (const x of [5, 9]) r("#8a8f9c", x, 2, 1, 12); for (const y of [6, 10]) r("#8a8f9c", 2, y, 12, 1);
+      r("#d9344a", 3, 3, 2, 2); r("#3b6fc4", 6, 7, 3, 2); r("#2e9e6b", 10, 11, 3, 2);
+    },
+  },
   // Zeichnet das Ersatzbild zum Typ (oben links bei (x, y), Kantenlänge gr px); false, wenn es keins gibt.
   ersatzBild(ctx, typ, x, y, gr) {
-    const bild = this.ERSATZ_BILDER[typ];
+    const bild = this.ERSATZ_BILDER[typ] || this.SCHATZ_BILDER[typ];
     if (!bild) return false;
     const k = gr / 16;
     bild((farbe, i, j, b, h) => { ctx.fillStyle = farbe; ctx.fillRect(Math.round(x + i * k), Math.round(y + j * k), Math.round(b * k), Math.round(h * k)); });
@@ -1200,10 +1229,11 @@ const Zeichnen = {
   // Gegenstand: Schatten am Boden, das Bild (16×16, Mitte = Position) schwebt leicht auf und ab.
   // Ohne Bild: Raute in der Farbe des Gegenstands.
   gegenstand(ctx, d) {
-    const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ] || Kern.SELTENE[d.typ];
+    const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ] || Kern.SELTENE[d.typ] || Kern.SCHAETZE[d.typ];
     const p = this.bildschirm(d.x, d.y);
+    this.schatzBeschriftung(ctx, d, p); // #43
     if (Kern.SELTENE[d.typ]) this.funkeln(ctx, p, typ.farbe, d.id); // seltenes Fundstück (#40): pulsierender Schein und Funken
-    if (Kern.AKTIVE[d.typ]) { // aktiver Gegenstand (#42): goldener Ring am Boden, damit er auffällt
+    if (Kern.AKTIVE[d.typ] || Kern.SCHAETZE[d.typ]) { // aktiver Gegenstand (#42) und Schatz (#43): goldener Ring am Boden, damit er auffällt
       ctx.save();
       ctx.strokeStyle = "rgba(255, 214, 64, 0.85)";
       ctx.lineWidth = 3;
@@ -1232,6 +1262,45 @@ const Zeichnen = {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  },
+
+  // Podest im Schatzraum (#43): runder Steinsockel mit goldenem Rand auf dem Boden; der Gegenstand schwebt darüber (siehe `gegenstand`).
+  podest(ctx, i, j) {
+    const p = this.bildschirm(i + 0.5, j + 0.5);
+    ctx.save();
+    ctx.fillStyle = "#5a5f70";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 4, 27, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#8d93a6";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - 1, 27, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffd640";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  // Name und Wirkung eines Schatzes über dem Gegenstand, sobald eine lebende Figur näher als 2,5 Kacheln ist (#43, nur Anzeige).
+  schatzBeschriftung(ctx, d, p) {
+    const s = Kern.SCHAETZE[d.typ];
+    if (!s || !(this.figurenJetzt || []).some((f) => f.herzen > 0 && Math.hypot(f.x - d.x, f.y - d.y) < 2.5)) return;
+    ctx.save();
+    ctx.font = "bold 20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const kopf = p.y - 62;
+    const text = s.name + ": " + s.beschreibung;
+    const breite = ctx.measureText(text).width + 24;
+    ctx.fillStyle = "rgba(20, 22, 28, 0.88)";
+    ctx.fillRect(p.x - breite / 2, kopf - 16, breite, 32);
+    ctx.strokeStyle = "#ffd640";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x - breite / 2, kopf - 16, breite, 32);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, p.x, kopf + 1);
+    ctx.restore();
   },
 
   // Treppe: Bild (Inhalt in den Bildzeilen 4 bis 27), sonst dunkle Stufen mit gelbem Pfeil nach unten.
@@ -1381,6 +1450,13 @@ const Zeichnen = {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
         ctx.strokeRect(p.x - 1, p.y - 1, B + 2, H + 2);
+      }
+      if (r.typ === "schatz") { // Schatzraum "★" (#43), sobald er auf der Karte steht (besucht oder Nachbar eines besuchten Raums)
+        ctx.fillStyle = nr === st.aktuell ? "#7a4a00" : "#c98a00";
+        ctx.font = "bold 20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("\u2605", p.x + B / 2, p.y + H / 2 + 1);
       }
       if (r.besucht && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
         ctx.fillStyle = "#1a5c8a";
@@ -1549,6 +1625,17 @@ const Zeichnen = {
         ctx.ellipse(p.x, p.y, (0.6 + 1.2 * fortschritt) * this.KACHEL_B, (0.6 + 1.2 * fortschritt) * this.KACHEL_H, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+    for (const e of zustand.gegner) { // Schätze (#43): markiert (gelbgrüner Ring, Textmarker) oder festgeklebt (rosa Ring, Kaugummi)
+      if (!(e.markiert > 0) && !(e.klebt > 0)) continue;
+      const p = this.bildschirm(e.x, e.y);
+      ctx.save();
+      ctx.strokeStyle = e.markiert > 0 ? "rgba(200, 240, 40, 0.95)" : "rgba(240, 138, 192, 0.95)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 0.45 * this.KACHEL_B, 0.45 * this.KACHEL_H, 0, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
     for (const e of zustand.gegner) { // geblendet: gelber Ring am Boden
