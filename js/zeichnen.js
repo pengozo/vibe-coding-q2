@@ -99,6 +99,7 @@ const Zeichnen = {
 
     // 1d. Bodenzonen (#61): Tintenfleck, Zirkelfalle, Kreidestaub liegen auf dem Boden, unter allen Figuren
     this.bodenzonen(ctx, zustand);
+    this.strahlen(ctx, zustand); // Tintenstrahl (#60)
 
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
@@ -500,6 +501,23 @@ const Zeichnen = {
     c.imageSmoothingEnabled = false;
     c.drawImage(bild, 0, 0, gr, gr);
     return k;
+  },
+
+  // Tintenstrahl (#60), nur Darstellung: dicke dunkelblaue Linie mit hellem Kern, in den letzten Ticks dünner.
+  strahlen(ctx, zustand) {
+    for (const st of zustand.strahlen || []) {
+      const a = this.bildschirm(st.x, st.y), b = this.bildschirm(st.ex, st.ey), dauer = Kern.AKTIVE[st.typ].strahl.dauer;
+      const breite = 4 + 10 * Math.min(1, st.rest / (dauer * 0.5));
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#1c1f5e";
+      ctx.lineWidth = breite;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y - 24); ctx.lineTo(b.x, b.y - 24); ctx.stroke();
+      ctx.strokeStyle = "#8a90ff";
+      ctx.lineWidth = breite * 0.4;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y - 24); ctx.lineTo(b.x, b.y - 24); ctx.stroke();
+      ctx.restore();
+    }
   },
 
   // Bodenzonen (#61), nur Darstellung: Ellipse in der Farbe des Gegenstands, gefüllt und mit Rand; in den letzten 60 Ticks blinkt sie.
@@ -1338,6 +1356,22 @@ const Zeichnen = {
     kreidestaub(r) { // Kreidestück mit Staubwolke
       r("#f4f1e4", 6, 8, 4, 7); r("#c8c4b4", 6, 13, 4, 2); r("#f4f1e4", 2, 2, 4, 3); r("#d8d4c4", 7, 1, 4, 3); r("#f4f1e4", 11, 3, 3, 3); r("#d8d4c4", 3, 6, 3, 2); r("#f4f1e4", 11, 7, 3, 2);
     },
+    // Aktive Gegenstände II (#60), Code-Formen bis es Bilder gibt (items/<id>.png)
+    tintenstrahl(r) { // Tintenfüller mit Strahl
+      r("#2a2f9a", 1, 7, 8, 3); r("#c9ced8", 9, 6, 3, 5); r("#333845", 12, 7, 2, 3); r("#3b3fa8", 14, 8, 2, 1); r("#6a70e0", 11, 3, 1, 3); r("#6a70e0", 10, 11, 1, 3); r("#1c1f5e", 2, 8, 6, 1);
+    },
+    tafelmagnet(r) { // Hufeisenmagnet, rot mit weißen Spitzen
+      r("#c0392b", 2, 2, 4, 10); r("#c0392b", 10, 2, 4, 10); r("#c0392b", 4, 10, 8, 4); r("#f2f2f2", 2, 1, 4, 3); r("#f2f2f2", 10, 1, 4, 3); r("#8f2a1f", 6, 10, 4, 2);
+    },
+    kuehlakku(r) { // blauer Eisblock mit Glanz
+      r("#4aa8d0", 2, 4, 12, 10); r("#8fd8f0", 3, 5, 10, 8); r("#e8f8ff", 4, 6, 3, 2); r("#4aa8d0", 6, 2, 4, 3); r("#8fd8f0", 5, 9, 6, 1);
+    },
+    strafarbeit(r) { // Heft mit Rotstift-Strich
+      r("#f4f1e4", 3, 1, 10, 14); r("#d8d4c4", 3, 1, 1, 14); r("#8a8f9c", 5, 4, 6, 1); r("#8a8f9c", 5, 7, 6, 1); r("#d9344a", 5, 10, 7, 2); r("#8a8f9c", 5, 13, 4, 1);
+    },
+    versteckspiel(r) { // Pappkarton mit Sehschlitz
+      r("#8a6a3c", 2, 4, 12, 11); r("#b08a52", 3, 5, 10, 9); r("#8a6a3c", 2, 3, 12, 2); r("#14161c", 5, 8, 6, 2); r("#f2f2f2", 6, 8, 1, 1); r("#f2f2f2", 9, 8, 1, 1);
+    },
     taschenrechner(r) { // Gerät mit Anzeige und Tasten
       r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
       for (const y of [8, 11]) for (const x of [4, 7, 10]) r("#d8dae0", x, y, 2, 2);
@@ -1992,6 +2026,23 @@ const Zeichnen = {
       }
       if (e.fest > 0) {
         ctx.strokeStyle = "rgba(42, 45, 56, 0.95)";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.5 * this.KACHEL_B, 0.5 * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const e of zustand.gegner) { // Aktive II (#60): gefroren = hellblauer Eisblock, gezogen = violetter Ring, auf der Flucht = grüner Ring, wirr = grauer Ring
+      const eis = e.gefroren > 0, ring = e.zug ? "rgba(170, 90, 230, 0.9)" : e.flieht > 0 ? "rgba(90, 200, 110, 0.9)" : e.wirr ? "rgba(190, 190, 200, 0.9)" : null;
+      if (!eis && !ring) continue;
+      const p = this.bildschirm(e.x, e.y);
+      ctx.save();
+      if (eis) {
+        ctx.fillStyle = "rgba(143, 216, 240, 0.55)";
+        ctx.strokeStyle = "rgba(232, 248, 255, 0.95)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.rect(p.x - 16, p.y - 38, 32, 40); ctx.fill(); ctx.stroke();
+      } else {
+        ctx.strokeStyle = ring;
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.5 * this.KACHEL_B, 0.5 * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
       }

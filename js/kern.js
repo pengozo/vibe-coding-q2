@@ -386,6 +386,27 @@ const Kern = (function () {
     kreidestaub: { name: "Kreidestaub", beschreibung: "Wolke um dich: Gegner langsam, Schüsse gehen daneben", ladung: 3, effekt: "zone", endgegner: "wirkt",
                    zone: { radius: 2.5, dauer: 240, abstand: 0, folgt: true, langsam: true, fest: false, schaden: 0, takt: 60, verfehlt: true, max: 1 },
                    bild: "items/kreidestaub", farbe: "#f4f1e4", freischaltung: null },
+    // Aktive Gegenstände II (#60), Angriff und Kontrolle. Alle Längen in Kacheln, Zeiten in Ticks. strahl: gerade Linie in Blickrichtung (endet an der Wand), trifft jeden Gegner auf der
+    // Linie (Abstand zur Strecke höchstens Gegnerradius + breite) genau einmal mit schaden, bleibt dauer Ticks stehen. magnet: alle Gegner im Radius um die Figur werden dauer Ticks lang
+    // mit tempo je Tick zu einem Punkt abstand Kacheln vor der Figur gezogen (Wände blockieren). kuehl: Gegner im Radius stehen dauer Ticks still (gefroren) und nehmen faktor mal Schaden;
+    // boss: schwächere Werte für den Endgegner (Regel "wirkt", aber mit diesen Werten). flucht: Gegner im Radius laufen dauer Ticks lang mit tempo von der nächsten Figur weg und tun sonst nichts.
+    // versteck: dauer Ticks lang verlieren Gegner das Ziel und laufen mit wirrTempo in eine Richtung, die der Kern-Zufall alle wechsel Ticks neu zieht; die Figur geht nur mit tempoFaktor
+    // des Tempos; ein Wurf beendet es.
+    tintenstrahl: { name: "Tintenstrahl", beschreibung: "Strahl in Blickrichtung trifft alle Gegner auf der Linie", ladung: 3, effekt: "strahl", endgegner: "wirkt",
+                    strahl: { laenge: 12, breite: 0.25, dauer: 42, schaden: 12 },
+                    bild: "items/tintenstrahl", farbe: "#2a2f9a", freischaltung: null },
+    tafelmagnet: { name: "Tafelmagnet", beschreibung: "zieht Gegner zu einem Punkt vor dir", ladung: 3, effekt: "zug", endgegner: "nicht",
+                   magnet: { radius: 6, dauer: 120, abstand: 3, tempo: 0.08 },
+                   bild: "items/tafelmagnet", farbe: "#c0392b", freischaltung: null },
+    kuehlakku: { name: "Kühlakku", beschreibung: "friert Gegner ein: sie stehen still und nehmen doppelten Schaden", ladung: 3, effekt: "frost", endgegner: "wirkt",
+                 kuehl: { radius: 3, dauer: 150, faktor: 2, boss: { dauer: 60, faktor: 1.5 } },
+                 bild: "items/kuehlakku", farbe: "#8fd8f0", freischaltung: null },
+    strafarbeit: { name: "Strafarbeit", beschreibung: "Gegner im Umkreis laufen kurz weg", ladung: 3, effekt: "flucht", endgegner: "nicht",
+                   flucht: { radius: 5, dauer: 120, tempo: 0.05 },
+                   bild: "items/strafarbeit", farbe: "#d9a441", freischaltung: null },
+    versteckspiel: { name: "Versteckspiel", beschreibung: "Gegner verlieren das Ziel, du bist langsamer, ein Wurf beendet es", ladung: 3, effekt: "versteck", endgegner: "gesperrt",
+                     versteck: { dauer: 240, tempoFaktor: 0.6, wirrTempo: 0.02, wechsel: 30 },
+                     bild: "items/versteckspiel", farbe: "#8a6a3c", freischaltung: null },
   };
   // Schätze (#43): Der Schatzraum (je Stockwerk genau einer, Kachel 'P' = Podest) hält einen starken Gegenstand, der ändert, wie man spielt. Format wie GEGENSTAENDE
   // (Funktion `wende`), jeder höchstens einmal pro Run (maxStufe 1, wer ihn schon hat, bekommt ihn nicht noch einmal angeboten). schule: ab welcher Schule (ohne Angabe überall).
@@ -512,6 +533,7 @@ const Kern = (function () {
 
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
+  const VERSTECK_SALZ = 0x51ed270b; // #60: eigene Abwandlung des Zufallsstands für die wirren Richtungen beim Versteckspiel
   const SPRUNG_SALZ = 0x3a7c15e1, WUNDER_SALZ = 0x6c1d2f93; // #59: eigene Abwandlungen des Zufallsstands für Schleichweg und Wundertüte (der Stand selbst dreht sich nicht weiter)
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
   const ZEIGEN_DAUER = 24; // Ticks, die die Anzeige der Wirkung (Welle, Kegel) sichtbar bleibt (nur Darstellung)
@@ -735,7 +757,7 @@ const Kern = (function () {
     rx /= laenge;
     ry /= laenge;
     // Erst x, dann y – so gleitet die Figur an Wänden entlang
-    const tempo = s.tempo * ((s.energie || 0) > 0 ? AKTIVE.energydrink.tempoFaktor : 1); // Energydrink (#59)
+    const tempo = s.tempo * ((s.energie || 0) > 0 ? AKTIVE.energydrink.tempoFaktor : 1) * ((s.versteck || 0) > 0 ? AKTIVE.versteckspiel.versteck.tempoFaktor : 1); // Energydrink (#59), Versteckspiel (#60)
     let p = schiebe(raum, s.x, s.y, s.radius, rx * tempo, 0);
     p = schiebe(raum, p.x, p.y, s.radius, 0, ry * tempo);
     return { ...s, x: p.x, y: p.y };
@@ -1019,12 +1041,14 @@ const Kern = (function () {
     let gegner = zustand.gegner;
     let zeitlupe = zustand.zeitlupe || 0;
     let zonen = zustand.zonen || []; // Bodenzonen (#61)
+    let strahlen = zustand.strahlen || []; // Tintenstrahl (#60)
     let geschosse = zustand.geschosse;
     const bossDa = gegner.some((g) => g.leben > 0 && GEGNERTYPEN[g.typ].endgegner);
     let teilen = 0; // Herzen, die jede lebende Figur durch das Pausenbrot bekommt (#59)
     let spieler = zustand.spieler.map((alt, nr) => {
       const s = { ...alt, signal: Math.max(0, (alt.signal || 0) - 1), doppelwurf: Math.max(0, (alt.doppelwurf || 0) - 1),
                   energie: Math.max(0, (alt.energie || 0) - 1), crash: (alt.energie || 0) === 1 ? AKTIVE.energydrink.sperre : Math.max(0, (alt.crash || 0) - 1), // #59: nach dem Energydrink beginnt der Crash
+                  versteck: Math.max(0, (alt.versteck || 0) - 1), // #60
                   zeigen: alt.zeigen && alt.zeigen.rest > 1 ? { ...alt.zeigen, rest: alt.zeigen.rest - 1 } : null };
       const e = eingaben && eingaben[nr];
       if (!e || !e.aktiv || !lebt(s)) return s;
@@ -1089,11 +1113,31 @@ const Kern = (function () {
       } else if (d.effekt === "flamme") { // #61: Flamme als Wurf, durchschlägt und setzt Getroffene in Brand
         const f = d.flamme;
         geschosse = geschosse.concat([{ x: s.x, y: s.y, vx: rx * f.tempo, vy: ry * f.tempo, radius: f.radius, schaden: f.schaden, durchschlag: f.durchschlag, getroffen: [], brennt: f.brennDauer, flamme: true, figur: nr }]);
+      } else if (d.effekt === "strahl") { // #60: Tintenstrahl, die Linie endet an der ersten Wand
+        const T = d.strahl;
+        let laenge = 0;
+        while (laenge < T.laenge && !stoesstAn(raum, s.x + rx * (laenge + 0.25), s.y + ry * (laenge + 0.25), 0.1)) laenge += 0.25;
+        strahlen = strahlen.concat([{ typ: dTyp, x: s.x, y: s.y, ex: s.x + rx * laenge, ey: s.y + ry * laenge, rest: T.dauer, figur: nr, getroffen: [] }]);
+      } else if (d.effekt === "zug") { // #60: Tafelmagnet, jeder getroffene Gegner bekommt den Zielpunkt und die Zugzeit
+        const M = d.magnet, vor = !stoesstAn(raum, s.x + rx * M.abstand, s.y + ry * M.abstand, 0.3);
+        const ziel = { x: vor ? s.x + rx * M.abstand : s.x, y: vor ? s.y + ry * M.abstand : s.y };
+        gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= M.radius ? { ...g, zug: { x: ziel.x, y: ziel.y, rest: M.dauer } } : g));
+      } else if (d.effekt === "frost") { // #60: Kühlakku, den Endgegner (boss-Werte im Datensatz) trifft es mit den schwächeren Werten
+        const K = d.kuehl;
+        gegner = gegner.map((g) => {
+          if (!trifft(g) || laengeXY(g.x - s.x, g.y - s.y) > K.radius) return g;
+          const w = GEGNERTYPEN[g.typ].endgegner ? K.boss : K;
+          return { ...g, gefroren: w.dauer, frost: w.faktor };
+        });
+      } else if (d.effekt === "flucht") { // #60: Strafarbeit
+        gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= d.flucht.radius ? { ...g, flieht: d.flucht.dauer } : g));
+      } else if (d.effekt === "versteck") { // #60: Versteckspiel (im Endgegner-Raum gesperrt, siehe oben)
+        mehr = { versteck: d.versteck.dauer };
       }
       return { ...s, ...mehr, ladung: 0, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
     });
     if (teilen > 0) spieler = spieler.map((f) => (lebt(f) ? { ...f, herzen: Math.min(f.herzenMax, f.herzen + teilen) } : f));
-    return { ...zustand, spieler, gegner, raum, zeitlupe, zonen, geschosse };
+    return { ...zustand, spieler, gegner, raum, zeitlupe, zonen, geschosse, strahlen };
   }
 
   // Schritt 3b im Tick (#61): Bodenzonen und Brennen wirken auf die Gegner (vor deren Bewegung). Zonen folgen ggf. ihrer Figur, zählen herunter und enden
@@ -1122,6 +1166,70 @@ const Kern = (function () {
       return g;
     });
     return { gegner, zonen: zonen.map((z) => ({ ...z, rest: z.rest - 1 })).filter((z) => z.rest > 0) };
+  }
+
+  // Abstand des Punkts (px, py) zur Strecke (ax, ay)-(bx, by).
+  function abstandZurStrecke(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+    return laengeXY(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  // Die Richtungen, die das Versteckspiel (#60) auswürfelt (acht Himmelsrichtungen, ohne Winkelfunktionen).
+  const WIRR_RICHTUNGEN = [[1, 0], [0.7071067811865476, 0.7071067811865476], [0, 1], [-0.7071067811865476, 0.7071067811865476],
+                           [-1, 0], [-0.7071067811865476, -0.7071067811865476], [0, -1], [0.7071067811865476, -0.7071067811865476]];
+
+  // Schritt 3c im Tick (#60): Tintenstrahl und Versteckspiel wirken auf die Gegner (vor deren Bewegung). Jeder Strahl trifft jeden Gegner auf seiner Linie höchstens einmal
+  // (Abstand Gegnermitte zur Strecke höchstens Gegnerradius + Strahlbreite) und zählt herunter. Solange eine lebende Figur versteckt ist, bekommt jeder Gegner eine wirre Richtung
+  // (alle `wechsel` Ticks aus dem Kern-Zufall neu, gesalzen: der Zufallsstand selbst dreht sich nicht); danach vergessen sie sie. Liefert { gegner, strahlen }.
+  function kontrollSchritt(zustand, spieler, gegnerIn) {
+    const V = AKTIVE.versteckspiel.versteck;
+    const versteckt = spieler.some((f) => lebt(f) && (f.versteck || 0) > 0);
+    const gegner = gegnerIn.map((g) => {
+      if (g.leben <= 0) return g;
+      if (!versteckt) return g.wirr ? { ...g, wirr: null } : g;
+      if (g.wirr && zustand.tick % V.wechsel !== 0) return g;
+      const z = zufallszahl((zustand.zufall ^ VERSTECK_SALZ ^ Math.imul(zustand.tick + 1, 40503) ^ Math.imul(g.id + 1, 2654435761)) | 0).wert;
+      const r = WIRR_RICHTUNGEN[Math.floor(z * WIRR_RICHTUNGEN.length)];
+      return { ...g, wirr: { x: r[0], y: r[1] } };
+    });
+    const strahlen = (zustand.strahlen || []).map((st) => {
+      const getroffen = st.getroffen.slice();
+      for (let k = 0; k < gegner.length; k++) {
+        const g = gegner[k];
+        if (g.leben <= 0 || getroffen.includes(g.id)) continue;
+        if (abstandZurStrecke(g.x, g.y, st.x, st.y, st.ex, st.ey) > GEGNERTYPEN[g.typ].radius + AKTIVE[st.typ].strahl.breite) continue;
+        gegner[k] = treffe(g, AKTIVE[st.typ].strahl.schaden, st.figur);
+        getroffen.push(g.id);
+      }
+      return { ...st, rest: st.rest - 1, getroffen };
+    }).filter((st) => st.rest > 0);
+    return { gegner, strahlen };
+  }
+
+  // Bewegung eines Gegners unter Kontrolle (#60), in bewegeGegner statt seines Musters. Liefert den neuen Gegner oder null, wenn nichts davon wirkt.
+  // gefroren: steht still und zählt herunter. zug: wird zum Punkt gezogen. flieht: läuft von der nächsten lebenden Figur weg. wirr: läuft in die Richtung des Versteckspiels.
+  function kontrolliert(raum, g, spieler) {
+    const typ = GEGNERTYPEN[g.typ], blinken = Math.max(0, g.blinken - 1);
+    const gehe = (dx, dy) => { const px = schiebe(raum, g.x, g.y, typ.radius, dx, 0); return schiebe(raum, px.x, px.y, typ.radius, 0, dy); };
+    if (g.gefroren > 0) return { ...g, gefroren: g.gefroren - 1, blinken };
+    if (g.zug) {
+      const dx = g.zug.x - g.x, dy = g.zug.y - g.y, l = laengeXY(dx, dy), schritt = Math.min(AKTIVE.tafelmagnet.magnet.tempo, l);
+      const p = l > 0 ? gehe((dx / l) * schritt, (dy / l) * schritt) : g;
+      return { ...g, x: p.x, y: p.y, zug: g.zug.rest > 1 ? { ...g.zug, rest: g.zug.rest - 1 } : null, blinken };
+    }
+    if (g.flieht > 0) {
+      let nah = null;
+      for (const f of spieler) if (lebt(f) && (!nah || laengeXY(f.x - g.x, f.y - g.y) < laengeXY(nah.x - g.x, nah.y - g.y))) nah = f;
+      const dx = nah ? g.x - nah.x : 0, dy = nah ? g.y - nah.y : 0, l = laengeXY(dx, dy);
+      const t = AKTIVE.strafarbeit.flucht.tempo, p = l > 0 ? gehe((dx / l) * t, (dy / l) * t) : g;
+      return { ...g, x: p.x, y: p.y, flieht: g.flieht - 1, blinken };
+    }
+    if (g.wirr && spieler.some((f) => lebt(f) && (f.versteck || 0) > 0)) {
+      const t = AKTIVE.versteckspiel.versteck.wirrTempo, p = gehe(g.wirr.x * t, g.wirr.y * t);
+      return { ...g, x: p.x, y: p.y, blinken };
+    }
+    return null;
   }
 
   // Kreidestaub (#61): Ein Schuss eines Gegners (nicht des Endgegners), der in einer Wolke steht, geht daneben (er entsteht gar nicht erst).
@@ -1294,7 +1402,7 @@ const Kern = (function () {
     const fertig = (s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }))).map(bahn);
     // Energydrink (#59): halbe Abklingzeit, gerechnet nach Trinkpäckchen und Wälzer (#55), mindestens 1 Tick
     const abklingEnde = (s.energie || 0) > 0 ? Math.max(1, Math.floor(abklingNeu * AKTIVE.energydrink.abklingFaktor)) : abklingNeu;
-    return { spieler: { ...s, abklingzeitWurf: abklingEnde }, neu: rueck ? fertig.concat([bahn({ ...rueck, ...merkmale })]) : fertig };
+    return { spieler: { ...s, abklingzeitWurf: abklingEnde, ...(s.versteck > 0 ? { versteck: 0 } : {}) }, neu: rueck ? fertig.concat([bahn({ ...rueck, ...merkmale })]) : fertig };
   }
 
   // Schaden eines Fliegers am Trefferpunkt (x, y). Mit Nahwurf (#55, Feld nahX/nahY am Flieger) zählt die geflogene Strecke: Zuschlag aus der Staffel des Datensatzes
@@ -1400,7 +1508,7 @@ const Kern = (function () {
     if (g.schutz > 0) return g;
     const sichtweite = GEGNERTYPEN[g.typ].sichtweite !== undefined; // wer getroffen wird, bemerkt die Figur (#46)
     const bemerkt = sichtweite ? { aufmerksam: GEGNERTYPEN[g.typ].vergessen, ...(g.aufmerksam > 0 ? {} : { bemerktTicks: STREIFEN.bemerkt }) } : {};
-    return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
+    return { ...g, leben: g.leben - schaden * (g.gefroren > 0 ? g.frost || 1 : 1), blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
   }
 
   // Eine Figur lebt, solange sie mindestens ein Herz hat.
@@ -2521,6 +2629,8 @@ const Kern = (function () {
       if (g.klebt > 0) { g = { ...g, klebt: g.klebt - 1 }; if (g.klebt % 2 === 0) return { ...g, blinken: Math.max(0, g.blinken - 1) }; } // Kaugummi (#43): bewegt sich nur jeden zweiten Tick
       if (g.fest > 0) return { ...g, fest: g.fest - 1, blinken: Math.max(0, g.blinken - 1) }; // Zirkelfalle (#61): steht still
       if (g.geblendet > 0) return { ...g, geblendet: g.geblendet - 1, blinken: Math.max(0, g.blinken - 1) }; // geblendet (Overheadprojektor, #42): steht still
+      const kontrolle = g.gefroren > 0 || g.zug || g.flieht > 0 || g.wirr ? kontrolliert(raum, g, spieler) : null; // #60: gefroren, gezogen, auf der Flucht, wirr
+      if (kontrolle) return kontrolle;
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
       const wach = typ.sichtweite !== undefined && !g.gerufen ? aufmerksamkeit(raum, g, typ, spieler) : null; // #46
@@ -2710,6 +2820,7 @@ const Kern = (function () {
       gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
       ruhe: gegner.length > 0 ? ANKUNFT_RUHE : 0,
       zonen: [], // Bodenzonen (#61) enden beim Raumwechsel
+      strahlen: [], // Tintenstrahlen (#60) ebenso
     };
   }
 
@@ -3201,6 +3312,7 @@ const Kern = (function () {
       wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt (nur Einzelspiel; im Koop wählen alle gleichzeitig)
       ...(spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur); wahlTicks: Ticks der Wahlphase (Zeitlimit)
       zonen: [], // Bodenzonen (#61): { typ, x, y, rest, figur }
+      strahlen: [], // Tintenstrahlen (#60): { typ, x, y, ex, ey, rest, figur, getroffen }
       zeitlupe: 0, // Stoppuhr (#42): Restticks, in denen Gegner und ihre Geschosse halb so schnell sind
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
@@ -3308,6 +3420,10 @@ const Kern = (function () {
       });
       // 3b. Bodenzonen und Brennen (#61)
       const boden = bodenSchritt(zustand, spieler);
+      // 3c. Tintenstrahl und Versteckspiel (#60)
+      const kontrolle = kontrollSchritt(zustand, spieler, boden.gegner);
+      boden.gegner = kontrolle.gegner;
+      boden.strahlen = kontrolle.strahlen;
       // 4. Gegner bewegen
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
       const lahm = (zustand.zeitlupe || 0) > 0 && zustand.tick % 2 === 1; // Stoppuhr (#42): jeden zweiten Tick tun Gegner und ihre Geschosse nichts
@@ -3362,7 +3478,7 @@ const Kern = (function () {
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
-                    zonen: boden.zonen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
+                    zonen: boden.zonen, strahlen: boden.strahlen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
