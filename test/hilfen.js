@@ -25,7 +25,9 @@ const TESTRAUM = [
   "#........#",
   "##########", // untere Wand beginnt bei y = 6
 ];
-const spiel = (raum) => Kern.neuesSpiel(1, { raum, phase: "spiel" });
+// Die Gegner der Hilfen haben die Figur schon bemerkt (aufmerksam, #46): sie verfolgen und greifen an, statt umherzustreifen; das Streifen prüft test/umherstreifen.test.js mit eigenen Gegnern.
+const WACH = 99999;
+const spiel = (raum) => { const z = Kern.neuesSpiel(1, { raum, phase: "spiel" }); return { ...z, gegner: z.gegner.map((g) => ({ ...g, aufmerksam: WACH })) }; };
 const IM_SPIEL = { phase: "spiel" }; // der Titelbildschirm ist übersprungen
 const MINI_IM_SPIEL = { phase: "spiel", stockwerk: Kern.MINI_STOCKWERK }; // das feste Mini-Stockwerk (Startraum = Spielraum), unabhängig vom Zufall
 
@@ -76,7 +78,7 @@ function besiegen(seed) {
   return Kern.tick(start, [{ schlagen: true, ziel: { x: 7.5, y: 2.5 } }]);
 }
 
-const heft = (id, x, y) => ({ id, typ: "vokabelheft", x, y, leben: 3, blinken: 0 });
+const heft = (id, x, y) => ({ id, typ: "vokabelheft", x, y, leben: 3, blinken: 0, aufmerksam: WACH });
 
 // === Türen und Raumwechsel (#7) ===
 // Ein Stockwerk: Räume mit Gitterposition { x, y }; 'T' = Tür im Rand (N, O, S, W).
@@ -148,7 +150,7 @@ const WAHL = (n) => [{ wahl: n }];
 
 // ---- Gegnermuster: Fernkämpfer, Wanderer, Ansturm (#12, #13, #14) ----
 // Die Gegner werden direkt in den Zustand gestellt; die Figur (S) steht still.
-const gegnerDa = (typ, x, y, mehr = {}) => ({ id: 0, typ, x, y, leben: GEGNERLEBEN(typ), blinken: 0, ...mehr });
+const gegnerDa = (typ, x, y, mehr = {}) => ({ id: 0, typ, x, y, leben: GEGNERLEBEN(typ), blinken: 0, aufmerksam: WACH, ...mehr });
 function GEGNERLEBEN(typ) { return Kern.GEGNERTYPEN[typ].leben; }
 const SAAL = [
   "##############",

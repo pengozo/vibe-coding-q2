@@ -677,6 +677,7 @@ const Zeichnen = {
     const a = this.anlaufVon(e);
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
     else if ((e.phase === "zielen" && e.zone) || e.phase === "wackeln") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
+    else if (e.bemerktTicks > 0) this.warnzeichen(ctx, e.bemerktTicks, p, typ); // hat die Figur eben bemerkt (#46)
   },
 
   // Platzhalter der neuen Gegner (bis es Bilder gibt): Form und Farbe aus typ.platzhalter / typ.farbe, dazu ein Buchstabe.

@@ -94,13 +94,18 @@ const Kern = (function () {
   //   teilt (Vokabelheft): so viele kleine Hefte (1 Leben, ohne Verstärkung) bleiben beim Tod; faecher/winkel (Kopierer): so viele Geschosse
   //   im Abstand winkel (Bogenmaß) statt einem; tempo (Kolben): Faktor auf das Tempo; stuerme/zweiterVorlauf (Spitzer): so viele Stürme
   //   hintereinander, vor jedem weiteren zielt er zweiterVorlauf Ticks auf die Figur, wo sie dann steht. Ein Typ ohne "elite" wird nie verstärkt.
+  // Umherstreifen (#46): ein Typ mit "sichtweite" (Kacheln) bemerkt die nächste lebende Figur nur mit freier Sicht und höchstens so weit (oder wenn sie ihn trifft);
+  //   bis dahin streift er (siehe STREIFEN und streife) mit streifTempo mal tempo (hat der Typ kein Tempo, mit streifTempo mal streifGrund). Verliert er die Figur,
+  //   bleibt er noch "vergessen" Ticks aufmerksam (läuft ihr nach) und streift dann wieder. Ohne "sichtweite" (Kolben: streift immer, Endgegner) gilt das nicht.
   const GEGNERTYPEN = {
     vokabelheft: { name: "Vokabelheft", muster: "verfolger", leben: 3, tempo: 0.035, radius: 0.3,
                    schaden: 1, farbe: "#c0392b", bild: "gegner/vokabelheft", erfahrung: 1,
+                   sichtweite: 9, vergessen: 240, streifTempo: 0.5,
                    elite: { leben: 1.5, erfahrung: 2, teilt: 2 } },
     // Fernkämpfer: hält Abstand (abstand), wirft bei freier Sicht bis reichweite alle abklingzeit Ticks Geschosse.
     kopierer: { name: "Kopierer", muster: "fernkaempfer", leben: 2, tempo: 0.03, radius: 0.3,
                 schaden: 1, farbe: "#7f8c9a", bild: "gegner/kopierer", erfahrung: 2,
+                sichtweite: 9, vergessen: 240, streifTempo: 0.5,
                 abstand: 3, reichweite: 6, abklingzeit: 40, geschossTempo: 0.13, geschossRadius: 0.12,
                 elite: { leben: 1.5, erfahrung: 4, faecher: 3, winkel: 0.3 } },
     // Wanderer: läuft zufällig; wechselt die Richtung nach richtungsdauer + (0 bis richtungsspanne) Ticks oder an der Wand.
@@ -111,6 +116,7 @@ const Kern = (function () {
     // Ansturm: wartet, zielt vorlauf Ticks (sichtbar), stürmt mit ansturmTempo höchstens ansturmDauer Ticks, erholt sich erholung Ticks.
     spitzer: { name: "Spitzer", muster: "ansturm", leben: 3, tempo: 0, radius: 0.3,
                schaden: 1, farbe: "#8e5bb5", bild: "gegner/spitzer", erfahrung: 3,
+               sichtweite: 8, vergessen: 240, streifTempo: 0.5, streifGrund: 0.04, // tempo ist 0 (er steht): beim Streifen gilt streifGrund * streifTempo
                reichweite: 7, vorlauf: 35, ansturmTempo: 0.2, ansturmDauer: 40, erholung: 60,
                elite: { leben: 1.5, erfahrung: 5, stuerme: 2, zweiterVorlauf: 20 } },
     // Neue Gegner der Schule 2 (#31); nur in den Themen der Schule 2 (siehe THEMEN). "platzhalter" ist die Zeichnung, bis es Bilder gibt (form, buchstabe).
@@ -119,12 +125,14 @@ const Kern = (function () {
     beamer: { name: "Beamer", muster: "strahler", leben: 3, tempo: 0.02, radius: 0.3,
               schaden: 1, farbe: "#f2c94c", bild: "gegner/beamer", erfahrung: 3,
               platzhalter: { form: "kasten", buchstabe: "B" },
+              sichtweite: 10, vergessen: 240, streifTempo: 0.6,
               reichweite: 8, zoneRadius: 1.3, vorlauf: 50, strahlDauer: 20, pause: 70 },
     // Hüpfer: wackelt vorlauf Ticks auf der Stelle (zeigt die Richtung), rollt dann los, wird bis zum vollen "tempo" schneller (anlauf = Anteil des
     // Tempos am Start, beschleunigung = Ticks bis zum vollen Tempo), prallt an Wänden ab und ruht nach pralle Prallen erholung Ticks.
     basketball: { name: "Basketball", muster: "huepfer", leben: 2, tempo: 0.15, radius: 0.3,
                   schaden: 1, farbe: "#e67e22", bild: "gegner/basketball", erfahrung: 2,
                   platzhalter: { form: "kugel", buchstabe: "U" },
+                  sichtweite: 9, vergessen: 240, streifTempo: 0.3,
                   vorlauf: 40, anlauf: 0.3, beschleunigung: 45, pralle: 4, rollMax: 300, erholung: 70,
                   tempoMax: 0.2 }, // tempoMax: so schnell rollt er auch mit Ebenen- und Schul-Faktor höchstens (Kacheln je Tick; die Figur läuft etwa 0,08)
     // Kleckser: läuft auf die Figur zu und lässt alle kleckseAlle Ticks eine Lache (Radius lachenRadius, höchstens lachenMax) fallen:
@@ -132,6 +140,7 @@ const Kern = (function () {
     farbtopf: { name: "Farbtopf", muster: "kleckser", leben: 3, tempo: 0.028, radius: 0.3,
                 schaden: 1, farbe: "#27a3a3", bild: "gegner/farbtopf", erfahrung: 2,
                 platzhalter: { form: "topf", buchstabe: "F" },
+                sichtweite: 9, vergessen: 240, streifTempo: 0.5,
                 kleckseAlle: 70, lachenVorlauf: 30, lachenDauer: 200, lachenMax: 4, // lachenMax greift im Spiel nie: je Lache vergehen 230 Ticks, es kommt alle 70 eine, also höchstens 4 gleichzeitig; es ist die Sicherung
                 lachenRadius: 0.55 },
     // Endgegner (Ausgangsraum, immer ein leerer Raum ohne Tische): läuft auf die Figur zu und greift in Abständen mit Mustern aus Geschossen an.
@@ -370,6 +379,9 @@ const Kern = (function () {
   const RUECKSTOSS = { weite: 2.5, ticks: 10, abklingzeit: 180, unterbricht: true };
 
   const GEGNER_BLINKEN = 10; // Ticks Aufblinken nach einem Treffer
+  // Umherstreifen (#46): radius = so weit (Kacheln) liegt das nächste Ziel höchstens entfernt; pause (+ 0 bis pauseSpanne Ticks) wartet er dort;
+  // versuche = so viele Ziele werden gezogen, bis eins frei erreichbar ist; bemerkt = so lange (Ticks) zeigt der Gegner das "!" nach dem Bemerken; naehe = so nah (Kacheln) bemerkt er die Figur auch ohne freie Sicht (Tisch oder Wand dazwischen).
+  const STREIFEN = { radius: 3, pause: 40, pauseSpanne: 60, versuche: 6, bemerkt: 30, naehe: 3 };
   const ANKUNFT_RUHE = 40; // Ticks, die die Gegner eines neu betretenen Raums warten (keine Bewegung, kein Wurf, kein Schaden)
   const UNVERWUNDBAR_DAUER = 60; // Ticks nach einem Treffer auf die Figur (und nach dem Aufstehen eines Geistes im Koop)
   const TICKS_PRO_SEKUNDE = 60;
@@ -601,7 +613,9 @@ const Kern = (function () {
   // `figur`: Nummer der treffenden Figur (merkt sich, wer zuletzt getroffen hat: wer ihn besiegt, bekommt den Rausch-Zähler, #36).
   function treffe(g, schaden, figur) {
     if (g.schutz > 0) return g;
-    return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN, ...(figur === undefined ? {} : { letzter: figur }) };
+    const sichtweite = GEGNERTYPEN[g.typ].sichtweite !== undefined; // wer getroffen wird, bemerkt die Figur (#46)
+    const bemerkt = sichtweite ? { aufmerksam: GEGNERTYPEN[g.typ].vergessen, ...(g.aufmerksam > 0 ? {} : { bemerktTicks: STREIFEN.bemerkt }) } : {};
+    return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
   }
 
   // Eine Figur lebt, solange sie mindestens ein Herz hat.
@@ -1521,6 +1535,50 @@ const Kern = (function () {
     });
   }
 
+  // Umherstreifen (#46): Ist der Gegner aufmerksam? Er ist es, solange die nächste lebende Figur in Sichtweite ist (freie Sicht) oder näher als STREIFEN.naehe, nach dem Verlieren noch
+  // "vergessen" Ticks, mitten in einem Angriff (Zielen, Sturm, Wackeln, Rollen, Strahl) immer und ohne lebende Figur (dann tut das Muster nichts). Liefert { aufmerksam, felder }:
+  // felder: aufmerksam (Ticks Rest) und bemerktTicks (Anzeige "!", zählt herunter; neu beim Wechsel von streifend zu aufmerksam).
+  function aufmerksamkeit(raum, g, typ, spieler) {
+    const ziel = naechsteFigur(g, spieler);
+    const abstand = ziel ? laengeXY(ziel.x - g.x, ziel.y - g.y) : Infinity;
+    const sieht = abstand <= STREIFEN.naehe || (abstand <= typ.sichtweite && freieSicht(raum, g, ziel));
+    const vorher = g.aufmerksam || 0;
+    const rest = sieht ? typ.vergessen : Math.max(0, vorher - 1);
+    const bemerkt = vorher === 0 && rest > 0 ? STREIFEN.bemerkt : Math.max(0, (g.bemerktTicks || 0) - 1);
+    const mittenDrin = ["zielen", "stuermen", "wackeln", "rollen", "strahl"].includes(g.phase);
+    return { aufmerksam: rest > 0 || mittenDrin || !ziel, felder: { aufmerksam: rest, bemerktTicks: bemerkt } };
+  }
+
+  // Muster beim Streifen: wählt ein freies Ziel höchstens STREIFEN.radius entfernt (Zufall aus ctx, bis STREIFEN.versuche Ziele; frei = das Quadrat des
+  // Gegners passt hin und der Weg dorthin ist frei, also kein Hindernis, keine Wand, keine geschlossene Tür), geht hin mit streifTempo mal Tempo,
+  // wartet dort STREIFEN.pause (+ Zufall) Ticks und wählt neu. Findet er kein Ziel, wartet er und versucht es später wieder.
+  // Felder: streifZiel { x, y } (oder null), streifWarte (Ticks Pause). Lachen des Farbtopfs laufen weiter ab.
+  function streife(raum, g, typ, zufall) {
+    const lachen = g.lachen ? { lachen: g.lachen.map((l) => (l.vor > 0 ? { ...l, vor: l.vor - 1 } : { ...l, rest: l.rest - 1 })).filter((l) => l.rest > 0) } : {};
+    const warte = () => {
+      const a = zufallszahl(zufall);
+      zufall = a.stand;
+      return { streifZiel: null, streifWarte: STREIFEN.pause + Math.floor(a.wert * (STREIFEN.pauseSpanne + 1)) };
+    };
+    if ((g.streifWarte || 0) > 0) return { x: g.x, y: g.y, streifWarte: g.streifWarte - 1, ...lachen };
+    let ziel = g.streifZiel || null;
+    for (let n = 0; !ziel && n < STREIFEN.versuche; n++) {
+      const a = zufallszahl(zufall);
+      const b = zufallszahl(a.stand);
+      zufall = b.stand;
+      const p = { x: g.x + (a.wert * 2 - 1) * STREIFEN.radius, y: g.y + (b.wert * 2 - 1) * STREIFEN.radius };
+      if (!stoesstAn(raum, p.x, p.y, typ.radius) && freierWeg(raum, g, p, typ.radius)) ziel = p;
+    }
+    if (!ziel) return { x: g.x, y: g.y, ...warte(), zufall, ...lachen };
+    const tempo = (typ.tempo > 0 ? typ.tempo : typ.streifGrund) * typ.streifTempo;
+    const rest0 = laengeXY(ziel.x - g.x, ziel.y - g.y);
+    const pos = geheAuf(raum, g, typ, ziel, tempo);
+    const gegangen = laengeXY(pos.x - g.x, pos.y - g.y);
+    const angekommen = laengeXY(ziel.x - pos.x, ziel.y - pos.y) < 0.05;
+    if (angekommen || gegangen < Math.min(tempo, rest0) * 0.5) return { ...pos, ...warte(), zufall, ...lachen }; // da, oder etwas hält ihn auf
+    return { ...pos, streifZiel: ziel, streifWarte: 0, zufall, ...lachen };
+  }
+
   // Schritt 4 im Tick: alle Gegner bewegen, auseinanderschieben und Abstand zur Figur halten.
   // Liefert { gegner, geschosse (neu), zufall, naechsteId }; der Zufall wird von Gegner zu Gegner weitergereicht.
   // Ruft ein Muster Gegner herbei ("neueGegner": [{ typ, x, y }]), kommen sie mit den ids ab naechsteId dazu (am Ende der Liste).
@@ -1533,13 +1591,16 @@ const Kern = (function () {
       if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
-      const { geschosse, neueGegner, zufall: stand, ...rest } = MUSTER[typ.muster](raum, g, typ, spieler, { zufall, thema, helfer });
+      const wach = typ.sichtweite !== undefined && !g.gerufen ? aufmerksamkeit(raum, g, typ, spieler) : null; // #46
+      const { geschosse, neueGegner, zufall: stand, ...rest } = wach && !wach.aufmerksam
+        ? streife(raum, g, typ, zufall)
+        : MUSTER[typ.muster](raum, g, typ, spieler, { zufall, thema, helfer });
       if (geschosse) neu = neu.concat(geschosse);
       if (neueGegner) gerufen = gerufen.concat(neueGegner);
       if (stand !== undefined) zufall = stand;
-      return { ...g, ...rest, blinken: Math.max(0, g.blinken - 1) };
+      return { ...g, ...rest, ...(wach ? wach.felder : {}), blinken: Math.max(0, g.blinken - 1) };
     });
-    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene, schule), blinken: 0 }));
+    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene, schule), blinken: 0, gerufen: true, ...(GEGNERTYPEN[h.typ].sichtweite === undefined ? {} : { aufmerksam: GEGNERTYPEN[h.typ].vergessen }) }));
     return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler).concat(dazu), geschosse: neu, zufall, naechsteId: naechsteId + dazu.length };
   }
 
@@ -1615,7 +1676,7 @@ const Kern = (function () {
       const plaetze = TEILUNG_PLAETZE.find((paar) => paar.slice(0, d.teilt).every(([dx, dy]) => !stoesstAn(raum, g.x + dx, g.y + dy, r))) || [];
       for (let k = 0; k < d.teilt; k++) {
         const [dx, dy] = plaetze[k] || [0, 0];
-        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: 1, blinken: 0, klein: true });
+        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: 1, blinken: 0, klein: true, aufmerksam: GEGNERTYPEN[g.typ].vergessen });
       }
     }
     return neu;
@@ -2224,6 +2285,7 @@ const Kern = (function () {
     ortText, // ortText(zustand) -> "Schule 2 · 1. OG – Kunst" (HUD)
     ebenenName, // 2 -> "2. OG", 0 -> "EG"
     STANDARD_THEMA, // Thema fester Stockwerke und einzelner Räume
+    STREIFEN, // Datensatz des Umherstreifens (#46)
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten

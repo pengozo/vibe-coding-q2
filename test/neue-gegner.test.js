@@ -17,7 +17,7 @@ function szene(typ, ort, figuren, mehr = {}, raum = SAAL, schule = SCHULE_2) {
   return {
     ...z, ruhe: 0, naechsteId: 1,
     spieler: z.spieler.map((s, k) => ({ ...s, x: figuren[k].x, y: figuren[k].y, herzen: figuren[k].herzen ?? 99, herzenMax: 99, unverwundbar: 0 })),
-    gegner: [{ id: 0, typ, x: ort.x, y: ort.y, leben: 99, blinken: 0, ...mehr }],
+    gegner: [{ id: 0, typ, x: ort.x, y: ort.y, leben: 99, blinken: 0, aufmerksam: 99999, ...mehr }],
   };
 }
 const gegner0 = (z) => z.gegner[0];
