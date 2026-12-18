@@ -1,4 +1,4 @@
-// Meldekasten (#54): Fehler und Wünsche melden, ohne dass die Meldung sofort wirkt – die Lehrkraft prüft sie zuerst.
+// Meldekasten (#54, als Dialog hinter dem Knopf "Fehler/Wunsch melden"): Fehler und Wünsche melden, ohne dass die Meldung sofort wirkt – die Lehrkraft prüft sie zuerst.
 // Zwei Wege, ein Kasten (Auswahl Fehler/Wunsch, Kurztitel, Beschreibung; Hinweis "Keine Namen eintragen"):
 //  1) Im iframe (window.parent !== window, z. B. Einzeldatei auf der Informatik-Plattform): Nachricht an das Elternfenster. Protokoll:
 //       Spiel -> Plattform: { typ: "meldung", art: "bug" | "idee", titel (höchstens 120 Zeichen), text (höchstens 2000 Zeichen),
@@ -133,6 +133,12 @@ const Meldung = (function () {
     return zeilen;
   }
 
+  // Muss das Spiel beim Öffnen des Dialogs pausiert werden? Nur im laufenden Einzelspiel (phase "spiel", eine Figur): Dort schaltet Esc zwischen
+  // "spiel" und "pause" um (Kern, pausenSchritt). In Titel, Pause, Koop und allen anderen Phasen bleibt alles, wie es ist.
+  function pausierenNoetig(zustand) {
+    return !!zustand && zustand.phase === "spiel" && !!zustand.spieler && zustand.spieler.length === 1;
+  }
+
   function versionAusSkripten(dok) {
     const s = dok.querySelector && dok.querySelector('script[src*="spiel.js"]');
     const m = s && /[?&]v=([^&"]+)/.exec(s.getAttribute("src") || "");
@@ -146,10 +152,36 @@ const Meldung = (function () {
     if (!kasten) return null;
     const f = (id) => dok.getElementById(id);
     const feldArt = f("meld-art"), feldTitel = f("meld-titel"), feldText = f("meld-text"), status = f("meld-status"), ausgabe = f("meld-ausgabe");
-    // Tasten in den Kästen gehören den Kästen: weder Figur (WASD, Leertaste) noch Spiel-Kürzel (R, Tab, Esc) dürfen sie sehen.
-    const seite = f("seitenleiste") || kasten;
-    ["keydown", "keyup", "keypress"].forEach((n) => seite.addEventListener(n, (e) => e.stopPropagation()));
-    if (fenster.innerWidth < 900) { kasten.open = false; const fk = f("fehlkasten"); if (fk) fk.open = false; } // schmal: eingeklappt
+    const schleier = f("meld-schleier") || kasten, knopf = f("meld-knopf");
+    if (fenster.innerWidth < 900) { const fk = f("fehlkasten"); if (fk) fk.open = false; } // schmal: eingeklappt
+
+    // Dialog: der Knopf "Fehler/Wunsch melden" liegt immer über dem Spiel. Beim Öffnen pausiert das Spiel über die vorhandene Eingabe
+    // (ein Esc-Tastendruck an das Fenster, wie ihn die Eingabe kennt); beim Schließen bleibt es pausiert (Esc oder Enter setzt fort).
+    function oeffnen() {
+      let z = null;
+      try { z = holeZustand ? holeZustand() : null; } catch (e) { /* ohne Zustand */ }
+      if (pausierenNoetig(z)) {
+        try { fenster.dispatchEvent(new fenster.KeyboardEvent("keydown", { code: "Escape", key: "Escape" })); } catch (e) { /* dann läuft das Spiel weiter */ }
+      }
+      schleier.hidden = false;
+      feldTitel.focus();
+    }
+    function schliessen() {
+      schleier.hidden = true;
+      const a = dok.activeElement;
+      if (a && a.blur) a.blur(); // sonst bekäme ein fokussierter Knopf die Tasten statt des Spiels
+    }
+    if (knopf) {
+      knopf.addEventListener("click", () => { if (schleier.hidden) oeffnen(); else schliessen(); });
+      ["keydown", "keyup"].forEach((n) => knopf.addEventListener(n, (e) => { if (e.code === "Enter" || e.code === "Space" || e.code === "NumpadEnter") e.stopPropagation(); }));
+    }
+    f("meld-zu").addEventListener("click", schliessen);
+    schleier.addEventListener("pointerdown", (e) => { if (e.target === schleier) schliessen(); }); // Klick neben den Kasten schließt
+    // Tasten im Dialog gehören dem Dialog: weder Figur (WASD, Leertaste) noch Spiel-Kürzel (R, Tab, Esc) dürfen sie sehen; Esc schließt nur den Dialog.
+    ["keydown", "keyup", "keypress"].forEach((n) => schleier.addEventListener(n, (e) => {
+      e.stopPropagation();
+      if (n === "keydown" && e.code === "Escape" && !e.repeat) schliessen();
+    }));
 
     const imRahmen = fenster.parent && fenster.parent !== fenster;
     let wartet = null;
@@ -217,7 +249,7 @@ const Meldung = (function () {
     });
 
     fehlListe(fenster);
-    return { aktuell };
+    return { aktuell, oeffnen, schliessen };
   }
 
   // Kasten "Hier fehlen noch Bilder und Töne". In der Einzeldatei (window.EINGEBETTET) fehlen Bilder bewusst: dort ausgeblendet.
@@ -225,7 +257,7 @@ const Meldung = (function () {
     const dok = fenster.document;
     const box = dok.getElementById("fehlkasten");
     if (!box) return;
-    if (fenster.EINGEBETTET) { box.hidden = true; return; }
+    if (fenster.EINGEBETTET) { box.hidden = true; const leiste = dok.getElementById("seitenleiste"); if (leiste) leiste.hidden = true; return; } // Leiste leer: das Spiel bekommt die ganze Breite
     const innen = dok.getElementById("fehl-inhalt"), kiBox = dok.getElementById("fehl-ki");
     const toene = [];
     if (typeof fenster.Audio === "function") {
@@ -333,7 +365,7 @@ const Meldung = (function () {
     [1500, 5000].forEach((ms) => fenster.setTimeout(malen, ms)); // Bilder und Töne melden sich nach und nach
   }
 
-  return { zusatz, daten, nachricht, text, ANTWORT_MS, link, titel, fehlendes, erwartet, abwechslung, abwechslungZeilen, versionAusSkripten, starten, MAX_URL };
+  return { zusatz, daten, nachricht, text, ANTWORT_MS, link, titel, fehlendes, erwartet, abwechslung, abwechslungZeilen, pausierenNoetig, versionAusSkripten, starten, MAX_URL };
 })();
 
 if (typeof module !== "undefined") module.exports = Meldung;
