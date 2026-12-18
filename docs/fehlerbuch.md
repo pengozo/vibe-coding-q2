@@ -81,6 +81,8 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | Endgegner zu lang, erste Phasen langweilig | Das Ziel „mindestens 45 s“ war erfüllt – aber falsch gewählt | Leben halbiert, neue Phasenfolge, Bullet-Hell-Finale (#29) |
 | Glocke steckt in einem Tisch | Der Test prüfte nur die Mitte der Glocke gegen feste Kacheln | Bossraum immer leer (#29) |
 
+- **Beide Endgegner beim ersten Versuch geschafft** (18.12.): Glocke und Ballmaschine erfüllten ihr Ziel für den Mess-Bot – aber der Bot spielt schwächer als ein Mensch. Die frühen Phasen wurden dichter.
+
 **Lehre:** Ein Akzeptanzkriterium kann erfüllt und trotzdem das falsche sein. Deshalb gehört Probespielen fest in den Ablauf – nach jedem größeren Schritt.
 
 ## Zähler
@@ -91,4 +93,5 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 17.12. abends | 18 von 24 | 450 | 25 | > 80 |
 | 17.12. spät | 21 von 24 | 515 | 25 | > 90 |
 | 17.12. Probespiel | 22 von 25 | 560 | 25 + 4 beim Spielen | > 100 |
-| 17.12. Schule 2 | 26 von 33 | 692 | 31 + 4 beim Spielen | > 110 |
+| 17.12. Schule 2 | 25 von 32 | 692 | 31 + 4 beim Spielen | > 110 |
+| 18.12. Bosse schwerer | 25 von 32 | 707 | 31 + 6 beim Spielen | > 120 |
