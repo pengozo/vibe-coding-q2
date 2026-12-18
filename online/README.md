@@ -32,6 +32,20 @@ GitHub Pages liefert nur Dateien aus. Die Lobby braucht zusätzlich einen Dienst
 - **Eigener Rechner oder Schulserver:** `HOST=0.0.0.0 node online/server.mjs` hinter einem Webserver mit HTTPS. Läuft auch in einem Unterordner (alle Adressen sind relativ).
 - **Cloudflare Worker:** `node online/build.mjs`, eine D1-Datenbank anlegen und `schema.sql` darauf anwenden, `wrangler.example.jsonc` als `wrangler.jsonc` kopieren (Datenbankname und ID eintragen, Binding `DB`), dann `wrangler deploy` aus diesem Ordner.
 
+## Betrieb im Kurs: Informatik-Server
+
+Seit dem 18.12.2026 läuft das Online-Koop unter **https://informatik.elsa-oberhausen.de/schulschluss/** (Lobby und Spieldateien vom selben Server).
+
+- Code: `/opt/schulschluss` (Klon dieses Repos), Container `schulschluss-lobby` (Image `node:24-alpine`, `--restart unless-stopped`, 256 MB), lauscht nur auf `127.0.0.1:8793`, mit `TRUST_PROXY=1` (Rate-Limit nach `X-Real-IP` von nginx).
+- nginx (Seite `informatik`, Server-Block 443): `location /schulschluss/ { proxy_pass http://127.0.0.1:8793/; … }`, Zugriffsprotokoll im datensparsamen Format der Plattform.
+- Aktualisieren nach einem Push (beide Spieler brauchen denselben Stand):
+
+```sh
+ssh <server> 'cd /opt/schulschluss && git pull -q && docker restart schulschluss-lobby'
+```
+
+Der Container baut `online/dist/` beim Start neu; laufende Lobbys gehen dabei verloren (sie liegen nur im Arbeitsspeicher).
+
 ## Netzcode: ein Weg
 
 Beide Browser rechnen denselben Spielkern mit 60 Schritten pro Sekunde und tauschen nur Eingaben (vier ganze Zahlen je Schritt, `js/gleichschritt.js`).
