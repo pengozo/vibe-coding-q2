@@ -698,6 +698,7 @@ const Kern = (function () {
 
   // Synergien (#44): Wer bestimmte Zutaten zugleich hat, bekommt eine Wirkung, die mehr ist als beide einzeln. Eine Synergie ist ein Eintrag hier: name, beschreibung
   // und zutaten (alle nötig): { feld, name } = ein Feld der Figur ist größer als 0 (so wirken Schätze UND Fähigkeiten, egal woher das Feld kommt),
+  // { aktiv: id, name } = die Figur hält diesen aktiven Gegenstand (Feld "aktiv" = Schlüssel in AKTIVE; ein Feld > 0 reicht dafür nicht, #67/#70),
   // { immer: true, name } = gehört ohnehin zum Spiel (Grundregel). Die Wirkung selbst hängt der Kern an der Stelle ein, die sie ändert (Suche nach "hatSyn" und "aktiveSynergien").
   // Alles folgt aus den Feldern der Figur, es gibt keinen Zufall. Sie ändern weder Wurfschaden noch Wurfrate noch das Leben der Gegner.
   const SYNERGIEN = {
@@ -713,12 +714,27 @@ const Kern = (function () {
                  zutaten: [{ feld: "klebt", name: "Kaugummi" }, { immer: true, name: "Rückstoß" }] },
     turboNavi: { name: "Turbo-Navi", beschreibung: "Schnelle Navi-Flieger lenken doppelt so stark",
                  zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "wurfTempo", name: "Flieger-Tempo" }] },
+    // #67 Teil B: Schutz, Abwehr und Aktive. Bild grafik/items/<id>.png (Rückfall: Code-Platzhalter, bis dahin in der Liste fehlender Assets, #54); Ton ton/<id>.mp3 optional.
+    // Zutaten mit { aktiv: id } sind der gehaltene aktive Gegenstand (Feld "aktiv" der Figur). Die Wirkungen stehen bei abfangSchritt, paradeSchritt, notfallSchritt, aktivSchritt.
+    fangNavi: { name: "Fang-Navi", beschreibung: "Abfangflieger lenken auch auf gegnerische Geschosse", bild: "items/fangNavi",
+                zutaten: [{ feld: "abfang", name: "Abfangflieger" }, { feld: "lenkt", name: "Navi-Flieger" }] },
+    // Mehrdeutig: "Lineal-Parade + Navi (und Gummischleuder)". Nötig sind Parade und Navi (zurückgeschlagene Geschosse suchen Gegner); hat die Figur zusätzlich die
+    // Gummischleuder (Feld "abprall"), prallen sie außerdem ab. So bleibt die Synergie schon mit zwei Zutaten aktiv, die Gummischleuder ist der Zuschlag.
+    paradeNavi: { name: "Parade-Navi", beschreibung: "Zurückgeschlagene Geschosse suchen Gegner (mit Gummischleuder prallen sie ab)", bild: "items/paradeNavi",
+                  zutaten: [{ feld: "parade", name: "Lineal-Parade" }, { feld: "lenkt", name: "Navi-Flieger" }] },
+    // "Klingel" = die Geschoss-Löschung des Notfallknopfs (wie die Pausenklingel): sie stößt zusätzlich alle Gegner in der Weite der Trillerpfeife weg.
+    alarmwelle: { name: "Alarmwelle", beschreibung: "Der Notfallknopf stößt Gegner zusätzlich weg", bild: "items/alarmwelle",
+                  zutaten: [{ feld: "notfallMax", name: "Notfallknopf" }, { aktiv: "trillerpfeife", name: "Trillerpfeife" }] },
+    saugSchwamm: { name: "Saug-Schwamm", beschreibung: "Jedes gefressene Geschoss gibt dem Flieger einen Durchschlag mehr", bild: "items/saugSchwamm",
+                   zutaten: [{ feld: "frisst", name: "Löschpapier-Flieger" }, { feld: "durchschlag", name: "Tafelschwamm" }] },
+    konfettiFoto: { name: "Konfetti-Foto", beschreibung: "Unter Doppelwurf fliegt jeder Konfetti-Flieger doppelt", bild: "items/konfettiFoto",
+                    zutaten: [{ feld: "konfetti", name: "Konfetti-Ring" }, { aktiv: "klassenfoto", name: "Klassenfoto" }] },
   };
   const KLEBT_WAND_DAUER = 90; // Ticks, die ein Gegner mit der Klebewand an der Wand festsitzt
 
   // Welche Synergien wirken bei dieser Figur? (Liste von Schlüsseln aus SYNERGIEN)
   function aktiveSynergien(s) {
-    return Object.keys(SYNERGIEN).filter((id) => SYNERGIEN[id].zutaten.every((z) => z.immer || s[z.feld] > 0));
+    return Object.keys(SYNERGIEN).filter((id) => SYNERGIEN[id].zutaten.every((z) => z.immer || (z.aktiv ? s.aktiv === z.aktiv : s[z.feld] > 0)));
   }
   const hatSyn = (g, id) => !!g.syn && g.syn.includes(id); // trägt dieser Flieger die Synergie? (beim Wurf aus der Figur übernommen)
 
@@ -1493,7 +1509,8 @@ const Kern = (function () {
         }
       }
       if (s.konfetti > 0) { // #69: Konfetti-Ring: jedes Auslösen schießt Flieger in 8 Richtungen
-        geschosse = geschosse.concat(KONFETTI_RICHTUNGEN.map(([kx, ky]) => ({ x: s.x, y: s.y, vx: kx * GESCHOSS_TEMPO, vy: ky * GESCHOSS_TEMPO, radius: GESCHOSS_RADIUS, schaden: FAEHIGKEITEN.konfettiRing.parameter.schaden, figur: nr })));
+        const doppeltZaehlen = doppelwurf > 0 && aktiveSynergien(s).includes("konfettiFoto"); // #67 Konfetti-Foto: unter Doppelwurf zwei Flieger je Richtung, seitlich versetzt wie beim Doppelwurf
+        geschosse = geschosse.concat(KONFETTI_RICHTUNGEN.flatMap(([kx, ky]) => (doppeltZaehlen ? [-1, 1] : [0]).map((seite) => ({ x: s.x - ky * DOPPELWURF_ABSTAND * seite, y: s.y + kx * DOPPELWURF_ABSTAND * seite, vx: kx * GESCHOSS_TEMPO, vy: ky * GESCHOSS_TEMPO, radius: GESCHOSS_RADIUS, schaden: FAEHIGKEITEN.konfettiRing.parameter.schaden, figur: nr }))));
       }
       const ergebnis = { ...s, ...mehr, ladung: ladungNeu, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
       return ausgabe ? sparschweinBricht(ergebnis) : ergebnis;
@@ -2067,14 +2084,19 @@ const Kern = (function () {
   // Die Anzeige (notfallZeigen) zählt herunter.
   function notfallSchritt(zustand, eingaben) {
     let geschosse = zustand.geschosse;
+    let gegner = zustand.gegner;
     const spieler = zustand.spieler.map((alt, nr) => {
       const s = (alt.notfallZeigen || 0) > 0 ? { ...alt, notfallZeigen: alt.notfallZeigen - 1 } : alt;
       const e = eingaben && eingaben[nr];
       if (!e || !e.notfall || !lebt(s) || notfallVorrat(s, zustand.schule) === 0 || !geschosse.some(gegnerGeschoss)) return s;
       geschosse = loescheGeschosse(geschosse);
+      if (aktiveSynergien(s).includes("alarmwelle")) { // #67 Alarmwelle: zusätzlich Schockwelle der Trillerpfeife (Weite und Endgegner-Regel aus ihrem Datensatz)
+        const T = AKTIVE.trillerpfeife, quelle = { x: s.x, y: s.y, schlag: { rx: 1, ry: 0 } };
+        gegner = gegner.map((g) => (g.leben > 0 && !(T.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner) && laengeXY(g.x - s.x, g.y - s.y) <= T.weite ? stosse(g, quelle) : g));
+      }
       return { ...s, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN };
     });
-    return { ...zustand, spieler, geschosse };
+    return { ...zustand, spieler, geschosse, gegner };
   }
   // Schritt 8c im Tick: Alarmfolie. `vorher` sind die Figuren am Tickanfang (nach den aktiven Gegenständen), `nachher` nach den Treffern. Hat eine lebende Figur mit Alarmfolie
   // und Vorrat in diesem Tick Herzen verloren (der Umschlag fängt ab: dann gilt es nicht) und gibt es gegnerische Geschosse, löst sie einmal je Raum einen Notfallknopf aus.
@@ -2104,13 +2126,19 @@ const Kern = (function () {
     for (let i = 0; i < aus.length; i++) {
       let f = aus[i];
       if (gegnerGeschoss(f) || !(f.abfang > 0 || f.frisst > 0)) continue;
+      if (f.abfang > 0 && hatSyn(f, "fangNavi")) { // #67 Fang-Navi: der Abfangflieger zielt auf das nächste gegnerische Geschoss in Sichtweite (statt auf Gegner)
+        const ziele = aus.filter((q, k) => gegnerGeschoss(q) && !weg[k]).map((q) => ({ x: q.x, y: q.y, leben: 1 }));
+        const v = lenke(f, f.vx, f.vy, ziele, true);
+        f = { ...f, vx: v.vx, vy: v.vy };
+        aus[i] = f;
+      }
       for (let k = 0; k < aus.length && !weg[i]; k++) {
         const feind = aus[k];
         if (!gegnerGeschoss(feind) || weg[k] || !streift(f, feind)) continue;
         weg[k] = true;
         if (f.frisst > 0) {
           const gefressen = (f.gefressen || 0) + 1, waechst = gefressen <= P.max[Math.min(f.frisst, P.max.length) - 1];
-          f = { ...f, gefressen, radius: f.radius + (waechst ? P.wachs : 0), schaden: f.schaden + (waechst ? P.plus[Math.min(f.frisst, P.plus.length) - 1] : 0) };
+          f = { ...f, ...(hatSyn(f, "saugSchwamm") ? { durchschlag: (f.durchschlag || 0) + 1 } : {}), gefressen, radius: f.radius + (waechst ? P.wachs : 0), schaden: f.schaden + (waechst ? P.plus[Math.min(f.frisst, P.plus.length) - 1] : 0) };
         } else {
           f = { ...f, abfang: f.abfang - 1 };
           if (f.abfang <= 0) weg[i] = true;
@@ -2126,7 +2154,9 @@ const Kern = (function () {
     return geschosse.map((g) => {
       if (!gegnerGeschoss(g)) return g;
       const nr = spieler.findIndex((s) => s.parade > 0 && s.schlag && lebt(s) && beruehrt(s.schlag, g));
-      return nr < 0 ? g : { ...g, vx: -g.vx, vy: -g.vy, von: "spieler", figur: nr, schaden: spieler[nr].wurfSchaden + rauschPlus(spieler[nr]), abgelenkt: true };
+      if (nr < 0) return g;
+      const navi = aktiveSynergien(spieler[nr]).includes("paradeNavi"); // #67 Parade-Navi: der zurückgeschlagene Flieger lenkt zum nächsten Gegner, mit Gummischleuder prallt er ab
+      return { ...g, vx: -g.vx, vy: -g.vy, von: "spieler", figur: nr, schaden: spieler[nr].wurfSchaden + rauschPlus(spieler[nr]), abgelenkt: true, ...(navi ? { lenkt: true, ...(spieler[nr].abprall > 0 ? { prall: spieler[nr].abprall } : {}) } : {}) };
     });
   }
 

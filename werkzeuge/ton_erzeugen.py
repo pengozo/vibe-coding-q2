@@ -49,6 +49,12 @@ TOENE = {
     "glas_platzt": ("glass test tube shattering, short sharp glass break with tiny tinkles, video game sound effect", 0.7),
     "buecher_kippen": ("stack of heavy books toppling over and thudding onto a wooden floor, short, video game sound effect", 1.0),
     "note": ("single short bright musical note pluck, xylophone-like blip, retro video game sound effect", 0.5),
+    # #67 Teil B: Synergien (Dateiname = id der Synergie)
+    "fangNavi": ("small homing paper planes whooshing and snapping onto incoming projectiles with a bright magnetic ping, short, retro video game sound effect", 0.8),
+    "paradeNavi": ("wooden ruler smack that deflects a projectile, followed by a rising seeking zip, short, retro video game sound effect", 0.8),
+    "alarmwelle": ("emergency alarm button beep followed by a loud whistle shockwave pushing everything away, short, retro video game sound effect", 1.0),
+    "saugSchwamm": ("wet sponge sucking and gulping up small objects with a satisfying slurp, short, cartoon video game sound effect", 0.8),
+    "konfettiFoto": ("camera shutter click followed by a confetti burst popper with a sparkly jingle, short, cheerful video game sound effect", 1.0),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.

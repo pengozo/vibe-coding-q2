@@ -157,13 +157,14 @@ test("Wenn ein Verbündeter von Flieger oder Schlag getroffen wird, dann bleibt 
 });
 
 test("Wenn der Konfetti-Ring da ist und ein aktiver Gegenstand ausgelöst wird, dann fliegen 8 Flieger in acht verschiedene Richtungen; ohne Ring keine", () => {
-  const ohne = Kern.tick(mit("klassenfoto", [heft(0, 14, 4)]), AUS);
+  // (mit dem Klassenfoto gilt die Synergie Konfetti-Foto, #67: dann 16, siehe test/synergien-b.test.js; hier die Trillerpfeife)
+  const ohne = Kern.tick(mit("trillerpfeife", [heft(0, 14, 4)]), AUS);
   assert.equal(ohne.geschosse.length, 0);
-  const z = Kern.tick(mit("klassenfoto", [heft(0, 14, 4)], { konfetti: 1 }), AUS);
+  const z = Kern.tick(mit("trillerpfeife", [heft(0, 14, 4)], { konfetti: 1 }), AUS);
   assert.equal(z.geschosse.length, 8);
   assert.equal(new Set(z.geschosse.map((g) => g.vx.toFixed(3) + "," + g.vy.toFixed(3))).size, 8);
   assert.ok(z.geschosse.every((g) => g.figur === 0));
-  const nein = Kern.tick(mit("klassenfoto", [heft(0, 14, 4)], { konfetti: 1, ladung: 0 }), AUS);
+  const nein = Kern.tick(mit("trillerpfeife", [heft(0, 14, 4)], { konfetti: 1, ladung: 0 }), AUS);
   assert.equal(nein.geschosse.length, 0, "ohne volle Ladung kein Konfetti");
 });
 
