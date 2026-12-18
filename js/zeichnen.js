@@ -133,6 +133,7 @@ const Zeichnen = {
     this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
     this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
     this.rolleLeiste(ctx, spieler[meine] || spieler[0], g); // Abklingzeit der Ausweichrolle (#53)
+    this.wurfartLeiste(ctx, spieler[meine] || spieler[0], g); // Wurfart und Ladebalken des Aufgeladenen Wurfs (#56)
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
     this.gegenstandsMeldung(ctx, zustand);
@@ -156,7 +157,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
+    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 : 0) + (w.wurfart ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -173,6 +174,7 @@ const Zeichnen = {
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung);
+      if (w.wurfart) stat.push("Wurfart: " + w.wurfart.name + " – " + w.wurfart.wirkung); // #56
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
         [e.name + " " + (e.max === null ? e.stufe + "×" : "Stufe " + e.stufe + " von " + e.max) + " – " + e.wirkung, false])));
@@ -544,9 +546,24 @@ const Zeichnen = {
       ctx.restore();
       return;
     }
+    if (g.bumerang) { // Bumerang-Lineal (#56): ein drehendes Winkelstück (nur Darstellung)
+      ctx.save();
+      ctx.translate(Math.round(p.x), Math.round(p.y - this.GESCHOSS_HOEHE));
+      ctx.rotate((this.jetzt || 0) * 0.4);
+      ctx.strokeStyle = "#7a4b1f";
+      ctx.lineWidth = Math.max(4, r * 1.1);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-r * 2, -r * 1.4);
+      ctx.lineTo(0, r * 0.6);
+      ctx.lineTo(r * 2, -r * 1.4);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const kugel = Bilder.holen("papierkugel");
-    if (kugel) { // Bildmitte = Kugelmitte
-      const gr = kugel.width * this.SKALIERUNG * (g.gross || 1); // Dicker Wälzer (#55): größerer Flieger
+    if (kugel) { // Bildmitte = Kugelmitte; Dicker Wälzer (#55, Feld gross) und geladener Flieger (#56, größerer Radius): der größere Faktor zählt
+      const gr = kugel.width * this.SKALIERUNG * Math.max(g.gross || 1, g.radius / Kern.GESCHOSS_RADIUS);
       ctx.drawImage(kugel, Math.round(p.x - gr / 2), Math.round(p.y - this.GESCHOSS_HOEHE - gr / 2), gr, gr);
       return;
     }
@@ -637,6 +654,39 @@ const Zeichnen = {
     ctx.textBaseline = "middle";
     ctx.fillStyle = bereit ? "#1a1c24" : "#ffffff";
     ctx.fillText(rollt ? "Rolle!" : bereit ? (touch ? "Rolle bereit" : "Rolle: Shift") : "Rolle " + Math.ceil(warten / Kern.TICKS_PRO_SEKUNDE * 10) / 10 + " s", x + 8, y + h / 2 + 1);
+    ctx.restore();
+  },
+
+  // Wurfart (#56) unten neben der Rolle: Name der Wurfart mit Bild (oder Raute), bei einem Aufgeladenen Wurf darüber ein Ladebalken (nur Darstellung).
+  wurfartLeiste(ctx, s, g) {
+    if (!s || s.herzen <= 0) return;
+    const d = Kern.SCHAETZE[s.wurfart];
+    const A = Kern.SCHAETZE.aufladewurf.flug;
+    const x = 124 + 150 + 12, h = 22, y = g.hoehe - h - 8;
+    ctx.save();
+    if (s.aufladen > 0 && (s.lade || 0) > 0) { // Ladebalken über der Leiste, voll = gelb
+      const voll = s.lade >= A.max;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(x - 2, y - 16, 154, 12);
+      ctx.fillStyle = voll ? "#ffd640" : "#e0603c";
+      ctx.fillRect(x, y - 14, 150 * (s.lade / A.max), 8);
+    }
+    if (d) {
+      ctx.font = "bold 15px sans-serif";
+      const text = "Wurfart: " + d.name;
+      const b = ctx.measureText(text).width + 36;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(x - 2, y - 2, b + 4, h + 4);
+      ctx.fillStyle = "#2b3040";
+      ctx.fillRect(x, y, b, h);
+      const bild = Bilder.holen("ding-" + s.wurfart);
+      if (bild) ctx.drawImage(bild, x + 3, y + 3, 16, 16);
+      else { ctx.fillStyle = d.farbe; ctx.beginPath(); ctx.moveTo(x + 11, y + 3); ctx.lineTo(x + 19, y + 11); ctx.lineTo(x + 11, y + 19); ctx.lineTo(x + 3, y + 11); ctx.closePath(); ctx.fill(); }
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(text, x + 26, y + h / 2 + 1);
+    }
     ctx.restore();
   },
 

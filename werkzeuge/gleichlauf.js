@@ -68,6 +68,11 @@ var Gleichlauf = (function () {
     { name: "Rolle, Netz", seed: 42, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, rolle: true }, // #53: Rolle durch Geschosse und Netz
     { name: "Werte-Items, Päckchen und Nahwurf", seed: 51, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { trink: 1, nah: 1, rueck: 2 } }, // #55: dreifache Rate bei halbem Schaden, Schaden nach Strecke, Flieger nach hinten (Stufe 2)
     { name: "Werte-Items, Wälzer im Bossraum", seed: 52, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { waelzer: 1, rueck: 1, wurfSchaden: 1.5, schlagSchaden: 1.5, tempo: 0.056 } }, // #55: Dicker Wälzer (größer, langsam) und Streber-Set-Werte gegen den Endgegner
+    { name: "Wurfart, Bumerang und Fernlenkung", seed: 51, ticks: 3000, spieler: 2, herzen: 99, felder: { wurfart: "bumerang", fernlenkung: 1 } }, // #56: Bumerang (Umkehr, Rückweg), Richtungstasten lenken die eigenen Flieger
+    { name: "Wurfart, Kreisel und Schweben", seed: 52, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { kreisel: 1, schwebe: 1, faecher: 1, lenkt: 1, abprall: 1 } }, // #56: Kreisen um die Figur, Schweben bei gehaltener Taste, Fächer, Navi
+    { name: "Wurfart, Aufladewurf", seed: 53, ticks: 3000, spieler: 2, herzen: 99, felder: { aufladen: 1, wurfart: "bumerang", doppelwurf: 3000 } }, // #56: Ladung beim Halten, größerer Flieger beim Loslassen, dazu Bumerang und Doppelwurf
+    { name: "Wurfart im Bossraum", seed: 54, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "bumerang", kreisel: 1, fernlenkung: 1, schwebe: 1, aufladen: 1, durchschlag: 1 } }, // #56: alles zugleich gegen den Endgegner
+    { name: "Wurfart mit Werte-Items", seed: 55, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { wurfart: "bumerang", aufladen: 1, waelzer: 1, rueck: 1, nah: 1, kreisel: 1 } }, // #55 + #56: Bumerang nach hinten, geladener großer Wälzer-Flieger, Nahwurf auf dem Rückweg
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -87,7 +92,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
@@ -152,6 +157,11 @@ var Gleichlauf = (function () {
       if (zustand.geschosse.some(function (g) { return g.nahX !== undefined; })) kenn.nahflieger++; // Ticks mit Nahwurf-Flieger (#55)
       if (zustand.geschosse.some(function (g) { return g.gross > 1; })) kenn.waelzerflieger++; // Ticks mit großem Flieger des Dicken Wälzers (#55)
       if (zustand.spieler.some(function (s, k) { return s.rolle === 1 && !(vorher.spieler[k] && vorher.spieler[k].rolle > 0); })) kenn.rolle++; // eine Ausweichrolle beginnt (#53)
+      if (zustand.geschosse.some(function (g) { return g.bumerang && g.bumerang.rueck; })) kenn.bumerang++; // Ticks mit einem Bumerang auf dem Rückweg (#56)
+      if (zustand.geschosse.some(function (g) { return g.kreisel && g.kreisel.rest > 0 && g.v0; })) kenn.kreisel++; // Ticks mit einem kreisenden Flieger (#56)
+      if (zustand.geschosse.some(function (g) { return g.schwebe && g.v0 && !(g.kreisel && g.kreisel.rest > 0); })) kenn.schwebe++; // Ticks mit einem schwebenden Flieger (#56)
+      if (zustand.spieler.some(function (s) { return s.lade > 0; })) kenn.lade++; // Ticks mit aufgeladenem Wurf (#56)
+      if (zustand.geschosse.some(function (g) { return g.fern; })) kenn.fern++; // Ticks mit einem lenkbaren Flieger (#56)
       if (zustand.gegenstaende.some(function (g) { return g.blinkt > 0; })) kenn.blinkt++; // Ticks mit rotem Preis (#45)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;

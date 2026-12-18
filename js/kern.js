@@ -372,7 +372,25 @@ const Kern = (function () {
     nahwurf: { name: "Nahwurf", beschreibung: "Flieger machen aus der Nähe mehr Schaden, aus der Ferne weniger", wirkung: { nah: 1 }, maxStufe: 1,
                parameter: { staffel: [{ bis: 2, plus: 2 }, { bis: 4, plus: 1 }, { bis: 7, plus: 0 }, { bis: 1000, plus: -1 }] },
                bild: "items/nahwurf", farbe: "#c9503c", freischaltung: null },
+    // Wurfart und Flugbahnen (#56): Die Figur hat genau einen Platz für eine Wurfart (Feld "wurfart" = Schlüssel; wer eine zweite aufhebt, lässt die erste liegen).
+    // "wurfart: true" markiert die Wurfarten unter den Schätzen. "flug" = Werte der Flugbahn (alles in Ticks, Kacheln und Faktoren; der Rechenweg steht in bahnSchritt und werfe).
+    //   bumerang: umkehr = Ticks bis zur Umkehr, schaden = Faktor auf den Wurfschaden, durchschlag = so viele Gegner je Weg (Hin- und Rückweg zählen einzeln).
+    //   aufladewurf: max = Ticks bis voll geladen, schadenPlus und groesse = Zuschlag bei voller Ladung (Schaden mal 1 + schadenPlus, Radius mal 1 + groesse).
+    //   kreiselFlieger: dauer = Ticks im Kreis um die Figur, radius = Kacheln. schwebeFlieger: max = Höchstzahl Ticks, die ein Flieger wartet.
+    bumerang: { name: "Bumerang-Lineal", beschreibung: "Flieger kehrt um und trifft auf dem Rückweg erneut", wirkung: {}, wurfart: true, maxStufe: 1, flug: { umkehr: 26, schaden: 0.75, durchschlag: 40 },
+                bild: "items/bumerang", farbe: "#c98a4b", freischaltung: null },
+    aufladewurf: { name: "Aufgeladener Wurf", beschreibung: "Wurftaste halten lädt auf: größerer, stärkerer Flieger", wirkung: { aufladen: 1 }, maxStufe: 1, flug: { max: 40, schadenPlus: 2, groesse: 1 },
+                   bild: "items/aufladewurf", farbe: "#e0603c", freischaltung: null },
+    kreiselFlieger: { name: "Kreisel-Flieger", beschreibung: "Flieger kreisen kurz um dich, bevor sie losfliegen", wirkung: { kreisel: 1 }, maxStufe: 1, flug: { dauer: 24, radius: 0.9 },
+                      bild: "items/kreiselFlieger", farbe: "#7a6be0", freischaltung: null },
+    fernlenkung: { name: "Fernlenkung", beschreibung: "Flieger lassen sich mit den Richtungstasten lenken", wirkung: { fernlenkung: 1 }, maxStufe: 1, flug: {},
+                   bild: "items/fernlenkung", farbe: "#3fc98a", freischaltung: null },
+    schwebeFlieger: { name: "Schwebe-Flieger", beschreibung: "Flieger wartet, solange die Wurftaste gehalten wird", wirkung: { schwebe: 1 }, maxStufe: 1, flug: { max: 60 },
+                      bild: "items/schwebeFlieger", farbe: "#8ad0f0", freischaltung: null },
   };
+  const KREISEL_DREH = { c: 0.9689124217106447, s: 0.24740395925452294 }; // Kosinus und Sinus von 0,25 (Bogenmaß): so weit dreht sich ein kreisender Flieger pro Tick
+  const LENK_DREH = { c: 0.9975510002532796, s: 0.06994284733753277 }; // Kosinus und Sinus von 0,07: so weit dreht die Fernlenkung pro Tick
+  const LENK_TOTZONE = 0.035; // unterhalb dieses Sinus zum Wunschwinkel dreht die Fernlenkung nicht (sonst zittert der Flieger)
   const FAECHER_WINKEL = { c: 0.9800665778412416, s: 0.19866933079506122 }; // Kosinus und Sinus von 0,2 (Bogenmaß): so weit weichen die äußeren Flieger ab
   const LENK_WEITE = 7; // Kacheln: so weit sieht der Navi-Flieger einen Gegner
   const LENK_STAERKE = 0.12; // Anteil der Richtung zum Gegner, der pro Tick zur Flugrichtung kommt
@@ -1051,9 +1069,19 @@ const Kern = (function () {
 
   // Wurf: Abklingzeit herunterzählen; ist der Spieler bereit und zielt er, entsteht ein Geschoss.
   // Liefert den Spieler und die neuen Geschosse (am Anfang der Liste ändert sich nichts).
+  // Aufgeladener Wurf (#56): Wurftaste halten lädt (Feld "lade", je Tick + 1 bis flug.max); erst beim Loslassen fliegt ein Flieger, dessen Schaden und Radius mit der Ladung wachsen.
   function werfe(s, e) {
     e = e || {};
     const abkling = Math.max(0, (s.abklingzeitWurf || 0) - 1);
+    let ladung = 0; // Ladung dieses Wurfs (nur mit dem Aufgeladenen Wurf)
+    if (s.aufladen > 0) {
+      const lade = s.lade || 0;
+      if (e.werfen) return { spieler: { ...s, abklingzeitWurf: abkling, lade: abkling > 0 ? 0 : Math.min(SCHAETZE.aufladewurf.flug.max, lade + 1) }, neu: [] };
+      if (lade === 0) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] };
+      ladung = lade;
+      s = { ...s, lade: 0 };
+      e = { ...e, werfen: true };
+    }
     if (!e.werfen || abkling > 0 || !e.ziel) return { spieler: { ...s, abklingzeitWurf: abkling }, neu: [] };
     const dx = e.ziel.x - s.x;
     const dy = e.ziel.y - s.y;
@@ -1082,6 +1110,11 @@ const Kern = (function () {
       abklingNeu = Math.round(abklingNeu * p.abkling);
     }
     if (s.nah > 0) { geschoss.nahX = s.x; geschoss.nahY = s.y; }
+    if (ladung > 0) { // Aufgeladener Wurf (#56): wirkt als Faktor auf Schaden und Radius (auch zusammen mit dem Dicken Wälzer)
+      const A = SCHAETZE.aufladewurf.flug;
+      geschoss.schaden = geschoss.schaden * (1 + (A.schadenPlus * ladung) / A.max);
+      geschoss.radius = geschoss.radius * (1 + (A.groesse * ladung) / A.max);
+    }
     const rueck = s.rueck > 0 ? { ...geschoss, vx: -geschoss.vx, vy: -geschoss.vy, rueck: true, schaden: geschoss.schaden * FAEHIGKEITEN.rueckwaertswurf.parameter.anteil[Math.min(s.rueck, FAEHIGKEITEN.rueckwaertswurf.maxStufe) - 1] } : null;
     // #39: Durchschlag (durchschlag: so viele weitere Gegner trifft er) und Abprall (prall: so oft prallt er an einer Wand ab); "getroffen" merkt sich,
     // wen er schon getroffen hat (jeden Gegner trifft ein Flieger nur einmal)
@@ -1096,8 +1129,11 @@ const Kern = (function () {
     const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
-    const fertig = s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }));
-    return { spieler: { ...s, abklingzeitWurf: abklingNeu }, neu: rueck ? fertig.concat([{ ...rueck, ...merkmale }]) : fertig };
+    // Reihenfolge der Wurfarten (#56): erst Doppelwurf, dann Fächer, dann die Flugbahn jedes einzelnen Fliegers (Bumerang, Kreisel, Schwebe, Fernlenkung).
+    // Der Flieger nach hinten (#55) bekommt dieselbe Flugbahn: ein Bumerang nach hinten kehrt ebenso zur Figur zurück, ein Kreisel beginnt auf der Rückseite.
+    const bahn = (g) => flugMerkmale(s, g);
+    const fertig = (s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }))).map(bahn);
+    return { spieler: { ...s, abklingzeitWurf: abklingNeu }, neu: rueck ? fertig.concat([bahn({ ...rueck, ...merkmale })]) : fertig };
   }
 
   // Schaden eines Fliegers am Trefferpunkt (x, y). Mit Nahwurf (#55, Feld nahX/nahY am Flieger) zählt die geflogene Strecke: Zuschlag aus der Staffel des Datensatzes
@@ -1108,6 +1144,92 @@ const Kern = (function () {
     const strecke = laengeXY(x - g.nahX, y - g.nahY);
     const stufe = SCHAETZE.nahwurf.parameter.staffel.find((z) => strecke <= z.bis);
     return Math.max(1, schaden + (stufe ? stufe.plus : 0));
+  }
+
+  // Flugbahn-Merkmale eines frisch geworfenen Fliegers `g` der Figur `s` (#56): Wurfart Bumerang, Kreisel-Flieger, Schwebe-Flieger, Fernlenkung.
+  // Alle Zahlen stehen in den "flug"-Feldern von SCHAETZE; der Flug selbst folgt in bahnSchritt.
+  function flugMerkmale(s, g) {
+    let n = g;
+    const tempo = laengeXY(g.vx, g.vy);
+    if (s.wurfart === "bumerang") {
+      const B = SCHAETZE.bumerang.flug;
+      n = { ...n, schaden: n.schaden * B.schaden, durchschlag: (n.durchschlag || 0) + B.durchschlag, getroffen: [], bumerang: { rest: B.umkehr, rueck: false, tempo, durch: (n.durchschlag || 0) + B.durchschlag } };
+    }
+    if (s.kreisel > 0 && tempo > 0) {
+      const K = SCHAETZE.kreiselFlieger.flug;
+      n = { ...n, kreisel: { rest: K.dauer, dx: (g.vx / tempo) * K.radius, dy: (g.vy / tempo) * K.radius } };
+    }
+    if (s.schwebe > 0) n = { ...n, schwebe: { rest: SCHAETZE.schwebeFlieger.flug.max } };
+    if (s.fernlenkung > 0) n = { ...n, fern: true };
+    return n;
+  }
+
+  const dreheXY = (x, y, w, r) => ({ x: x * w.c - r * y * w.s, y: y * w.c + r * x * w.s }); // dreht (x, y) um den Winkel von w (r = 1 links herum, -1 rechts herum)
+
+  // Bumerang (#56): hat der Flieger die Umkehr erreicht, beginnt der Rückweg; jeder Gegner kann wieder getroffen werden (ein Treffer je Weg).
+  function bumerangKehrt(g) {
+    return { ...g, bumerang: { ...g.bumerang, rest: 0, rueck: true }, getroffen: [], durchschlag: g.bumerang.durch };
+  }
+
+  // Schritt 4b im Tick (#56): die Bahn der Flieger mit besonderer Flugbahn für diesen Tick (Eingabe nur der eigenen Figur `g.figur`):
+  //   1. Kreisel-Flieger: dreht um die Figur (feste Winkel-Tabelle KREISEL_DREH), steht für die Treffer still (Geschwindigkeit 0, die echte steht in v0).
+  //   2. Schwebe-Flieger: bleibt stehen, solange die Figur die Wurftaste hält (höchstens flug.max Ticks).
+  //   3. Danach fliegt er mit v0 weiter. Fernlenkung: dreht pro Tick um LENK_DREH zur gedrückten Richtung (nur Flug nach vorn).
+  //   4. Bumerang: zählt bis zur Umkehr, fliegt dann der Figur entgegen und verschwindet bei ihr (ist sie nicht mehr da, verschwindet er).
+  // Reihenfolge von Kreisel, Schwebe, Fernlenkung und Bumerang ist fest (das Zusammentreffen mit Fächer, Navi und Doppelwurf ist in werfe und bewegeGeschosse geregelt).
+  function bahnSchritt(raum, geschosse, spieler, eingaben) {
+    const aus = [];
+    for (const g of geschosse) {
+      if (g.von === "gegner" || !(g.bumerang || g.kreisel || g.schwebe || g.fern)) { aus.push(g); continue; }
+      const f = spieler[g.figur];
+      const e = (eingaben && eingaben[g.figur]) || {};
+      const da = !!f && lebt(f);
+      let n = g;
+      let haelt = false; // steht der Flieger in diesem Tick (Kreis oder Schweben)?
+      if (da && n.kreisel && n.kreisel.rest > 0) {
+        const d = dreheXY(n.kreisel.dx, n.kreisel.dy, KREISEL_DREH, 1);
+        if (!stoesstAn(raum, f.x + d.x, f.y + d.y, n.radius)) {
+          n = { ...n, x: f.x + d.x, y: f.y + d.y, kreisel: { ...n.kreisel, rest: n.kreisel.rest - 1, dx: d.x, dy: d.y } };
+          haelt = true;
+        }
+      }
+      if (!haelt && da && n.schwebe && n.schwebe.rest > 0 && e.werfen && !(n.kreisel && n.kreisel.rest > 0)) {
+        n = { ...n, schwebe: { ...n.schwebe, rest: n.schwebe.rest - 1 } };
+        haelt = true;
+      }
+      if (haelt) {
+        aus.push({ ...n, v0: n.v0 || [n.vx, n.vy], vx: 0, vy: 0 });
+        continue;
+      }
+      if (n.v0) { // Start: der Flieger fliegt mit seiner Richtung los, Kreis und Schweben sind vorbei
+        const { v0, ...ohne } = n;
+        n = { ...ohne, vx: v0[0], vy: v0[1], kreisel: undefined, schwebe: undefined };
+      }
+      if (n.bumerang && !da) continue; // ohne Figur gibt es nichts, wohin er zurückkehrt
+      if (n.fern && da && !(n.bumerang && n.bumerang.rueck)) {
+        const rx = (e.rechts ? 1 : 0) - (e.links ? 1 : 0), ry = (e.unten ? 1 : 0) - (e.oben ? 1 : 0);
+        const tempo = laengeXY(n.vx, n.vy), wunsch = laengeXY(rx, ry);
+        if (wunsch > 0 && tempo > 0) {
+          const kreuz = (n.vx * ry - n.vy * rx) / (tempo * wunsch), punkt = n.vx * rx + n.vy * ry;
+          if (Math.abs(kreuz) > LENK_TOTZONE || punkt < 0) {
+            const d = dreheXY(n.vx, n.vy, LENK_DREH, kreuz >= 0 ? 1 : -1);
+            n = { ...n, vx: d.x, vy: d.y };
+          }
+        }
+      }
+      if (n.bumerang) {
+        if (!n.bumerang.rueck) {
+          n = n.bumerang.rest <= 1 ? bumerangKehrt(n) : { ...n, bumerang: { ...n.bumerang, rest: n.bumerang.rest - 1 } };
+        }
+        if (n.bumerang.rueck) {
+          const ax = f.x - n.x, ay = f.y - n.y, abstand = laengeXY(ax, ay);
+          if (abstand < n.radius + f.radius) continue; // zurück bei der Figur
+          n = { ...n, vx: (ax / abstand) * n.bumerang.tempo, vy: (ay / abstand) * n.bumerang.tempo };
+        }
+      }
+      aus.push(n);
+    }
+    return aus;
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
@@ -1149,7 +1271,8 @@ const Kern = (function () {
       let prall = g.prall;
       let durch = g.durchschlag || 0; // #39: so viele weitere Gegner trifft das Geschoss noch
       let getroffen = g.getroffen; // #39: Gegner, die dieses Geschoss schon getroffen hat
-      if (g.lenkt && g.von !== "gegner") ({ vx, vy } = lenke(g, vx, vy, gegner)); // #43: Navi-Flieger
+      let bumerang = g.bumerang; // #56: Bumerang-Zustand (rest, rueck, tempo, durch)
+      if (g.lenkt && g.von !== "gegner" && !(bumerang && bumerang.rueck) && (vx !== 0 || vy !== 0)) ({ vx, vy } = lenke(g, vx, vy, gegner)); // #43: Navi-Flieger (auf dem Rückweg des Bumerangs nicht)
       let weg = false;
       for (let n = 0; n < schritte && !weg; n++) {
         const xAlt = x, yAlt = y; // die Stelle vor diesem Schritt
@@ -1166,6 +1289,16 @@ const Kern = (function () {
           weg = false;
           if (hatSyn(g, "billard")) durch += 1; // #44
           if (hatSyn(g, "echoNavi")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); // #44
+        } else if (weg && bumerang && !bumerang.rueck) { // #56: eine Wand kehrt den Bumerang um (statt ihn zu verbrauchen)
+          const kehrt = bumerangKehrt({ ...g, bumerang });
+          bumerang = kehrt.bumerang;
+          getroffen = kehrt.getroffen;
+          durch = kehrt.durchschlag;
+          vx = -vx;
+          vy = -vy;
+          x = xAlt;
+          y = yAlt;
+          weg = false;
         }
         if (g.von === "gegner") {
           for (let k = 0; k < spieler.length && !weg; k++) {
@@ -1192,7 +1325,7 @@ const Kern = (function () {
           }
         }
       }
-      if (!weg) uebrig.push({ ...g, x, y, ...(prall === undefined && !g.lenkt ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }) });
+      if (!weg) uebrig.push({ ...g, x, y, ...(prall === undefined && !g.lenkt && !bumerang ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }), ...(bumerang ? { bumerang } : {}) });
     }
     return { geschosse: uebrig, gegner, spieler };
   }
@@ -1391,9 +1524,16 @@ const Kern = (function () {
           continue;
         }
         if (SCHAETZE[gegenstand.typ]) { // #43: Schatz vom Podest, wirkt bis zum Ende des Runs
-          if ((s.gesammelt[gegenstand.typ] || 0) > 0) continue;
-          s = wende(gegenstand.typ, s, SCHAETZE);
+          if ((s.gesammelt[gegenstand.typ] || 0) > 0 || gegenstand.abgelegt === nr) continue;
           uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
+          if (SCHAETZE[gegenstand.typ].wurfart) { // #56: nur eine Wurfart je Figur; die bisherige bleibt an dieser Stelle liegen (wie bei aktiven Gegenständen)
+            if (s.wurfart) {
+              uebrig = uebrig.concat([{ id: naechsteId++, typ: s.wurfart, x: gegenstand.x, y: gegenstand.y, abgelegt: nr }]);
+              s = { ...s, gesammelt: { ...s.gesammelt, [s.wurfart]: 0 } };
+            }
+            s = { ...s, wurfart: gegenstand.typ };
+          }
+          s = wende(gegenstand.typ, s, SCHAETZE);
           meldung = { text: SCHAETZE[gegenstand.typ].name + ": " + SCHAETZE[gegenstand.typ].beschreibung, ticksRest: MELDUNG_DAUER };
           continue;
         }
@@ -2836,7 +2976,7 @@ const Kern = (function () {
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
-                       rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
+                       rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
@@ -2909,6 +3049,7 @@ const Kern = (function () {
     ENDGEGNER_BEUTE, // Beute der Endgegner (#52): Anzahl, Chance auf einen aktiven Gegenstand, Streuradius
     KIOSK, // Münzen und Schulkiosk (#45): Chancen, Werte, Sortiment, Preise; fürs Zeichnen und Testen
     kioskWaren, // kioskWaren(stand, spieler, frei, schule, anzahl) -> [{ typ, preis }] (fürs Testen)
+    GESCHOSS_RADIUS, // Radius eines normalen Fliegers (#56: fürs Zeichnen geladener Flieger)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
     SYNERGIEN, aktiveSynergien, // Synergien (#44): Datensatz und aktive Schlüssel einer Figur; fürs Zeichnen, die Werte-Übersicht und Testen
@@ -2984,6 +3125,8 @@ const Kern = (function () {
         : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
       const gegner = markierSchritt(gegnerSchritt.gegner); // Textmarker (#43)
       geschosse = geschosse.concat(gegnerSchritt.geschosse);
+      // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
+      geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
       const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
