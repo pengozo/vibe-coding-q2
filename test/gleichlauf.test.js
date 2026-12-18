@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "1317782F";
+const FESTER_CODE = "652DA815";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -173,6 +173,8 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Wurfart, Bumerang und Fernlenkung").kenn.bumerang >= 50 && lauf("Wurfart im Bossraum").kenn.bumerang >= 50, "Bumerang auf dem Rückweg (#56): " + summe("bumerang"));
   assert.ok(lauf("Wurfart, Kreisel und Schweben").kenn.kreisel >= 50 && lauf("Wurfart, Kreisel und Schweben").kenn.schwebe >= 20, "Kreisel und Schwebe-Flieger (#56): " + summe("kreisel") + " / " + summe("schwebe"));
   assert.ok(lauf("Wurfart, Aufladewurf").kenn.lade >= 50, "aufgeladener Wurf (#56): " + summe("lade"));
+  assert.ok(lauf("Flächen, Wasserbombe").kenn.knall >= 20 && lauf("Flächen im Bossraum").kenn.knall >= 20 && lauf("Flächen, Knetmine").kenn.knall >= 3 && lauf("Flächen, Knetmine").kenn.mine >= 100, "Knalle der Wasserbombe und Knetmine (#57): " + summe("knall") + " / " + summe("mine"));
+  assert.ok(lauf("Flächen, Spritze, Kabelsalat und Klecks").kenn.spritzer >= 100 && summe("blitz") >= 10 && summe("klecks") >= 10, "Spritzer, Blitze und Klecks (#57): " + summe("spritzer") + " / " + summe("blitz") + " / " + summe("klecks"));
   assert.ok(summe("fern") >= 20, "gelenkte Flieger (#56): " + summe("fern"));
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");

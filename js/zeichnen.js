@@ -100,6 +100,9 @@ const Zeichnen = {
     // 1d. Bodenzonen (#61): Tintenfleck, Zirkelfalle, Kreidestaub liegen auf dem Boden, unter allen Figuren
     this.bodenzonen(ctx, zustand);
 
+    // 1e. Knalle und Blitze (#57): Ring um den Flächenschaden, gelber Zickzack des Kabelsalats (nur Darstellung)
+    for (const k of zustand.knalle || []) this.knall(ctx, k);
+
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
@@ -527,6 +530,33 @@ const Zeichnen = {
   },
 
   // Geschoss: kleine Papierkugel mit Schatten am Boden; sie schwebt ein Stück über dem Boden.
+  knall(ctx, k) {
+    const p = this.bildschirm(k.x, k.y), anteil = Math.max(0, Math.min(1, k.rest / Kern.KNALL_DAUER));
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, anteil + 0.2);
+    if (k.art === "blitz") {
+      const q = this.bildschirm(k.x2, k.y2), h = this.GESCHOSS_HOEHE;
+      ctx.strokeStyle = "#f0d030";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - h);
+      ctx.lineTo((p.x + q.x) / 2 + 6, (p.y + q.y) / 2 - h - 6);
+      ctx.lineTo((p.x + q.x) / 2 - 6, (p.y + q.y) / 2 - h + 6);
+      ctx.lineTo(q.x, q.y - h);
+      ctx.stroke();
+    } else {
+      const rx = k.radius * this.KACHEL_B * (1.2 - 0.4 * anteil);
+      ctx.fillStyle = k.art === "klecks" ? "rgba(42,107,208,0.45)" : "rgba(74,168,232,0.45)";
+      ctx.strokeStyle = k.art === "klecks" ? "#2a6bd0" : "#4aa8e8";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx, rx * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
   geschoss(ctx, g) {
     const f = this.farben;
     const p = this.bildschirm(g.x, g.y);
@@ -584,6 +614,19 @@ const Zeichnen = {
         ctx.fillRect(-r, -r * 0.6, r * 2, r * 1.2);
       }
       ctx.restore();
+      return;
+    }
+    if (g.bombe) { // Wasserbombe (blauer Ballon) und Knetmine (rosa Klumpen, blinkt, wenn scharf) (#57; nur Darstellung)
+      const mine = g.bombe.art === "mine", h = this.GESCHOSS_HOEHE;
+      ctx.fillStyle = mine ? (g.bombe.scharf && Math.floor(this.jetzt / 6) % 2 ? "#ff5a9a" : "#d86ab0") : "#4aa8e8";
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - (mine && g.bombe.scharf ? 4 : h), r * 1.5, r * (mine ? 0.9 : 1.7), 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.6)";
+      ctx.beginPath(); ctx.arc(p.x - r * 0.5, p.y - (mine && g.bombe.scharf ? 4 : h) - r * 0.5, r * 0.4, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+    if (g.frist !== undefined) { // Spritzer der Wasserspritze (#57): kleiner blauer Tropfen
+      ctx.fillStyle = "#6fd0f0";
+      ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, Math.max(3, r), 0, Math.PI * 2); ctx.fill();
       return;
     }
     if (g.bumerang) { // Bumerang-Lineal (#56): ein drehendes Winkelstück (nur Darstellung)
