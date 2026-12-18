@@ -55,6 +55,8 @@ var Gleichlauf = (function () {
     { name: "Fundstücke im Bossraum", seed: 25, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 4, selten: ["feueralarm", "hitzefrei", "zeugnis", "klassenbuch"] }, // Endgegner: Feueralarm und Hitzefrei wirken nicht auf ihn
     { name: "Schatzraum", seed: 24, ticks: 3000, spieler: 2, stockwerk: SCHATZSTOCKWERK, schule: 1, herzen: 99 }, // #43: Podest mit Schatz, den die Bots aufheben können
     { name: "Schätze", seed: 25, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { faecher: 1, lenkt: 1, spur: 1, klebt: 1 } }, // #43: Fächer, Navi, Textmarker, Kaugummi
+    { name: "Synergien", seed: 26, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { lenkt: 1, durchschlag: 2, abprall: 2, spur: 1, faecher: 1, klebt: 1, wurfTempo: 0.1 } }, // #44: alle sechs Synergien wirken
+    { name: "Synergien im Bossraum", seed: 27, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { lenkt: 1, durchschlag: 3, abprall: 2, spur: 1, faecher: 1, klebt: 1, wurfTempo: 0.15 } },
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -74,7 +76,7 @@ var Gleichlauf = (function () {
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
-    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -130,6 +132,8 @@ var Gleichlauf = (function () {
       if (zustand.gegner.some(function (g) { return g.markiert > 0; })) kenn.markiert++; // Ticks mit markiertem Gegner (Textmarker, #43)
       if (zustand.gegner.some(function (g) { return g.klebt > 0; })) kenn.klebt++; // Ticks mit festgeklebtem Gegner (Kaugummi, #43)
       if (zustand.geschosse.some(function (g) { return g.lenkt; })) kenn.lenkt++; // Ticks mit Navi-Flieger (#43)
+      if (zustand.gegner.some(function (g) { return g.haftet > 0; })) kenn.haftet++; // Ticks mit an der Wand festgeklebtem Gegner (Klebewand, #44)
+      if (zustand.spieler.some(function (sp, k) { return vorher.spieler[k] && (sp.synergien || []).length > (vorher.spieler[k].synergien || []).length; })) kenn.synergie++; // eine Synergie wurde freigeschaltet (#44)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

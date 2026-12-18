@@ -367,6 +367,44 @@ const Kern = (function () {
   const KLEBT_DAUER = 120; // Ticks, die ein getroffener Gegner mit dem Kaugummi langsam ist (er bewegt sich nur jeden zweiten Tick)
   const SCHATZ_SALZ = 0x2c9277b5;
 
+  // Synergien (#44): Wer bestimmte Zutaten zugleich hat, bekommt eine Wirkung, die mehr ist als beide einzeln. Eine Synergie ist ein Eintrag hier: name, beschreibung
+  // und zutaten (alle nötig): { feld, name } = ein Feld der Figur ist größer als 0 (so wirken Schätze UND Fähigkeiten, egal woher das Feld kommt),
+  // { immer: true, name } = gehört ohnehin zum Spiel (Grundregel). Die Wirkung selbst hängt der Kern an der Stelle ein, die sie ändert (Suche nach "hatSyn" und "aktiveSynergien").
+  // Alles folgt aus den Feldern der Figur, es gibt keinen Zufall. Sie ändern weder Wurfschaden noch Wurfrate noch das Leben der Gegner.
+  const SYNERGIEN = {
+    schlaueKreide: { name: "Schlaue Kreide", beschreibung: "Flieger suchen nach jedem Durchschlag ein neues Ziel",
+                     zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "durchschlag", name: "Durchschlag" }] },
+    echoNavi: { name: "Echo-Navi", beschreibung: "Flieger suchen nach jedem Abprall ein neues Ziel",
+                zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "abprall", name: "Abprall" }] },
+    billard: { name: "Pausenhof-Billard", beschreibung: "Nach jedem Abprall trifft der Flieger einen Gegner mehr",
+               zutaten: [{ feld: "abprall", name: "Abprall" }, { feld: "durchschlag", name: "Durchschlag" }] },
+    farbfaecher: { name: "Farbfächer", beschreibung: "drei Farbspuren: Markierte bleiben doppelt so lange gefärbt",
+                   zutaten: [{ feld: "spur", name: "Textmarker" }, { feld: "faecher", name: "Dreifachlocher" }] },
+    klebewand: { name: "Klebewand", beschreibung: "Zurückgestoßene Gegner kleben an der Wand fest",
+                 zutaten: [{ feld: "klebt", name: "Kaugummi" }, { immer: true, name: "Rückstoß" }] },
+    turboNavi: { name: "Turbo-Navi", beschreibung: "Schnelle Navi-Flieger lenken doppelt so stark",
+                 zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "wurfTempo", name: "Flieger-Tempo" }] },
+  };
+  const KLEBT_WAND_DAUER = 90; // Ticks, die ein Gegner mit der Klebewand an der Wand festsitzt
+
+  // Welche Synergien wirken bei dieser Figur? (Liste von Schlüsseln aus SYNERGIEN)
+  function aktiveSynergien(s) {
+    return Object.keys(SYNERGIEN).filter((id) => SYNERGIEN[id].zutaten.every((z) => z.immer || s[z.feld] > 0));
+  }
+  const hatSyn = (g, id) => !!g.syn && g.syn.includes(id); // trägt dieser Flieger die Synergie? (beim Wurf aus der Figur übernommen)
+
+  // Meldung "Synergie: …", wenn eine Figur eine Synergie zum ersten Mal hat (merkt sich die Figur im Feld "synergien"). Liefert { spieler, meldung }.
+  function synergienMelden(spieler, meldung) {
+    const aus = spieler.map((s) => {
+      const bekannt = s.synergien || [];
+      const frisch = aktiveSynergien(s).filter((id) => !bekannt.includes(id));
+      if (frisch.length === 0) return s;
+      meldung = { text: "Synergie: " + SYNERGIEN[frisch[0]].name + " – " + SYNERGIEN[frisch[0]].beschreibung, ticksRest: MELDUNG_DAUER };
+      return { ...s, synergien: bekannt.concat(frisch) };
+    });
+    return { spieler: aus, meldung };
+  }
+
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
@@ -678,7 +716,7 @@ const Kern = (function () {
   }
 
   // Navi-Flieger (#43): Die Flugrichtung (vx, vy) dreht sich pro Tick ein Stück zum nächsten lebenden Gegner in Sichtweite; das Tempo bleibt. Liefert { vx, vy }.
-  function lenke(g, vx, vy, gegner) {
+  function lenke(g, vx, vy, gegner, fest = false) { // fest (Synergien, #44): sofort genau auf das Ziel statt sanft
     let ziel = null;
     let abstand = LENK_WEITE;
     for (const e of gegner) {
@@ -687,8 +725,10 @@ const Kern = (function () {
     }
     const tempo = laengeXY(vx, vy);
     if (!ziel || abstand === 0 || tempo === 0) return { vx, vy };
-    const nx = vx / tempo + ((ziel.x - g.x) / abstand) * LENK_STAERKE;
-    const ny = vy / tempo + ((ziel.y - g.y) / abstand) * LENK_STAERKE;
+    if (fest) return { vx: ((ziel.x - g.x) / abstand) * tempo, vy: ((ziel.y - g.y) / abstand) * tempo };
+    const staerke = hatSyn(g, "turboNavi") ? LENK_STAERKE * 2 : LENK_STAERKE;
+    const nx = vx / tempo + ((ziel.x - g.x) / abstand) * staerke;
+    const ny = vy / tempo + ((ziel.y - g.y) / abstand) * staerke;
     const l = laengeXY(nx, ny);
     return { vx: (nx / l) * tempo, vy: (ny / l) * tempo };
   }
@@ -733,7 +773,7 @@ const Kern = (function () {
       }
       const trifft = (g) => g.leben > 0 && !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
       let doppelwurf = s.doppelwurf;
-      if (d.effekt === "schockwelle") { // wie der Rückstoß des Schlags (stosse/schiebeStoss), im Umkreis um die Figur
+      if (d.effekt === "schockwelle") { // wie der Rückstoß (stosse/schiebeStoss), im Umkreis um die Figur
         const quelle = { x: s.x, y: s.y, schlag: { rx: 1, ry: 0 } };
         gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= d.weite ? stosse(g, quelle) : g));
       } else if (d.effekt === "blenden") {
@@ -852,7 +892,7 @@ const Kern = (function () {
     const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
     // Schätze (#43): Navi lenkt, Textmarker markiert, Kaugummi klebt (je ein Merkmal am Flieger), der Dreifachlocher fächert jeden Wurf auf drei Flieger auf
     // (die äußeren weichen um 0,2 ab, jeder macht ein Drittel des Schadens: der Gesamtschaden bleibt, nur die Streuung ändert sich)
-    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}) };
+    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     const fertig = s.faecher > 0 ? neu.flatMap(faecher) : neu.map((g) => ({ ...g, ...merkmale }));
@@ -913,6 +953,8 @@ const Kern = (function () {
           y = yAlt;
           prall -= 1;
           weg = false;
+          if (hatSyn(g, "billard")) durch += 1; // #44
+          if (hatSyn(g, "echoNavi")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); // #44
         }
         if (g.von === "gegner") {
           for (let k = 0; k < spieler.length && !weg; k++) {
@@ -931,10 +973,10 @@ const Kern = (function () {
           const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
           if (darauf && gegner[k].leben > 0 && !(getroffen && getroffen.includes(gegner[k].id)) && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
             gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden, g.figur); // ohne Angabe: Standardschaden
-            if (g.spur) gegner[k] = { ...gegner[k], markiert: MARKIERT_DAUER }; // #43: Textmarker
+            if (g.spur) gegner[k] = { ...gegner[k], markiert: hatSyn(g, "farbfaecher") ? MARKIERT_DAUER * 2 : MARKIERT_DAUER }; // #43: Textmarker
             if (g.klebt) gegner[k] = { ...gegner[k], klebt: KLEBT_DAUER }; // #43: Kaugummi
             if (getroffen) getroffen = getroffen.concat([gegner[k].id]);
-            if (durch > 0) durch -= 1; // Durchschlag (#39): fliegt weiter, trifft nur diesen Gegner nicht noch einmal
+            if (durch > 0) { durch -= 1; if (hatSyn(g, "schlaueKreide")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); } // Durchschlag (#39): fliegt weiter, trifft nur diesen Gegner nicht noch einmal; Schlaue Kreide (#44): neues Ziel
             else weg = true;
           }
         }
@@ -997,6 +1039,15 @@ const Kern = (function () {
     return neu;
   }
 
+  // Klebewand (#44): Stößt der Rückstoß an eine Wand (er kommt höchstens halb so weit wie vorgesehen), bleibt der Gegner KLEBT_WAND_DAUER Ticks haften ("haftet", steht still).
+  // Liefert den neuen Gegner, wenn der Stoß hier endet (an der Wand oder zu Ende), sonst null (der Stoß läuft normal weiter).
+  function wandKleben(g, px, py, weg, rest) {
+    const blockiert = weg > 0 && laengeXY(px.x - g.x, py.y - g.y) < weg * 0.5;
+    if (!blockiert && rest > 0) return null;
+    const { wandkleber, ...ohne } = g;
+    return { ...ohne, x: py.x, y: py.y, blinken: Math.max(0, g.blinken - 1), rueckstoss: null, ...(blockiert ? { haftet: KLEBT_WAND_DAUER } : {}) };
+  }
+
   // Ein Tick Rückstoß für einen Gegner: Weg dieses Ticks (Summe über alle Ticks = weite, linear abnehmend), Achse für Achse mit Wandprüfung.
   function schiebeStoss(raum, g, typ) {
     const n = RUECKSTOSS.ticks;
@@ -1004,6 +1055,8 @@ const Kern = (function () {
     const px = schiebe(raum, g.x, g.y, typ.radius, g.rueckstoss.ux * weg, 0);
     const py = schiebe(raum, px.x, px.y, typ.radius, 0, g.rueckstoss.uy * weg);
     const rest = g.rueckstoss.rest - 1;
+    const kleb = g.wandkleber ? wandKleben(g, px, py, weg, rest) : null; // #44
+    if (kleb) return kleb;
     return { ...g, x: py.x, y: py.y, blinken: Math.max(0, g.blinken - 1), rueckstoss: rest > 0 ? { ...g.rueckstoss, rest } : null };
   }
 
@@ -1030,6 +1083,7 @@ const Kern = (function () {
         // Rückstoß: nur, wenn der Schlag ihn trägt, der Gegner wirklich getroffen wurde (keine Schutzpause) und kein Endgegner ist
         if (s.schlag.rueckstoss && gegner[k] !== g && !GEGNERTYPEN[g.typ].endgegner) {
           gegner[k] = stosse(gegner[k], s);
+          if (aktiveSynergien(s).includes("klebewand")) gegner[k] = { ...gegner[k], wandkleber: true }; // #44
           rueckstossRest = RUECKSTOSS.abklingzeit;
         }
       }
@@ -1902,6 +1956,7 @@ const Kern = (function () {
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
       if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
+      if (g.haftet > 0) return { ...g, haftet: g.haftet - 1, blinken: Math.max(0, g.blinken - 1) }; // Klebewand (#44): sitzt an der Wand fest
       if (g.klebt > 0) { g = { ...g, klebt: g.klebt - 1 }; if (g.klebt % 2 === 0) return { ...g, blinken: Math.max(0, g.blinken - 1) }; } // Kaugummi (#43): bewegt sich nur jeden zweiten Tick
       if (g.geblendet > 0) return { ...g, geblendet: g.geblendet - 1, blinken: Math.max(0, g.blinken - 1) }; // geblendet (Overheadprojektor, #42): steht still
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
@@ -2597,7 +2652,7 @@ const Kern = (function () {
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     SCHLAG_ABKLINGZEIT, // Ticks zwischen zwei Schlägen (Balance-Tests)
-    RUECKSTOSS, // Rückstoß des Schlags (#38): { weite, ticks, abklingzeit, unterbricht }
+    RUECKSTOSS, // Rückstoß (#38): { weite, ticks, abklingzeit, unterbricht }
     THEMEN, // Stockwerk-Themen (Name, Gegnerliste mit Gewichten, Farben)
     THEMA_JE_EBENE, // Ebene -> Schlüssel in THEMEN (Schule 1)
     SCHULEN, // Schulen des Runs: [{ name, themen (je Ebene), faktoren: { leben, tempo, gegnerPlus, endgegnerLeben }, endgegner }]
@@ -2609,6 +2664,7 @@ const Kern = (function () {
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
+    SYNERGIEN, aktiveSynergien, // Synergien (#44): Datensatz und aktive Schlüssel einer Figur; fürs Zeichnen, die Werte-Übersicht und Testen
     SELTENE, // seltene Fundstücke (#40): Name, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SELTEN_MELDUNG_DAUER, SELTEN_CHANCE_DROP, SELTEN_CHANCE_RAUM,
     seltenerTyp, // seltenerTyp(stand, spieler, chance) -> Typ oder null (fürs Testen)
@@ -2708,6 +2764,8 @@ const Kern = (function () {
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
       spieler = rausch.spieler;
+      const synergie = synergienMelden(spieler, gesammelt.meldung); // #44
+      spieler = synergie.spieler;
       const vorbei = spieler.every((s) => !lebt(s));
       const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall, zustand.freigeschaltet, zustand.schule || 0);
       if (stufe) spieler = stufe.spieler;
@@ -2720,7 +2778,7 @@ const Kern = (function () {
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
                     zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
-                    meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : gesammelt.meldung,
+                    meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
