@@ -422,6 +422,12 @@ const Kern = (function () {
     blinkDauer: 30,
   };
 
+  // Beute der Endgegner (#52): Zusätzlich zu den Münzen lässt ein besiegter Endgegner anzahl[0] bis anzahl[1] Gegenstände fallen (normaler Pool, gewichtet, nur was bei
+  // einer lebenden Figur wirkt). aktivChance: Chance, dass einer davon stattdessen ein aktiver Gegenstand ist, den keine lebende Figur trägt. radius: so weit um den Endgegner
+  // (in Kacheln) liegen sie verstreut, nur auf freien Bodenkacheln. Gewürfelt wird aus Abwandlungen des Stands (eigenes Salz): die übrigen Ziehungen bleiben gleich.
+  const BEUTE_SALZ = 0x3a7c91d5;
+  const ENDGEGNER_BEUTE = { anzahl: [1, 2], aktivChance: 0.22, radius: 3 };
+
   const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
   const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
   const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
@@ -786,6 +792,40 @@ const Kern = (function () {
       waren.push(ware(t));
     }
     return waren;
+  }
+
+  const nahTuer = (raum, i, j) => [-1, 0, 1].some((dj) => [-1, 0, 1].some((di) => "TX".includes((raum.kacheln[j + dj] && raum.kacheln[j + dj][i + di]) || " ")));
+
+  // Beute des besiegten Endgegners `g` (#52): neue Gegenstände [{ typ, x, y }] ohne id, auf freien Bodenkacheln um ihn herum. Nichts wird verändert.
+  function endgegnerBeute(raum, g, stand, spieler, frei, belegt) {
+    const B = ENDGEGNER_BEUTE;
+    const lebende = (spieler || []).filter(lebt);
+    let w = zufallszahl((stand ^ BEUTE_SALZ) | 0);
+    const n = B.anzahl[0] + Math.floor(w.wert * (B.anzahl[1] - B.anzahl[0] + 1));
+    const orte = [];
+    for (let j = Math.floor(g.y - B.radius); j <= Math.floor(g.y + B.radius); j++) {
+      for (let i = Math.floor(g.x - B.radius); i <= Math.floor(g.x + B.radius); i++) {
+        const d = Math.sqrt((i + 0.5 - g.x) * (i + 0.5 - g.x) + (j + 0.5 - g.y) * (j + 0.5 - g.y));
+        const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
+        if (d >= 1 && d <= B.radius && (zeichen === "." || zeichen === "B" || zeichen === "M") && !nahTuer(raum, i, j) && !belegt.some((b) => Math.floor(b.x) === i && Math.floor(b.y) === j)) orte.push({ i, j });
+      }
+    }
+    const neu = [];
+    for (let k = 0; k < n && orte.length > 0; k++) {
+      w = zufallszahl(w.stand);
+      const ort = orte.splice(Math.floor(w.wert * orte.length), 1)[0];
+      w = zufallszahl(w.stand);
+      let typ = k === 0 ? aktiverTyp((w.stand ^ BEUTE_SALZ) | 0, lebende, B.aktivChance) : null;
+      if (!typ) {
+        const gewichte = {};
+        for (const t of Object.keys(GEGENSTAENDE)) if (offen(GEGENSTAENDE, t, frei) && lebende.some((s) => wirktBei(t, s))) gewichte[t] = GEGENSTAENDE[t].gewicht;
+        if (Object.keys(gewichte).length === 0) continue;
+        w = zufallszahl(w.stand);
+        typ = ziehGewichtet(() => w.wert, gewichte);
+      }
+      neu.push({ typ, x: ort.i + 0.5, y: ort.j + 0.5 });
+    }
+    return neu;
   }
 
   // Was lässt der besiegte Gegner `g` fallen (#45)? { typ, wert? } oder null. `wurf` ist der Zufallswurf dieses Gegners. Seltene Fundstücke (#40) und aktive Gegenstände (#42)
@@ -1200,6 +1240,9 @@ const Kern = (function () {
       stand = wurf.stand;
       const art = istFest(raum, Math.floor(g.x), Math.floor(g.y)) ? null : fallenArt(g, wurf.wert, stand, zustand.spieler);
       if (art) gegenstaende = gegenstaende.concat([{ id: id++, ...art, x: g.x, y: g.y }]);
+      if (GEGNERTYPEN[g.typ].endgegner) { // #52: Beute zusätzlich zu den Münzen (eigenes Salz, der Zufallsstand läuft nicht weiter)
+        for (const b of endgegnerBeute(raum, g, stand, zustand.spieler, zustand.freigeschaltet, gegenstaende)) gegenstaende = gegenstaende.concat([{ id: id++, ...b }]);
+      }
     }
     return { gegenstaende, naechsteGegenstandId: id, zufall: stand };
   }
@@ -2771,6 +2814,7 @@ const Kern = (function () {
     STREIFEN, // Datensatz des Umherstreifens (#46)
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
+    ENDGEGNER_BEUTE, // Beute der Endgegner (#52): Anzahl, Chance auf einen aktiven Gegenstand, Streuradius
     KIOSK, // Münzen und Schulkiosk (#45): Chancen, Werte, Sortiment, Preise; fürs Zeichnen und Testen
     kioskWaren, // kioskWaren(stand, spieler, frei, schule, anzahl) -> [{ typ, preis }] (fürs Testen)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen

@@ -194,7 +194,8 @@ test("Wenn die Glocke besiegt wird, dann verschwinden die Helfer sofort ohne Erf
   assert.equal(z.raum.tuerenZu, false, "die Tür öffnet im selben Tick");
   assert.equal(z.statistik.besiegt, 1, "nur die Glocke zählt");
   assert.equal(gesamtErfahrung(z.spieler[0]), Kern.GEGNERTYPEN.schulglocke.erfahrung, "Erfahrung nur für die Glocke");
-  assert.deepEqual(z.gegenstaende.map((g) => [g.typ, g.wert]), [["muenze", Kern.KIOSK.muenzen.endgegner.wert]], "keine Drops der Helfer, nur die Münzen der Glocke (#45)");
+  const amOrt = z.gegenstaende.filter((g) => Math.hypot(g.x - 16.5, g.y - 5.5) < 0.5);
+  assert.deepEqual(amOrt.map((g) => [g.typ, g.wert]), [["muenze", Kern.KIOSK.muenzen.endgegner.wert]], "keine Drops der Helfer, nur die Münzen der Glocke (#45); ihre Beute (#52) liegt daneben");
 });
 
 test("Wenn die Glocke kämpft, dann läuft der ganze Kampf (alle Phasen, Schutzpausen, Helfer) deterministisch, JSON-fähig und ohne den alten Zustand zu verändern", () => {
