@@ -12,7 +12,7 @@ const kopie = (o) => JSON.parse(JSON.stringify(o));
 test("Wenn eine Eingabe kodiert und dekodiert wird, dann kommt dieselbe gerasterte Eingabe heraus", () => {
   const roh = { rechts: true, werfen: true, wahl: 2, ziel: { x: 7.123456, y: 3.999 } };
   const e = G.dekodiere(G.kodiere(roh));
-  assert.deepEqual(e, { oben: false, unten: false, links: false, rechts: true, werfen: true, schlagen: false, bestaetigen: false, aktiv: false, rolle: false, ziel: { x: 1824 / 256, y: 1024 / 256 }, wahl: 2, pause: false });
+  assert.deepEqual(e, { oben: false, unten: false, links: false, rechts: true, werfen: true, schlagen: false, bestaetigen: false, aktiv: false, rolle: false, notfall: false, ziel: { x: 1824 / 256, y: 1024 / 256 }, wahl: 2, pause: false });
   assert.deepEqual(G.kodiere(e), G.kodiere(roh), "noch einmal kodiert: dieselben Zahlen");
 });
 
@@ -73,8 +73,8 @@ test("Wenn beliebige, auch unsinnige Eingaben kodiert werden, dann ist der Zug g
 
 test("Wenn ein Zug von der Leitung kommt, dann gilt er nur mit vier ganzen Zahlen in den Grenzen des Formats", () => {
   assert.equal(G.WAHLEN, Kern.AUSWAHL_ANZAHL);
-  for (const zug of [[0, 0, 0, 0], [1023, G.WAHLEN, 32767, -32768], G.NEUTRAL]) assert.equal(G.zugGueltig(zug), true, JSON.stringify(zug));
-  for (const zug of [[1024, 0, 0, 0], [-1, 0, 0, 0], [0, G.WAHLEN + 1, 0, 0], [0, 0, 32768, 0], [0, 0, 0, -32769], [0, 0, 0.5, 0], [0, 0, 0], [0, 0, 0, 0, 0], ["0", 0, 0, 0], null, "text", { 0: 0, length: 4 }])
+  for (const zug of [[0, 0, 0, 0], [2047, G.WAHLEN, 32767, -32768], G.NEUTRAL]) assert.equal(G.zugGueltig(zug), true, JSON.stringify(zug));
+  for (const zug of [[2048, 0, 0, 0], [-1, 0, 0, 0], [0, G.WAHLEN + 1, 0, 0], [0, 0, 32768, 0], [0, 0, 0, -32769], [0, 0, 0.5, 0], [0, 0, 0], [0, 0, 0, 0, 0], ["0", 0, 0, 0], null, "text", { 0: 0, length: 4 }])
     assert.equal(G.zugGueltig(zug), false, JSON.stringify(zug));
 });
 

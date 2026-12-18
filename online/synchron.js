@@ -67,8 +67,8 @@ var Synchron = (function () {
     }
     function predict() {
       if (frame - received >= 16) return Gleichschritt.NEUTRAL;
-      // Einmalige Eingaben (Bestätigen, Fähigkeit) nie in den nächsten Schritt übernehmen.
-      return [lastMove[0] & ~(64 | 256 | 512), 0, lastMove[2], lastMove[3]];
+      // Einmalige Eingaben (Bestätigen, Fähigkeit, Rolle, Notfallknopf) nie in den nächsten Schritt übernehmen.
+      return [lastMove[0] & ~(64 | 256 | 512 | 1024), 0, lastMove[2], lastMove[3]];
     }
     const ganz = (v, bis) => Number.isInteger(v) && v >= 0 && v <= bis;
     return {

@@ -88,7 +88,7 @@ test("Wenn Eingaben ungültig sind, dann weist die Lobby sie zurück", async (t)
   await send("start", a);
   for (const packet of [
     { from: -1, moves: [] },
-    { from: 0, moves: [[1024, 0, 0, 0]] },
+    { from: 0, moves: [[2048, 0, 0, 0]] },
     { from: 0, moves: [[0, 0, 32768, 0]] },
     { from: 0, moves: [], signal: "abc" },
     { from: 0, moves: [], ack: -1 },
@@ -306,7 +306,7 @@ test("Wenn ein unverständliches Paket ankommt, dann wird es ignoriert und der S
   const sim = Synchron.neu(start2(7), 0, Kern, Gleichschritt);
   sim.advance(() => ({}));
   const vorher = sim.state;
-  for (const paket of [null, "text", {}, { from: 0 }, { from: 0, moves: [[1024, 0, 0, 0]] }, { from: 0, moves: [[0, 0, 0]] }, { from: -1, moves: [] }, { from: 0.5, moves: [] },
+  for (const paket of [null, "text", {}, { from: 0 }, { from: 0, moves: [[2048, 0, 0, 0]] }, { from: 0, moves: [[0, 0, 0]] }, { from: -1, moves: [] }, { from: 0.5, moves: [] },
     { from: 0, moves: [Gleichschritt.NEUTRAL], sum: "x" }, { from: 0, moves: [Gleichschritt.NEUTRAL], sum: [60, 1.5] }, { from: 0, moves: Array(129).fill(Gleichschritt.NEUTRAL) }])
     assert.equal(sim.receive(paket), false, JSON.stringify(paket));
   assert.equal(sim.state, vorher);

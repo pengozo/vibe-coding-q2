@@ -128,6 +128,7 @@ const Zeichnen = {
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
     this.aktivWirkung(ctx, zustand); // Schockwelle, Lichtkegel, Zeitlupe (#42)
+    this.notfallWirkung(ctx, zustand); // Blitz und Ring des Notfallknopfs (#58)
     this.phasenAnsage(ctx, zustand);
     this.endgegnerBalken(ctx, zustand);
     const meine = this.meineFigur(huelle);
@@ -137,6 +138,7 @@ const Zeichnen = {
     this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
     this.rolleLeiste(ctx, spieler[meine] || spieler[0], g); // Abklingzeit der Ausweichrolle (#53)
     this.wurfartLeiste(ctx, spieler[meine] || spieler[0], g); // Wurfart und Ladebalken des Aufgeladenen Wurfs (#56)
+    this.schutzLeiste(ctx, spieler[meine] || spieler[0], g, zustand.schule); // Notfallknopf, Umschlag, Alarmfolie (#58)
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
     this.gegenstandsMeldung(ctx, zustand);
@@ -160,7 +162,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
+    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.schutz.length > 0 ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -181,6 +183,7 @@ const Zeichnen = {
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung + (w.aktiv.status ? " [" + w.aktiv.status + "]" : ""));
       if (w.aktiv && w.aktiv.werte) stat.push("      " + w.aktiv.werte); // #61: Radius, Dauer, Schaden der Bodenzonen
       if (w.wurfart) stat.push("Wurfart: " + w.wurfart.name + " – " + w.wurfart.wirkung); // #56
+      if (w.schutz.length > 0) stat.push("Schutz: " + w.schutz.join(" · ")); // #58
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
         [e.name + " " + (e.max === null ? e.stufe + "×" : "Stufe " + e.stufe + " von " + e.max) + " – " + e.wirkung, false])));
@@ -586,6 +589,13 @@ const Zeichnen = {
       ctx.restore();
       return;
     }
+    if (g.abgelenkt) { // von der Lineal-Parade umgedrehtes Geschoss (#58): helle Spur mit hellem Kern
+      ctx.fillStyle = "rgba(255, 240, 150, 0.9)";
+      ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r * 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#d9344a";
+      ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r * 0.8, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
     if (g.bumerang) { // Bumerang-Lineal (#56): ein drehendes Winkelstück (nur Darstellung)
       ctx.save();
       ctx.translate(Math.round(p.x), Math.round(p.y - this.GESCHOSS_HOEHE));
@@ -600,6 +610,11 @@ const Zeichnen = {
       ctx.stroke();
       ctx.restore();
       return;
+    }
+    if (g.frisst > 0 || g.abfang > 0) { // #58: Löschpapier-Flieger (grauer Ring, wächst mit jedem gefressenen Geschoss) und Abfangflieger (grüner Ring)
+      ctx.strokeStyle = g.frisst > 0 ? "#5a6f88" : "#5aa469";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r * 1.5 + 2, 0, Math.PI * 2); ctx.stroke();
     }
     const kugel = Bilder.holen("papierkugel");
     if (kugel) { // Bildmitte = Kugelmitte; Dicker Wälzer (#55, Feld gross) und geladener Flieger (#56, größerer Radius): der größere Faktor zählt
@@ -643,6 +658,68 @@ const Zeichnen = {
     if (s.herzen <= 0) this.geistStil(ctx); // Koop: wer am Boden liegt, schaut als Geist zu
     if ((s.rolle || 0) > 0) this.rolleZeichnen(ctx, s, nr);
     else this.figurZeichnen(ctx, s, nr);
+    if (s.umschlag > 0 && !s.umschlagWeg && s.herzen > 0) this.umschlagHuelle(ctx, s); // Schutzumschlag (#58)
+    ctx.restore();
+  },
+
+  // Schutzumschlag (#58), nur Darstellung: eine durchsichtige blaue Hülle um die Figur, solange sie in diesem Raum noch einen Treffer abfängt.
+  umschlagHuelle(ctx, s) {
+    const p = this.bildschirm(s.x, s.y), h = 14 * this.SKALIERUNG;
+    ctx.save();
+    ctx.fillStyle = "rgba(111, 168, 232, 0.22)";
+    ctx.strokeStyle = "rgba(168, 205, 245, 0.95)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y - h, 0.62 * this.KACHEL_B, 0.95 * h + 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  },
+
+  // Notfallknopf (#58), nur Darstellung: ein heller Blitz über dem Raum und ein wachsender roter Ring um die Figur, solange notfallZeigen läuft.
+  notfallWirkung(ctx, zustand) {
+    for (const s of zustand.spieler) {
+      if (!(s.notfallZeigen > 0)) continue;
+      const fort = 1 - s.notfallZeigen / Kern.NOTFALL_ZEIGEN, p = this.bildschirm(s.x, s.y), g = this.groesse(zustand.raum);
+      ctx.save();
+      ctx.globalAlpha = 0.5 * (1 - fort);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, g.breite, g.hoehe);
+      ctx.globalAlpha = 1 - fort;
+      ctx.strokeStyle = "#e0403c";
+      ctx.lineWidth = 8 * (1 - fort) + 2;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, (0.5 + 9 * fort) * this.KACHEL_B, (0.5 + 9 * fort) * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  // Anzeige unten (#58) über der Wurfart: Notfallknopf mit Vorrat und Taste, dazu die Schutzfelder (Umschlag bereit, Alarmfolie bereit).
+  schutzLeiste(ctx, s, g, schule) {
+    if (!s || s.herzen <= 0) return;
+    const teile = [];
+    if (s.notfallMax > 0) {
+      const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+      teile.push({ text: "Notfall " + Kern.notfallVorrat(s, schule) + (touch ? "" : " (Q)"), farbe: Kern.notfallVorrat(s, schule) > 0 ? "#e0403c" : "#5a5f6e", bild: "notfallknopf" });
+    }
+    if (s.umschlag > 0) teile.push({ text: s.umschlagWeg ? "Umschlag weg" : "Umschlag bereit", farbe: s.umschlagWeg ? "#5a5f6e" : "#6fa8e8", bild: "schutzumschlag" });
+    if (s.alarm > 0) teile.push({ text: s.alarmWeg ? "Alarm weg" : "Alarm bereit", farbe: s.alarmWeg ? "#5a5f6e" : "#f2d95c", bild: "alarmfolie" });
+    if (teile.length === 0) return;
+    const h = 22;
+    let x = 124 + 150 + 12, y = g.hoehe - h - 8 - 30;
+    ctx.save();
+    ctx.font = "bold 15px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (const t of teile) {
+      const b = ctx.measureText(t.text).width + 36;
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(x - 2, y - 2, b + 4, h + 4);
+      ctx.fillStyle = "#2b3040";
+      ctx.fillRect(x, y, b, h);
+      this.ersatzBild(ctx, t.bild, x + 3, y + 3, 16);
+      ctx.fillStyle = t.farbe === "#5a5f6e" ? "#9aa0b0" : "#ffffff";
+      ctx.fillText(t.text, x + 26, y + h / 2 + 1);
+      ctx.fillStyle = t.farbe;
+      ctx.fillRect(x, y + h - 3, b, 3);
+      x += b + 10;
+    }
     ctx.restore();
   },
 
@@ -1400,6 +1477,25 @@ const Zeichnen = {
     },
     brotdose(r) { // grüne Dose mit Deckel und Griff
       r("#1c4a1c", 1, 5, 14, 9); r("#6bbf6b", 2, 6, 12, 7); r("#3a8a3a", 2, 6, 12, 2); r("#e8e8f0", 6, 3, 4, 2); r("#f4d98c", 4, 9, 8, 2);
+    },
+    // Schutz und Geschoss-Abwehr (#58), Code-Formen bis es Bilder gibt (items/<id>.png)
+    notfallknopf(r) { // roter Knopf auf gelb-schwarzem Sockel
+      r("#2a2d38", 1, 9, 14, 6); r("#f2d95c", 2, 10, 3, 4); r("#f2d95c", 8, 10, 3, 4); r("#7a1410", 3, 4, 10, 6); r("#e0403c", 4, 3, 8, 6); r("#ff8a80", 5, 4, 3, 1);
+    },
+    schutzumschlag(r) { // durchsichtige Hülle mit Heft darin
+      r("#1c2f5c", 2, 1, 12, 14); r("#a8cdf5", 3, 2, 10, 12); r("#6fa8e8", 3, 2, 1, 12); r("#f4f1e4", 5, 4, 7, 9); r("#8a8f9c", 6, 6, 5, 1); r("#8a8f9c", 6, 8, 5, 1); r("#ffffff", 11, 3, 2, 1);
+    },
+    abfangflieger(r) { // Papierflieger mit Zielkreuz
+      r("#1c4a2c", 1, 8, 13, 3); r("#8fd0a0", 2, 8, 11, 2); r("#e8f4f8", 6, 4, 6, 5); r("#5aa469", 7, 9, 4, 3); r("#d9344a", 12, 1, 1, 5); r("#d9344a", 10, 3, 5, 1);
+    },
+    alarmfolie(r) { // Folie mit Ausrufezeichen
+      r("#6a4e10", 2, 1, 12, 14); r("#f8e8a0", 3, 2, 10, 12); r("#fff6d0", 3, 2, 3, 12); r("#d9344a", 7, 4, 2, 5); r("#d9344a", 7, 11, 2, 2);
+    },
+    loeschpapierFlieger(r) { // graues Papier mit Tintenflecken, Flieger
+      r("#3a4558", 1, 7, 13, 4); r("#9ab0c8", 2, 7, 11, 3); r("#d8e4f0", 6, 3, 6, 5); r("#5a6f88", 4, 8, 2, 2); r("#5a6f88", 9, 9, 3, 2); r("#14161c", 7, 12, 3, 2);
+    },
+    linealParade(r) { // Lineal mit Pfeil, der zurückzeigt
+      r("#4a3414", 1, 9, 14, 4); r("#c9a96a", 2, 9, 12, 3); r("#4a3414", 4, 9, 1, 2); r("#4a3414", 7, 9, 1, 2); r("#4a3414", 10, 9, 1, 2); r("#d9344a", 6, 3, 6, 2); r("#d9344a", 5, 4, 2, 2); r("#d9344a", 4, 5, 2, 1);
     },
     tafelschwamm(r) { // gelb-schwarzer Schwamm
       r("#2a2d38", 2, 5, 12, 8); r("#e8d84a", 3, 6, 10, 6); r("#333845", 3, 10, 10, 2); r("#c9b830", 5, 7, 2, 2); r("#c9b830", 9, 8, 2, 2);

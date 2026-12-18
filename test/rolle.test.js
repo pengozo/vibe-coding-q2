@@ -92,7 +92,7 @@ test("Wenn zwei Figuren spielen, dann ist die Rolle Bit 9 und geht über kodiere
   assert.equal(G.dekodiere(bits).rolle, true);
   assert.equal(G.dekodiere(G.kodiere({})).rolle, false);
   assert.equal(G.zugGueltig(bits), true); // gültiger Zug auf der Leitung
-  assert.equal(G.zugGueltig([1024, 0, 0, 0]), false);
+  assert.equal(G.zugGueltig([2048, 0, 0, 0]), false);
 });
 
 test("Wenn die Werte-Übersicht berechnet wird, dann steht die Abklingzeit der Rolle darin (Flink kürzer)", () => {

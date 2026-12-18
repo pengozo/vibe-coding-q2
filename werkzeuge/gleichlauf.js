@@ -83,6 +83,10 @@ var Gleichlauf = (function () {
     { name: "Aktiv I, Gong und Pausenbrot", seed: 53, ticks: 3000, spieler: 2, herzen: 6, aktiv: ["gong", "pausenbrotTeilen"], felder: { herzen: 3 } }, // #59: unverwundbar mit Doppelwurf, Heilung für beide
     { name: "Aktiv I, Energydrink und Wundertüte", seed: 54, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["energydrink", "wundertuete"] }, // #59: Tempo, halbe Abklingzeit, Crash
     { name: "Aktiv I, Bossraum", seed: 55, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["lostrommel", "wundertuete"] }, // #59: Lostrommel gesperrt, Wundertüte nach der Regel des gezogenen Effekts
+    { name: "Schutz, Notfall und Umschlag", seed: 58, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { notfallMax: 1, umschlag: 1, alarm: 1, parade: 1 }, notfall: true }, // #58: Notfallknopf (Bit 10), Schutzumschlag, Alarmfolie, Lineal-Parade in einer Etage der Schule 2
+    { name: "Schutz im Bossraum", seed: 59, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 6, felder: { notfallMax: 1, umschlag: 1, alarm: 1, herzen: 6 } }, // #58: Schutzumschlag und Alarmfolie (löst den Notfallknopf beim Treffer aus) gegen die Muster der Glocke
+    { name: "Abwehr, Abfangflieger im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { abfang: 1, doppelwurf: 3000 } }, // #58: eigene Flieger zerstören Geschosse der Glocke
+    { name: "Abwehr, Löschpapier und Parade", seed: 61, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { frisst: 3, parade: 1, faecher: 1 } }, // #58: Flieger fressen Geschosse und wachsen, der Schlag dreht Geschosse um
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -104,6 +108,7 @@ var Gleichlauf = (function () {
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
+    kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -121,7 +126,7 @@ var Gleichlauf = (function () {
         }
         var g = zustand.gegner[Math.floor(z() * zustand.gegner.length)];
         var ziel = g && z() < 0.8 ? { x: Math.round(g.x * 256) / 256, y: Math.round(g.y * 256) / 256 } : { x: Math.floor(z() * 20 * 256) / 256, y: Math.floor(z() * 12 * 256) / 256 };
-        var e = { oben: richtung[p].oben, unten: richtung[p].unten, links: richtung[p].links, rechts: richtung[p].rechts, ziel: ziel, werfen: z() < 0.7, schlagen: z() < 0.2, bestaetigen: z() < 0.02, aktiv: z() < 0.03, rolle: !!def.rolle && (Math.imul(t + 31 * p + def.seed, 2654435761) >>> 24) < 8 }; // #53: nur in den Läufen mit rolle: true, etwa jeder 32. Tick (ohne den Zufallsstrom der Bots zu verschieben)
+        var e = { oben: richtung[p].oben, unten: richtung[p].unten, links: richtung[p].links, rechts: richtung[p].rechts, ziel: ziel, werfen: z() < 0.7, schlagen: z() < 0.2, bestaetigen: z() < 0.02, aktiv: z() < 0.03, rolle: !!def.rolle && (Math.imul(t + 31 * p + def.seed, 2654435761) >>> 24) < 8, notfall: !!def.notfall && (Math.imul(t + 17 * p + def.seed, 2246822519) >>> 24) < 6 }; // #53: nur in den Läufen mit rolle: true, etwa jeder 32. Tick (ohne den Zufallsstrom der Bots zu verschieben)
         if (zustand.phase === "levelup" && z() < 0.2) e.wahl = Math.floor(z() * 3);
         ein.push(e);
       }
@@ -184,6 +189,12 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (s) { return (s.crash || 0) > 0; })) kenn.crash++; // Ticks im Crash (kein Wurf, #59)
       if (zustand.spieler.some(function (s, k) { var v = vorher.spieler[k]; return v && s.herzen === v.herzen + 1 && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.teilen++; // Pausenbrot geteilt (#59)
       if (vorher.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && !zustand.gegner.some(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner; }) && zustand.gegenstaende.some(function (g) { return g.typ !== "muenze" && !vorher.gegenstaende.some(function (a) { return a.id === g.id; }); })) kenn.beute++; // der Endgegner fiel und ließ Beute fallen (#52)
+      if (zustand.spieler.some(function (s) { return s.notfallZeigen === Kern.NOTFALL_ZEIGEN; })) kenn.notfall++; // Notfallknopf ausgelöst, von Hand oder durch die Alarmfolie (#58)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.umschlagWeg && !vorher.spieler[k].umschlagWeg; })) kenn.umschlag++; // der Schutzumschlag hat einen Treffer abgefangen (#58)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.alarmWeg && !vorher.spieler[k].alarmWeg; })) kenn.alarmfolie++; // die Alarmfolie hat einen Notfallknopf ausgelöst (#58)
+      if (zustand.geschosse.some(function (g) { return g.abfang > 0 && g.abfang < Kern.SCHAETZE.abfangflieger.parameter.anzahl; })) kenn.abfang++; // Ticks mit einem Abfangflieger, der schon ein Geschoss zerstört hat (#58)
+      if (zustand.geschosse.some(function (g) { return g.gefressen > 0; })) kenn.frisst++; // Ticks mit einem Flieger, der gefressen hat (#58)
+      if (zustand.geschosse.some(function (g) { return g.abgelenkt; })) kenn.parade++; // Ticks mit einem durch die Parade umgedrehten Geschoss (#58)
       if (zustand.zonen && zustand.zonen.length > 0) kenn.zonen++; // Ticks mit einer Bodenzone (#61)
       if (zustand.gegner.some(function (g) { return g.brennt > 0; })) kenn.brennt++; // Ticks mit brennendem Gegner (Bunsenbrenner, #61)
       if (zustand.gegner.some(function (g) { return g.fest > 0; })) kenn.fest++; // Ticks mit festgehaltenem Gegner (Zirkelfalle, #61)
