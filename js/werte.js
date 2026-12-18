@@ -59,6 +59,12 @@ const Werte = (function () {
     return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung } : null;
   }
 
+  // Wurfart der Figur (#56) für die Übersicht: Name und Wirkung; null, wenn sie keine hat.
+  function wurfartVon(s) {
+    const d = K.SCHAETZE[s.wurfart];
+    return d ? { typ: s.wurfart, name: d.name, wirkung: d.beschreibung } : null;
+  }
+
   // Alle Synergien (#44) für die Übersicht: Name, Zutaten, Wirkung und ob sie bei dieser Figur wirken.
   function synergienVon(s) {
     const aktiv = K.aktiveSynergien(s);
@@ -75,7 +81,7 @@ const Werte = (function () {
     return { ...w, muenzen: s.muenzen || 0, erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
              rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
-             aktiv: aktivVon(s), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
+             aktiv: aktivVon(s), wurfart: wurfartVon(s), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
   }
   const alle = (zustand) => zustand.spieler.map(berechne);
 
