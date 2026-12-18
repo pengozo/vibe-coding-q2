@@ -632,8 +632,8 @@ const Zeichnen = {
       ctx.stroke();
     } else {
       const rx = k.radius * this.KACHEL_B * (1.2 - 0.4 * anteil);
-      ctx.fillStyle = k.art === "klecks" ? "rgba(42,107,208,0.45)" : "rgba(74,168,232,0.45)";
-      ctx.strokeStyle = k.art === "klecks" ? "#2a6bd0" : "#4aa8e8";
+      ctx.fillStyle = k.art === "farbfleck" ? "rgba(200,240,40,0.45)" : k.art === "klecks" ? "rgba(42,107,208,0.45)" : "rgba(74,168,232,0.45)"; // #67: Farbenfleck in Textmarker-Gelbgrün
+      ctx.strokeStyle = k.art === "farbfleck" ? "#c8f028" : k.art === "klecks" ? "#2a6bd0" : "#4aa8e8";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, rx, rx * 0.6, 0, 0, Math.PI * 2);
@@ -2671,6 +2671,10 @@ const Zeichnen = {
         ctx.beginPath(); ctx.ellipse(p.x, p.y - 28, 5 * fl, 8 * fl, 0, 0, Math.PI * 2); ctx.fill();
       }
       if (e.fest > 0) {
+        if (e.klebt > 0) { // #67: Klebepfütze: rosa Kaugummi-Lache unter dem festgeklebten Gegner
+          ctx.fillStyle = "rgba(240, 138, 192, 0.6)";
+          ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 0.55 * this.KACHEL_B, 0.3 * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.strokeStyle = "rgba(42, 45, 56, 0.95)";
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.5 * this.KACHEL_B, 0.5 * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();

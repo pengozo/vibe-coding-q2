@@ -9,6 +9,8 @@ const Ton = (function () {
     gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450, rolle: 300,
     // Schule 3 (#77): Turmuhr (Zeiger-Strahl beginnt, Glocke schlägt auf, Klappe auf/zu), Reagenzglas platzt, Bücherstapel kippt, Notenblatt wirft
     uhr_strahl: 500, glocke_schlag: 250, klappe: 400, glas_platzt: 200, buecher_kippen: 250, note: 180 };
+  // Synergien (#67 Teil A): Ton je Synergie, Name = id (ton/<id>.mp3)
+  Object.assign(ABSTAND, { doppelterUmschlag: 600, magnetKreis: 300, farbenfleck: 300, helferFaecher: 300, rueckbahn: 400, klebepfuetze: 400 });
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
   const BOSSE = ["schulglocke", "ballmaschine", "turmuhr"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
@@ -28,6 +30,7 @@ const Ton = (function () {
       if ((s.abklingzeitWurf || 0) > (v.abklingzeitWurf || 0)) da.add("wurf");
       if (s.schlag && (!v.schlag || s.schlag.ticksRest > v.schlag.ticksRest)) da.add("schlag");
       if ((s.rolle || 0) > 0 && !((v.rolle || 0) > 0)) da.add("rolle"); // #53: Rolle beginnt
+      if (v.umschlagWeg && !s.umschlagWeg && (s.synergien || []).includes("doppelterUmschlag") && !(s.umschlagLaedt > 0)) da.add("doppelterUmschlag"); // #67: der Umschlag hat sich wieder aufgeladen
       if (s.herzen < v.herzen) da.add("treffer_figur");
       if (s.stufe > v.stufe) da.add("aufstieg");
       if ((s.muenzen || 0) > (v.muenzen || 0)) da.add("muenze"); // #45: Münze aufgehoben
@@ -48,6 +51,13 @@ const Ton = (function () {
       const baelle = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && BALL_MUSTER.includes(b.muster));
       if (baelle(nachher) > baelle(vorher)) da.add("ballmaschine");
       // Schule 3 (#77)
+      // Synergien (#67 Teil A): Farbfleck-Knall, Bumerang auf dem Rückweg, Gegner neu festgeklebt
+      const flecken = (z) => zaehle(z.knalle || [], (k) => k.art === "farbfleck");
+      if (flecken(nachher) > flecken(vorher)) da.add("farbenfleck");
+      const rueck = (z) => zaehle(z.geschosse, (b) => b.syn && b.syn.includes("rueckbahn") && b.bumerang && b.bumerang.rueck);
+      if (rueck(nachher) > rueck(vorher)) da.add("rueckbahn");
+      const kleber = nachher.spieler.some((q) => (q.synergien || []).includes("klebepfuetze"));
+      if (kleber && nachher.gegner.some((g) => g.fest > 0 && !(vorher.gegner.find((h) => h.id === g.id) || {}).fest)) da.add("klebepfuetze");
       const noten = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === "note");
       if (noten(nachher) > noten(vorher)) da.add("note");
       const altePfuetzen = vorher.pfuetzen || [];
