@@ -826,6 +826,7 @@ test("Wenn eine lange Folge mit Gegnern, Treffern, Run-Ende und Neustart zweimal
   const eingabe = (i) => (i < 100 ? aktiv : passiv[i % passiv.length]);
   const lauf = (log) => {
     let z = Kern.neuesSpiel(5, { stockwerk: Kern.MINI_STOCKWERK });
+    z = { ...z, gegner: z.gegner.map((g) => ({ ...g, aufmerksam: 99999 })) }; // die Gegner haben die Figur schon bemerkt (#46) und greifen an, auch wenn sie nur steht
     for (let i = 0; i < 1500; i++) {
       const kopie = JSON.stringify(z);
       const neu = Kern.tick(z, eingabe(i));
