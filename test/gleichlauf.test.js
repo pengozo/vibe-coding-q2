@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "709BE23D";
+const FESTER_CODE = "ED750255";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -170,6 +170,11 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Ballmaschine").kenn.ball > 10, "Bälle der Ballmaschine unterwegs");
   assert.ok(lauf("Ballmaschine, Netzangriff").kenn.netz > 10, "Netz der Ballmaschine unterwegs");
   assert.ok(lauf("Ballmaschine, Matchball").kenn.netz > 10, "Netz bis ins Finale");
+  const uhr = lauf("Turmuhr").kenn, uhr1 = lauf("Turmuhr, ein Spieler").kenn;
+  assert.ok(uhr.uhrZeiger > 100 && uhr.uhrGlocke > 100 && uhr.uhrSchlag > 20 && uhr.uhrRad > 100 && uhr.uhrOffen > 100, "Turmuhr (#76): Strahl, Schatten, Schlag, Zahnräder, offene Klappe: " + JSON.stringify(uhr));
+  assert.ok(uhr1.uhrZeiger > 100 && uhr1.uhrOffen > 100, "Turmuhr mit einer Figur");
+  assert.ok(lauf("Turmuhr, Doppelzeiger").kenn.uhrZwei > 100, "zwei Zeiger unter 50 %");
+  assert.ok(lauf("Turmuhr, Mitternacht").kenn.uhrSchlag > 50 && lauf("Turmuhr, Mitternacht").kenn.uhrZwei > 100, "Dauer-Glockenschläge und zwei Zeiger unter 20 %");
   assert.ok(summe("rausch") >= 300, "Ticks im Power-Rausch (#36): " + summe("rausch"));
   assert.ok(summe("rolle") >= 50, "Ausweichrollen der Bots (#53): " + summe("rolle"));
   assert.ok(summe("rueckflieger") > 100 && summe("nahflieger") > 100 && summe("waelzerflieger") > 100, "Werte-Items (#55): Flieger nach hinten, Nahwurf, großer Flieger: " + summe("rueckflieger") + "/" + summe("nahflieger") + "/" + summe("waelzerflieger"));
@@ -198,7 +203,7 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");
-  assert.ok(laeufe.filter((l) => l.name !== "Etage 4 (1 Figur)").every((l) => /2 Figur/.test(l.ende)), "Läufe zu zweit enden mit zwei Figuren");
+  assert.ok(laeufe.filter((l) => l.name !== "Etage 4 (1 Figur)" && l.name !== "Turmuhr, ein Spieler").every((l) => /2 Figur/.test(l.ende)), "Läufe zu zweit enden mit zwei Figuren");
 });
 
 test("Wenn `node werkzeuge/gleichlauf.js` läuft, dann gibt es denselben Code aus", () => {

@@ -9,7 +9,7 @@ const Ton = (function () {
     gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450, rolle: 300 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
-  const BOSSE = ["schulglocke", "ballmaschine"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
+  const BOSSE = ["schulglocke", "ballmaschine", "turmuhr"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
   const BALL_MUSTER = ["ball", "netz", "netzquer"];
 
   const zaehle = (liste, wo) => liste.filter(wo).length;

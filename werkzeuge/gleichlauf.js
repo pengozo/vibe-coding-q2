@@ -13,6 +13,9 @@ var Gleichlauf = (function () {
   // Boss-Raum von Schule 2 (#33): dieselbe Anordnung mit der Ballmaschine 'M' statt der Glocke (ihre Bälle prallen an den Wänden ab)
   var BALLRAUM = BOSSRAUM.map(function (zeile) { return zeile.replace("B", "M"); });
 
+  // Boss-Raum von Schule 3 (#76): die Turmuhr 'U' sitzt oben in der Mitte; die Figuren starten links unten
+  var TURMRAUM = ["####################", "#.........U........#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..S...............#", "#..................#", "#..................#", "####################"];
+
   // Dasselbe mit Ausgangstür X in der rechten Wand: wer sie nach dem Sieg über die Glocke erreicht, gewinnt den Run
   var SIEGRAUM = BOSSRAUM.map(function (zeile, j) { return j === 5 ? zeile.slice(0, 19) + "X" : zeile; });
 
@@ -58,6 +61,10 @@ var Gleichlauf = (function () {
     { name: "Ballmaschine", seed: 12, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, herzen: 99 },
     { name: "Ballmaschine, Netzangriff", seed: 13, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99 },
     { name: "Ballmaschine, Matchball", seed: 14, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.1, herzen: 99 },
+    { name: "Turmuhr", seed: 16, ticks: 3500, spieler: 2, raum: TURMRAUM, schule: 2, herzen: 99 }, // #76: Schule 3 (Nummer 2), Zeiger-Strahl, Glockenschläge mit Schatten, Zahnräder aus den Seitentüren, Klappe
+    { name: "Turmuhr, ein Spieler", seed: 17, ticks: 3500, spieler: 1, raum: TURMRAUM, schule: 2, herzen: 99 },
+    { name: "Turmuhr, Doppelzeiger", seed: 18, ticks: 3000, spieler: 2, raum: TURMRAUM, schule: 2, glockeLeben: 0.4, herzen: 99 }, // unter 50 %: zwei Zeiger
+    { name: "Turmuhr, Mitternacht", seed: 19, ticks: 3000, spieler: 2, raum: TURMRAUM, schule: 2, glockeLeben: 0.1, herzen: 99 }, // unter 20 %: Dauer-Glockenschläge
     { name: "Fähigkeit, Pfeife und Stoppuhr", seed: 21, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["trillerpfeife", "stoppuhr"] }, // #42: aktive Gegenstände, Ladung voll; der Bot drückt die Leertaste
     { name: "Fähigkeit, Projektor und Foto", seed: 22, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["overheadprojektor", "klassenfoto"] },
     { name: "Fähigkeit, Schlüssel im Bossraum", seed: 23, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["hausmeisterschluessel", "stoppuhr"] }, // beide im Raum mit dem Endgegner gesperrt
@@ -160,6 +167,7 @@ var Gleichlauf = (function () {
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
     kenn.puffer = 0; kenn.nachbar = 0; kenn.gefangen = 0; kenn.radiert = 0; // #63
+    kenn.uhrZeiger = 0; kenn.uhrZwei = 0; kenn.uhrGlocke = 0; kenn.uhrSchlag = 0; kenn.uhrRad = 0; kenn.uhrOffen = 0; // #76: Turmuhr (Ticks mit Strahl, mit zwei Zeigern, mit Schatten, mit schlagender Glocke, mit Zahnrad, mit offener Klappe)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -208,6 +216,15 @@ var Gleichlauf = (function () {
       if ((zustand.pfuetzen || []).some(function (p) { return p.vor <= 0; })) kenn.pfuetze++;
       if (zustand.gegner.some(function (g) { return g.typ === "buecherstapel" && g.phase === "zielen"; })) kenn.schatten++;
       if (zustand.gegner.some(function (g) { return g.typ === "buecherstapel" && g.phase === "kippen"; })) kenn.kippt++;
+      zustand.gegner.forEach(function (g) { // #76: Turmuhr
+        if (g.typ !== "turmuhr") { if (g.typ === "zahnrad") kenn.uhrRad++; return; }
+        var h = (g.angriff && g.angriff.haende) || [];
+        if (h.some(function (x) { return x.vor <= 0; })) kenn.uhrZeiger++;
+        if (h.length >= 2) kenn.uhrZwei++;
+        if ((g.glocken || []).some(function (b) { return b.vor > 0; })) kenn.uhrGlocke++;
+        if ((g.glocken || []).some(function (b) { return b.vor <= 0; })) kenn.uhrSchlag++;
+        if (g.stufe === "offen") kenn.uhrOffen++;
+      });
       if (zustand.geschosse.some(function (g) { return g.muster === "ball"; })) kenn.ball++; // Bälle der Ballmaschine unterwegs (prallen ab)
       if (zustand.geschosse.some(function (g) { return g.getroffen && g.getroffen.length > 0; })) kenn.durchschlag++; // Ticks mit einem Flieger, der schon getroffen hat und weiterfliegt (#39)
       if (zustand.gegenstaende.some(function (g, k) { var v = vorher.gegenstaende.filter(function (a) { return a.id === g.id; })[0]; return v && (v.x !== g.x || v.y !== g.y); })) kenn.magnet++; // Ticks mit einem vom Magneten gezogenen Gegenstand (#39)

@@ -34,6 +34,8 @@ const Bilder = (function () {
     "spitzer-sturm": "gegner/spitzer-sturm.png", // stürmt
     schulglocke: "boss/schulglocke.png", // Endgegner
     ballmaschine: "boss/ballmaschine.png", // Endgegner von Schule 2
+    turmuhr: "boss/turmuhr.png", // Endgegner von Schule 3 (#76), bis es das Bild gibt aus Code-Formen gezeichnet
+    zahnrad: "gegner/zahnrad.png", // Helfer der Turmuhr (#76), bis dahin ein gezeichnetes Zahnrad
     "schulglocke-alarm": "boss/schulglocke-alarm.png", // Endgegner, Phase Lückenringe (ohne Blickrichtung)
     basketball: "gegner/basketball.png", // Schule 2 (#34)
     "basketball-wackeln": "gegner/basketball-wackeln.png", // Vorlauf vor dem Rollen

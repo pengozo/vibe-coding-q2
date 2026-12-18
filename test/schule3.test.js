@@ -20,7 +20,7 @@ test("Wenn die Schulen beschrieben werden, dann ist Schule 3 die letzte, schwere
   assert.deepStrictEqual(s3.themen, NEUE);
   for (const k of ["leben", "tempo", "gegnerPlus", "endgegnerLeben"]) assert.ok(s3.faktoren[k] > s2.faktoren[k], k);
   assert.ok(s3.eliteAnteil > s2.eliteAnteil);
-  assert.ok(Kern.GEGNERTYPEN[s3.endgegner].endgegner, "Platzhalter-Endgegner");
+  assert.ok(Kern.GEGNERTYPEN[s3.endgegner].endgegner, "Endgegner (seit #76 die Turmuhr)");
 });
 
 test("Wenn die Ballmaschine besiegt ist und die Figur durch den Ausgang geht, dann beginnt Schule 3 und nicht der Sieg (HUD: Schule 3 · 2. OG – …)", () => {
