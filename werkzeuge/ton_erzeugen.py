@@ -42,6 +42,13 @@ TOENE = {
     "kauf": ("cheerful cash register purchase sound, short ka-ching, retro video game", 0.7),
     "ballmaschine": ("tennis ball launcher machine firing a ball, pneumatic thump pop, short", 0.5),
     "rolle": ("quick cloth rustle and soft thump of a character doing a dodge roll on a floor, short, retro video game sound effect", 0.5),
+    # Schule 3 (#77)
+    "uhr_strahl": ("sci-fi energy beam sweeping like a giant clock hand, rising electric whoosh with a ticking pulse, short, retro video game sound effect", 1.0),
+    "glocke_schlag": ("single deep heavy church tower bell strike, low resonant boom with a short decay, video game sound effect", 1.5),
+    "klappe": ("metal hatch flap opening and slamming shut with a clang, short, video game sound effect", 0.6),
+    "glas_platzt": ("glass test tube shattering, short sharp glass break with tiny tinkles, video game sound effect", 0.7),
+    "buecher_kippen": ("stack of heavy books toppling over and thudding onto a wooden floor, short, video game sound effect", 1.0),
+    "note": ("single short bright musical note pluck, xylophone-like blip, retro video game sound effect", 0.5),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.
@@ -50,6 +57,9 @@ MUSIK = {
     "schule2": ("energetic chiptune loop for a sports hall and art room level in a pixel art roguelike, punchy drums, quirky melody, 124 bpm, instrumental, no vocals, seamless loop", 60),
     "boss_glocke": ("intense 8-bit boss battle music, ticking clock motif and ringing bell accents, driving bass, 150 bpm, instrumental, no vocals, seamless loop", 60),
     "boss_ballmaschine": ("intense chiptune boss battle music, mechanical pumping bass, stadium energy, fast arpeggios, 156 bpm, instrumental, no vocals, seamless loop", 60),
+    "schule3": ("mysterious chiptune loop for a music room, chemistry lab and library in a pixel art roguelike, bubbling arpeggios, soft organ pads, light tension, playful but eerie melody, 118 bpm, instrumental, no vocals, seamless loop", 60),
+    "boss_turmuhr": ("intense 8-bit boss battle music, loud ticking clock tower, deep bell strikes, driving bass, urgent arpeggios, 160 bpm, instrumental, no vocals, seamless loop", 60),
+    "sieg_schulschluss": ("short triumphant 8-bit victory jingle, school is out for summer holidays feeling, ringing school bell, joyful and celebratory, ends on a clear final chord, instrumental", 10),
     "sieg": ("short triumphant 8-bit victory fanfare, bright and happy, ends on a clear final chord, instrumental", 10),
     "vorbei": ("short sad 8-bit game over jingle, slow descending melody, ends quietly, instrumental", 10),
 }
