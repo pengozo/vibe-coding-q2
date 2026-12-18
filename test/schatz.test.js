@@ -69,7 +69,8 @@ test("Wenn die Figur den Gegenstand aufhebt, dann wirkt er, die Meldung nennt Na
   assert.equal(z.spieler[0].gesammelt[typ], 1);
   assert.match(z.meldung.text, new RegExp(S[typ].name));
   const feld = Object.keys(S[typ].wirkung).find((f) => f !== "herzen");
-  assert.notEqual(z.spieler[0][feld] ?? 0, vorher[feld] ?? 0, feld + " hat sich geändert");
+  if (S[typ].wurfart) assert.equal(z.spieler[0].wurfart, typ); // Wurfarten (#56, #57) wirken über das Feld "wurfart"
+  else assert.notEqual(z.spieler[0][feld] ?? 0, vorher[feld] ?? 0, feld + " hat sich geändert");
 });
 
 test("Wenn eine Figur einen Schatz schon hat, dann liegt er nie wieder auf einem Podest (höchstens einmal pro Run); sind alle weg, bleibt das Podest leer", () => {

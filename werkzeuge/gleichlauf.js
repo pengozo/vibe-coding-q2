@@ -76,6 +76,10 @@ var Gleichlauf = (function () {
     { name: "Wurfart, Aufladewurf", seed: 53, ticks: 3000, spieler: 2, herzen: 99, felder: { aufladen: 1, wurfart: "bumerang", doppelwurf: 3000 } }, // #56: Ladung beim Halten, größerer Flieger beim Loslassen, dazu Bumerang und Doppelwurf
     { name: "Wurfart im Bossraum", seed: 54, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "bumerang", kreisel: 1, fernlenkung: 1, schwebe: 1, aufladen: 1, durchschlag: 1 } }, // #56: alles zugleich gegen den Endgegner
     { name: "Wurfart mit Werte-Items", seed: 55, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { wurfart: "bumerang", aufladen: 1, waelzer: 1, rueck: 1, nah: 1, kreisel: 1 } }, // #55 + #56: Bumerang nach hinten, geladener großer Wälzer-Flieger, Nahwurf auf dem Rückweg
+    { name: "Flächen, Wasserbombe", seed: 57, ticks: 3000, spieler: 2, herzen: 99, felder: { wurfart: "wasserbombe", faecher: 1 } }, // #57: Bogen, Flächenschaden am Aufprall (auch gefächert)
+    { name: "Flächen, Spritze, Kabelsalat und Klecks", seed: 58, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { wurfart: "wasserspritze", kabel: 1, klecks: 1, faecher: 1 } }, // #57: kurze Spritzer in hoher Rate, Blitz zum nächsten Gegner, Fläche um den Treffer
+    { name: "Flächen, Knetmine", seed: 59, ticks: 3000, spieler: 2, herzen: 99, felder: { wurfart: "knetmine", doppelwurf: 3000 } }, // #57: Minen bleiben liegen und lösen bei Annäherung aus
+    { name: "Flächen im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "wasserbombe", kreisel: 1, rueck: 1 } }, // #57: Flächenschaden gegen den Endgegner, auch aus dem Kreisel und nach hinten
     { name: "Wirtschaft, Kiosk", seed: 66, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 12, herzen: 2, muenzPlus: 1, rabatt: 20, sparschwein: 1 } }, // #66: Kioskgutschein (Preise gesenkt), Sparschwein (verliert beim ersten Kauf die Herzen), Klassenkasse
     { name: "Wirtschaft, Etage", seed: 67, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { muenzPlus: 1, glueck: 1, plan: 1 } }, // #66: doppelte Münzen, Glücksfeder (seltene Drops häufiger), Schulplan (nur Anzeige)
     { name: "Aktiv I, Schleichweg und Extraaufgabe", seed: 51, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["schleichweg", "extraaufgabe"] }, // #59: Sprung auf freie Kachel, Mehrschaden bis Raumende
@@ -103,6 +107,7 @@ var Gleichlauf = (function () {
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
+    kenn.knall = 0; kenn.blitz = 0; kenn.klecks = 0; kenn.spritzer = 0; kenn.mine = 0; // #57
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
@@ -164,6 +169,11 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (sp, k) { return vorher.spieler[k] && (sp.synergien || []).length > (vorher.spieler[k].synergien || []).length; })) kenn.synergie++; // eine Synergie wurde freigeschaltet (#44)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) > (vorher.spieler[k].muenzen || 0); })) kenn.muenzen++; // eine Münze aufgehoben (#45)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.muenzen || 0) < (vorher.spieler[k].muenzen || 0); })) kenn.kauf++; // eine Ware gekauft (#45)
+      if ((zustand.knalle || []).some(function (k) { return k.art === "knall" && k.rest === Kern.KNALL_DAUER; })) kenn.knall++; // eine Wasserbombe oder Knetmine ist geplatzt (#57)
+      if ((zustand.knalle || []).some(function (k) { return k.art === "blitz" && k.rest === Kern.KNALL_DAUER; })) kenn.blitz++; // ein Blitz des Kabelsalats (#57)
+      if ((zustand.knalle || []).some(function (k) { return k.art === "klecks" && k.rest === Kern.KNALL_DAUER; })) kenn.klecks++; // Flächenschaden des Klecks-Fliegers (#57)
+      if (zustand.geschosse.some(function (g) { return g.frist !== undefined; })) kenn.spritzer++; // Ticks mit einem Spritzer (#57)
+      if (zustand.geschosse.some(function (g) { return g.bombe && g.bombe.scharf; })) kenn.mine++; // Ticks mit einer scharfen Knetmine (#57)
       if (zustand.geschosse.some(function (g) { return g.rueck; })) kenn.rueckflieger++; // Ticks mit einem Flieger nach hinten (#55)
       if (zustand.geschosse.some(function (g) { return g.nahX !== undefined; })) kenn.nahflieger++; // Ticks mit Nahwurf-Flieger (#55)
       if (zustand.geschosse.some(function (g) { return g.gross > 1; })) kenn.waelzerflieger++; // Ticks mit großem Flieger des Dicken Wälzers (#55)

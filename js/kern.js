@@ -435,7 +435,24 @@ const Kern = (function () {
                    bild: "items/fernlenkung", farbe: "#3fc98a", freischaltung: null },
     schwebeFlieger: { name: "Schwebe-Flieger", beschreibung: "Flieger wartet, solange die Wurftaste gehalten wird", wirkung: { schwebe: 1 }, maxStufe: 1, flug: { max: 60 },
                       bild: "items/schwebeFlieger", farbe: "#8ad0f0", freischaltung: null },
+    // Flächen-Wurfarten und Treffer-Effekte (#57). "flug" = Werte (Ticks, Kacheln, Faktoren; Rechenweg in werfe, flugMerkmale, bewegeGeschosse):
+    //   wasserbombe: bogen = Ticks Flug bis zum Aufprall (der Flieger fliegt über Gegner hinweg), radius = Kacheln Flächenschaden, schaden = Faktor auf den Wurfschaden, abkling = Faktor auf die Abklingzeit.
+    //   wasserspritze: frist = Ticks Lebensdauer eines Spritzers (kleine Reichweite), schaden / radius = Faktor auf Schaden und Flieger-Radius, abkling = Faktor auf die Abklingzeit (kleiner = öfter).
+    //   knetmine: flug = Ticks Flug bis zum Liegenbleiben, ausloeser = Kacheln Abstand eines Gegners, der sie auslöst, frist = Ticks, die sie liegt, radius / schaden / abkling wie die Wasserbombe.
+    //   kabelsalat: weite = Kacheln, so weit springt der Blitz zum nächsten Gegner, schaden = Faktor auf den Schaden des Treffers.
+    //   klecksFlieger: radius = Kacheln Flächenschaden um den Treffer, schaden = Faktor auf den Schaden des Treffers (der getroffene Gegner selbst bekommt nicht noch einmal).
+    wasserbombe: { name: "Wasserbombe", beschreibung: "Flug im Bogen, Flächenschaden am Aufprallpunkt", wirkung: { wasserbombe: 1 }, wurfart: true, maxStufe: 1, flug: { bogen: 16, radius: 1.6, schaden: 1.5, abkling: 1.5 },
+                   bild: "items/wasserbombe", farbe: "#4aa8e8", freischaltung: null },
+    wasserspritze: { name: "Wasserspritze", beschreibung: "viele kurze Spritzer, hohe Rate, kleine Reichweite", wirkung: { wasserspritze: 1 }, wurfart: true, maxStufe: 1, flug: { frist: 12, schaden: 0.35, radius: 0.7, abkling: 0.25 },
+                     bild: "items/wasserspritze", farbe: "#6fd0f0", freischaltung: null },
+    knetmine: { name: "Knetmine", beschreibung: "bleibt liegen und löst aus, wenn ein Gegner nah kommt", wirkung: { knetmine: 1 }, wurfart: true, maxStufe: 1, flug: { flug: 6, ausloeser: 1.4, frist: 600, radius: 1.8, schaden: 2.5, abkling: 3 },
+                bild: "items/knetmine", farbe: "#d86ab0", freischaltung: null },
+    kabelsalat: { name: "Kabelsalat", beschreibung: "Treffer springt als Blitz zum nächsten Gegner", wirkung: { kabel: 1 }, maxStufe: 1, flug: { weite: 4, schaden: 0.5 },
+                  bild: "items/kabelsalat", farbe: "#f0d030", freischaltung: null },
+    klecksFlieger: { name: "Klecks-Flieger", beschreibung: "jeder Treffer macht kleinen Flächenschaden ringsum", wirkung: { klecks: 1 }, maxStufe: 1, flug: { radius: 1.2, schaden: 0.4 },
+                     bild: "items/klecksFlieger", farbe: "#2a6bd0", freischaltung: null },
   };
+  const KNALL_DAUER = 10; // Ticks, die ein Knall oder Blitz sichtbar bleibt (nur Darstellung, Feld "knalle" im Zustand)
   const KREISEL_DREH = { c: 0.9689124217106447, s: 0.24740395925452294 }; // Kosinus und Sinus von 0,25 (Bogenmaß): so weit dreht sich ein kreisender Flieger pro Tick
   const LENK_DREH = { c: 0.9975510002532796, s: 0.06994284733753277 }; // Kosinus und Sinus von 0,07: so weit dreht die Fernlenkung pro Tick
   const LENK_TOTZONE = 0.035; // unterhalb dieses Sinus zum Wunschwinkel dreht die Fernlenkung nicht (sonst zittert der Flieger)
@@ -1269,6 +1286,8 @@ const Kern = (function () {
       abklingNeu = Math.round(abklingNeu * p.abkling);
     }
     if (s.nah > 0) { geschoss.nahX = s.x; geschoss.nahY = s.y; }
+    const wf = s.wurfart && SCHAETZE[s.wurfart] && SCHAETZE[s.wurfart].flug; // Flächen-Wurfarten (#57): eigene Abklingzeit
+    if (wf && wf.abkling) abklingNeu = Math.max(1, Math.round(abklingNeu * wf.abkling));
     if (ladung > 0) { // Aufgeladener Wurf (#56): wirkt als Faktor auf Schaden und Radius (auch zusammen mit dem Dicken Wälzer)
       const A = SCHAETZE.aufladewurf.flug;
       geschoss.schaden = geschoss.schaden * (1 + (A.schadenPlus * ladung) / A.max);
@@ -1285,7 +1304,7 @@ const Kern = (function () {
     const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
     // Schätze (#43): Navi lenkt, Textmarker markiert, Kaugummi klebt (je ein Merkmal am Flieger), der Dreifachlocher fächert jeden Wurf auf drei Flieger auf
     // (die äußeren weichen um 0,2 ab, jeder macht ein Drittel des Schadens: der Gesamtschaden bleibt, nur die Streuung ändert sich)
-    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
+    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     // Reihenfolge der Wurfarten (#56): erst Doppelwurf, dann Fächer, dann die Flugbahn jedes einzelnen Fliegers (Bumerang, Kreisel, Schwebe, Fernlenkung).
@@ -1316,6 +1335,16 @@ const Kern = (function () {
       const B = SCHAETZE.bumerang.flug;
       n = { ...n, schaden: n.schaden * B.schaden, durchschlag: (n.durchschlag || 0) + B.durchschlag, getroffen: [], bumerang: { rest: B.umkehr, rueck: false, tempo, durch: (n.durchschlag || 0) + B.durchschlag } };
     }
+    if (s.wurfart === "wasserbombe") { // #57: Bogen, am Ende (oder an der Wand) Flächenschaden
+      const W = SCHAETZE.wasserbombe.flug;
+      n = { ...n, schaden: n.schaden * W.schaden, bombe: { typ: "wasserbombe", art: "bombe", rest: W.bogen } };
+    } else if (s.wurfart === "wasserspritze") { // #57: kurzer, kleiner Spritzer
+      const W = SCHAETZE.wasserspritze.flug;
+      n = { ...n, schaden: n.schaden * W.schaden, radius: n.radius * W.radius, frist: W.frist };
+    } else if (s.wurfart === "knetmine") { // #57: fliegt kurz, bleibt liegen, löst bei Annäherung aus
+      const M = SCHAETZE.knetmine.flug;
+      n = { ...n, schaden: n.schaden * M.schaden, bombe: { typ: "knetmine", art: "mine", rest: M.flug, scharf: false, frist: M.frist } };
+    }
     if (s.kreisel > 0 && tempo > 0) {
       const K = SCHAETZE.kreiselFlieger.flug;
       n = { ...n, kreisel: { rest: K.dauer, dx: (g.vx / tempo) * K.radius, dy: (g.vy / tempo) * K.radius } };
@@ -1324,6 +1353,18 @@ const Kern = (function () {
     if (s.fernlenkung > 0) n = { ...n, fern: true };
     return n;
   }
+
+  // Flächenschaden (#57): alle lebenden Gegner im Radius (Kacheln, gerechnet bis zum Rand des Gegners) verlieren `schaden`; `ausser` = id eines Gegners, der ausgenommen ist.
+  // Verändert die übergebene Liste `gegner` (die Kopie in bewegeGeschosse).
+  function flaecheSchaden(gegner, x, y, radius, schaden, figur, ausser) {
+    for (let k = 0; k < gegner.length; k++) {
+      if (gegner[k].leben <= 0 || gegner[k].id === ausser) continue;
+      if (laengeXY(gegner[k].x - x, gegner[k].y - y) < radius + GEGNERTYPEN[gegner[k].typ].radius) gegner[k] = treffe(gegner[k], schaden, figur);
+    }
+  }
+
+  // Knalle und Blitze (#57) für die Darstellung: die alten zählen herunter, die neuen kommen mit KNALL_DAUER dazu.
+  const knalleWeiter = (alt, neu) => (alt || []).filter((k) => k.rest > 1).map((k) => ({ ...k, rest: k.rest - 1 })).concat((neu || []).map((k) => ({ ...k, rest: KNALL_DAUER })));
 
   const dreheXY = (x, y, w, r) => ({ x: x * w.c - r * y * w.s, y: y * w.c + r * x * w.s }); // dreht (x, y) um den Winkel von w (r = 1 links herum, -1 rechts herum)
 
@@ -1423,6 +1464,7 @@ const Kern = (function () {
     const uebrig = [];
     gegner = gegner.slice();
     spieler = (spieler || []).slice();
+    const knalle = []; // Knalle und Blitze dieses Ticks (#57)
     for (const g of geschosse) {
       const schritte = Math.max(1, Math.ceil(Math.max(Math.abs(g.vx), Math.abs(g.vy)) / g.radius));
       let x = g.x;
@@ -1433,6 +1475,9 @@ const Kern = (function () {
       let durch = g.durchschlag || 0; // #39: so viele weitere Gegner trifft das Geschoss noch
       let getroffen = g.getroffen; // #39: Gegner, die dieses Geschoss schon getroffen hat
       let bumerang = g.bumerang; // #56: Bumerang-Zustand (rest, rueck, tempo, durch)
+      let bombe = g.bombe; // #57: Wasserbombe / Knetmine (typ, art, rest, scharf, frist)
+      let frist = g.frist; // #57: Wasserspritze: Ticks, die der Spritzer noch lebt
+      let knall = false; // #57: löst in diesem Tick am Ort (x, y) aus
       if (g.lenkt && g.von !== "gegner" && !(bumerang && bumerang.rueck) && (vx !== 0 || vy !== 0)) ({ vx, vy } = lenke(g, vx, vy, gegner)); // #43: Navi-Flieger (auf dem Rückweg des Bumerangs nicht)
       let weg = false;
       for (let n = 0; n < schritte && !weg; n++) {
@@ -1450,6 +1495,11 @@ const Kern = (function () {
           weg = false;
           if (hatSyn(g, "billard")) durch += 1; // #44
           if (hatSyn(g, "echoNavi")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); // #44
+        } else if (weg && bombe && g.von !== "gegner") { // #57: die Wand lässt die Wasserbombe platzen; die Knetmine bleibt vor der Wand liegen
+          x = xAlt;
+          y = yAlt;
+          if (bombe.art === "bombe") knall = true;
+          else { bombe = { ...bombe, rest: 0, scharf: true }; vx = 0; vy = 0; weg = false; }
         } else if (weg && bumerang && !bumerang.rueck) { // #56: eine Wand kehrt den Bumerang um (statt ihn zu verbrauchen)
           const kehrt = bumerangKehrt({ ...g, bumerang });
           bumerang = kehrt.bumerang;
@@ -1472,7 +1522,7 @@ const Kern = (function () {
           }
           continue;
         }
-        for (let k = 0; k < gegner.length && !weg; k++) {
+        for (let k = 0; k < gegner.length && !weg && !bombe; k++) { // eine Wasserbombe und eine Knetmine treffen nicht im Flug (#57)
           const typ = GEGNERTYPEN[gegner[k].typ];
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
           const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
@@ -1481,15 +1531,56 @@ const Kern = (function () {
             if (g.spur) gegner[k] = { ...gegner[k], markiert: hatSyn(g, "farbfaecher") ? MARKIERT_DAUER * 2 : MARKIERT_DAUER }; // #43: Textmarker
             if (g.klebt) gegner[k] = { ...gegner[k], klebt: KLEBT_DAUER }; // #43: Kaugummi
             if (g.brennt) gegner[k] = { ...gegner[k], brennt: g.brennt }; // #61: Bunsenbrenner (neu entzündet, nicht gestapelt)
+            if (g.kabel || g.klecks) { // #57: Kabelsalat (Blitz zum nächsten Gegner) und Klecks-Flieger (Fläche um den Treffer)
+              const treffer = nahSchaden(g, x, y), ich = gegner[k];
+              if (g.klecks) {
+                const Kl = SCHAETZE.klecksFlieger.flug;
+                flaecheSchaden(gegner, ich.x, ich.y, Kl.radius, treffer * Kl.schaden, g.figur, ich.id);
+                knalle.push({ art: "klecks", x: ich.x, y: ich.y, radius: Kl.radius });
+              }
+              if (g.kabel) {
+                const Ka = SCHAETZE.kabelsalat.flug;
+                let ziel = -1, best = Infinity;
+                for (let m = 0; m < gegner.length; m++) {
+                  if (m === k || gegner[m].leben <= 0 || (getroffen && getroffen.includes(gegner[m].id))) continue;
+                  const abst = laengeXY(gegner[m].x - ich.x, gegner[m].y - ich.y);
+                  if (abst < best && abst <= Ka.weite) { best = abst; ziel = m; }
+                }
+                if (ziel >= 0) {
+                  gegner[ziel] = treffe(gegner[ziel], treffer * Ka.schaden, g.figur);
+                  knalle.push({ art: "blitz", x: ich.x, y: ich.y, x2: gegner[ziel].x, y2: gegner[ziel].y });
+                }
+              }
+            }
             if (getroffen) getroffen = getroffen.concat([gegner[k].id]);
             if (durch > 0) { durch -= 1; if (hatSyn(g, "schlaueKreide")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); } // Durchschlag (#39): fliegt weiter, trifft nur diesen Gegner nicht noch einmal; Schlaue Kreide (#44): neues Ziel
             else weg = true;
           }
         }
       }
-      if (!weg) uebrig.push({ ...g, x, y, ...(prall === undefined && !g.lenkt && !bumerang ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }), ...(bumerang ? { bumerang } : {}) });
+      if (g.von !== "gegner" && !weg) { // #57: Wasserspritze (Lebensdauer), Wasserbombe (Bogen) und Knetmine (Flug, Auslöser, Frist)
+        if (frist !== undefined) { frist -= 1; if (frist <= 0) weg = true; }
+        if (bombe && bombe.art === "bombe" && (vx !== 0 || vy !== 0)) { bombe = { ...bombe, rest: bombe.rest - 1 }; if (bombe.rest <= 0) knall = true; }
+        if (bombe && bombe.art === "mine") {
+          if (!bombe.scharf) {
+            bombe = bombe.rest <= 1 ? { ...bombe, rest: 0, scharf: true } : { ...bombe, rest: bombe.rest - 1 };
+            if (bombe.scharf) { vx = 0; vy = 0; }
+          } else {
+            bombe = { ...bombe, frist: bombe.frist - 1 };
+            if (bombe.frist <= 0) weg = true;
+            else if (gegner.some((e) => e.leben > 0 && laengeXY(e.x - x, e.y - y) < SCHAETZE.knetmine.flug.ausloeser + GEGNERTYPEN[e.typ].radius)) knall = true;
+          }
+        }
+      }
+      if (knall) {
+        const F = SCHAETZE[bombe.typ].flug;
+        flaecheSchaden(gegner, x, y, F.radius, g.schaden, g.figur);
+        knalle.push({ art: "knall", x, y, radius: F.radius });
+        weg = true;
+      }
+      if (!weg) uebrig.push({ ...g, x, y, ...(frist === undefined ? {} : { frist }), ...(bombe ? { bombe } : {}), ...(prall === undefined && !g.lenkt && !bumerang && !bombe ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }), ...(bumerang ? { bumerang } : {}) });
     }
-    return { geschosse: uebrig, gegner, spieler };
+    return { geschosse: uebrig, gegner, spieler, knalle };
   }
 
   // Liegt zwischen den Punkten a und b keine feste Kachel?
@@ -3239,6 +3330,7 @@ const Kern = (function () {
     KIOSK, // Münzen und Schulkiosk (#45): Chancen, Werte, Sortiment, Preise; fürs Zeichnen und Testen
     kioskWaren, // kioskWaren(stand, spieler, frei, schule, anzahl) -> [{ typ, preis }] (fürs Testen)
     GESCHOSS_RADIUS, // Radius eines normalen Fliegers (#56: fürs Zeichnen geladener Flieger)
+    KNALL_DAUER, // Dauer der Knall-Anzeige (#57)
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
     SYNERGIEN, aktiveSynergien, // Synergien (#44): Datensatz und aktive Schlüssel einer Figur; fürs Zeichnen, die Werte-Übersicht und Testen
@@ -3362,7 +3454,7 @@ const Kern = (function () {
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
-                    zonen: boden.zonen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
+                    zonen: boden.zonen, knalle: knalleWeiter(zustand.knalle, flug.knalle), zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
