@@ -1041,6 +1041,36 @@ const Zeichnen = {
     ctx.arc(p.x, p.y - this.KOPF_MITTE, rx * 0.85, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (aussehen === 6) this.nerdZeichnen(ctx, p, rx); // #78: Code-Form des Nerds (ohne Bild): Pullunder und Brille
+  },
+
+  // Nerd (#78): Pullunder über dem Körper, Brille vor dem Gesicht (nur Formen, bis ein Bild da ist)
+  nerdZeichnen(ctx, p, rx) {
+    ctx.fillStyle = "#3f7a4a"; // Pullunder: V-Ausschnitt in Grün
+    ctx.beginPath();
+    ctx.moveTo(p.x - rx, p.y - this.KOERPER_OBEN + 2);
+    ctx.lineTo(p.x + rx, p.y - this.KOERPER_OBEN + 2);
+    ctx.lineTo(p.x + rx, p.y - this.KOERPER_OBEN + this.KOERPER_H - 2);
+    ctx.lineTo(p.x - rx, p.y - this.KOERPER_OBEN + this.KOERPER_H - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = this.farben.kopf;
+    ctx.beginPath();
+    ctx.moveTo(p.x - rx * 0.4, p.y - this.KOERPER_OBEN + 2);
+    ctx.lineTo(p.x + rx * 0.4, p.y - this.KOERPER_OBEN + 2);
+    ctx.lineTo(p.x, p.y - this.KOERPER_OBEN + this.KOERPER_H * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    const y = p.y - this.KOPF_MITTE, r = rx * 0.32; // Brille: zwei Gläser und ein Steg
+    ctx.strokeStyle = "#14161c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x - rx * 0.36, y, r, 0, Math.PI * 2);
+    ctx.moveTo(p.x + rx * 0.36 + r, y);
+    ctx.arc(p.x + rx * 0.36, y, r, 0, Math.PI * 2);
+    ctx.moveTo(p.x - rx * 0.36 + r, y);
+    ctx.lineTo(p.x + rx * 0.36 - r, y);
+    ctx.stroke();
   },
 
   // Nächste lebende Figur zu einem Gegner (nur Anzeige: Blickrichtung des Endgegners); null, wenn keine lebt.
@@ -2845,9 +2875,9 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Figurenwahl (#48): fünf Karten nebeneinander (Rechtecke in px, auch für das Antippen). Karte n gehört zu Figur n + 1.
+  // Figurenwahl (#48): sechs Karten nebeneinander (Rechtecke in px, auch für das Antippen). Karte n gehört zu Figur n + 1.
   figurwahlRechtecke() {
-    return Array.from({ length: Kern.AUSSEHEN_ANZAHL }, (_, k) => ({ x: 26 + k * 248, y: 92, b: 236, h: 296 }));
+    return Array.from({ length: Kern.AUSSEHEN_ANZAHL }, (_, k) => ({ x: 26 + k * 207, y: 92, b: 197, h: 296 }));
   },
 
   // Knopf "Figur wählen" nach dem Run (Rechteck in px; auch ein Tastendruck F geht zurück zur Wahl).
@@ -2872,7 +2902,7 @@ const Zeichnen = {
 
   // Werte der fünf Figuren für die Balken (einmal gerechnet, aus dem Kern und Werte; nichts doppelt gepflegt)
   charakterWerte() {
-    if (!this.charakterMerk) this.charakterMerk = [1, 2, 3, 4, 5].map((nr) => Werte.berechne(Kern.neuesSpiel(1, { stockwerk: Kern.MINI_STOCKWERK, phase: "spiel", freigeschaltet: [], figur: [nr] }).spieler[0]));
+    if (!this.charakterMerk) this.charakterMerk = [1, 2, 3, 4, 5, 6].map((nr) => Werte.berechne(Kern.neuesSpiel(1, { stockwerk: Kern.MINI_STOCKWERK, phase: "spiel", freigeschaltet: Kern.CHARAKTERE.filter((c) => c.typ).map((c) => c.typ), figur: [nr] }).spieler[0]));
     return this.charakterMerk;
   },
   // Die vier Balken einer Figur: Anteil 0 bis 1 gegen den besten Wert aller Figuren (bei Herzen und Tempo mit etwas Luft), Beschriftung und Zahl
@@ -2887,7 +2917,7 @@ const Zeichnen = {
     ];
   },
 
-  // Titel mit Figurenwahl (#48): oben der Titel, darunter fünf Karten mit Vorschau und Balken, darunter Stärke, Schwäche und Besonderheit der gewählten Figur,
+  // Titel mit Figurenwahl (#48): oben der Titel, darunter sechs Karten mit Vorschau und Balken, darunter Stärke, Schwäche und Besonderheit der gewählten Figur,
   // die Freischaltungen in einer Zeile und der Hinweis zum Starten. Im Koop zeigt jede Karte, wer sie hat (Spieler 1 gelb, Spieler 2 blau).
   auswahlBildschirm(ctx, zustand, huelle, touch, g) {
     const farben = ["#ffd866", "#7fd4ff"];
@@ -2902,9 +2932,11 @@ const Zeichnen = {
     ctx.fillText("Flucht aus der Schule \u2013 wähle deine Figur", mitte, 72);
     const werte = this.charakterWerte();
     const mehrere = zustand.spieler.length > 1;
+    const freiFiguren = (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []);
     this.figurwahlRechtecke().forEach((r, k) => {
       const nr = k + 1;
       const c = Kern.CHARAKTERE[k];
+      const gesperrt = !Kern.figurFrei(nr, freiFiguren); // #78: gesperrte Figur mit Schloss und Hinweis
       const wer = zustand.spieler.map((s, i) => i).filter((i) => (zustand.spieler[i].aussehen || i + 1) === nr);
       const mx = r.x + r.b / 2;
       ctx.fillStyle = wer.length ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.05)";
@@ -2930,6 +2962,25 @@ const Zeichnen = {
         ctx.beginPath();
         ctx.arc(mx, r.y + 106, 36, 0, Math.PI * 2);
         ctx.fill();
+        if (nr === 6) { // Nerd ohne Bild: Pullunder unten, Brille im Gesicht (Code-Form)
+          ctx.fillStyle = "#3f7a4a";
+          ctx.beginPath();
+          ctx.moveTo(mx - 30, r.y + 134);
+          ctx.lineTo(mx + 30, r.y + 134);
+          ctx.lineTo(mx + 36, r.y + 150);
+          ctx.lineTo(mx - 36, r.y + 150);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#14161c";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(mx - 14, r.y + 102, 11, 0, Math.PI * 2);
+          ctx.moveTo(mx + 25, r.y + 102);
+          ctx.arc(mx + 14, r.y + 102, 11, 0, Math.PI * 2);
+          ctx.moveTo(mx - 3, r.y + 102);
+          ctx.lineTo(mx + 3, r.y + 102);
+          ctx.stroke();
+        }
       }
       if (mehrere) wer.forEach((i) => { // Marke "1" / "2" oben links
         ctx.fillStyle = farben[i];
@@ -2940,6 +2991,37 @@ const Zeichnen = {
         ctx.font = "bold 16px sans-serif";
         ctx.fillText(String(i + 1), r.x + 22 + 30 * wer.indexOf(i), r.y + 22);
       });
+      if (gesperrt) {
+        ctx.fillStyle = "rgba(10,12,18,0.72)"; // abgedunkelt, darüber das Schloss
+        ctx.beginPath();
+        ctx.roundRect(r.x, r.y, r.b, r.h, 14);
+        ctx.fill();
+        const sx = mx, sy = r.y + 124;
+        ctx.strokeStyle = "#cfd3dc";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 12, 15, Math.PI, 0);
+        ctx.lineTo(sx + 15, sy);
+        ctx.moveTo(sx - 15, sy - 12);
+        ctx.lineTo(sx - 15, sy);
+        ctx.stroke();
+        ctx.fillStyle = "#cfd3dc";
+        ctx.beginPath();
+        ctx.roundRect(sx - 24, sy, 48, 36, 6);
+        ctx.fill();
+        ctx.fillStyle = "#14161c";
+        ctx.beginPath();
+        ctx.arc(sx, sy + 15, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(sx - 2, sy + 15, 4, 12);
+        ctx.fillStyle = "#ffd84a";
+        ctx.font = "bold 18px sans-serif";
+        ctx.fillText("Gesperrt", mx, r.y + 212);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 17px sans-serif";
+        ctx.fillText(Kern.bedingungText(c.freischaltung), mx, r.y + 240);
+        return;
+      }
       this.charakterBalken(nr).forEach((b, z) => {
         const y = r.y + 178 + z * 28;
         ctx.textAlign = "left";
@@ -2947,13 +3029,13 @@ const Zeichnen = {
         ctx.font = "15px sans-serif";
         ctx.fillText(b.name, r.x + 14, y);
         ctx.fillStyle = "rgba(255,255,255,0.12)";
-        ctx.fillRect(r.x + 74, y - 8, 110, 16);
+        ctx.fillRect(r.x + 66, y - 8, 78, 16);
         ctx.fillStyle = b.anteil >= 0.99 ? "#7be08a" : "#e6b422";
-        ctx.fillRect(r.x + 74, y - 8, Math.round(110 * b.anteil), 16);
+        ctx.fillRect(r.x + 66, y - 8, Math.round(78 * b.anteil), 16);
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 15px sans-serif";
         ctx.textAlign = "right";
-        ctx.fillText(b.text, r.x + r.b - 12, y);
+        ctx.fillText(b.text, r.x + r.b - 10, y);
       });
       ctx.textAlign = "center";
     });

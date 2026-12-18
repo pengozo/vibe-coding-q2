@@ -87,6 +87,7 @@ var Gleichlauf = (function () {
     { name: "Schätze", seed: 25, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { faecher: 1, lenkt: 1, spur: 1, klebt: 1 } }, // #43: Fächer, Navi, Textmarker, Kaugummi
     { name: "Figuren, Werfer und Kraftpaket", seed: 31, ticks: 4000, spieler: 2, figur: [3, 4] }, // #48: beide Figuren mit eigenen Werten (Wurf, Schlag, Herzen, Tempo), ohne viele Herzen
     { name: "Figuren, Flink und Glückspilz", seed: 32, ticks: 4000, spieler: 2, schule: 1, figur: [2, 5] }, // #48: Tempo, Spurt, Magnet, Erfahrungsfaktor, nur 2 Herzen
+    { name: "Nerd", seed: 78, ticks: 4000, spieler: 2, schule: 1, figur: [6, 1] }, // #78: ein Herz, Herz-Erhöhungen werden zu Münzen, Schutz wirkt (Figur 1 daneben)
     { name: "Synergien", seed: 26, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { lenkt: 1, durchschlag: 2, abprall: 2, spur: 1, faecher: 1, klebt: 1, wurfTempo: 0.1 } }, // #44: alle sechs Synergien wirken
     { name: "Synergien im Bossraum", seed: 27, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { lenkt: 1, durchschlag: 3, abprall: 2, spur: 1, faecher: 1, klebt: 1, wurfTempo: 0.15 } },
     { name: "Kiosk", seed: 26, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 8, herzen: 2 } }, // #45: Waren mit Preis; die Bots haben wenig Münzen und sind verletzt: sie kaufen, bis das Geld nicht mehr reicht (roter Preis)
@@ -148,6 +149,7 @@ var Gleichlauf = (function () {
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
     if (def.vereint) opt.freigeschaltet = Kern.vereinigt(def.vereint[0], def.vereint[1]);
+    if (def.figur && def.figur.indexOf(6) >= 0 && !opt.freigeschaltet) opt.freigeschaltet = ["nerd"]; // #78: der Nerd ist gesperrt, der Lauf schaltet ihn frei
     var eins = Kern.neuesSpiel(def.seed, opt);
     if (def.figur) { opt.figur = def.figur; opt.spielerAnzahl = def.spieler; } else if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
     var zustand = Kern.neuesSpiel(def.seed, opt);

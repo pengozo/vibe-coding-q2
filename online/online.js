@@ -2,7 +2,7 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   $("home").inert = false;
-  // Figuren (#48): Namen, Anzahl und Werte kommen aus Kern.CHARAKTERE. Die Lobby überträgt nur die Nummer der Figur (1 bis 5).
+  // Figuren (#48): Namen, Anzahl und Werte kommen aus Kern.CHARAKTERE. Die Lobby überträgt nur die Nummer der Figur (1 bis 6).
   const names = Kern.CHARAKTERE.map((c) => c.name);
   const heroes = Kern.CHARAKTERE.map((c, i) => {
     const btn = document.createElement("button");
@@ -23,6 +23,12 @@
     label.textContent = c.name;
     btn.append(portrait, label);
     $("roster").append(btn);
+    // Gesperrte Figur (#78, Nerd): nicht wählbar, bis ihre Freischaltung in diesem Browser erspielt ist
+    if (c.freischaltung && !Kern.figurFrei(i + 1, Speicher.laden())) {
+      btn.disabled = true;
+      btn.title = "Gesperrt: " + Kern.bedingungText(c.freischaltung);
+      label.textContent = c.name + " \u{1F512}";
+    }
     return btn;
   });
   // Spielversion (#19): Build-Kennung aus dem Quelltext von Kern, Gleichschritt und Synchron. Beide Rechner müssen sie teilen,

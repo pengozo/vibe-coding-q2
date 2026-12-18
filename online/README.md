@@ -3,7 +3,7 @@
 Zusatz zum Offline-Spiel. Das Offline-Spiel (`index.html`, Einzeldatei für die Lernplattform) enthält diesen Teil **nicht** und läuft weiter ohne Server.
 Lobby, Zurückspulen und Menü stammen aus dem Schüler-Beitrag PR #51; Absicherung, Prüfsummen und die Anbindung an die Figuren des Kerns sind ergänzt.
 
-Wählt jeweils eine der fünf Figuren (dieselben wie im Offline-Spiel, mit ihren Startwerten aus `Kern.CHARAKTERE`). Eine Person erstellt die Lobby und teilt den Einladungslink oder den sechsstelligen Code. Die zweite tritt bei. Der Host startet die Runde. Beide brauchen dieselbe Spielversion und dieselbe Lobby: Beim Verbinden meldet jeder seine Build-Kennung; passt sie nicht, steht bei beiden eine klare Meldung („Seite neu laden“), und der Host kann nicht starten.
+Wählt jeweils eine der sechs Figuren (dieselben wie im Offline-Spiel, mit ihren Startwerten aus `Kern.CHARAKTERE`; der Nerd ist gesperrt, bis „Schaffe Schule 3“ erspielt ist). Eine Person erstellt die Lobby und teilt den Einladungslink oder den sechsstelligen Code. Die zweite tritt bei. Der Host startet die Runde. Beide brauchen dieselbe Spielversion und dieselbe Lobby: Beim Verbinden meldet jeder seine Build-Kennung; passt sie nicht, steht bei beiden eine klare Meldung („Seite neu laden“), und der Host kann nicht starten.
 
 **Freischaltungen:** Jeder meldet beim Beitreten seine freigeschalteten Gegenstände und Fähigkeiten. Im gemeinsamen Run gilt die Vereinigung (erst die Liste des Hosts, dann was beim Gast dazukommt, `Kern.vereinigt`); beide Rechner bilden sie aus denselben Angaben. Im Browser des Gasts wird davon nichts gespeichert, außer was im Run neu erspielt wird.
 
