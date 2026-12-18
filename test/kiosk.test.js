@@ -56,7 +56,8 @@ const faelle = (n, felder, typ) => {
   for (let seed = 1; seed <= n; seed++) {
     const z = heftDa(mitZehnLeben(3.5, 2.5), felder);
     z.gegner[0].typ = typ || "vokabelheft";
-    for (const g of Kern.tick({ ...z, zufall: seed * 104729 }, SCHLAG).gegenstaende) { drops++; wert += g.wert || 0; arten[g.typ] = (arten[g.typ] || 0) + 1; }
+    // nur was am Ort des Gegners liegt (die Beute der Endgegner #52 liegt verstreut daneben, test/beute.test.js)
+    for (const g of Kern.tick({ ...z, zufall: seed * 104729 }, SCHLAG).gegenstaende.filter((d) => Math.hypot(d.x - z.gegner[0].x, d.y - z.gegner[0].y) < 0.5)) { drops++; wert += g.wert || 0; arten[g.typ] = (arten[g.typ] || 0) + 1; }
   }
   return { drops, wert, arten };
 };
