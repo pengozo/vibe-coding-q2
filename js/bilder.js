@@ -121,12 +121,13 @@ const Bilder = (function () {
   const ORDNER_PLATZHALTER = "grafik/ki-platzhalter/"; // KI-Platzhalter
 
   const geladen = {}; // Name -> fertig geladenes Bild
+  const quelle = {}; // Name -> "eigen" | "ki" | "fehlt", erst gesetzt, wenn entschieden (nur zum Lesen für den Meldekasten, #54)
 
   // Erst das eigene Bild versuchen, dann den Platzhalter, sonst bleibt es leer.
   function lade(name, versuche) {
-    if (versuche.length === 0) return;
+    if (versuche.length === 0) { quelle[name] = "fehlt"; return; }
     const bild = new Image();
-    bild.onload = function () { geladen[name] = bild; };
+    bild.onload = function () { geladen[name] = bild; quelle[name] = versuche[0].indexOf(ORDNER_PLATZHALTER) === 0 ? "ki" : "eigen"; };
     bild.onerror = function () { lade(name, versuche.slice(1)); };
     bild.src = (typeof window !== "undefined" && window.EINGEBETTET && window.EINGEBETTET[versuche[0]]) || versuche[0]; // Einzeldatei: Bild als data:-Adresse
   }
@@ -137,6 +138,8 @@ const Bilder = (function () {
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
     holen(name) { return geladen[name] || null; },
+    // Für den Meldekasten (#54): je Bild Name, Pfad unter grafik/ und Herkunft ("eigen", "ki", "fehlt" oder null = noch offen).
+    uebersicht() { return Object.keys(TABELLE).map((name) => ({ name, pfad: TABELLE[name], quelle: quelle[name] || null })); },
     richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName,
   };
 })();

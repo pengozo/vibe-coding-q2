@@ -35,6 +35,7 @@
   let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen())); // zuletzt gewählte Figur (#35)
   const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
   Fehler.zustandLiefern(() => zustand); // für den Fehlerkasten und den Fehlerbericht
+  if (typeof Meldung !== "undefined") Meldung.starten(window, () => zustand); // Meldekasten neben dem Spiel (#54)
 
   // Zurücksetzen (nur auf dem Titelbildschirm): erst fragen (R oder Knopf), beim zweiten Mal löschen. Enter/Start bricht ab.
   const huelle = { frageZuruecksetzen: false, werte: false }; // werte: Werte-Übersicht (#41) offen (Tab gehalten oder Knopf getippt)
