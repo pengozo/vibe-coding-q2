@@ -175,7 +175,7 @@ const Zeichnen = {
       ].map((z) => z.join("   "));
       const wirtschaft = [w.rabatt > 0 ? "Kiosk −" + w.rabatt + " %" : "", w.glueck > 1 ? "Glück ×" + zahl(w.glueck) : "", w.plan ? "Schulplan" : "", w.sparschwein ? "Sparschwein: +2 Herzen" : ""].filter(Boolean); // #66
       if (wirtschaft.length > 0) stat.push(wirtschaft.join(" · "));
-      if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung);
+      if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung + (w.aktiv.status ? " [" + w.aktiv.status + "]" : ""));
       if (w.wurfart) stat.push("Wurfart: " + w.wurfart.name + " – " + w.wurfart.wirkung); // #56
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
@@ -1851,6 +1851,13 @@ const Zeichnen = {
       ctx.fill();
     }
     const signal = (s.signal || 0) > 0 && Math.floor((s.signal || 0) / 4) % 2 === 1;
+    if ((s.crash || 0) > 0 || (s.energie || 0) > 0 || (s.extra || 0) > 0 || s.trommel) { // #59: laufende Wirkung unter dem Feld (Energie, Crash = Wurf gesperrt, Mehrschaden, Trommel)
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = (s.crash || 0) > 0 ? "#ff6a5a" : "#ffd640";
+      ctx.fillText((s.crash || 0) > 0 ? "Crash: Wurf gesperrt " + Math.ceil(s.crash / Kern.TICKS_PRO_SEKUNDE) + " s" : (s.energie || 0) > 0 ? "Energie " + Math.ceil(s.energie / Kern.TICKS_PRO_SEKUNDE) + " s" : (s.extra || 0) > 0 ? "Mehrschaden +" + s.extra : "Lostrommel bereit", x, y + gr + 6);
+    }
     ctx.lineWidth = 3;
     ctx.strokeStyle = signal ? "#ff4040" : voll ? "#ffd640" : "#cfd3dc";
     if (voll) { ctx.shadowColor = "rgba(255, 200, 0, 0.9)"; ctx.shadowBlur = 8; }

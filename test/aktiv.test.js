@@ -17,7 +17,7 @@ const LEERTASTE = [{ aktiv: true }];
 const abstand = (g, s) => Math.hypot(g.x - s.x, g.y - s.y);
 
 test("Wenn der Datensatz geladen ist, dann gibt es die fünf aktiven Gegenstände mit den Ladungen aus dem Ticket", () => {
-  assert.deepEqual(Object.keys(A).sort(), ["hausmeisterschluessel", "klassenfoto", "overheadprojektor", "stoppuhr", "trillerpfeife"]);
+  for (const k of ["hausmeisterschluessel", "klassenfoto", "overheadprojektor", "stoppuhr", "trillerpfeife"]) assert.ok(A[k], k); // weitere kommen mit späteren Tickets dazu
   assert.deepEqual([A.trillerpfeife.ladung, A.overheadprojektor.ladung, A.hausmeisterschluessel.ladung, A.klassenfoto.ladung, A.stoppuhr.ladung], [2, 3, 4, 3, 4]);
   for (const d of Object.values(A)) {
     assert.ok(d.name && d.beschreibung && d.farbe && /^items\//.test(d.bild), d.name);

@@ -56,7 +56,10 @@ const Werte = (function () {
   // Aktiver Gegenstand der Figur (#42) für die Übersicht: Name, Ladung / Höchstwert, Wirkung; null, wenn sie keinen trägt.
   function aktivVon(s) {
     const d = K.AKTIVE[s.aktiv];
-    return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung } : null;
+    const sek = (n) => Math.ceil(n / K.TICKS_PRO_SEKUNDE) + " s";
+    const status = [(s.extra || 0) > 0 ? "Mehrschaden +" + s.extra + " bis Raumende" : "", s.trommel ? "Lostrommel gedreht" : "", (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : "",
+                    (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
+    return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, status } : null;
   }
 
   // Wurfart der Figur (#56) für die Übersicht: Name und Wirkung; null, wenn sie keine hat.
