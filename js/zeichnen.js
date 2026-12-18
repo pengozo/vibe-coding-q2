@@ -553,6 +553,11 @@ const Zeichnen = {
       const breite = 4 + 10 * Math.min(1, st.rest / (dauer * 0.5));
       ctx.save();
       ctx.lineCap = "round";
+      if (st.blend) { // Blendstrahl (#70): gelber Lichtsaum um die Tinte
+        ctx.strokeStyle = "rgba(255, 236, 120, 0.55)";
+        ctx.lineWidth = breite * 2.2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y - 24); ctx.lineTo(b.x, b.y - 24); ctx.stroke();
+      }
       ctx.strokeStyle = "#1c1f5e";
       ctx.lineWidth = breite;
       ctx.beginPath(); ctx.moveTo(a.x, a.y - 24); ctx.lineTo(b.x, b.y - 24); ctx.stroke();
@@ -2687,11 +2692,25 @@ const Zeichnen = {
         ctx.strokeStyle = "rgba(232, 248, 255, 0.95)";
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.rect(p.x - 16, p.y - 38, 32, 40); ctx.fill(); ctx.stroke();
+        if (e.eis > 0) { // Eisfarbe (#70): gefärbtes Eis, Tintenblau mit Rand in Textmarker-Gelb
+          ctx.fillStyle = "rgba(60, 90, 230, 0.35)";
+          ctx.strokeStyle = "rgba(240, 230, 80, 0.95)";
+          ctx.beginPath(); ctx.rect(p.x - 16, p.y - 38, 32, 40); ctx.fill(); ctx.stroke();
+        }
       } else {
         ctx.strokeStyle = ring;
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.5 * this.KACHEL_B, 0.5 * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
       }
+      ctx.restore();
+    }
+    for (const e of zustand.gegner) { // Wirbel-Schwamm (#70): Wirbel am Stapelpunkt (zwei gegenläufige Bögen, drehen sich mit dem Tick)
+      if (!(e.zug && e.zug.wirbel)) continue;
+      const p = this.bildschirm(e.zug.x, e.zug.y), w = (zustand.tick || 0) * 0.15;
+      ctx.save();
+      ctx.strokeStyle = "rgba(232, 216, 74, 0.85)";
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 2; k++) { ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.5 * this.KACHEL_B, 0.5 * this.KACHEL_H, 0, w + k * Math.PI, w + k * Math.PI + 2.2); ctx.stroke(); }
       ctx.restore();
     }
     for (const e of zustand.gegner) { // geblendet: gelber Ring am Boden

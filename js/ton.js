@@ -8,7 +8,9 @@ const Ton = (function () {
   const ABSTAND = { wurf: 110, schlag: 110, treffer_gegner: 220, gegner_besiegt: 120, treffer_figur: 250, aufstieg: 600,
     gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450, rolle: 300,
     // Schule 3 (#77): Turmuhr (Zeiger-Strahl beginnt, Glocke schlägt auf, Klappe auf/zu), Reagenzglas platzt, Bücherstapel kippt, Notenblatt wirft
-    uhr_strahl: 500, glocke_schlag: 250, klappe: 400, glas_platzt: 200, buecher_kippen: 250, note: 180 };
+    uhr_strahl: 500, glocke_schlag: 250, klappe: 400, glas_platzt: 200, buecher_kippen: 250, note: 180,
+    // #70: Synergien mit aktiven Gegenständen (Ton ton/<id>.mp3, ein Ton beim Beginn der Wirkung)
+    wirbelSchwamm: 400, sammelschlag: 400, eisfarbe: 400, blendstrahl: 400 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
   const BOSSE = ["schulglocke", "ballmaschine", "turmuhr"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
@@ -50,6 +52,11 @@ const Ton = (function () {
       // Schule 3 (#77)
       const noten = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === "note");
       if (noten(nachher) > noten(vorher)) da.add("note");
+      // #70: Synergien mit aktiven Gegenständen beginnen zu wirken (gestauter Zug, Marke des Sammelschlags, gefärbter Frost, Blendstrahl)
+      if (nachher.gegner.some((g) => g.zug && g.zug.wirbel && !(vorher.gegner.find((h) => h.id === g.id) || {}).zug)) da.add("wirbelSchwamm");
+      if ((nachher.objekte || []).filter((o) => o.sammel).length > (vorher.objekte || []).filter((o) => o.sammel).length) da.add("sammelschlag");
+      if (nachher.gegner.some((g) => g.eis > 0 && !((vorher.gegner.find((h) => h.id === g.id) || {}).eis > 0))) da.add("eisfarbe");
+      if ((nachher.strahlen || []).filter((st) => st.blend).length > (vorher.strahlen || []).filter((st) => st.blend).length) da.add("blendstrahl");
       const altePfuetzen = vorher.pfuetzen || [];
       if ((nachher.pfuetzen || []).some((p) => !altePfuetzen.some((q) => q.x === p.x && q.y === p.y))) da.add("glas_platzt");
       for (const g of nachher.gegner) {

@@ -174,7 +174,7 @@ test("Wenn alle Synergien zugleich wirken, dann ändern sie Wurfschaden und Wurf
   const wb = Werte.berechne(basis), wv = Werte.berechne(voll);
   assert.equal(wv.wurfSchaden, wb.wurfSchaden);
   assert.equal(wv.wuerfeProSek, wb.wuerfeProSek);
-  assert.deepEqual(Kern.aktiveSynergien(voll).slice().sort(), Object.keys(S).slice().sort());
+  assert.deepEqual(Kern.aktiveSynergien(voll).slice().sort(), IDS.slice().sort()); // die Synergien aus Feldern (#44); die mit aktiven Gegenständen (#70) prüft synergien-aktiv.test.js
   const glocke = { ...Kern.neuesSpiel(1, { raum: bossRaum([3, 5, "S"], [14, 5, "B"]), phase: "spiel" }) };
   let z = { ...glocke, ruhe: 5000, spieler: [{ ...glocke.spieler[0], herzen: 99, herzenMax: 99, ...alle }] };
   const leben0 = z.gegner[0].leben;
