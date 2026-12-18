@@ -119,7 +119,7 @@ test("Wenn die Liste der Einträge gebaut wird, dann steht jeder Pfad einmal dri
   assert.ok(e.some((x) => x.pfad === "kacheln/boden-sport-3.png") && e.some((x) => x.pfad === "kacheln/wand-kunst-2.png"));
 });
 
-test("Wenn Bilder der Umgebung fehlen, dann erscheinen sie im Abschnitt „Mehr Abwechslung gewünscht“ (nur die bekannt fehlenden, höchstens 12 Zeilen plus Rest)", () => {
+test("Wenn Bilder der Umgebung fehlen, dann erscheinen sie im Abschnitt „Mehr Abwechslung gewünscht“ (nur die bekannt fehlenden, alle Zeilen ungekürzt)", () => {
   const e = Bilder.umgebungEintraege(Bilder.UMGEBUNG);
   const da = {};
   e.forEach((x) => { da[x.pfad] = false; });
@@ -130,8 +130,8 @@ test("Wenn Bilder der Umgebung fehlen, dann erscheinen sie im Abschnitt „Mehr 
   assert.ok(f.every((x) => x.pfad.startsWith("grafik/") && /^\d+×\d+$/.test(x.groesse)));
   assert.ok(!f.some((x) => x.pfad === "grafik/" + e[0].pfad));
   const zeilen = Meldung.abwechslungZeilen(f);
-  assert.equal(zeilen.length, 13);
-  assert.equal(zeilen[12], "… und " + (f.length - 12) + " weitere");
+  assert.equal(zeilen.length, f.length); // Kürzung entfällt: die Lehrkraft kopiert die volle Liste
+  assert.ok(!zeilen.some((z) => /weitere/.test(z)));
   assert.match(zeilen[0], /^.+ → grafik\/randdeko\/.+\.png \(32×32\)$/);
   assert.deepEqual(Meldung.abwechslungZeilen(f.slice(0, 3)).length, 3);
   assert.deepEqual(Meldung.abwechslung(e, {}), []);

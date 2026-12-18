@@ -44,12 +44,15 @@
   .buehne { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 16px; width: 100%; box-sizing: border-box; padding: 0 8px; }
   .spielspalte { flex: 1 1 640px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
   .buehne canvas { flex: none; min-width: 0; height: auto !important; }
-  #seitenleiste { flex: 0 1 300px; display: flex; flex-direction: column; gap: 10px; font-size: 1rem; }
+  #seitenleiste { flex: 0 1 340px; display: flex; flex-direction: column; gap: 10px; font-size: 1rem; }
   #seitenleiste[hidden] { display: none; }
   #seitenleiste details { background: #1d2029; border: 2px solid #3a4150; border-radius: 8px; padding: 8px 12px; }
   #seitenleiste summary { font-weight: bold; cursor: pointer; font-size: 1.1rem; }
   #seitenleiste p { display: block; margin: 8px 0 4px; font-size: 0.95rem; }
   #seitenleiste ul { margin: 6px 0; padding-left: 18px; font-size: 0.9rem; }
+  #seitenleiste ul.fehl-liste { max-height: 40vh; overflow: auto; user-select: text; -moz-user-select: text; padding-right: 6px; }
+  #seitenleiste .liste-kopieren { font: bold 0.9rem sans-serif; padding: 4px 10px; cursor: pointer; }
+  #seitenleiste .liste-rueck { margin-left: 8px; font-size: 0.9rem; color: #9fe39f; }
   #seitenleiste a { color: #8fc4ff; }
   /* Knopf: unter der Leinwand, linksbündig (verdeckt nichts); ist kein Platz darunter (niedriges Querformat), kleiner in der oberen Leiste neben Werte/Pause */
   #meld-knopf { z-index: 4; margin: 6px 0 0; padding: 6px 12px; font: bold 0.95rem sans-serif; white-space: nowrap;
