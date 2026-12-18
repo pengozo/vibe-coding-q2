@@ -38,7 +38,13 @@ const Werte = (function () {
              schlagSchaden: m.schlagSchaden, schlaegeProSek, dpsSchlag: m.schlagSchaden * schlaegeProSek, tempo: s.tempo * K.TICKS_PRO_SEKUNDE };
   }
   const SCHLUESSEL = Object.keys(kernwerte(messzustand.spieler[0]));
-  const STARTWERTE = kernwerte(messzustand.spieler[0]);
+  // Startwerte je Figur (#48): der Zuwachs zählt ab dem Start DIESER Figur (der Flinke läuft von Anfang an schneller; das ist kein Zuwachs)
+  const startMerk = {};
+  function startwerte(figur) {
+    const nr = figur > 0 ? figur : 0;
+    if (!startMerk[nr]) startMerk[nr] = kernwerte(nr ? K.neuesSpiel(1, { raum: RAUM, phase: "spiel", freigeschaltet: [], figur: [nr] }).spieler[0] : messzustand.spieler[0]);
+    return startMerk[nr];
+  }
 
   // Einträge für die Liste: alles, was die Figur in `gesammelt` hat und in der Tabelle steht.
   function eintraege(s, tabelle) {
@@ -55,9 +61,12 @@ const Werte = (function () {
   // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
   function berechne(s) {
     const w = kernwerte(s);
+    const start = startwerte(s.figur);
     const zuwachs = {};
-    for (const k of SCHLUESSEL) zuwachs[k] = rund(w[k] - STARTWERTE[k]);
+    for (const k of SCHLUESSEL) zuwachs[k] = rund(w[k] - start[k]);
+    const c = s.figur > 0 ? K.CHARAKTERE[s.figur - 1] : null; // Figur mit Namen und Besonderheit (null: Standardwerte ohne Wahl)
     return { ...w, erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
+             figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
              rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
              aktiv: aktivVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE) };
   }

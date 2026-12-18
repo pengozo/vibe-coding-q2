@@ -433,6 +433,35 @@ const Kern = (function () {
   const GESCHOSS_TEMPO = 0.25; // Kacheln pro Tick
   const GESCHOSS_RADIUS = 0.12;
   const ABKLINGZEIT_WURF = 20; // Ticks zwischen zwei Würfen (Startwert von abklingWurf)
+  // Figuren mit eigenen Werten (#48): Figur n hat das Aussehen n (Bild spieler-n). Schüler können Werte und Texte ändern; Namen sind Rollen, keine Personen.
+  // werte: Startwerte statt der Standardwerte. Felder: herzen (setzt Herzen und Höchstzahl), tempo, wurfSchaden, schlagSchaden, abklingWurf, durchschlag, wurfTempo,
+  //   magnet, erfahrungFaktor (Erfahrung je besiegtem Gegner mal Faktor). gesammelt: Gegenstände/Fähigkeiten, die die Figur schon in dieser Stufe hat (ihre Wirkung steckt schon in werte).
+  // Balance (#48): keine Figur ist voll ausgebaut stärker als Figur 1 (Schaden pro Sekunde höchstens 33,5, so bleibt die Mindestdauer der Glocke; ein Test prüft es);
+  //   darum gleicht der Werfer den höheren Wurfschaden mit einem schwachen Schlag und langsamerem Wurf aus, das Kraftpaket den stärkeren Schlag mit einem langsameren Wurf.
+  //   Messbot (je 150 Runs, ohne / mit allen Freischaltungen): Figur 1 erreicht das Erdgeschoss in 59 / 69 %, die anderen in 51 bis 64 / 63 bis 73 %.
+  //   Die Balken im Auswahlbildschirm lesen die Zahlen aus diesem Datensatz (Zeichnen.charakterBalken).
+  const CHARAKTERE = [
+    { name: "Allrounder", rolle: "Ausgewogen", staerke: "Keine Schwäche, keine Spitze", schwaeche: "Nichts, was heraussticht", besonderheit: "Gut für den Einstieg",
+      werte: {}, gesammelt: {} },
+    { name: "Flink", rolle: "Schnell auf den Beinen", staerke: "25 % schneller, Spurt gleich auf Stufe 1", schwaeche: "Schlag nur 2 Schaden", besonderheit: "Weicht fast allem aus",
+      werte: { tempo: SPIELER_TEMPO * 1.25, schlagSchaden: 2 }, gesammelt: { spurt: 1 } }, // Spurt Stufe 1 steckt schon im Tempo (zusammen 25 % mehr); 5 Stufen gibt es insgesamt
+    { name: "Werfer", rolle: "Fernkämpfer", staerke: "Wurf macht 2 Schaden, Flieger fliegen weiter und schneller", schwaeche: "Schlag nur 1 Schaden, Wurf nur alle 26 Ticks", besonderheit: "Trifft auch den Gegner dahinter",
+      werte: { wurfSchaden: 2, abklingWurf: 26, schlagSchaden: 1, durchschlag: 1, wurfTempo: 0.05 }, gesammelt: { kreide: 1, gummiband: 1 } }, // durchschlag und wurfTempo = Wirkung von Kreide und Gummiband auf Stufe 1
+    { name: "Kraftpaket", rolle: "Nahkämpfer", staerke: "Schlag macht 4 Schaden, 4 Herzen, nach einem Treffer länger unverwundbar", schwaeche: "Etwas langsamer, Wurf nur alle 24 Ticks", besonderheit: "Hält viel aus",
+      werte: { herzen: 4, tempo: 0.076, schlagSchaden: 4, abklingWurf: 24, schutzPlus: 15 }, gesammelt: { heftumschlag: 1 } }, // schutzPlus = Wirkung des Heftumschlags auf Stufe 1
+    { name: "Glückspilz", rolle: "Sammler", staerke: "Magnet zieht Gegenstände an, 50 % mehr Erfahrung", schwaeche: "Etwas langsamer", besonderheit: "Steigt schneller auf",
+      werte: { tempo: 0.076, magnet: 1, erfahrungFaktor: 1.5 }, gesammelt: { magnet: 1 } },
+  ];
+  // Startwerte, wie sie ohne Wahl gelten (Figur 1 ändert nichts daran)
+  const BASISWERTE = { herzen: START_HERZEN, tempo: SPIELER_TEMPO, wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, abklingWurf: ABKLINGZEIT_WURF,
+                       durchschlag: 0, wurfTempo: 0, magnet: 0, erfahrungFaktor: 1 };
+  const gueltigeFigur = (n) => Number.isInteger(n) && n >= 1 && n <= AUSSEHEN_ANZAHL;
+  // Die Figur s als Figur Nr. nr (1 bis AUSSEHEN_ANZAHL): Aussehen und Startwerte setzen, alles andere bleibt. Nur für Figuren am Start (Titel, neuesSpiel).
+  function alsFigur(s, nr) {
+    const w = { ...BASISWERTE, ...CHARAKTERE[nr - 1].werte };
+    const { herzen, ...rest } = w;
+    return { ...s, ...rest, herzen, herzenMax: herzen, gesammelt: { ...CHARAKTERE[nr - 1].gesammelt }, aussehen: nr, figur: nr };
+  }
 
   const WINZIG = 1e-9; // gegen Rundungsfehler beim Vergleich mit Kachelkanten
   const KAUM_FORTSCHRITT = 1e-6; // so wenig Bewegung in einem Tick zählt als "nicht vorangekommen"
@@ -514,13 +543,15 @@ const Kern = (function () {
     return (eingaben || []).some((e) => e && (e.bestaetigen || e.werfen));
   }
 
-  // Figurwahl (#35) auf dem Titelbildschirm: Eingabe { figur: 1 } = nächstes, { figur: -1 } = voriges Aussehen (reihum 1 bis 5).
-  // Ändert nur das Feld "aussehen", sonst nichts. Ohne Wechsel kommt dieselbe Liste zurück.
+  // Figurwahl (#35, #48) auf dem Titelbildschirm: Eingabe { figur: 1 } = nächste, { figur: -1 } = vorige Figur (reihum 1 bis 5), { figurNr: n } = genau Figur n.
+  // Die Figur bekommt Aussehen und Startwerte der gewählten Figur (alsFigur); am Titel hat sie noch nichts gesammelt. Ohne Wechsel kommt dieselbe Figur zurück.
   function figurWahl(spieler, eingaben) {
     return spieler.map((s, nr) => {
       const e = eingaben && eingaben[nr];
-      if (!e || !e.figur) return s;
-      return { ...s, aussehen: (s.aussehen - 1 + (e.figur > 0 ? 1 : AUSSEHEN_ANZAHL - 1)) % AUSSEHEN_ANZAHL + 1 };
+      if (!e) return s;
+      if (gueltigeFigur(e.figurNr)) return e.figurNr === s.figur && e.figurNr === s.aussehen ? s : alsFigur(s, e.figurNr);
+      if (!e.figur) return s;
+      return alsFigur(s, (s.aussehen - 1 + (e.figur > 0 ? 1 : AUSSEHEN_ANZAHL - 1)) % AUSSEHEN_ANZAHL + 1);
     });
   }
 
@@ -942,7 +973,7 @@ const Kern = (function () {
       let abstand = Infinity;
       for (const s of spieler) {
         const d = laengeXY(s.x - g.x, s.y - g.y);
-        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && wirktBei(g.typ, s) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
+        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && !AKTIVE[g.typ] && wirktBei(g.typ, s) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
       }
       if (!beste || abstand === 0) return g;
       const schritt = Math.min(MAGNET_TEMPO, abstand);
@@ -997,7 +1028,7 @@ const Kern = (function () {
   function erfahrungVerteilen(spieler, besiegte) {
     const summe = besiegte.reduce((n, g) => n + (g.elite && GEGNERTYPEN[g.typ].elite ? GEGNERTYPEN[g.typ].elite.erfahrung : GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
     // Im Koop bekommt auch ein Geist sie (sonst liefen die Stufen auseinander); allein ist eine Figur ohne Herzen ohnehin ausgeschieden.
-    return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe } : s));
+    return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe * (s.erfahrungFaktor ?? 1) } : s));
   }
 
   // Karten, die diese Figur beim Aufstieg bekommen kann (#39): freigeschaltet, in dieser Schule schon im Angebot (Feld "schule") und noch nicht ausgereizt.
@@ -2365,6 +2396,7 @@ const Kern = (function () {
   // optionen.freigeschaltet: [Typ, ...] schon freigeschaltete Typen (Hülle: aus dem localStorage)
   // optionen.schule: Nummer der Schule (Standard 0) | optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
   // optionen.spielerAnzahl: 1 (Standard) oder 2 (Koop): so viele neue Figuren am Start
+  // optionen.figur: [n, ...] Figur je neuer Spieler (1 bis 5, Datensatz CHARAKTERE): Aussehen UND Startwerte (#48); ohne Angabe gelten die Standardwerte (Feld figur 0)
   // optionen.aussehen: [a, ...] Aussehen je neuer Figur (1 bis 5; fehlt es oder ist es ungültig: Figur 1 hat 1, Figur 2 hat 2)
   function neuesSpiel(seed, optionen) {
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
@@ -2380,7 +2412,7 @@ const Kern = (function () {
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
-                       erfahrung: 0, stufe: START_STUFE, aussehen: 1, serie: 0, rausch: 0,
+                       erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
                        aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
@@ -2389,7 +2421,9 @@ const Kern = (function () {
       const a = optionen && optionen.aussehen && optionen.aussehen[k];
       s.aussehen = Number.isInteger(a) && a >= 1 && a <= AUSSEHEN_ANZAHL ? a : k + 1;
     });
-    const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueSpieler;
+    // Figuren mit eigenen Werten (#48): optionen.figur[k] = Nummer der Figur; gültig: Aussehen und Startwerte dieser Figur, sonst bleibt es bei den Standardwerten (figur 0)
+    const neueFiguren = neueSpieler.map((s, k) => { const f = optionen && optionen.figur && optionen.figur[k]; return gueltigeFigur(f) ? alsFigur(s, f) : s; });
+    const spieler = optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, x: start.x, y: start.y, schlag: null })) : neueFiguren;
     const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
     const gegner = roh.gegner;
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
@@ -2425,6 +2459,7 @@ const Kern = (function () {
   return {
     TICKS_PRO_SEKUNDE,
     AUSSEHEN_ANZAHL, // Figurwahl (#35): Aussehen 1 bis AUSSEHEN_ANZAHL
+    CHARAKTERE, // Figuren mit eigenen Werten (#48): Datensatz, Figur n = Eintrag n - 1
     RAUSCH, // Power-Rausch (#36): { serie, dauer, schadenPlus, endetBeiTreffer }
     WAHL_ZEITLIMIT, // Koop: Ticks, bis die Wahlphase automatisch wählt (#20)
     UNVERWUNDBAR_DAUER, // Ticks nach Treffer und nach dem Aufstehen
@@ -2477,13 +2512,16 @@ const Kern = (function () {
       if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
-        if (zustand.sperre > 0 || !bestaetigt(eingaben)) return { ...zustand, sperre };
+        if (zustand.sperre > 0 || !(bestaetigt(eingaben) || (eingaben || []).some((e) => e && e.figurenwahl))) return { ...zustand, sperre };
         // neuer Run: neuer Zufallsstand, sofort im Spiel
         // (ein erzeugtes Stockwerk wird neu erzeugt, ein vorgegebenes bleibt)
         const freigeschaltet = (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []);
         const spielerAnzahl = zustand.spieler.length; // der Neustart behält die Spielerzahl (Koop) und das Aussehen
         const aussehen = zustand.spieler.map((s) => s.aussehen);
-        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase: "spiel", freigeschaltet, spielerAnzahl, aussehen } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase: "spiel", freigeschaltet, spielerAnzahl, aussehen });
+        const figur = zustand.spieler.map((s) => s.figur); // #48: die Figur bleibt gewählt (Schnellstart)
+        // "Figur wählen" (Taste F, #48): zurück auf den Titelbildschirm mit der Wahl; sonst beginnt sofort der nächste Run
+        const phase = (eingaben || []).some((e) => e && e.figurenwahl) ? "titel" : "spiel";
+        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase, freigeschaltet, spielerAnzahl, aussehen, figur } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
