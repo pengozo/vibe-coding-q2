@@ -1,7 +1,7 @@
 // Eingabe: Tastatur und Maus → Eingaben im Format des Kerns.
 const Eingabe = {
   // Beginnt auf Fenster und Leinwand zu lauschen; liefert eine Funktion, die pro Aufruf
-  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen, aktiv, wahl } ]
+  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen, aktiv, rolle, wahl } ]
   starten(fenster, leinwand, ich = 0) {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
@@ -11,8 +11,10 @@ const Eingabe = {
     let blick = { x: 1, y: 0 }; // letzte Laufrichtung (am Anfang: nach rechts)
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
     let aktiv = false; // Leertaste oder Knopf „Fähigkeit“ (#42): löst die aktive Fähigkeit aus; gilt nur für einen Tick
+    let rolle = false; // Shift oder Knopf „Rolle“ (#53): Ausweichrolle; gilt nur für einen Tick
     let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
     let wahl = null; // Taste 1/2/3 oder Klick auf eine Wahlkarte (0, 1, 2); gilt nur für einen Tick
+    let figurenwahl = false; // Taste F oder Knopf nach dem Run (#48): zurück zum Titel mit der Figurenwahl; gilt nur für einen Tick
     let figurWechsel = 0; // Pfeil links (-1) / rechts (+1) auf dem Titelbildschirm: Figur wechseln (#35); gilt nur für einen Tick
     let klick = null; // letzter Klick (Spielkoordinaten), noch nicht abgeholt: ob er einer Wahlkarte gilt, entscheidet `eingaben` mit dem Zustand, für den es die Eingabe erzeugt
     const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
@@ -28,7 +30,9 @@ const Eingabe = {
       if (e.code === "Escape" && !e.repeat) pause = true;
       const ziffer = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
       if (ziffer !== undefined && !e.repeat) wahl = ziffer;
-      if ((e.code === "ArrowLeft" || e.code === "ArrowRight") && !e.repeat) figurWechsel = e.code === "ArrowLeft" ? -1 : 1;
+      if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD"].includes(e.code) && !e.repeat) figurWechsel = e.code === "ArrowLeft" || e.code === "KeyA" ? -1 : 1; // Titel: Figur wählen (A/D wie beim Laufen)
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) rolle = true; // Ausweichrolle (#53)
+      if (e.code === "KeyF" && !e.repeat) figurenwahl = true; // nach dem Run: zurück zur Figurenwahl (#48)
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
         if (e.code === "Space" && !e.repeat) aktiv = true; // auf dem Titel startet sie das Spiel (bestaetigen), im Lauf löst sie die Fähigkeit aus (Kern)
@@ -113,6 +117,7 @@ const Eingabe = {
         knopf.setPointerCapture(e.pointerId);
         if (name === "pause") pause = true;
         else if (name === "aktiv") aktiv = true;
+        else if (name === "rolle") rolle = true;
         else {
           gedrueckt[name] = true;
           geklickt[name] = true;
@@ -121,7 +126,7 @@ const Eingabe = {
       for (const ereignis of ["pointerup", "pointercancel", "pointerleave"]) {
         knopf.addEventListener(ereignis, (e) => {
           if (ereignis === "pointerleave" && knopf.hasPointerCapture(e.pointerId)) return;
-          if (name !== "pause" && name !== "aktiv") gedrueckt[name] = false;
+          if (name !== "pause" && name !== "aktiv" && name !== "rolle") gedrueckt[name] = false;
         });
       }
     }
@@ -136,7 +141,7 @@ const Eingabe = {
     return function eingaben(zustand) {
       // Wahlphase: ein Klick oder Tippen auf eine Karte wählt sie und wirft nicht. Entschieden wird mit dem Zustand,
       // für den diese Eingabe erzeugt wird (nicht mit dem vom vorigen Tick: der Klick kann die ersten Frames der Wahlphase treffen).
-      const karten = zustand && zustand.phase === "levelup" ? Zeichnen.eigeneAuswahl(zustand, ich) : null;
+      const karten = zustand && zustand.phase === "levelup" ? Zeichnen.eigeneAuswahl(zustand, ich) : null; // Koop: eigene Figur (#19)
       const klick0 = klick;
       if (klick && karten) {
         const px = klick.x * Zeichnen.KACHEL_B, py = klick.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H; // Spielkoordinaten → zurück in px
@@ -147,12 +152,19 @@ const Eingabe = {
         tippZiel = null;
       }
       klick = null;
-      // Titelbildschirm: Pfeiltasten wechseln die Figur; ein Klick oder Tippen auf die Vorschau auch (nächste) und startet nicht (#35).
+      // Titelbildschirm (#48): Pfeiltasten und A/D wechseln die Figur; ein Klick oder Tippen auf eine Karte wählt genau diese und startet nicht.
+      // Nach dem Run: Klick oder Tippen auf den Knopf "Figur wählen" geht zurück zur Wahl.
       let wechsel = zustand && zustand.phase === "titel" ? figurWechsel : 0;
-      if (klick0 && zustand && zustand.phase === "titel") {
+      let figurNr = 0;
+      let wahlKnopf = false;
+      if (klick0 && zustand && (zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg")) {
         const px = klick0.x * Zeichnen.KACHEL_B, py = klick0.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H;
-        if (Zeichnen.figurwahlRechtecke(zustand.spieler.length).some((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h)) {
-          wechsel = 1;
+        const drin = (r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h;
+        const treffer = zustand.phase === "titel" ? Zeichnen.figurwahlRechtecke().findIndex(drin) : -1;
+        const knopf = zustand.phase !== "titel" && zustand.sperre === 0 && drin(Zeichnen.figurenwahlKnopf(zustand.raum));
+        if (treffer >= 0 || knopf) {
+          figurNr = treffer + 1;
+          wahlKnopf = knopf;
           geklickt.werfen = geklickt.schlagen = gedrueckt.werfen = gedrueckt.schlagen = false;
           tippZiel = null;
         }
@@ -169,16 +181,19 @@ const Eingabe = {
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
       const figur = zustand && zustand.spieler && zustand.spieler[ich];
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
-      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, aktiv, zeiger };
+      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, aktiv, rolle, zeiger };
       if (wahl !== null) e.wahl = wahl;
       if (wechsel) e.figur = wechsel;
+      if (figurNr > 0) e.figurNr = figurNr;
+      if (figurenwahl || wahlKnopf) e.figurenwahl = true;
+      figurenwahl = false;
       wahl = null;
       tippZiel = null;
       // Auf Titel-, „Run vorbei“- und Sieg-Bildschirm zählt nur ein neuer Klick, nicht eine noch gehaltene Taste.
       if (zustand && (zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg")) e.werfen = e.schlagen = false;
       e.werfen = e.werfen || geklickt.werfen;
       e.schlagen = e.schlagen || geklickt.schlagen;
-      pause = bestaetigen = aktiv = false; // Esc, Enter und Leertaste zählen nur für einen Tick
+      pause = bestaetigen = aktiv = rolle = false; // Esc, Enter und Leertaste zählen nur für einen Tick
       geklickt.werfen = geklickt.schlagen = false;
       return [e];
     };

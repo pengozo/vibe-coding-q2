@@ -41,6 +41,7 @@ TOENE = {
     "muenze": ("tiny bright coin pickup chime, single short metallic ding, retro video game", 0.5),
     "kauf": ("cheerful cash register purchase sound, short ka-ching, retro video game", 0.7),
     "ballmaschine": ("tennis ball launcher machine firing a ball, pneumatic thump pop, short", 0.5),
+    "rolle": ("quick cloth rustle and soft thump of a character doing a dodge roll on a floor, short, retro video game sound effect", 0.5),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.

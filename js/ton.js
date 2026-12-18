@@ -6,7 +6,7 @@ const Ton = (function () {
   const ORDNER = "ton/";
   // Tonname → kürzester Abstand zwischen zwei Abspielungen in ms (Drosselung gegen Klangbrei in der Bullet-Hell)
   const ABSTAND = { wurf: 110, schlag: 110, treffer_gegner: 220, gegner_besiegt: 120, treffer_figur: 250, aufstieg: 600,
-    gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450 };
+    gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450, rolle: 300 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
   const BOSSE = ["schulglocke", "ballmaschine"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
@@ -25,6 +25,7 @@ const Ton = (function () {
       const v = vorher.spieler[n], s = nachher.spieler[n];
       if ((s.abklingzeitWurf || 0) > (v.abklingzeitWurf || 0)) da.add("wurf");
       if (s.schlag && (!v.schlag || s.schlag.ticksRest > v.schlag.ticksRest)) da.add("schlag");
+      if ((s.rolle || 0) > 0 && !((v.rolle || 0) > 0)) da.add("rolle"); // #53: Rolle beginnt
       if (s.herzen < v.herzen) da.add("treffer_figur");
       if (s.stufe > v.stufe) da.add("aufstieg");
       if ((s.muenzen || 0) > (v.muenzen || 0)) da.add("muenze"); // #45: Münze aufgehoben

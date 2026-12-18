@@ -8,9 +8,10 @@
 // fehlt, und wäre über die Lobby als Ersatzweg (ein Paket alle ca. 80 ms) nicht spielbar gewesen. Begründung: docs/koop-plan.md, Abschnitt 2.
 var Gleichschritt = (function () {
   var RASTER = 256; // Ziel auf 1/256 Kachel gerastert (exakte Binärbrüche)
-  var TASTEN = ["oben", "unten", "links", "rechts", "werfen", "schlagen", "bestaetigen"]; // Bit 0 bis 6; Bit 7: Ziel vorhanden; Bit 8: aktiv
+  var TASTEN = ["oben", "unten", "links", "rechts", "werfen", "schlagen", "bestaetigen"]; // Bit 0 bis 6; Bit 7: Ziel vorhanden; Bit 8: aktiv; Bit 9: Rolle
   var ZIEL_BIT = 128;
   var AKTIV_BIT = 256; // Bit 8: aktive Fähigkeit auslösen (Leertaste, #42)
+  var ROLLE_BIT = 512; // Bit 9: Ausweichrolle (Shift, #53)
   var WAHLEN = 3; // so viele Karten gibt es je Stufenaufstieg (Kern.AUSWAHL_ANZAHL; ein Test vergleicht beide)
 
   // Eingabe -> [bits, wahl + 1 (0 = keine), zielX, zielY]
@@ -19,6 +20,7 @@ var Gleichschritt = (function () {
     var bits = 0;
     TASTEN.forEach(function (taste, k) { if (e[taste]) bits |= 1 << k; });
     if (e.aktiv) bits |= AKTIV_BIT;
+    if (e.rolle) bits |= ROLLE_BIT;
     var hatZiel = !!e.ziel && typeof e.ziel.x === "number" && typeof e.ziel.y === "number" && isFinite(e.ziel.x) && isFinite(e.ziel.y);
     // geklemmt auf den Bereich, den gueltig annimmt; "+ 0" macht aus -0 eine 0. Alles, was kodiere liefert, ist gültig.
     var raster = function (v) { return Math.max(-32768, Math.min(32767, Math.round(v * RASTER))) + 0; };
@@ -30,6 +32,7 @@ var Gleichschritt = (function () {
     var e = {};
     TASTEN.forEach(function (taste, k) { e[taste] = (zahlen[0] & (1 << k)) !== 0; });
     e.aktiv = (zahlen[0] & AKTIV_BIT) !== 0;
+    e.rolle = (zahlen[0] & ROLLE_BIT) !== 0;
     e.ziel = zahlen[0] & ZIEL_BIT ? { x: zahlen[2] / RASTER, y: zahlen[3] / RASTER } : null;
     if (zahlen[1] > 0) e.wahl = zahlen[1] - 1;
     e.pause = false;
@@ -49,7 +52,7 @@ var Gleichschritt = (function () {
   // Ist das ein Zug, wie kodiere ihn liefert? (Prüfung für alles, was von der Leitung kommt)
   var ganz = function (v, von, bis) { return Number.isInteger(v) && v >= von && v <= bis; };
   function zugGueltig(z) {
-    return Array.isArray(z) && z.length === 4 && ganz(z[0], 0, 511) && ganz(z[1], 0, WAHLEN) && ganz(z[2], -32768, 32767) && ganz(z[3], -32768, 32767);
+    return Array.isArray(z) && z.length === 4 && ganz(z[0], 0, 1023) && ganz(z[1], 0, WAHLEN) && ganz(z[2], -32768, 32767) && ganz(z[3], -32768, 32767);
   }
 
   return { kodiere: kodiere, dekodiere: dekodiere, zugGueltig: zugGueltig, pruefsumme: pruefsumme, NEUTRAL: NEUTRAL, WAHLEN: WAHLEN };

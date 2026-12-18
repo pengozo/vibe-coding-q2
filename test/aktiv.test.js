@@ -366,9 +366,9 @@ test("Wenn die Eingabe kodiert wird, dann hat aktiv ein eigenes Bit, das Ziel un
   assert.equal(G.dekodiere(G.kodiere({ aktiv: true })).ziel, null);
 });
 
-test("Wenn eine Nachricht mit dem aktiv-Bit ankommt, dann wird sie angenommen; Bits über 511 nicht", () => {
+test("Wenn eine Nachricht mit dem aktiv-Bit ankommt, dann wird sie angenommen; Bits über 1023 nicht", () => {
   assert.equal(G.zugGueltig(G.kodiere({ aktiv: true })), true);
-  assert.equal(G.zugGueltig([512, 0, 0, 0]), false);
+  assert.equal(G.zugGueltig([1024, 0, 0, 0]), false);
 });
 
 test("Wenn zwei Teilnehmer dieselbe Eingabefolge mit aktiv spielen, dann ist der Zustand danach bitgleich (Prüfsumme)", () => {
