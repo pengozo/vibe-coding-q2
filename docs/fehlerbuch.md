@@ -69,6 +69,8 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 43 | Meldekasten | Auf der Plattform je nach Gerät nicht zu sehen (iPad drängt ihn aus dem Bild, schmal: abgeschnitten) | Lehrkraft beim Testen | Knopf unter dem Spiel + Dialog |
 | 44 | #64 + Welle 2 | Serien und Rausch endeten ohne Treffer (Herzverlust durch Extraaufgabe/Sparschwein, Unverwundbarkeit durch Gong/Gleitsocken galt als Treffer) | Merge-Agent (Opus) | vor dem Push |
 | 45 | #69 | Klassensprecher-Verbündete wurden vom Automaten beschossen, beschädigten die Attrappe und fingen eigene Flieger ab; Snackautomat gab halbe Herzen | Merge-Agent (Opus) | vor dem Push |
+| 46 | Level-up-/Kiosk-Texte | Das Online-Paket ließ die neue Datei textpassen.js weg: online wäre das Zeichnen bei Kiosk und Level-up abgestürzt (offline lief alles) | Merge-Agent (Opus) beim Lesen von build.mjs | vor dem Push, Test vergleicht jetzt index.html und Paket |
+| 47 | #78 | Der Nerd hat noch kein Bild: in Online-Figurenwahl und Lobby blieb sein Feld leer (im Spiel wird er aus Formen gezeichnet) | Koop-Probe mit zwei Firefox | vor dem Push |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
