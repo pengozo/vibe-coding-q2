@@ -1,0 +1,66 @@
+// Werte: berechnet für die Werte-Übersicht (Tab, #41) aus einer Figur und den Datensätzen des Kerns, was angezeigt wird.
+// Reine Funktionen, nichts doppelt gepflegt: Schaden und Abklingzeiten werden am Kern selbst abgelesen (ein echter Wurf und ein echter
+// Schlag in einem Mini-Raum), Namen und Wirkungen stehen in GEGENSTAENDE und FAEHIGKEITEN, Startwerte kommen aus Kern.neuesSpiel.
+const Werte = (function () {
+  const K = typeof Kern !== "undefined" ? Kern : require("./kern.js");
+  const RAUM = ["#######", "#.....#", "#.S...#", "#.....#", "#######"]; // Messraum: Start (2.5, 2.5)
+  const messzustand = K.neuesSpiel(1, { raum: RAUM, phase: "spiel", freigeschaltet: [] });
+  const merk = {};
+
+  // Misst am Kern: Schaden und Abklingzeit (Ticks) von Wurf und Schlag für diese Werte der Figur.
+  function messe(s) {
+    const schluessel = [s.wurfSchaden, s.schlagSchaden, s.abklingWurf, s.rausch > 0 ? 1 : 0].join("|");
+    if (merk[schluessel]) return merk[schluessel];
+    const figur = { ...messzustand.spieler[0], wurfSchaden: s.wurfSchaden, schlagSchaden: s.schlagSchaden, abklingWurf: s.abklingWurf,
+                    herzen: 99, herzenMax: 99, rausch: s.rausch > 0 ? 100000 : 0 };
+    const basis = { ...messzustand, ruhe: 100000, spieler: [figur], gegner: [] };
+    const wurf = K.tick(basis, [{ werfen: true, ziel: { x: 6, y: 2.5 } }]);
+    const ziel = { id: 0, typ: "vokabelheft", x: figur.x + 0.9, y: figur.y, leben: 100000, blinken: 0 };
+    const schlag = K.tick({ ...basis, gegner: [ziel] }, [{ schlagen: true, ziel: { x: 6, y: 2.5 } }]);
+    const getroffen = schlag.gegner[0] ? 100000 - schlag.gegner[0].leben : 0;
+    const plus = s.rausch > 0 ? K.RAUSCH.schadenPlus : 0;
+    return (merk[schluessel] = {
+      wurfSchaden: wurf.geschosse[0] ? wurf.geschosse[0].schaden : s.wurfSchaden + plus,
+      wurfAbkling: wurf.spieler[0].abklingzeitWurf,
+      schlagSchaden: getroffen > 0 ? getroffen : s.schlagSchaden + plus,
+      schlagAbkling: schlag.spieler[0].abklingzeitSchlag,
+    });
+  }
+
+  const rund = (n) => Math.round(n * 100) / 100;
+  const proSek = (abkling) => (abkling > 0 ? K.TICKS_PRO_SEKUNDE / abkling : 0);
+
+  function kernwerte(s) {
+    const m = messe(s);
+    const wuerfeProSek = proSek(m.wurfAbkling);
+    const schlaegeProSek = proSek(m.schlagAbkling);
+    return { stufe: s.stufe, herzenMax: s.herzenMax, wurfSchaden: m.wurfSchaden, wuerfeProSek, dpsWurf: m.wurfSchaden * wuerfeProSek,
+             schlagSchaden: m.schlagSchaden, schlaegeProSek, dpsSchlag: m.schlagSchaden * schlaegeProSek, tempo: s.tempo * K.TICKS_PRO_SEKUNDE };
+  }
+  const SCHLUESSEL = Object.keys(kernwerte(messzustand.spieler[0]));
+  const STARTWERTE = kernwerte(messzustand.spieler[0]);
+
+  // Einträge für die Liste: alles, was die Figur in `gesammelt` hat und in der Tabelle steht.
+  function eintraege(s, tabelle) {
+    return Object.keys(s.gesammelt || {}).filter((t) => tabelle[t] && s.gesammelt[t] > 0).map((t) => ({
+      typ: t, name: tabelle[t].name, stufe: s.gesammelt[t], max: tabelle[t].maxStufe, wirkung: tabelle[t].beschreibung }));
+  }
+
+  // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
+  function berechne(s) {
+    const w = kernwerte(s);
+    const zuwachs = {};
+    for (const k of SCHLUESSEL) zuwachs[k] = rund(w[k] - STARTWERTE[k]);
+    return { ...w, erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
+             rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
+             faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE) };
+  }
+  const alle = (zustand) => zustand.spieler.map(berechne);
+
+  // Anzeige: deutsches Komma, höchstens eine Nachkommastelle ("3,8", "3"); plus(n): " (+1,5)" oder "" bei 0 und weniger.
+  const zahl = (n) => String(Math.round(n * 10) / 10).replace(".", ",").replace(/^-0$/, "0");
+  const plus = (n) => (Math.round(n * 10) / 10 > 0 ? " (+" + zahl(n) + ")" : "");
+
+  return { berechne, alle, zahl, plus };
+})();
+if (typeof module !== "undefined") module.exports = Werte;
