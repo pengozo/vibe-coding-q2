@@ -240,8 +240,8 @@ test("Wenn im Koop eine Figur die Treppe nimmt, dann stehen beide mit ihren Wert
   assert.equal(z.spieler[1].stufe, 3);
   assert.deepStrictEqual(z.spieler[1].gesammelt, { stift: 1 });
   assert.equal(kachelAnFigur(z), "S");
-  assert.equal(z.spieler[1].x, z.spieler[0].x);
-  assert.equal(z.spieler[1].y, z.spieler[0].y);
+  // Startplätze (#19): Figur 2 steht direkt neben dem Startfeld (oder darauf, wenn nichts frei ist)
+  assert.ok(Math.abs(z.spieler[1].x - z.spieler[0].x) + Math.abs(z.spieler[1].y - z.spieler[0].y) <= 1);
 });
 
 test("Wenn das Stockwerk wechselt, dann zählt tick weiter und keine Figur hat einen Schlag", () => {

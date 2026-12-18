@@ -8,11 +8,47 @@ const zwei = (seed = 1, opt = {}) => Kern.neuesSpiel(seed, { phase: "spiel", spi
 test("Wenn neuesSpiel mit spielerAnzahl 2 aufgerufen wird, dann gibt es zwei Figuren am Start; ohne die Option eine", () => {
   const z = zwei();
   assert.equal(z.spieler.length, 2);
-  assert.deepEqual({ x: z.spieler[1].x, y: z.spieler[1].y }, { x: z.spieler[0].x, y: z.spieler[0].y });
   assert.equal(z.spieler[1].herzen, z.spieler[0].herzen);
   assert.notEqual(z.spieler[0], z.spieler[1]);
   assert.equal(Kern.neuesSpiel(1, { phase: "spiel" }).spieler.length, 1);
   assert.equal(Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 1 }).spieler.length, 1);
+});
+
+// Startplätze (#19): früher hat nur die Online-Hülle Figur 2 versetzt; jetzt macht es der Kern für jedes Koop-Spiel gleich.
+const RAUM_FREI = ["#####", "#...#", "#.S.#", "#...#", "#####"];
+const platz = (z, k) => ({ x: z.spieler[k].x, y: z.spieler[k].y });
+
+test("Wenn ein Koop-Spiel startet, dann steht Figur 1 auf dem Startfeld und Figur 2 auf dem freien Feld rechts daneben", () => {
+  const z = zwei(1, { raum: RAUM_FREI });
+  assert.deepEqual(platz(z, 0), { x: 2.5, y: 2.5 });
+  assert.deepEqual(platz(z, 1), { x: 3.5, y: 2.5 });
+});
+
+test("Wenn rechts vom Startfeld kein freies Feld ist, dann steht Figur 2 links, sonst unten, sonst oben", () => {
+  assert.deepEqual(platz(zwei(1, { raum: ["#####", "#...#", "#.So#", "#...#", "#####"] }), 1), { x: 1.5, y: 2.5 });
+  assert.deepEqual(platz(zwei(1, { raum: ["#####", "#...#", "#oSo#", "#...#", "#####"] }), 1), { x: 2.5, y: 3.5 });
+  assert.deepEqual(platz(zwei(1, { raum: ["#####", "#...#", "#oSo#", "#.o.#", "#####"] }), 1), { x: 2.5, y: 1.5 });
+});
+
+test("Wenn um das Startfeld kein Feld frei ist, dann stehen beide Figuren auf dem Startfeld", () => {
+  const z = zwei(1, { raum: ["#####", "#So.#", "#o..#", "#####"] });
+  assert.deepEqual(platz(z, 1), platz(z, 0));
+});
+
+test("Wenn zwei Figuren in ein neues Stockwerk übernommen werden, dann stehen sie auf denselben Startplätzen wie beim Spielstart", () => {
+  const a = zwei(1, { raum: RAUM_FREI });
+  const z = Kern.neuesSpiel(2, { phase: "spiel", raum: RAUM_FREI, spieler: a.spieler.map((s) => ({ ...s, x: 1.5, y: 1.5 })) });
+  assert.deepEqual([platz(z, 0), platz(z, 1)], [{ x: 2.5, y: 2.5 }, { x: 3.5, y: 2.5 }]);
+});
+
+test("Wenn eine Figur allein spielt, dann steht sie auf dem Startfeld", () => {
+  assert.deepEqual(platz(Kern.neuesSpiel(1, { phase: "spiel", raum: RAUM_FREI }), 0), { x: 2.5, y: 2.5 });
+});
+
+test("Wenn zwei Figuren mit eigenen Werten starten (Online-Koop), dann haben beide die Startwerte ihrer Figur", () => {
+  const z = zwei(1, { figur: [4, 2] });
+  assert.deepEqual(z.spieler.map((s) => [s.figur, s.aussehen, s.herzen]), [[4, 4, 4], [2, 2, 3]]);
+  assert.equal(z.spieler[1].gesammelt.spurt, 1);
 });
 
 test("Wenn beide Figuren am Boden sind und jemand bestätigt, dann hat der neue Run wieder zwei Figuren", () => {

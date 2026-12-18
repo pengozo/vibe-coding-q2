@@ -1,0 +1,58 @@
+# Schulschluss! zu zweit (Online-Koop)
+
+Zusatz zum Offline-Spiel. Das Offline-Spiel (`index.html`, Einzeldatei für die Lernplattform) enthält diesen Teil **nicht** und läuft weiter ohne Server.
+Lobby, Zurückspulen und Menü stammen aus dem Schüler-Beitrag PR #51; Absicherung, Prüfsummen und die Anbindung an die Figuren des Kerns sind ergänzt.
+
+Wählt jeweils eine der fünf Figuren (dieselben wie im Offline-Spiel, mit ihren Startwerten aus `Kern.CHARAKTERE`). Eine Person erstellt die Lobby und teilt den Einladungslink oder den sechsstelligen Code. Die zweite tritt bei. Der Host startet die Runde. Beide brauchen dieselbe Spielversion und dieselbe Lobby.
+
+## Lokal testen
+
+Im Projektordner mit Node.js 24 oder neuer. Keine npm-Pakete.
+
+```sh
+node online/server.mjs        # baut online/dist/ und startet auf http://127.0.0.1:8787/
+```
+
+Die Seite in zwei Browserfenstern öffnen. Der Server lauscht nur auf dem eigenen Gerät (`HOST=0.0.0.0` öffnet ihn fürs Netz, `PORT=…` ändert den Port). Die Datenbank liegt im Arbeitsspeicher und wird beim Beenden verworfen. Nach Änderungen den Server neu starten und beide Fenster neu laden.
+
+Die Tests laufen mit allen anderen: `node --test` (Datei `test/online.test.mjs`).
+
+## Was im Paket steckt
+
+`node online/build.mjs` schreibt `online/dist/` (gehört nicht in Git): ein **Ordner**, keine Einzeldatei.
+
+- `spiel.js`: Kern, Zeichnen, Eingabe, Ton, Musik aus `../js/`, dazu `synchron.js` und `online.js` – eine Datei, damit der Browser nie alte und neue Skripte mischt.
+- `grafik/`: die Platzhalterbilder, überschrieben von selbst gezeichneten Bildern des Kurses.
+- `ton/`: Töne und Musik als eigene Dateien (M: Ton aus, `,` und `.`: Musik leiser/lauter).
+
+## Im Netz betreiben
+
+GitHub Pages liefert nur Dateien aus. Die Lobby braucht zusätzlich einen Dienst, der POST-Anfragen unter `api/lobby` beantwortet. Zwei Wege:
+
+- **Eigener Rechner oder Schulserver:** `HOST=0.0.0.0 node online/server.mjs` hinter einem Webserver mit HTTPS. Läuft auch in einem Unterordner (alle Adressen sind relativ).
+- **Cloudflare Worker:** `node online/build.mjs`, eine D1-Datenbank anlegen und `schema.sql` darauf anwenden, `wrangler.example.jsonc` als `wrangler.jsonc` kopieren (Datenbankname und ID eintragen, Binding `DB`), dann `wrangler deploy` aus diesem Ordner.
+
+## Netzcode: ein Weg
+
+Beide Browser rechnen denselben Spielkern mit 60 Schritten pro Sekunde und tauschen nur Eingaben (vier ganze Zahlen je Schritt, `js/gleichschritt.js`).
+`synchron.js` setzt die letzte Bewegung der Gegenseite fort, bis ihre Eingabe da ist, und rechnet bei einer Abweichung ab dem betroffenen Schritt neu (Reihenfolge Host, Gast). Ein Browser darf höchstens 48 Schritte vorauslaufen. Nur die Anzeige glättet Positionswechsel.
+
+Der frühere reine Gleichschritt mit fester Eingabeverzögerung ist entfernt: Er hält an, sobald eine Eingabe fehlt. Über die Lobby als Ersatzweg (ein Paket etwa alle 80 ms) wäre das nicht spielbar. Mit Vorhersage bleibt die eigene Figur sofort steuerbar, und beide Wege (direkt, Lobby) nutzen denselben Code.
+
+**Prüfsumme (#21):** Alle 60 bestätigten Schritte vergleicht jeder die Prüfsumme des bestätigten Zustands mit der des Mitspielers. Bei einer Abweichung endet der Run auf beiden Rechnern mit der Meldung „Spiele laufen auseinander“ und dem Angebot, eine neue Lobby zu starten. Kommt 10 Sekunden nichts vom Mitspieler, endet der Run mit „Verbindung verloren“.
+
+## Absicherung der Lobby
+
+- Höchstens 200 offene Räume gleichzeitig; ein Raum ohne Lebenszeichen verfällt nach 35 Sekunden und wird bei der nächsten Anfrage entfernt (auch beim Abgleich, höchstens alle 10 Sekunden).
+- Rate-Limit je Quelle: 30 neue Lobbys und 120 Beitritte pro Minute, 6000 Anfragen in 10 Sekunden. Die Grenzen sind großzügig, weil eine ganze Klasse hinter einer Adresse sitzen kann.
+- Pakete: nur ganze Zahlen in festen Grenzen. Die Verbindungsaushandlung (SDP) wird zeilenweise geprüft: nur ein Datenkanal, kein Ton, kein Bild, kein freier Text.
+
+## Datenschutz: was übertragen und gespeichert wird
+
+- **Keine Namen, keine Konten.** Die Lobby kennt je Raum nur: Code, zwei zufällige Platz-Geheimnisse, Nummern der beiden Figuren, Startwert, Zeit der letzten Aktivität, das letzte Eingabepaket je Platz und – kurz beim Verbindungsaufbau – die Verbindungsaushandlung.
+- **Die Verbindungsaushandlung (SDP) enthält Netzwerkadressen** des eigenen Geräts (im Schulnetz die lokale Adresse, oft als `….local`-Name verschleiert). Sie liegt nur in den ersten Sekunden im Raum und geht an den Mitspieler. Bei „Direkt“ sehen sich beide Geräte gegenseitig mit ihrer Adresse.
+- **Die Lobby speichert keine IP-Adressen.** Fürs Rate-Limit zählt sie Anfragen je Adresse nur im Arbeitsspeicher, höchstens eine Minute lang, nicht in der Datenbank und nicht in einer Protokolldatei.
+- **Cloudflare:** Läuft die Lobby als Worker, verarbeitet Cloudflare als Betreiber die Adressen aller Anfragen und kann sie in eigenen Protokollen führen. Das liegt außerhalb dieses Codes. Für den Unterricht ist der eigene Schulserver die datensparsamere Wahl.
+- Räume verfallen 35 Sekunden nach dem letzten Kontakt; beim Verlassen einer laufenden Partie wird der Raum sofort gelöscht. Es werden keine Kamera- oder Mikrofondaten angefordert.
+- Übertragt den Code nur an die mitspielende Person: Wer ihn kennt, kann den freien Platz belegen.
+- Fortschritte (Freischaltungen) bleiben im Browser des jeweiligen Geräts.

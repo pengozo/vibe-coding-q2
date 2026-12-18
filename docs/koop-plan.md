@@ -54,6 +54,13 @@ Zusätzlich ein **Wächter-Test**: liest `js/kern.js` als Text und schlägt fehl
 
 ## 2. Verbindung und Lockstep-Protokoll
 
+> **Stand nach PR #51 (Entscheidung):** Umgesetzt ist ein anderer Weg als hier geplant. Verbindung: eine kleine Lobby (`online/lobby.mjs`) vermittelt
+> Code, Start und die WebRTC-Aushandlung und dient als Ersatzweg für die Eingaben; kein Code-Tausch von Hand. Ablauf: Vorhersage und Zurückspulen
+> (`online/synchron.js`) statt Gleichschritt mit Eingabeverzögerung. Grund: Der Gleichschritt hält an, sobald eine Eingabe fehlt; über den Ersatzweg
+> (ein Paket alle ca. 80 ms) wäre er nicht spielbar. Es gibt nur noch diesen einen Netzcode-Weg; `js/gleichschritt.js` enthält nur das Leitungsformat
+> (kodiere, dekodiere, zugGueltig, pruefsumme). Die Abschnitte 2.1, 2.2 und 2.4 beschreiben den verworfenen Plan; 2.3 (Format) und die Falle am Ende
+> von 2.5 (Eingabe nur abholen, wenn ein Schritt läuft) gelten weiter. Offen aus 2.2: Tausch von Gleichlauf-Code und Freischaltungen beim Verbinden.
+
 ### 2.1 Verbindungsaufbau (Befund B)
 
 Gemessen (`ice/sonde.html`, `sonde2.html`, `sonde3.html`, zwei Verbindungen in einer Seite, Firefox 162):

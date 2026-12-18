@@ -1,0 +1,9 @@
+{
+  "name": "schulschluss-koop",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "schulschluss-koop", "database_id": "DEINE_D1_DATENBANK_ID" }
+  ]
+}
