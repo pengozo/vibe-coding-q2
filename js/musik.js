@@ -4,11 +4,12 @@
 const Musik = (function () {
   const SCHLUESSEL = "schulschluss-musik";
   const ORDNER = "ton/musik/";
-  const SCHLEIFEN = ["schule1", "schule2", "boss_glocke", "boss_ballmaschine"];
+  const SCHLEIFEN = ["schule1", "schule2", "schule3", "boss_glocke", "boss_ballmaschine"];
   const JINGLES = ["sieg", "vorbei"]; // spielen einmal, danach Stille
   const STUECKE = SCHLEIFEN.concat(JINGLES);
   const BOSS_STUECK = { schulglocke: "boss_glocke", ballmaschine: "boss_ballmaschine" };
-  const SCHULE_STUECK = ["schule1", "schule2"];
+  const RUECKFALL = { schule3: "schule2" }; // fehlt die Datei eines Stücks (z. B. noch keine Musik für Schule 3), spielt dieses vorhandene Stück
+  const SCHULE_STUECK = ["schule1", "schule2", "schule3"];
   const BLENDE_MS = 800; // Dauer einer vollen Überblendung (Lautstärke 0 → Ziel)
   const PAUSE_FAKTOR = 0.3; // Pause dämpft auf 30 %
   const STANDARD = 0.35;
@@ -52,6 +53,7 @@ const Musik = (function () {
     let aktuell = null;
     // Ein Schritt (einmal je Bild): Ziel-Lautstärken setzen, Rampe um dt ms weiterlaufen lassen, Wiedergabe starten/anhalten.
     function schritt(stueck, pause, dt) {
+      if (stueck && RUECKFALL[stueck] && stuecke[stueck] && stuecke[stueck].defekt) stueck = RUECKFALL[stueck];
       if (stueck !== aktuell) {
         aktuell = stueck;
         if (stueck && JINGLES.includes(stueck) && zustand.entsperrt) { const s = hole(stueck); if (s.audio) try { s.audio.currentTime = 0; } catch (fehler) { /* noch nicht lesbar */ } s.neu = true; }
@@ -60,6 +62,7 @@ const Musik = (function () {
       const stufe = dt / BLENDE_MS * Math.max(zustand.lautstaerke, 0.01); // so schnell, dass der volle Hub in BLENDE_MS geschafft ist
       for (const name of Object.keys(stuecke).concat(stueck && !stuecke[stueck] && zustand.entsperrt ? [stueck] : [])) {
         const s = hole(name);
+        if (s.defekt && s.audio && !s.audio.paused) { try { s.audio.pause(); } catch (fehler) { /* egal */ } }
         if (s.defekt || !s.audio) continue;
         const ziel = name === stueck ? laut : 0;
         s.vol = s.vol < ziel ? Math.min(ziel, s.vol + stufe) : Math.max(ziel, s.vol - stufe);

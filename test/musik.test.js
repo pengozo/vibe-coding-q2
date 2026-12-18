@@ -149,3 +149,14 @@ test("Wenn die Datei fehlt oder play() abgelehnt wird, dann gibt es keinen Fehle
   wirft.entsperren();
   wirft.schritt("schule1", false, 16);
 });
+
+test("Wenn die Datei der Schule 3 fehlt, dann spielt stattdessen die Schleife der Schule 2 (#74)", () => {
+  const { a, at } = neu();
+  a.entsperren();
+  a.schritt("schule3", false, 16);
+  at.alle.schule3.fehler();
+  for (let n = 0; n < 60; n++) a.schritt("schule3", false, 16);
+  assert.equal(at.alle.schule2.paused, false);
+  assert.ok(at.alle.schule2.volume > 0);
+  assert.equal(at.alle.schule3.paused, true);
+});

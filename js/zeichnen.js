@@ -2535,7 +2535,7 @@ const Zeichnen = {
       // Der Hinweis erscheint erst, wenn die kurze Sperre nach dem Tod vorbei ist
       vorbei: zustand.sperre > 0 ? [["Run vorbei", 56]] : [["Run vorbei", 56], [los + ": neuer Versuch", 24]],
       // Sieg: Zeit als mm:ss (aus den Ticks) und Zahl der besiegten Gegner in einer Zeile
-      sieg: [["Schulschluss!", 64], ["Geschafft: Du bist raus aus beiden Schulen", 26],
+      sieg: [["Schulschluss!", 64], ["Geschafft: Du bist raus aus allen drei Schulen", 26],
              ["Gesamtzeit: " + this.zeitText(zustand.statistik.ticks) + "   Besiegte Gegner: " + zustand.statistik.besiegt, 34]]
              .concat(zustand.sperre > 0 ? [] : [[los + ": neuer Run", 24]]),
     }[zustand.phase];

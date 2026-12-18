@@ -136,7 +136,7 @@ const Bilder = (function () {
   // Alles hier ist ein Datensatz: Zeichnen liest ihn zum Malen, Meldung zum Auflisten der noch fehlenden Bilder (neue Einträge erscheinen automatisch).
   // Pfade stehen unter grafik/ (eigen) bzw. grafik/ki-platzhalter/. Größen in Bildpixeln: Boden und Wand 32×32, Wanddeko 32×32 oder 64×32
   // (zwei Wandkacheln breit), Randdeko 32×32. Fehlt ein Bild, bleibt Boden/Wand wie vorher und die Deko fällt weg.
-  const THEMA_NAMEN = { sprachen: "Sprachen", naturwissenschaften: "Naturwissenschaften", mathe: "Mathe", sport: "Sport", kunst: "Kunst", informatik: "Informatik" };
+  const THEMA_NAMEN = { sprachen: "Sprachen", naturwissenschaften: "Naturwissenschaften", mathe: "Mathe", sport: "Sport", kunst: "Kunst", informatik: "Informatik", musik: "Musik", chemie: "Chemie", bibliothek: "Bibliothek" };
   const WANDDEKO = { // Schlüssel -> { name, w (Bildbreite 32 oder 64) }
     tafel: { name: "Tafel", w: 64 }, whiteboard: { name: "Whiteboard", w: 64 }, weltkarte: { name: "Weltkarte", w: 64 },
     "poster-woerter": { name: "Poster mit Vokabeln", w: 32 }, uhr: { name: "Wanduhr", w: 32 }, fenster: { name: "Fenster", w: 32 },
@@ -144,12 +144,17 @@ const Bilder = (function () {
     "geodreieck-poster": { name: "Poster Geodreieck", w: 32 }, sprossenwand: { name: "Sprossenwand", w: 64 }, anzeigetafel: { name: "Anzeigetafel", w: 64 },
     wimpel: { name: "Wimpelkette", w: 32 }, gemaelde: { name: "Gemälde", w: 64 }, farbkreis: { name: "Farbkreis", w: 32 }, pinnwand: { name: "Pinnwand", w: 32 },
     bildschirmwand: { name: "Bildschirmwand", w: 64 }, "poster-binaer": { name: "Poster Binärzahlen", w: 32 }, netzwerkplan: { name: "Netzwerkplan", w: 64 },
+    notenblatt: { name: "Notenblatt", w: 32 }, instrumentenwand: { name: "Instrumentenwand", w: 64 }, "poster-komponist": { name: "Poster Komponist", w: 32 },
+    "poster-molekuel": { name: "Poster Molekül", w: 32 }, sicherheitsschild: { name: "Sicherheitsschild", w: 32 }, "reaktions-tafel": { name: "Tafel mit Reaktionen", w: 64 },
+    buecherwand: { name: "Bücherwand", w: 64 }, leseplakat: { name: "Leseplakat", w: 32 }, "ruhe-schild": { name: "Schild Ruhe bitte", w: 32 },
   };
   const RANDDEKO = { // Schlüssel -> { name } (32×32)
     blumentopf: { name: "Blumentopf" }, muelleimer: { name: "Mülleimer" }, regal: { name: "Regal" }, schrank: { name: "Schrank" }, globus: { name: "Globus" },
     kartenstaender: { name: "Kartenständer" }, laborwagen: { name: "Laborwagen" }, reagenzglasstaender: { name: "Reagenzglasständer" }, modellkoerper: { name: "Modellkörper" },
     ballkorb: { name: "Ballkorb" }, turnbank: { name: "Turnbank" }, spind: { name: "Spind" }, staffelei: { name: "Staffelei" }, farbregal: { name: "Farbregal" },
     serverschrank: { name: "Serverschrank" }, rechnerwagen: { name: "Rechnerwagen" },
+    klavier: { name: "Klavier" }, notenstaender: { name: "Notenständer" }, trommel: { name: "Trommel" }, buecherstapel: { name: "Bücherstapel" },
+    buecherregal: { name: "Bücherregal" }, lesetisch: { name: "Lesetisch" }, chemikalienschrank: { name: "Chemikalienschrank" }, abzug: { name: "Abzug" },
   };
   const DEKO_JE_THEMA = { // Thema -> { wand: [Schlüssel], rand: [Schlüssel] }
     sprachen: { wand: ["tafel", "weltkarte", "poster-woerter", "uhr", "fenster"], rand: ["globus", "kartenstaender", "regal", "blumentopf"] },
@@ -158,6 +163,9 @@ const Bilder = (function () {
     sport: { wand: ["sprossenwand", "anzeigetafel", "wimpel", "uhr"], rand: ["ballkorb", "turnbank", "muelleimer", "spind"] },
     kunst: { wand: ["gemaelde", "farbkreis", "pinnwand", "fenster", "uhr"], rand: ["staffelei", "farbregal", "blumentopf", "regal"] },
     informatik: { wand: ["whiteboard", "bildschirmwand", "poster-binaer", "netzwerkplan", "uhr"], rand: ["serverschrank", "rechnerwagen", "muelleimer", "blumentopf"] },
+    musik: { wand: ["notenblatt", "instrumentenwand", "poster-komponist", "uhr"], rand: ["klavier", "notenstaender", "trommel", "blumentopf"] },
+    chemie: { wand: ["periodensystem", "poster-molekuel", "sicherheitsschild", "reaktions-tafel", "fenster"], rand: ["chemikalienschrank", "abzug", "laborwagen", "reagenzglasstaender"] },
+    bibliothek: { wand: ["buecherwand", "leseplakat", "ruhe-schild", "fenster", "uhr"], rand: ["buecherregal", "lesetisch", "buecherstapel", "globus"] },
   };
   // Je Thema: boden (grafik/kacheln/boden-<thema>-0..3: 0 und 1 häufig, 2 Fleck und 3 Riss selten, zusammen 1 von 15 Kacheln),
   // wand (kacheln/wand-<thema>-0..2: 2 selten, 1 von 15), wanddeko (wanddeko/<name>.png), randdeko (randdeko/<name>.png).

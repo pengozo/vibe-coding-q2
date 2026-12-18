@@ -317,7 +317,7 @@ const nurGlocke = (z, felder) => ({ ...z, gegner: z.gegner.map((g) => (g.typ ===
 const helferDa = (z) => z.gegner.filter((g) => g.typ !== "schulglocke");
 const vorDerTuer = (z) => ({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: 18.5, y: 5.5 })) });
 // Ausgangstür geöffnet: Glocke weg, Figur steht vor der Tür
-// Der Ausgang führt nur in der letzten Schule zum Sieg (#30): darum steht der Boss-Test in Schule 2 (schule: 1); mit { ...bossBesiegt(), schule: 0 } geht es stattdessen in Schule 2
-const bossBesiegt = (z = bossKampf()) => vorDerTuer({ ...z, schule: 1, gegner: [] });
+// Der Ausgang führt nur in der letzten Schule zum Sieg (#30): darum steht der Boss-Test in der letzten Schule (seit #74 Schule 3); mit { ...bossBesiegt(), schule: 0 } geht es stattdessen in Schule 2
+const bossBesiegt = (z = bossKampf()) => vorDerTuer({ ...z, schule: Kern.SCHULEN.length - 1, gegner: [] });
 
 module.exports = { nurGlocke, helferDa, test, assert, Kern, RECHTS, nahe, ticks, TESTRAUM, spiel, IM_SPIEL, MINI_IM_SPIEL, BESTAETIGEN, abstandZurFigur, ragtIn, lauf, GEGENSTANDRAUM, ALLE_TYPEN, mitGegenstand, auf, SCHADENRAUM, mitZehnLeben, besiegen, heft, RAUM_LEER, RAUM_ENDE, stockwerk, etage, bis, LINKS, besiege, nachRechts, festeKachel, OBEN, UNTEN, senkrecht, wechselt, besiegeHeft, inWahlphase, WAHL, gegnerDa, GEGNERLEBEN, SAAL, mit, SPITZER, ZIEHUNG_INVERS, ziehungen, SEEDS, zufallsEtage, SEITEN_ZU_DELTA, hinterTuer, kachelnVon, tuerenVon, erreichbar, autopilot, TREPPENRAUM, mitTreppe, aufTreppe, alleKacheln, gegnerZeichen, mitTestthema, bossRaum, BOSS_EINZEL, bossKampf, glocke, mitLeben, ohneRuhe, DATEN, PHASEN, phaseBei, phasenGrenze, lebenInPhase, SCHLAG_ABKLINGZEIT, hoechstwerte, vollAusgebaut, vorDerTuer, bossBesiegt };
