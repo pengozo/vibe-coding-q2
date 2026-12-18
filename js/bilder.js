@@ -33,7 +33,18 @@ const Bilder = (function () {
     "spitzer-anlauf": "gegner/spitzer-anlauf.png", // zielt
     "spitzer-sturm": "gegner/spitzer-sturm.png", // stürmt
     schulglocke: "boss/schulglocke.png", // Endgegner
-    "schulglocke-alarm": "boss/schulglocke-alarm.png", // Endgegner in Phase 2
+    ballmaschine: "boss/ballmaschine.png", // Endgegner von Schule 2
+    "schulglocke-alarm": "boss/schulglocke-alarm.png", // Endgegner, Phase Lückenringe (ohne Blickrichtung)
+    basketball: "gegner/basketball.png", // Schule 2 (#34)
+    "basketball-wackeln": "gegner/basketball-wackeln.png", // Vorlauf vor dem Rollen
+    "basketball-schritt": "gegner/basketball-schritt.png", // zweites Rollbild
+    beamer: "gegner/beamer.png",
+    "beamer-anlauf": "gegner/beamer-anlauf.png", // zielt und strahlt
+    "beamer-schritt": "gegner/beamer-schritt.png",
+    farbtopf: "gegner/farbtopf.png",
+    "farbtopf-klecks": "gegner/farbtopf-klecks.png", // kurz beim Fallenlassen einer Lache
+    "farbtopf-schritt": "gegner/farbtopf-schritt.png",
+    tennisball: "kampf/tennisball.png", // Rückfall der Bälle der Ballmaschine
     papierflieger: "kampf/papierflieger.png", // Geschoss der Gegner
     warnung: "kampf/warnung.png", // "!" beim Anlauf
   };
@@ -44,6 +55,54 @@ const Bilder = (function () {
         TABELLE["spieler-" + nr + "-" + richtung + "-" + k] = "figuren/spieler-" + nr + "-" + richtung + "-" + k + ".png";
       }
     }
+  }
+
+  // Endgegner mit Blickrichtung (#34): "<boss>[-<phasenzusatz>][-<richtung>]". Je Phase ein Bildsatz mit acht Richtungen (ohne Richtung = unten).
+  //   Ballmaschine: aufschlag = ohne Zusatz, ballwechsel = "alarm", netzangriff, matchball.
+  //   Schulglocke (Reihenfolge im Sheet "Pausenklingel, Gegenlauf, Lückenringe, Finale"): pausenklingel = ohne Zusatz, gegenlauf, luecken = "alarm", finale.
+  const BOSS_ZUSATZ = {
+    ballmaschine: { aufschlag: "", ballwechsel: "alarm", netzangriff: "netzangriff", matchball: "matchball" },
+    schulglocke: { pausenklingel: "", gegenlauf: "gegenlauf", luecken: "alarm", finale: "finale" },
+  };
+  const RICHTUNGEN = ["rechts", "unten-rechts", "unten", "unten-links", "links", "oben-links", "oben", "oben-rechts"]; // Winkel 0, 45, ... im Uhrzeigersinn (y zeigt nach unten)
+  for (const boss in BOSS_ZUSATZ) {
+    for (const phase in BOSS_ZUSATZ[boss]) {
+      const zusatz = BOSS_ZUSATZ[boss][phase];
+      for (const r of RICHTUNGEN) { // das Bild ohne Richtung ist dasselbe wie "unten" und wird nicht extra geladen
+        const name = boss + (zusatz ? "-" + zusatz : "") + (r ? "-" + r : "");
+        if (!TABELLE[name]) TABELLE[name] = "boss/" + name + ".png";
+      }
+    }
+  }
+  // Tennisbälle: "tennisball-<phase>-<0..7>", acht Drehstellungen, die Farbe gehört zur Phase der Ballmaschine.
+  const BALL_ZUSATZ = { aufschlag: "aufschlag", ballwechsel: "ballwechsel", netzangriff: "netzangriff", matchball: "matchball" };
+  for (const z in BALL_ZUSATZ) for (let k = 0; k < 8; k++) TABELLE["tennisball-" + z + "-" + k] = "kampf/tennisball-" + z + "-" + k + ".png";
+
+  // Reine Hilfen (ohne Bilder, in Node testbar):
+  // Blickrichtung (eine von acht) für einen Versatz (dx, dy) in Spielkoordinaten; null, wenn der Versatz null ist.
+  function richtungVon(dx, dy) {
+    if (!dx && !dy) return null;
+    const sektor = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+    return RICHTUNGEN[((sektor % 8) + 8) % 8];
+  }
+  // Bildname eines Endgegners für Phase und Richtung (Richtung darf null sein).
+  function bossBildName(boss, phase, richtung) {
+    const zusatz = BOSS_ZUSATZ[boss] && BOSS_ZUSATZ[boss][phase];
+    if (zusatz === undefined) return boss;
+    return boss + (zusatz ? "-" + zusatz : "") + (richtung ? "-" + richtung : "");
+  }
+  // Die Bildnamen in der Reihenfolge ihrer Vorliebe: Phase mit Richtung, Phase ohne Richtung (= unten), Phase pur, Grundbild.
+  function bossKandidaten(boss, phase, richtung) {
+    return [bossBildName(boss, phase, richtung), bossBildName(boss, phase, "unten"), bossBildName(boss, phase, null), boss];
+  }
+  // Der erste Name, den es gibt (vorhanden: Name -> Bild oder null), sonst null: dann zeichnet `Zeichnen` die einfache Form.
+  function ersterVorhandener(namen, vorhanden) {
+    return namen.find((n) => vorhanden(n)) || null;
+  }
+  // Tennisball: Bildname je Phase der Ballmaschine und Zeit (Drehung); unbekannte Phase ergibt das einfache Ballbild.
+  function ballBildName(phase, tick) {
+    if (!BALL_ZUSATZ[phase]) return "tennisball";
+    return "tennisball-" + BALL_ZUSATZ[phase] + "-" + ((Math.floor(tick / 3) % 8) + 8) % 8;
   }
 
   const ORDNER_EIGEN = "grafik/";               // selbst gezeichnet: hat Vorrang
@@ -59,12 +118,14 @@ const Bilder = (function () {
     bild.onerror = function () { lade(name, versuche.slice(1)); };
     bild.src = versuche[0];
   }
-  for (const name in TABELLE) {
+  if (typeof Image !== "undefined") for (const name in TABELLE) {
     lade(name, [ORDNER_EIGEN + TABELLE[name], ORDNER_PLATZHALTER + TABELLE[name]]);
   }
 
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
     holen(name) { return geladen[name] || null; },
+    richtungVon, bossBildName, bossKandidaten, ersterVorhandener, ballBildName,
   };
 })();
+if (typeof module !== "undefined") module.exports = Bilder;

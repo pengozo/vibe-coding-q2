@@ -68,6 +68,8 @@ const Zeichnen = {
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     this.thema = this.themaVon(zustand); // Farben des Stockwerk-Themas für Boden und Wände (oder null)
     this.jetzt = zustand.tick || 0; // für Pulsieren und Blinken (die Zeichen-Schicht hat keine eigene Uhr)
+    this.figurenJetzt = spieler; // für die Blickrichtung der Endgegner (nur Anzeige, gemerkt für diesen Durchgang)
+    this.ballmaschine = gegner.find((e) => e.typ === "ballmaschine") || null; // bestimmt Farbe und Zeichnung der Tennisbälle
 
     // 1. Boden aller Kacheln (liegt unter allem anderen)
     for (let j = 0; j < raum.hoehe; j++) {
@@ -310,7 +312,14 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    if (g.von === "gegner" && g.muster === "ball") { // Ball der Ballmaschine (#33): Tennisball, rollt schwebend, kein Papierflieger
+    if (g.von === "gegner" && (g.muster === "ball" || this.ballmaschine)) { // Geschoss der Ballmaschine (#33/#34): Tennisball, dreht sich, schwebt
+      const bildName = Bilder.ballBildName(this.ballmaschine ? this.ballmaschine.phase : null, this.jetzt + Math.floor((g.x + g.y) * 5));
+      const ball = Bilder.holen(bildName) || Bilder.holen("tennisball");
+      if (ball) {
+        const sk = this.SKALIERUNG;
+        ctx.drawImage(ball, Math.round(p.x - ball.width * sk / 2), Math.round(p.y - this.GESCHOSS_HOEHE - ball.height * sk / 2), ball.width * sk, ball.height * sk);
+        return;
+      }
       const br = Math.max(6, g.radius * this.KACHEL_B * 1.35);
       const bx = Math.round(p.x), by = Math.round(p.y - this.GESCHOSS_HOEHE);
       ctx.fillStyle = "#101018";
@@ -436,6 +445,17 @@ const Zeichnen = {
     ctx.stroke();
   },
 
+  // Nächste lebende Figur zu einem Gegner (nur Anzeige: Blickrichtung des Endgegners); null, wenn keine lebt.
+  naechsteFigurFuer(e) {
+    let best = null, bd = Infinity;
+    for (const f of this.figurenJetzt || []) {
+      if (f.herzen <= 0) continue;
+      const d = (f.x - e.x) * (f.x - e.x) + (f.y - e.y) * (f.y - e.y);
+      if (d < bd) { bd = d; best = f; }
+    }
+    return best;
+  },
+
   // Gegner: Schatten am Boden, Bild mit zwei Laufbildern im Wechsel (sonst eine Form in der Farbe des Typs).
   // Nach einem Treffer blinkt er: jedes zweite Bild als weiße Fläche.
   gegner(ctx, e) {
@@ -447,11 +467,24 @@ const Zeichnen = {
     const basis = typ.bild.split("/")[1];
     // Zustandsbild (Alarm des Endgegners, Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
     const phasenDaten = typ.phasen && typ.phasen[e.phase]; // Endgegner: Daten der aktuellen Phase (Tönung, Pulsieren)
-    const spaetePhase = phasenDaten && e.phase !== Object.keys(typ.phasen)[0]; // ab der zweiten Phase das Bild mit Alarm
-    const zustandsBild = spaetePhase ? "-alarm" : e.phase === "zielen" ? "-anlauf" : e.phase === "stuermen" ? "-sturm"
-      : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
     const laufBild = Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : null;
-    const bildName = [zustandsBild, laufBild].filter(Boolean).map((z) => basis + z).find((n) => Bilder.holen(n)) || basis;
+    let bildName;
+    let hatPhasenBild = false; // die Phase steckt schon im Bild: keine Tönung nötig
+    if (phasenDaten && (e.typ === "ballmaschine" || e.typ === "schulglocke")) {
+      // Endgegner (#34): Bild je Phase und Blickrichtung zur nächsten lebenden Figur; fehlt es, gilt das Phasenbild ohne Richtung, dann das alte Bild
+      const ziel = this.naechsteFigurFuer(e);
+      const richtung = ziel ? Bilder.richtungVon(ziel.x - e.x, ziel.y - e.y) : null;
+      const wahl = Bilder.ersterVorhandener(Bilder.bossKandidaten(e.typ, e.phase, richtung), (n) => Bilder.holen(n));
+      if (wahl && wahl !== basis) { bildName = wahl; hatPhasenBild = true; } // nur das Grundbild: bisheriger Weg (Alarmbild und Tönung)
+    }
+    if (!bildName) {
+      // Zustandsbild (Alarm des Endgegners, Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
+      const spaetePhase = phasenDaten && e.phase !== Object.keys(typ.phasen)[0]; // ab der zweiten Phase das Bild mit Alarm
+      const klecks = e.typ === "farbtopf" && (e.lachen || []).some((l) => l.vor > typ.lachenVorlauf - 12); // gerade eine Lache fallen gelassen
+      const zustandsBild = spaetePhase ? "-alarm" : e.phase === "zielen" || e.phase === "strahl" ? "-anlauf" : e.phase === "stuermen" ? "-sturm" : e.phase === "wackeln" ? "-wackeln"
+        : klecks ? "-klecks" : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
+      bildName = [zustandsBild, laufBild].filter(Boolean).map((z) => basis + z).find((n) => Bilder.holen(n)) || basis;
+    }
     const p = this.bildschirm(e.x, e.y);
     const rx = typ.radius * this.KACHEL_B;
     const ry = typ.radius * this.KACHEL_H;
@@ -468,7 +501,7 @@ const Zeichnen = {
     ctx.save();
     const umriss = "drop-shadow(1px 0 0 #101018) drop-shadow(-1px 0 0 #101018) drop-shadow(0 1px 0 #101018) drop-shadow(0 -1px 0 #101018)";
     const puls = phasenDaten && phasenDaten.puls ? 1 + 0.3 * Math.abs(Math.sin(this.jetzt / 6)) : 1; // Finale: pulsiert
-    const toenung = phasenDaten ? phasenDaten.toenung + (puls > 1 ? "brightness(" + puls.toFixed(2) + ") " : "") : ""; // Tönung je Phase aus dem Datensatz
+    const toenung = phasenDaten ? (hatPhasenBild ? "" : phasenDaten.toenung) + (puls > 1 ? "brightness(" + puls.toFixed(2) + ") " : "") : ""; // Tönung je Phase aus dem Datensatz
     const schutz = e.schutz > 0 ? "drop-shadow(0 0 6px #ffd84a) drop-shadow(0 0 14px #ffc400) brightness(1.25) " : ""; // Schutzpause: goldenes Leuchten
     const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
     // Treffer: weiße Fläche. Beim Endgegner (Dauerbeschuss, er blinkt fast immer) nur heller mit weißem Umriss: die Phasenfarbe bleibt erkennbar.
