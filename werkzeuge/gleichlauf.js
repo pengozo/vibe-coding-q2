@@ -83,6 +83,9 @@ var Gleichlauf = (function () {
     { name: "Aktiv I, Gong und Pausenbrot", seed: 53, ticks: 3000, spieler: 2, herzen: 6, aktiv: ["gong", "pausenbrotTeilen"], felder: { herzen: 3 } }, // #59: unverwundbar mit Doppelwurf, Heilung für beide
     { name: "Aktiv I, Energydrink und Wundertüte", seed: 54, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["energydrink", "wundertuete"] }, // #59: Tempo, halbe Abklingzeit, Crash
     { name: "Aktiv I, Bossraum", seed: 55, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["lostrommel", "wundertuete"] }, // #59: Lostrommel gesperrt, Wundertüte nach der Regel des gezogenen Effekts
+    { name: "Begleiter, Nachbar und Maskottchen", seed: 63, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, felder: { banknachbar: 1, maskottchen: 2 } }, // #63: folgt mit Verzögerung (Puffer), wirft mit, fängt Geschosse ab
+    { name: "Begleiter, Radiergummi-Kreis", seed: 67, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { radierkreis: 1 } }, // #63: kreist (Winkel aus dem Tick), blockt Geschosse, schadet je Umlauf einmal
+    { name: "Begleiter im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { banknachbar: 1, maskottchen: 2, radierkreis: 1 } }, // #63: alle drei gegen den Endgegner (er wird getroffen, seine Geschosse gefangen)
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -104,6 +107,7 @@ var Gleichlauf = (function () {
     var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
+    kenn.puffer = 0; kenn.nachbar = 0; kenn.gefangen = 0; kenn.radiert = 0; // #63
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
       for (var p = 0; p < zustand.spieler.length; p++) {
@@ -187,6 +191,10 @@ var Gleichlauf = (function () {
       if (zustand.zonen && zustand.zonen.length > 0) kenn.zonen++; // Ticks mit einer Bodenzone (#61)
       if (zustand.gegner.some(function (g) { return g.brennt > 0; })) kenn.brennt++; // Ticks mit brennendem Gegner (Bunsenbrenner, #61)
       if (zustand.gegner.some(function (g) { return g.fest > 0; })) kenn.fest++; // Ticks mit festgehaltenem Gegner (Zirkelfalle, #61)
+      if (zustand.spieler.some(function (s) { return (s.puffer || []).length >= 2; })) kenn.puffer++; // Ticks mit Positionspuffer der Begleiter (#63)
+      if (zustand.geschosse.some(function (g, k) { return g.von === undefined && zustand.geschosse.some(function (h, m) { return m !== k && h.von === undefined && h.figur === g.figur && h.vx === g.vx && h.vy === g.vy && (h.x !== g.x || h.y !== g.y); }); })) kenn.nachbar++; // Ticks mit zwei gleich gerichteten Fliegern einer Figur: der Banknachbar warf mit (#63)
+      if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.maskottchen < vorher.spieler[k].maskottchen; })) kenn.gefangen++; // das Maskottchen fing ein Geschoss (#63)
+      if (zustand.gegner.some(function (g) { return g.radiert && vorher.gegner.some(function (a) { return a.id === g.id && !(a.radiert && JSON.stringify(a.radiert) === JSON.stringify(g.radiert)); }); })) kenn.radiert++; // der Radiergummi-Kreis traf einen Gegner (#63)
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

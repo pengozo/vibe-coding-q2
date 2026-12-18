@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "1317782F";
+const FESTER_CODE = "5AF3DFD5";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -172,6 +172,8 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Glocke, Sieg").kenn.beute >= 1 && summe("beute") >= 2, "Beute der Endgegner (#52) fällt: " + summe("beute"));
   assert.ok(lauf("Wurfart, Bumerang und Fernlenkung").kenn.bumerang >= 50 && lauf("Wurfart im Bossraum").kenn.bumerang >= 50, "Bumerang auf dem Rückweg (#56): " + summe("bumerang"));
   assert.ok(lauf("Wurfart, Kreisel und Schweben").kenn.kreisel >= 50 && lauf("Wurfart, Kreisel und Schweben").kenn.schwebe >= 20, "Kreisel und Schwebe-Flieger (#56): " + summe("kreisel") + " / " + summe("schwebe"));
+  assert.ok(lauf("Begleiter, Nachbar und Maskottchen").kenn.puffer >= 2000 && lauf("Begleiter, Nachbar und Maskottchen").kenn.nachbar >= 100 && lauf("Begleiter, Nachbar und Maskottchen").kenn.gefangen >= 1, "Begleiter (#63): Puffer, Wurf des Banknachbarn, Maskottchen fängt: " + summe("puffer") + " / " + summe("nachbar") + " / " + summe("gefangen"));
+  assert.ok(lauf("Begleiter, Radiergummi-Kreis").kenn.radiert >= 1 && lauf("Begleiter im Bossraum").kenn.radiert >= 5, "Radiergummi-Kreis (#63) trifft, auch den Endgegner: " + summe("radiert"));
   assert.ok(lauf("Wurfart, Aufladewurf").kenn.lade >= 50, "aufgeladener Wurf (#56): " + summe("lade"));
   assert.ok(summe("fern") >= 20, "gelenkte Flieger (#56): " + summe("fern"));
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
