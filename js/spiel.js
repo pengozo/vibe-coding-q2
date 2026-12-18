@@ -20,6 +20,9 @@
   const ctx = leinwand.getContext("2d");
   const eingaben = Eingabe.starten(window, leinwand);
 
+  // Töne (#49, js/ton.js): fehlt die Datei oder der Browser Audio, läuft das Spiel einfach still weiter.
+  const ton = typeof Ton === "undefined" ? null : Ton.starten(window);
+
   const TICK_MS = 1000 / Kern.TICKS_PRO_SEKUNDE;
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
@@ -108,6 +111,7 @@
       huelle.zeiger = ein.map((e) => e.zeiger || null); // Blickrichtung zur Maus (#37, nur Anzeige)
       zustand = Kern.tick(zustand, ein);
       speichereNeues(vorher, zustand);
+      if (ton) ton.abspielen(Ton.ereignisse(vorher, zustand)); // Töne aus dem Vergleich alt/neu (der Kern weiß nichts davon)
       if (zustand.phase === "titel" && zustand.spieler.some((s, k) => s.aussehen !== vorher.spieler[k].aussehen)) Speicher.speichernAussehen(zustand.spieler.map((s) => s.aussehen)); // Figurwahl merken (#35)
       rest -= TICK_MS;
       ticks++;
