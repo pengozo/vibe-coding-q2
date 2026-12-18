@@ -10,7 +10,9 @@ Aufruf:
   python3 werkzeuge/ton_erzeugen.py --neu wurf # vorhandene Datei überschreiben
   python3 werkzeuge/ton_erzeugen.py --liste    # nur anzeigen, was erzeugt würde
 
-Ergebnis: ton/<name>.mp3. Vorhandene Dateien werden übersprungen (spart Guthaben).
+  python3 werkzeuge/ton_erzeugen.py --musik    # Musik aus MUSIK nach ton/musik/ (ElevenLabs Music)
+
+Ergebnis: ton/<name>.mp3 bzw. ton/musik/<name>.mp3. Vorhandene Dateien werden übersprungen (spart Guthaben).
 Beschreibungen auf Englisch, weil das Modell damit am besten klingt.
 """
 import json
@@ -39,6 +41,16 @@ TOENE = {
     "ballmaschine": ("tennis ball launcher machine firing a ball, pneumatic thump pop, short", 0.5),
 }
 
+# Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.
+MUSIK = {
+    "schule1": ("playful upbeat chiptune loop for a school hallway in a pixel art roguelike, 8-bit lead with soft synth pads, light drums, 110 bpm, instrumental, no vocals, seamless loop", 60),
+    "schule2": ("energetic chiptune loop for a sports hall and art room level in a pixel art roguelike, punchy drums, quirky melody, 124 bpm, instrumental, no vocals, seamless loop", 60),
+    "boss_glocke": ("intense 8-bit boss battle music, ticking clock motif and ringing bell accents, driving bass, 150 bpm, instrumental, no vocals, seamless loop", 60),
+    "boss_ballmaschine": ("intense chiptune boss battle music, mechanical pumping bass, stadium energy, fast arpeggios, 156 bpm, instrumental, no vocals, seamless loop", 60),
+    "sieg": ("short triumphant 8-bit victory fanfare, bright and happy, ends on a clear final chord, instrumental", 10),
+    "vorbei": ("short sad 8-bit game over jingle, slow descending melody, ends quietly, instrumental", 10),
+}
+
 
 def schluessel():
     k = os.environ.get("ELEVENLABS_API_KEY") or (SCHLUESSEL.read_text().strip() if SCHLUESSEL.exists() else "")
@@ -58,7 +70,34 @@ def erzeuge(name, text, dauer):
         sys.exit(f"{name}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
 
 
+def erzeuge_musik(name, text, sekunden):
+    daten = json.dumps({"prompt": text, "music_length_ms": sekunden * 1000, "model_id": "music_v1"}).encode()
+    req = urllib.request.Request("https://api.elevenlabs.io/v1/music?output_format=mp3_44100_96", data=daten,
+                                 headers={"xi-api-key": schluessel(), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as antwort:
+            (ZIEL / "musik" / f"{name}.mp3").write_bytes(antwort.read())
+    except urllib.error.HTTPError as e:
+        sys.exit(f"{name}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
+
+
+def main_musik(argv):
+    neu = "--neu" in argv
+    namen = [a for a in argv if not a.startswith("--")] or list(MUSIK)
+    (ZIEL / "musik").mkdir(parents=True, exist_ok=True)
+    for n in namen:
+        if n not in MUSIK:
+            sys.exit("Unbekannt: " + n)
+        if neu or not (ZIEL / "musik" / f"{n}.mp3").exists():
+            print(f"{n:18} {MUSIK[n][1]:3d} s")
+            if "--liste" not in argv:
+                erzeuge_musik(n, *MUSIK[n])
+                print("erzeugt:", f"ton/musik/{n}.mp3")
+
+
 def main(argv):
+    if "--musik" in argv:
+        return main_musik(argv)
     neu = "--neu" in argv
     namen = [a for a in argv if not a.startswith("--")] or list(TOENE)
     unbekannt = [n for n in namen if n not in TOENE]
