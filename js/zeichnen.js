@@ -68,6 +68,7 @@ const Zeichnen = {
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     this.thema = this.themaVon(zustand); // Farben des Stockwerk-Themas für Boden und Wände (oder null)
     this.jetzt = zustand.tick || 0; // für Pulsieren und Blinken (die Zeichen-Schicht hat keine eigene Uhr)
+    this.zeiger = (huelle && huelle.zeiger) || []; // Mauszeiger je Figur für die Blickrichtung (#37, nur Anzeige)
     this.figurenJetzt = spieler; // für die Blickrichtung der Endgegner (nur Anzeige, gemerkt für diesen Durchgang)
     this.ballmaschine = gegner.find((e) => e.typ === "ballmaschine") || null; // bestimmt Farbe und Zeichnung der Tennisbälle
 
@@ -418,7 +419,9 @@ const Zeichnen = {
     // Aussehen (#35): Feld "aussehen" der Figur (1 bis 5), sonst wie bisher nach der Nummer. Im Rausch (#36) die Power-Bilder (fehlt eins, das normale);
     // in der letzten Sekunde wechseln sie mit den normalen, als Warnung.
     const aussehen = s.aussehen || (nr % 2 + 1);
-    const lauf = this.laufbild(s, nr || 0);
+    let lauf = this.laufbild(s, nr || 0);
+    const laufRichtung = lauf.split("-")[0];
+    lauf = Bilder.blickRichtung(s, (this.zeiger || [])[nr || 0], laufRichtung, Date.now()) + lauf.slice(laufRichtung.length); // Blick zur Maus (#37), Beine laufen weiter
     const imRausch = s.rausch > 0 && (s.rausch > Kern.TICKS_PRO_SEKUNDE || Math.floor(s.rausch / 8) % 2 === 0);
     const bildName = ["spieler-" + aussehen + (imRausch ? "-power" : "") + "-" + lauf, "spieler-" + aussehen + "-" + lauf].find((n) => Bilder.holen(n)) || "spieler-" + aussehen + "-" + lauf;
     const f = this.farben;
