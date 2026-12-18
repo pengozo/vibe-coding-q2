@@ -66,6 +66,9 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 40 | #59 + #61 | Wundertüte zog eine Bodenzone und gab den falschen Typ weiter → Absturz im Bodenschritt | Merge-Agent (Opus) beim Zusammenführen | vor dem Push |
 | 41 | #57 | Knall- und Blitzanzeigen blieben nach dem Raumwechsel bis zu 10 Ticks sichtbar | Merge-Agent (Opus) | vor dem Push |
 | 42 | #58 | Bau-Agenten konnten die Tickets nicht lesen (gh ohne Ausgabe) und bauten nach dem Item-Plan; Zahlen teils selbst gewählt | Bericht der Agenten | ab Welle 3: Ticket-Text im Auftrag |
+| 43 | Meldekasten | Auf der Plattform je nach Gerät nicht zu sehen (iPad drängt ihn aus dem Bild, schmal: abgeschnitten) | Lehrkraft beim Testen | Knopf unter dem Spiel + Dialog |
+| 44 | #64 + Welle 2 | Serien und Rausch endeten ohne Treffer (Herzverlust durch Extraaufgabe/Sparschwein, Unverwundbarkeit durch Gong/Gleitsocken galt als Treffer) | Merge-Agent (Opus) | vor dem Push |
+| 45 | #69 | Klassensprecher-Verbündete wurden vom Automaten beschossen, beschädigten die Attrappe und fingen eigene Flieger ab; Snackautomat gab halbe Herzen | Merge-Agent (Opus) | vor dem Push |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -109,3 +112,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 18.12. abends | 41 von 48 | 982 | 36 + 6 beim Spielen | > 120 |
 | 18.12. Mittag | 47 von 67 | 1010 | 39 + 6 beim Spielen | > 130 |
 | 18.12. nachmittags | 56 von 75 | 1161 | 42 + 6 beim Spielen | > 150 |
+| 18.12. abends | 67 von 75 | 1259 | 45 + 7 beim Spielen | > 170 |
