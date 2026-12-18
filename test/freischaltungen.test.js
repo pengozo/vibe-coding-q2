@@ -103,7 +103,7 @@ test("Wenn ein Raum nach dem Start betreten wird, dann liegen dort ebenfalls kei
 test("Wenn neuesSpiel Gegenstände freigeschaltet bekommt, dann können genau diese im Raum liegen", () => {
   const typen = new Set();
   for (let seed = 1; seed <= 600; seed++) typen.add(Kern.neuesSpiel(seed, mitFrei(["radiergummi", "pausenbrot"])).gegenstaende[0].typ);
-  for (const t of Kern.AKTIVE ? Object.keys(Kern.AKTIVE) : []) typen.delete(t); // aktive Gegenstände (#42) liegen selten zusätzlich da; sie haben ihren Test in aktiv.test.js
+  for (const t of Object.keys(Kern.AKTIVE).concat(Object.keys(Kern.SELTENE))) typen.delete(t); // aktive (#42) und seltene (#40) liegen selten zusätzlich da; sie haben eigene Tests (aktiv.test.js, selten.test.js)
   assert.deepStrictEqual([...typen].sort(), [...ALLE_TYPEN, "radiergummi", "pausenbrot"].sort());
   const nur = new Set();
   for (let seed = 1; seed <= 600; seed++) nur.add(Kern.neuesSpiel(seed, mitFrei(["pausenbrot"])).gegenstaende[0].typ);

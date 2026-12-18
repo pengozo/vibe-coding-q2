@@ -342,6 +342,30 @@ const Kern = (function () {
   const ZEIGEN_DAUER = 24; // Ticks, die die Anzeige der Wirkung (Welle, Kegel) sichtbar bleibt (nur Darstellung)
   const DOPPELWURF_ABSTAND = 0.25; // Klassenfoto: die beiden Würfe fliegen so weit links und rechts der Wurflinie
 
+  // Seltene Fundstücke (#40): Besiegte Gegner lassen sehr selten eines fallen (statt eines normalen Drops, auch am 'g'-Platz kommt eines vor). Beim Aufheben
+  // wirkt der Effekt sofort und einmalig, und zwar auf ALLE lebenden Figuren bzw. den ganzen Raum (im Koop gilt also für beide dasselbe, egal wer aufhebt).
+  // gewicht: relative Häufigkeit unter den Fundstücken; je schon aufgehobenem Stück desselben Typs im Run sinkt es (gewicht / (1 + SELTEN_SERIE * Anzahl)).
+  // endgegner: Regel für lebende Endgegner im Raum: "nicht" = der Effekt wirkt nicht auf sie (auf ihre Helfer schon), "wirkt" = wie auf alle.
+  // effekt: Name der Wirkung (siehe seltenWirkung). Die Schlüssel dürfen nicht zugleich Gegenstände, Fähigkeiten oder aktive Gegenstände sein.
+  const SELTENE = {
+    feueralarm: { name: "Feueralarm", beschreibung: "Alle Gegner erstarren 6 Sekunden", effekt: "erstarren", dauer: 360, endgegner: "nicht", gewicht: 3,
+                  bild: "items/feueralarm", farbe: "#e8402a" },
+    hitzefrei: { name: "Hitzefrei", beschreibung: "Alle Gegner verlieren die Hälfte ihrer Leben", effekt: "halbieren", endgegner: "nicht", gewicht: 3,
+                 bild: "items/hitzefrei", farbe: "#f2a93b" },
+    zeugnis: { name: "Zeugnis", beschreibung: "Sofort eine Stufe höher", effekt: "aufstieg", endgegner: "wirkt", gewicht: 2,
+               bild: "items/zeugnis", farbe: "#e8d9a0" },
+    pausenklingel: { name: "Pausenklingel", beschreibung: "Alle gegnerischen Geschosse verschwinden", effekt: "geschosse", endgegner: "wirkt", gewicht: 3,
+                     bild: "items/pausenklingel", farbe: "#f2d95c" },
+    notenpolster: { name: "Notenpolster", beschreibung: "8 Sekunden unverwundbar", effekt: "unverwundbar", dauer: 480, endgegner: "wirkt", gewicht: 3,
+                    bild: "items/notenpolster", farbe: "#6fa8e8" },
+    klassenbuch: { name: "Klassenbuch", beschreibung: "Alle Herzen sind wieder voll", effekt: "heilen", endgegner: "wirkt", gewicht: 2,
+                   bild: "items/klassenbuch", farbe: "#5aa469" },
+  };
+  const SELTEN_CHANCE_DROP = 0.015; // Chance, dass ein Drop ein seltenes Fundstück ist (statt eines gewöhnlichen oder aktiven Gegenstands)
+  const SELTEN_CHANCE_RAUM = 0.02; // dasselbe für einen 'g'-Platz beim Betreten des Raums
+  const SELTEN_SERIE = 2; // je aufgehobenem Stück desselben Typs im Run wächst der Teiler des Gewichts um so viel (kaum Serien desselben Effekts)
+  const SELTEN_MELDUNG_DAUER = 150; // Ticks, die die große Einblendung beim Auslösen sichtbar bleibt
+
   // Freischaltungen (#17): Im Datensatz steht freischaltung: null (von Anfang an) oder { bedingung: "<Name>", ...Angaben }.
   // Eine neue Bedingung ist ein neuer Eintrag hier: erfuellt(zustand, f) prüft Zustand (und Statistik) des Runs, text(f) ist die Anzeige.
   const BEDINGUNGEN = {
@@ -560,6 +584,37 @@ const Kern = (function () {
     return typen.length === 0 ? null : typen[Math.floor(zufallszahl(w.stand).wert * typen.length)];
   }
 
+  // Seltenes Fundstück (#40) mit der Chance `chance`, sonst null. Gewürfelt wird aus einer anderen Abwandlung des Stands (eigenes Salz), ohne ihn weiterzudrehen:
+  // Die übrigen Ziehungen bleiben genau, wie sie waren. Schon aufgehobene Typen (gesammelt aller Figuren) werden seltener gezogen.
+  const SELTEN_SALZ = 0x2c1b3a49;
+  function seltenerTyp(stand, spieler, chance) {
+    const w = zufallszahl((stand ^ SELTEN_SALZ) | 0);
+    if (w.wert >= chance) return null;
+    const gewichte = {};
+    for (const t of Object.keys(SELTENE)) gewichte[t] = SELTENE[t].gewicht / (1 + SELTEN_SERIE * (spieler || []).reduce((n, s) => n + ((s.gesammelt && s.gesammelt[t]) || 0), 0));
+    const z = zufallszahl(w.stand);
+    return ziehGewichtet(() => z.wert, gewichte);
+  }
+
+  // Wirkung der eben aufgehobenen Fundstücke `typen` (Schritt 7c3 im Tick): auf alle lebenden Figuren und den Raum; Endgegner nach ihrer Regel (endgegner).
+  // Liefert { spieler, gegner, geschosse } (neue Listen, nichts wird verändert).
+  function seltenWirkung(typen, spieler, gegner, geschosse) {
+    for (const typ of typen || []) {
+      const d = SELTENE[typ];
+      const trifft = (g) => !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
+      if (d.effekt === "erstarren") gegner = gegner.map((g) => (trifft(g) ? { ...g, geblendet: d.dauer } : g)); // wie geblendet (#42): steht still und tut nichts
+      else if (d.effekt === "halbieren") gegner = gegner.map((g) => (trifft(g) ? { ...g, leben: Math.ceil(g.leben / 2), blinken: 12 } : g)); // mindestens 1 Leben bleibt
+      else if (d.effekt === "geschosse") geschosse = geschosse.filter((g) => g.von !== "gegner");
+      else spieler = spieler.map((s) => {
+        if (!lebt(s)) return s;
+        if (d.effekt === "aufstieg") return { ...s, erfahrung: Math.max(s.erfahrung, schwelle(s.stufe)) }; // der normale Aufstieg im selben Tick (mit Kartenwahl)
+        if (d.effekt === "unverwundbar") return { ...s, unverwundbar: Math.max(s.unverwundbar || 0, d.dauer) };
+        return { ...s, herzen: s.herzenMax }; // heilen
+      });
+    }
+    return { spieler, gegner, geschosse };
+  }
+
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
   function gegenstaendeImRaum(kacheln, stand, spieler, frei) {
     const gegenstaende = [];
@@ -568,7 +623,7 @@ const Kern = (function () {
         if (kacheln[j][i] !== "g") continue;
         const z = zufallsTyp(stand, spieler, frei);
         stand = z.stand;
-        gegenstaende.push({ id: gegenstaende.length, typ: aktiverTyp(stand, spieler, AKTIV_CHANCE_RAUM) || z.typ, x: i + 0.5, y: j + 0.5 }); // #42: selten ein aktiver Gegenstand
+        gegenstaende.push({ id: gegenstaende.length, typ: seltenerTyp(stand, spieler, SELTEN_CHANCE_RAUM) || aktiverTyp(stand, spieler, AKTIV_CHANCE_RAUM) || z.typ, x: i + 0.5, y: j + 0.5 }); // #42: selten ein aktiver Gegenstand
       }
     }
     return { gegenstaende, stand };
@@ -908,7 +963,7 @@ const Kern = (function () {
       if (wurf.wert >= DROP_CHANCE || istFest(raum, Math.floor(g.x), Math.floor(g.y))) continue;
       const art = zufallsTyp(stand, zustand.spieler, zustand.freigeschaltet);
       stand = art.stand;
-      gegenstaende = gegenstaende.concat([{ id: id++, typ: aktiverTyp(stand, zustand.spieler, AKTIV_CHANCE_DROP) || art.typ, x: g.x, y: g.y }]); // #42: selten aktiv
+      gegenstaende = gegenstaende.concat([{ id: id++, typ: seltenerTyp(stand, zustand.spieler, SELTEN_CHANCE_DROP) || aktiverTyp(stand, zustand.spieler, AKTIV_CHANCE_DROP) || art.typ, x: g.x, y: g.y }]); // #42: selten aktiv
     }
     return { gegenstaende, naechsteGegenstandId: id, zufall: stand };
   }
@@ -956,6 +1011,7 @@ const Kern = (function () {
   // erst wieder aufheben kann, wenn sie einmal von ihm weg war). Den eigenen Typ nochmal aufzuheben tut nichts. `naechsteId`: nächste freie Gegenstand-id.
   function aufheben(spieler, gegenstaende, meldung, naechsteId = 0) {
     let uebrig = gegenstaende;
+    const ausgeloest = []; // aufgehobene seltene Fundstücke (#40), ihre Wirkung folgt in seltenWirkung
     spieler = spieler.map((s, nr) => {
       if (!lebt(s)) return s;
       for (const gegenstand of uebrig.slice()) {
@@ -966,6 +1022,13 @@ const Kern = (function () {
           if (s.aktiv) uebrig = uebrig.concat([{ id: naechsteId++, typ: s.aktiv, x: gegenstand.x, y: gegenstand.y, ladung: s.ladung || 0, abgelegt: nr }]);
           s = { ...s, aktiv: gegenstand.typ, ladung: gegenstand.ladung || 0 };
           meldung = { text: AKTIVE[gegenstand.typ].name + ": " + AKTIVE[gegenstand.typ].beschreibung, ticksRest: MELDUNG_DAUER };
+          continue;
+        }
+        if (SELTENE[gegenstand.typ]) { // #40: einmalig, wirkt immer; Zähler in gesammelt (für die Serien-Regel), große Einblendung
+          uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
+          ausgeloest.push(gegenstand.typ);
+          s = { ...s, gesammelt: { ...s.gesammelt, [gegenstand.typ]: (s.gesammelt[gegenstand.typ] || 0) + 1 } };
+          meldung = { text: SELTENE[gegenstand.typ].name + "!", unter: SELTENE[gegenstand.typ].beschreibung, typ: gegenstand.typ, gross: true, ticksRest: SELTEN_MELDUNG_DAUER };
           continue;
         }
         if (!wirktBei(gegenstand.typ, s)) continue;
@@ -984,7 +1047,7 @@ const Kern = (function () {
       const { abgelegt, ...frei } = g;
       return frei;
     });
-    return { spieler, gegenstaende: uebrig, meldung, naechsteGegenstandId: naechsteId };
+    return { spieler, gegenstaende: uebrig, meldung, naechsteGegenstandId: naechsteId, ausgeloest };
   }
 
   // Die Meldung zählt pro Tick herunter und verschwindet bei 0.
@@ -2447,6 +2510,9 @@ const Kern = (function () {
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
+    SELTENE, // seltene Fundstücke (#40): Name, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
+    SELTEN_MELDUNG_DAUER, SELTEN_CHANCE_DROP, SELTEN_CHANCE_RAUM,
+    seltenerTyp, // seltenerTyp(stand, spieler, chance) -> Typ oder null (fürs Testen)
     AKTIVE, // aktive Gegenstände (#42): Name, Ladung, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SIGNAL_DAUER, ZEIGEN_DAUER, // Ticks von Signal und Wirkungsanzeige (#42)
     FREISCHALTBAR, // Typen mit Bedingung: [{ typ, name, freischaltung }] (Übersicht auf dem Titelbildschirm)
@@ -2521,7 +2587,7 @@ const Kern = (function () {
       // 7. Besiegte verschwinden
       // Ist der Endgegner besiegt, verschwinden seine Helfer sofort (ohne Drop und Erfahrung, nicht in der Statistik): die Tür öffnet gleich.
       const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
-      const lebende = nahkampf.gegner.filter((g) => g.leben > 0 && !(endgegnerTot && !GEGNERTYPEN[g.typ].endgegner));
+      let lebende = nahkampf.gegner.filter((g) => g.leben > 0 && !(endgegnerTot && !GEGNERTYPEN[g.typ].endgegner));
       const besiegte = nahkampf.gegner.filter((g) => g.leben <= 0);
       // 7a. Verstärkte Hefte teilen sich: die kleinen kommen zu den Lebenden (ohne Endgegner: dann verschwinden alle Helfer)
       const kleine = endgegnerTot ? [] : teilung(zustand.raum, besiegte, gegnerSchritt.naechsteId);
@@ -2533,6 +2599,10 @@ const Kern = (function () {
       const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
       const gesammelt = aufheben(nahkampf.spieler, magnetZiehen(zustand.raum, nahkampf.spieler, fallen.gegenstaende), meldungWeiter(zustand.meldung), fallen.naechsteGegenstandId);
+      // 7c1. Seltene Fundstücke (#40) wirken sofort auf Figuren, Gegner und Geschosse
+      const fund = seltenWirkung(gesammelt.ausgeloest, gesammelt.spieler, lebende, flug.geschosse);
+      gesammelt.spieler = fund.spieler;
+      lebende = fund.gegner;
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
@@ -2548,7 +2618,7 @@ const Kern = (function () {
       const zu = lebende.length > 0 && !zustand.raum.schluessel; // mit dem Hausmeisterschlüssel (#42) bleiben die Türen dieses Raums offen
       const raum = zustand.raum.tuerenZu === zu ? zustand.raum : { ...zustand.raum, tuerenZu: zu };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
-      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
+      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
                     zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : gesammelt.meldung,
