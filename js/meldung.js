@@ -27,7 +27,7 @@ const Meldung = (function () {
       schule: z && typeof z.schule === "number" ? z.schule + 1 : null,
       ebene: z && typeof z.ebene === "number" ? z.ebene : null,
       raum: z && z.stockwerk && typeof z.stockwerk.aktuell === "number" ? z.stockwerk.aktuell + 1 : null,
-      figur: sp && typeof sp.figur === "number" ? sp.figur : null, // 0 = Standardfigur, 1 bis 5 = Figuren (#48)
+      figur: sp && typeof sp.figur === "number" ? sp.figur : null, // 0 = Standardfigur, 1 bis 6 = Figuren (#48, #78)
       zufall: z && typeof z.zufall === "number" ? z.zufall : null, // Zufallsstand im Moment der Meldung (der Start-Seed steckt nicht im Zustand)
       phase: z ? z.phase || null : null,
       tick: z && typeof z.tick === "number" ? z.tick : null,

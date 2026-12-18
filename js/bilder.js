@@ -63,9 +63,9 @@ const Bilder = (function () {
   for (let k = 0; k < 4; k++) TABELLE["muenze-" + k] = "items/muenze-" + k + ".png"; // Münze am Boden (#45), vier Bilder einer Drehung
   TABELLE.podest = "raum/podest.png"; // Podest im Schatzraum (#43)
 
-  // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 5, Richtung oben/unten/links/rechts,
+  // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 6, Richtung oben/unten/links/rechts,
   // Bild 0 bis 3; dazu die Vorschau "spieler-<n>[-power].png"
-  for (const nr of [1, 2, 3, 4, 5]) {
+  for (const nr of [1, 2, 3, 4, 5, 6]) {
     for (const art of ["", "-power"]) {
       TABELLE["spieler-" + nr + art] = "figuren/spieler-" + nr + art + ".png";
       for (const richtung of ["oben", "unten", "links", "rechts"]) {

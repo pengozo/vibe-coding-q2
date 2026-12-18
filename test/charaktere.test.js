@@ -1,8 +1,8 @@
 // #48 Figuren mit eigenen Werten. Nahtstelle: Kern.neuesSpiel, Kern.tick und der Datensatz Kern.CHARAKTERE.
 const { test, assert, Kern, TESTRAUM, nahe, ticks, SCHLAG_ABKLINGZEIT, hoechstwerte, bossRaum } = require("./hilfen.js");
 
-const mit = (nr, optionen) => Kern.neuesSpiel(1, { raum: TESTRAUM, figur: [nr], ...(optionen || {}) }).spieler[0];
-const alle = [1, 2, 3, 4, 5];
+const mit = (nr, optionen) => Kern.neuesSpiel(1, { raum: TESTRAUM, figur: [nr], freigeschaltet: ["nerd"], ...(optionen || {}) }).spieler[0];
+const alle = [1, 2, 3, 4, 5, 6];
 
 test("Wenn die Figur 1 gewählt ist (oder nichts), dann hat sie die Standardwerte: 3 Herzen, Tempo 0,08, Wurf 1, Schlag 3, Wurf alle 20 Ticks", () => {
   for (const s of [mit(1), Kern.neuesSpiel(1, { raum: TESTRAUM }).spieler[0]]) {
@@ -16,8 +16,8 @@ test("Wenn die Figur 1 gewählt ist (oder nichts), dann hat sie die Standardwert
   }
 });
 
-test("Wenn eine der fünf Figuren gewählt ist, dann trägt sie das passende Aussehen und der Datensatz beschreibt sie mit Namen und Besonderheit", () => {
-  assert.equal(Kern.CHARAKTERE.length, 5);
+test("Wenn eine der sechs Figuren gewählt ist, dann trägt sie das passende Aussehen und der Datensatz beschreibt sie mit Namen und Besonderheit", () => {
+  assert.equal(Kern.CHARAKTERE.length, 6);
   for (const nr of alle) {
     assert.equal(mit(nr).aussehen, nr);
     assert.equal(mit(nr).figur, nr);
@@ -68,7 +68,7 @@ test("Wenn die Figur eine Besonderheit als Gegenstand mitbringt, dann ist sie un
 });
 
 test("Wenn die Figur ungültig angegeben wird, dann gelten die Standardwerte", () => {
-  for (const f of [0, 6, 2.5, "x", null]) assert.deepEqual(mit(f), Kern.neuesSpiel(1, { raum: TESTRAUM }).spieler[0], String(f));
+  for (const f of [0, 7, 2.5, "x", null]) assert.deepEqual(mit(f), Kern.neuesSpiel(1, { raum: TESTRAUM }).spieler[0], String(f));
 });
 
 test("Wenn zwei Figuren spielen, dann wählt jede ihre eigene und beide Teilnehmer erzeugen denselben Startzustand", () => {
@@ -173,7 +173,7 @@ test("Wenn jede Figur voll ausgebaut ist, dann wirft sie höchstens 5-mal so vie
 
 test("Wenn jede Figur ein paar Sekunden spielt, dann läuft der Kern ohne Fehler und ohne die Eingabe zu verändern", () => {
   for (const nr of alle) {
-    const z = Kern.neuesSpiel(3, { phase: "spiel", figur: [nr] });
+    const z = Kern.neuesSpiel(3, { phase: "spiel", figur: [nr], freigeschaltet: ["nerd"] });
     const eingabe = [{ rechts: true, werfen: true, ziel: { x: 15, y: 5 } }];
     const kopie = JSON.stringify(eingabe);
     const nachher = ticks(z, eingabe, 120);

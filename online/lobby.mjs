@@ -116,7 +116,7 @@ export async function lobby(request, env, quelle = "?") {
       .run();
   }
   if (action === "create" || action === "join") {
-    if (!Number.isInteger(skin) || skin < 1 || skin > 5) return error("Bitte wähle eine Figur.");
+    if (!Number.isInteger(skin) || skin < 1 || skin > 6) return error("Bitte wähle eine Figur.");
     const angabe = angaben(ver, frei);
     if (!angabe) return error("Ungültige Angaben zur Spielversion.");
     const secret = key();
