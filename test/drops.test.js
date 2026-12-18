@@ -51,7 +51,10 @@ test("Wenn Gegenstände in Räumen liegen ('g'), dann gilt dieselbe Gewichtung",
   for (let r = 0; r < 300; r++) {
     const e = gegenstaendeImRaum(kacheln, stand, ausgereizt(), alleFrei);
     stand = e.stand;
-    for (const g of e.gegenstaende) { n++; if (g.typ === "apfel") apfel++; if (g.typ === "pausenbrot") brot++; }
+    for (const g of e.gegenstaende) {
+      if (Kern.AKTIVE && Kern.AKTIVE[g.typ]) continue; // aktive Gegenstände (#42) haben eine eigene, kleine Chance
+      n++; if (g.typ === "apfel") apfel++; if (g.typ === "pausenbrot") brot++;
+    }
   }
   assert.equal(apfel + brot, n);
   assert.ok(brot / n <= 0.15, `Anteil ${brot / n}`);

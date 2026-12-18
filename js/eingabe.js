@@ -1,7 +1,7 @@
 // Eingabe: Tastatur und Maus → Eingaben im Format des Kerns.
 const Eingabe = {
   // Beginnt auf Fenster und Leinwand zu lauschen; liefert eine Funktion, die pro Aufruf
-  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen, wahl } ]
+  // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen, aktiv, wahl } ]
   starten(fenster, leinwand) {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
@@ -10,6 +10,7 @@ const Eingabe = {
     let zeiger = null; // Zielpunkt samt Zeit der letzten Bewegung/des letzten Tippens (#37: nur für die Blickrichtung in der Anzeige)
     let blick = { x: 1, y: 0 }; // letzte Laufrichtung (am Anfang: nach rechts)
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
+    let aktiv = false; // Leertaste oder Knopf „Fähigkeit“ (#42): löst die aktive Fähigkeit aus; gilt nur für einen Tick
     let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
     let wahl = null; // Taste 1/2/3 oder Klick auf eine Wahlkarte (0, 1, 2); gilt nur für einen Tick
     let figurWechsel = 0; // Pfeil links (-1) / rechts (+1) auf dem Titelbildschirm: Figur wechseln (#35); gilt nur für einen Tick
@@ -30,6 +31,7 @@ const Eingabe = {
       if ((e.code === "ArrowLeft" || e.code === "ArrowRight") && !e.repeat) figurWechsel = e.code === "ArrowLeft" ? -1 : 1;
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
+        if (e.code === "Space" && !e.repeat) aktiv = true; // auf dem Titel startet sie das Spiel (bestaetigen), im Lauf löst sie die Fähigkeit aus (Kern)
         e.preventDefault(); // Leertaste soll die Seite nicht scrollen
       }
       taste(e, true);
@@ -110,6 +112,7 @@ const Eingabe = {
       knopf.addEventListener("pointerdown", (e) => {
         knopf.setPointerCapture(e.pointerId);
         if (name === "pause") pause = true;
+        else if (name === "aktiv") aktiv = true;
         else {
           gedrueckt[name] = true;
           geklickt[name] = true;
@@ -118,7 +121,7 @@ const Eingabe = {
       for (const ereignis of ["pointerup", "pointercancel", "pointerleave"]) {
         knopf.addEventListener(ereignis, (e) => {
           if (ereignis === "pointerleave" && knopf.hasPointerCapture(e.pointerId)) return;
-          if (name !== "pause") gedrueckt[name] = false;
+          if (name !== "pause" && name !== "aktiv") gedrueckt[name] = false;
         });
       }
     }
@@ -166,7 +169,7 @@ const Eingabe = {
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
       const figur = zustand && zustand.spieler && zustand.spieler[0];
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
-      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, zeiger };
+      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, aktiv, zeiger };
       if (wahl !== null) e.wahl = wahl;
       if (wechsel) e.figur = wechsel;
       wahl = null;
@@ -175,7 +178,7 @@ const Eingabe = {
       if (zustand && (zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg")) e.werfen = e.schlagen = false;
       e.werfen = e.werfen || geklickt.werfen;
       e.schlagen = e.schlagen || geklickt.schlagen;
-      pause = bestaetigen = false; // Esc, Enter und Leertaste zählen nur für einen Tick
+      pause = bestaetigen = aktiv = false; // Esc, Enter und Leertaste zählen nur für einen Tick
       geklickt.werfen = geklickt.schlagen = false;
       return [e];
     };

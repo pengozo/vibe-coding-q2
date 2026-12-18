@@ -301,6 +301,29 @@ const Kern = (function () {
               bild: "items/lineal", farbe: "#8a8f9c", freischaltung: { bedingung: "stufe", stufe: 8 } },
   };
 
+  // Aktive Gegenstände (#42): man trägt immer nur einen (Feld "aktiv" der Figur, Schlüssel in AKTIVE; "ladung" = geladene Räume). Sie liegen als Gegenstand
+  // am Boden (Platz 'g', seltener Drop), werden aufgehoben wie die anderen (ein getragener bleibt dafür liegen) und mit der Leertaste (Eingabe "aktiv") ausgelöst.
+  // ladung: so viele geschaffte Räume bis voll (+1 je Raum, in dem der letzte Gegner fällt). effekt: Name der Wirkung (siehe aktivSchritt), dauer in Ticks.
+  // endgegner: Regel für den Raum mit lebendem Endgegner: "nicht" = der Effekt wirkt nicht auf ihn (auf die Helfer schon), "gesperrt" = der Effekt geht dort gar
+  // nicht (Signal, Ladung bleibt), "wirkt" = wie sonst. Die Schlüssel dürfen nicht zugleich Gegenstände oder Fähigkeiten sein. freischaltung: wie dort (null = von Anfang an).
+  const AKTIVE = {
+    trillerpfeife: { name: "Trillerpfeife", beschreibung: "Schockwelle stößt Gegner weg", ladung: 2, effekt: "schockwelle", weite: 3.5, endgegner: "nicht",
+                     bild: "items/trillerpfeife", farbe: "#c9ced8", freischaltung: null },
+    overheadprojektor: { name: "Overheadprojektor", beschreibung: "Lichtkegel blendet Gegner 3 s", ladung: 3, effekt: "blenden", weite: 6, kegel: 0.7, dauer: 180, endgegner: "nicht",
+                         bild: "items/overheadprojektor", farbe: "#f2d95c", freischaltung: null }, // kegel: Kosinus des halben Öffnungswinkels (0,7 = etwa 45°)
+    hausmeisterschluessel: { name: "Hausmeisterschlüssel", beschreibung: "öffnet sofort die Türen des Raums", ladung: 4, effekt: "tueren", endgegner: "gesperrt",
+                             bild: "items/hausmeisterschluessel", farbe: "#d9a441", freischaltung: null },
+    klassenfoto: { name: "Klassenfoto", beschreibung: "5 s lang doppelte Würfe", ladung: 3, effekt: "doppelwurf", dauer: 300, endgegner: "wirkt",
+                   bild: "items/klassenfoto", farbe: "#8fb5d9", freischaltung: null },
+    stoppuhr: { name: "Stoppuhr", beschreibung: "Gegner und ihre Geschosse 3 s halb so schnell", ladung: 4, effekt: "zeitlupe", dauer: 180, endgegner: "gesperrt",
+                bild: "items/stoppuhr", farbe: "#5ac0a8", freischaltung: null },
+  };
+  const AKTIV_CHANCE_RAUM = 0.08; // Chance, dass ein 'g'-Platz beim Betreten des Raums einen aktiven Gegenstand statt eines gewöhnlichen trägt
+  const AKTIV_CHANCE_DROP = 0.03; // dasselbe für einen Drop (selten: nur wenn überhaupt etwas fällt)
+  const SIGNAL_DAUER = 30; // Ticks, die das Signal "geht nicht" (Leertaste ohne volle Ladung) sichtbar bleibt
+  const ZEIGEN_DAUER = 24; // Ticks, die die Anzeige der Wirkung (Welle, Kegel) sichtbar bleibt (nur Darstellung)
+  const DOPPELWURF_ABSTAND = 0.25; // Klassenfoto: die beiden Würfe fliegen so weit links und rechts der Wurflinie
+
   // Freischaltungen (#17): Im Datensatz steht freischaltung: null (von Anfang an) oder { bedingung: "<Name>", ...Angaben }.
   // Eine neue Bedingung ist ein neuer Eintrag hier: erfuellt(zustand, f) prüft Zustand (und Statistik) des Runs, text(f) ist die Anzeige.
   const BEDINGUNGEN = {
@@ -507,6 +530,17 @@ const Kern = (function () {
     return { typ: ziehGewichtet(() => z.wert, gewichte), stand: z.stand }; // ein Zufallswurf wie bisher
   }
 
+  // Aktiver Gegenstand (#42) mit der Chance `chance`, sonst null; nie einer, den eine lebende Figur schon trägt. Gewürfelt wird aus einer Abwandlung des Stands,
+  // ohne ihn weiterzudrehen: Die übrigen Ziehungen (Gegenstandstyp, Drops, Karten) bleiben genau, wie sie waren.
+  const AKTIV_SALZ = 0x5bd1e995;
+  function aktiverTyp(stand, spieler, chance) {
+    const w = zufallszahl((stand ^ AKTIV_SALZ) | 0);
+    if (w.wert >= chance) return null;
+    const getragen = (spieler || []).filter(lebt).map((s) => s.aktiv);
+    const typen = Object.keys(AKTIVE).filter((t) => !getragen.includes(t));
+    return typen.length === 0 ? null : typen[Math.floor(zufallszahl(w.stand).wert * typen.length)];
+  }
+
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
   function gegenstaendeImRaum(kacheln, stand, spieler, frei) {
     const gegenstaende = [];
@@ -515,10 +549,60 @@ const Kern = (function () {
         if (kacheln[j][i] !== "g") continue;
         const z = zufallsTyp(stand, spieler, frei);
         stand = z.stand;
-        gegenstaende.push({ id: gegenstaende.length, typ: z.typ, x: i + 0.5, y: j + 0.5 });
+        gegenstaende.push({ id: gegenstaende.length, typ: aktiverTyp(stand, spieler, AKTIV_CHANCE_RAUM) || z.typ, x: i + 0.5, y: j + 0.5 }); // #42: selten ein aktiver Gegenstand
       }
     }
     return { gegenstaende, stand };
+  }
+
+  // Schritt 1b im Tick (#42): Aktive Fähigkeiten. Zuerst zählen die Zeiten der Figuren herunter (Signal, Anzeige, Klassenfoto); wer die Leertaste drückt
+  // (Eingabe "aktiv"), lebt und volle Ladung hat, löst den Effekt seines Gegenstands aus (Ladung 0). Sonst: nur das Signal (Ladung bleibt), ebenso wenn der
+  // Effekt hier gesperrt ist (Schlüssel bei offenen Türen, Schlüssel und Stoppuhr im Raum mit dem Endgegner). Liefert den Zustand mit neuen spieler, gegner, raum, zeitlupe.
+  function aktivSchritt(zustand, eingaben) {
+    let raum = zustand.raum;
+    let gegner = zustand.gegner;
+    let zeitlupe = zustand.zeitlupe || 0;
+    const bossDa = gegner.some((g) => g.leben > 0 && GEGNERTYPEN[g.typ].endgegner);
+    const spieler = zustand.spieler.map((alt, nr) => {
+      const s = { ...alt, signal: Math.max(0, (alt.signal || 0) - 1), doppelwurf: Math.max(0, (alt.doppelwurf || 0) - 1),
+                  zeigen: alt.zeigen && alt.zeigen.rest > 1 ? { ...alt.zeigen, rest: alt.zeigen.rest - 1 } : null };
+      const e = eingaben && eingaben[nr];
+      if (!e || !e.aktiv || !lebt(s)) return s;
+      const d = AKTIVE[s.aktiv];
+      const nein = { ...s, signal: SIGNAL_DAUER };
+      if (!d || (s.ladung || 0) < d.ladung) return nein;
+      if (d.endgegner === "gesperrt" && bossDa) return nein;
+      let rx = 1, ry = 0; // Blickrichtung (Richtung zum Ziel), für den Kegel und die Anzeige
+      if (e.ziel && laengeXY(e.ziel.x - s.x, e.ziel.y - s.y) > 0) {
+        const l = laengeXY(e.ziel.x - s.x, e.ziel.y - s.y);
+        rx = (e.ziel.x - s.x) / l;
+        ry = (e.ziel.y - s.y) / l;
+      }
+      const trifft = (g) => g.leben > 0 && !(d.endgegner === "nicht" && GEGNERTYPEN[g.typ].endgegner);
+      let doppelwurf = s.doppelwurf;
+      if (d.effekt === "schockwelle") { // wie der Rückstoß des Schlags (stosse/schiebeStoss), im Umkreis um die Figur
+        const quelle = { x: s.x, y: s.y, schlag: { rx: 1, ry: 0 } };
+        gegner = gegner.map((g) => (trifft(g) && laengeXY(g.x - s.x, g.y - s.y) <= d.weite ? stosse(g, quelle) : g));
+      } else if (d.effekt === "blenden") {
+        gegner = gegner.map((g) => {
+          const dx = g.x - s.x, dy = g.y - s.y, abstand = laengeXY(dx, dy);
+          const imKegel = abstand <= d.weite && dx * rx + dy * ry >= d.kegel * abstand;
+          return trifft(g) && imKegel && freieSicht(raum, s, g) ? { ...g, geblendet: d.dauer } : g;
+        });
+      } else if (d.effekt === "tueren") {
+        if (!raum.tuerenZu) return nein; // nichts zu öffnen
+        raum = { ...raum, tuerenZu: false, schluessel: true };
+      } else if (d.effekt === "doppelwurf") doppelwurf = d.dauer;
+      else if (d.effekt === "zeitlupe") zeitlupe = d.dauer;
+      return { ...s, ladung: 0, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
+    });
+    return { ...zustand, spieler, gegner, raum, zeitlupe };
+  }
+
+  // Raum geschafft: Jede lebende Figur mit aktivem Gegenstand lädt +1 (höchstens bis zur Ladung des Gegenstands).
+  function laden(s) {
+    const d = AKTIVE[s.aktiv];
+    return d && lebt(s) ? { ...s, ladung: Math.min(d.ladung, (s.ladung || 0) + 1) } : s;
   }
 
   // Schritt 1 im Tick: Pause. Esc (pause: true von irgendeinem Spieler) schaltet zwischen
@@ -605,7 +689,10 @@ const Kern = (function () {
       radius: GESCHOSS_RADIUS,
       schaden: s.wurfSchaden + rauschPlus(s), // der Schaden steht beim Wurf fest (im Rausch etwas mehr)
     };
-    return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu: [geschoss] };
+    // Klassenfoto (#42): zwei Würfe nebeneinander (senkrecht zur Wurfrichtung versetzt) statt einem
+    const doppel = (s.doppelwurf || 0) > 0;
+    const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
+    return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu };
   }
 
   // Ein Treffer: der Gegner verliert Leben und blinkt.
@@ -793,7 +880,7 @@ const Kern = (function () {
       if (wurf.wert >= DROP_CHANCE || istFest(raum, Math.floor(g.x), Math.floor(g.y))) continue;
       const art = zufallsTyp(stand, zustand.spieler, zustand.freigeschaltet);
       stand = art.stand;
-      gegenstaende = gegenstaende.concat([{ id: id++, typ: art.typ, x: g.x, y: g.y }]);
+      gegenstaende = gegenstaende.concat([{ id: id++, typ: aktiverTyp(stand, zustand.spieler, AKTIV_CHANCE_DROP) || art.typ, x: g.x, y: g.y }]); // #42: selten aktiv
     }
     return { gegenstaende, naechsteGegenstandId: id, zufall: stand };
   }
@@ -819,12 +906,23 @@ const Kern = (function () {
 
   // Schritt 7c im Tick: Lebende Figuren heben Gegenstände auf, die sie berühren.
   // Liefert { spieler, gegenstaende, meldung }; meldung ist die neue Meldung oder die bisherige.
-  function aufheben(spieler, gegenstaende, meldung) {
+  // Aktive Gegenstände (#42): wer einen aufhebt, legt den getragenen an dessen Platz ab (mit seiner Ladung, Feld "abgelegt" = Nummer der Figur, die ihn
+  // erst wieder aufheben kann, wenn sie einmal von ihm weg war). Den eigenen Typ nochmal aufzuheben tut nichts. `naechsteId`: nächste freie Gegenstand-id.
+  function aufheben(spieler, gegenstaende, meldung, naechsteId = 0) {
     let uebrig = gegenstaende;
-    spieler = spieler.map((s) => {
+    spieler = spieler.map((s, nr) => {
       if (!lebt(s)) return s;
       for (const gegenstand of uebrig.slice()) {
-        if (!beruehrt(s, { x: gegenstand.x, y: gegenstand.y, radius: GEGENSTAND_RADIUS }) || !wirktBei(gegenstand.typ, s)) continue;
+        if (!beruehrt(s, { x: gegenstand.x, y: gegenstand.y, radius: GEGENSTAND_RADIUS })) continue;
+        if (AKTIVE[gegenstand.typ]) {
+          if (gegenstand.abgelegt === nr || s.aktiv === gegenstand.typ) continue;
+          uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
+          if (s.aktiv) uebrig = uebrig.concat([{ id: naechsteId++, typ: s.aktiv, x: gegenstand.x, y: gegenstand.y, ladung: s.ladung || 0, abgelegt: nr }]);
+          s = { ...s, aktiv: gegenstand.typ, ladung: gegenstand.ladung || 0 };
+          meldung = { text: AKTIVE[gegenstand.typ].name + ": " + AKTIVE[gegenstand.typ].beschreibung, ticksRest: MELDUNG_DAUER };
+          continue;
+        }
+        if (!wirktBei(gegenstand.typ, s)) continue;
         s = wende(gegenstand.typ, s);
         uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
         const d = GEGENSTAENDE[gegenstand.typ];
@@ -832,7 +930,15 @@ const Kern = (function () {
       }
       return s;
     });
-    return { spieler, gegenstaende: uebrig, meldung };
+    // Ein abgelegter Gegenstand ist wieder frei, sobald seine Figur ihn nicht mehr berührt.
+    uebrig = uebrig.map((g) => {
+      if (g.abgelegt === undefined) return g;
+      const f = spieler[g.abgelegt];
+      if (f && lebt(f) && beruehrt(f, { x: g.x, y: g.y, radius: GEGENSTAND_RADIUS })) return g;
+      const { abgelegt, ...frei } = g;
+      return frei;
+    });
+    return { spieler, gegenstaende: uebrig, meldung, naechsteGegenstandId: naechsteId };
   }
 
   // Die Meldung zählt pro Tick herunter und verschwindet bei 0.
@@ -1589,6 +1695,7 @@ const Kern = (function () {
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
       if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
+      if (g.geblendet > 0) return { ...g, geblendet: g.geblendet - 1, blinken: Math.max(0, g.blinken - 1) }; // geblendet (Overheadprojektor, #42): steht still
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
       const wach = typ.sichtweite !== undefined && !g.gerufen ? aufmerksamkeit(raum, g, typ, spieler) : null; // #46
@@ -2224,7 +2331,8 @@ const Kern = (function () {
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
-                       erfahrung: 0, stufe: START_STUFE, aussehen: 1, serie: 0, rausch: 0 }];
+                       erfahrung: 0, stufe: START_STUFE, aussehen: 1, serie: 0, rausch: 0,
+                       aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
     for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
@@ -2258,6 +2366,7 @@ const Kern = (function () {
       auswahl: null, // in Phase "levelup": die drei Fähigkeiten zur Wahl (Schlüssel in FAEHIGKEITEN)
       wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt (nur Einzelspiel; im Koop wählen alle gleichzeitig)
       ...(spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur); wahlTicks: Ticks der Wahlphase (Zeitlimit)
+      zeitlupe: 0, // Stoppuhr (#42): Restticks, in denen Gegner und ihre Geschosse halb so schnell sind
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
@@ -2289,6 +2398,8 @@ const Kern = (function () {
     GEGNERTYPEN, // fürs Zeichnen (Bild, Farbe, Radius)
     GEGENSTAENDE, // fürs Zeichnen (Bild, Farbe)
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
+    AKTIVE, // aktive Gegenstände (#42): Name, Ladung, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
+    SIGNAL_DAUER, ZEIGEN_DAUER, // Ticks von Signal und Wirkungsanzeige (#42)
     FREISCHALTBAR, // Typen mit Bedingung: [{ typ, name, freischaltung }] (Übersicht auf dem Titelbildschirm)
     BEDINGUNGEN, // Name -> { erfuellt(zustand, freischaltung), text(freischaltung) }
     bedingungText, // Bedingung als Satz, z. B. "Besiege 50 Gegner in einem Run"
@@ -2330,6 +2441,8 @@ const Kern = (function () {
       // 1. Pause
       const pause = pausenSchritt(zustand, eingaben);
       if (pause) return pause;
+      // 1b. Aktive Fähigkeiten (#42): Leertaste löst aus, Zeiten zählen herunter
+      zustand = aktivSchritt(zustand, eingaben);
       // 2. Spieler bewegen
       // (Wer 0 Herzen hat, ist ausgeschieden: keine Bewegung, kein Wurf, kein Schlag.)
       let spieler = zustand.spieler.map((s, nr) => (lebt(s) ? bewege(zustand.raum, s, eingaben && eingaben[nr]) : s));
@@ -2344,13 +2457,16 @@ const Kern = (function () {
       });
       // 4. Gegner bewegen
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
-      const gegnerSchritt = ruhe > 0
+      const lahm = (zustand.zeitlupe || 0) > 0 && zustand.tick % 2 === 1; // Stoppuhr (#42): jeden zweiten Tick tun Gegner und ihre Geschosse nichts
+      const gegnerSchritt = ruhe > 0 || lahm
         ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
         : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
       const gegner = gegnerSchritt.gegner;
       geschosse = geschosse.concat(gegnerSchritt.geschosse);
       // 5. Geschosse bewegen
-      const flug = bewegeGeschosse(zustand.raum, geschosse, gegner, spieler);
+      const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
+      const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
+      const flug = lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0;
       // 6. Schlag trifft
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, flug.gegner);
       // 7. Besiegte verschwinden
@@ -2367,7 +2483,9 @@ const Kern = (function () {
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
       const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
-      const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
+      const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung), fallen.naechsteGegenstandId);
+      // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
+      if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
@@ -2378,10 +2496,12 @@ const Kern = (function () {
       const phase = vorbei ? "vorbei" : stufe && stufe.auswahl ? "levelup" : zustand.phase;
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
       // 9. Türen: offen, sobald kein Gegner mehr lebt
-      const raum = zustand.raum.tuerenZu === (lebende.length > 0) ? zustand.raum : { ...zustand.raum, tuerenZu: lebende.length > 0 };
+      const zu = lebende.length > 0 && !zustand.raum.schluessel; // mit dem Hausmeisterschlüssel (#42) bleiben die Türen dieses Raums offen
+      const raum = zustand.raum.tuerenZu === zu ? zustand.raum : { ...zustand.raum, tuerenZu: zu };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: flug.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
-                    gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: fallen.naechsteGegenstandId, zufall: stufe ? stufe.zufall : fallen.zufall,
+                    gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
+                    zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : gesammelt.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };

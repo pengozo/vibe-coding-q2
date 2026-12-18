@@ -120,11 +120,13 @@ const Zeichnen = {
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
+    this.aktivWirkung(ctx, zustand); // Schockwelle, Lichtkegel, Zeitlupe (#42)
     this.phasenAnsage(ctx, zustand);
     this.endgegnerBalken(ctx, zustand);
     const meine = this.meineFigur(huelle);
     this.herzen(ctx, spieler[meine] || spieler[0]);
     this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
+    this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
     this.gegenstandsMeldung(ctx, zustand);
@@ -148,7 +150,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 7 + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0);
+    const zeilenZahl = (w) => 7 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -162,6 +164,7 @@ const Zeichnen = {
         ["Tempo " + zahl(w.tempo) + plus(w.zuwachs.tempo)],
         ["Schaden/s: Wurf " + zahl(w.dpsWurf) + plus(w.zuwachs.dpsWurf) + " · Schlag " + zahl(w.dpsSchlag) + plus(w.zuwachs.dpsSchlag)],
       ].map((z) => z.join("   "));
+      if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung);
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
         [e.name + " " + (e.max === null ? e.stufe + "×" : "Stufe " + e.stufe + " von " + e.max) + " – " + e.wirkung, false])));
@@ -1106,6 +1109,22 @@ const Zeichnen = {
     radiergummi(r) { // rosa Block mit blauer Hülse
       r("#4a2430", 1, 4, 14, 9); r("#f09ab4", 2, 5, 7, 7); r("#3b6fc4", 9, 5, 5, 7); r("#ffffff", 3, 6, 3, 1); r("#c06484", 2, 11, 7, 1);
     },
+    // Aktive Gegenstände (#42), Platzhalter bis es Bilder gibt (items/<name>.png)
+    trillerpfeife(r) { // silberne Pfeife mit Mundstück und Loch, Schnur
+      r("#333845", 1, 6, 14, 7); r("#c9ced8", 2, 7, 12, 5); r("#9aa2b4", 2, 10, 12, 2); r("#333845", 10, 4, 4, 4); r("#c9ced8", 11, 5, 2, 2); r("#14161c", 5, 8, 3, 2); r("#d9344a", 0, 3, 2, 3);
+    },
+    overheadprojektor(r) { // Kasten mit Glasplatte, Säule und Spiegelkopf
+      r("#2a2d38", 1, 10, 14, 5); r("#8a8f9c", 2, 11, 12, 3); r("#f2d95c", 3, 9, 10, 1); r("#2a2d38", 7, 3, 2, 7); r("#2a2d38", 5, 1, 8, 3); r("#f2d95c", 6, 2, 5, 1);
+    },
+    hausmeisterschluessel(r) { // goldener Schlüssel mit Ring und Bart
+      r("#4a3414", 1, 1, 7, 7); r("#d9a441", 2, 2, 5, 5); r("#4a3414", 3, 3, 3, 3); r("#4a3414", 7, 6, 8, 3); r("#d9a441", 7, 7, 7, 1); r("#d9a441", 11, 8, 2, 3); r("#d9a441", 14, 8, 1, 2);
+    },
+    klassenfoto(r) { // Bilderrahmen mit drei Köpfen
+      r("#4a3414", 1, 2, 14, 12); r("#8fb5d9", 2, 3, 12, 10); r("#f0c8a0", 3, 5, 3, 3); r("#f0c8a0", 7, 4, 3, 3); r("#f0c8a0", 11, 5, 2, 3); r("#333845", 3, 8, 3, 4); r("#c0392b", 7, 7, 3, 5); r("#2e9e6b", 11, 8, 2, 4);
+    },
+    stoppuhr(r) { // runde Uhr mit Knopf, Zeigern und Rand
+      r("#333845", 5, 0, 6, 2); r("#c9ced8", 7, 2, 2, 1); r("#333845", 3, 3, 10, 12); r("#f2f2f2", 4, 4, 8, 10); r("#5ac0a8", 4, 4, 8, 1); r("#14161c", 7, 5, 1, 4); r("#d9344a", 8, 8, 3, 1);
+    },
     taschenrechner(r) { // Gerät mit Anzeige und Tasten
       r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
       for (const y of [8, 11]) for (const x of [4, 7, 10]) r("#d8dae0", x, y, 2, 2);
@@ -1123,8 +1142,17 @@ const Zeichnen = {
   // Gegenstand: Schatten am Boden, das Bild (16×16, Mitte = Position) schwebt leicht auf und ab.
   // Ohne Bild: Raute in der Farbe des Gegenstands.
   gegenstand(ctx, d) {
-    const typ = Kern.GEGENSTAENDE[d.typ];
+    const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ];
     const p = this.bildschirm(d.x, d.y);
+    if (Kern.AKTIVE[d.typ]) { // aktiver Gegenstand (#42): goldener Ring am Boden, damit er auffällt
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 214, 64, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 18, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     const schweben = Math.round(Math.sin((Date.now() + d.id * 400) / 300) * 3); // nur Darstellung, nicht im Kern
     const hoehe = 14 + schweben;
     ctx.fillStyle = this.farben.schatten;
@@ -1359,6 +1387,109 @@ const Zeichnen = {
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, breite - 1, hoehe - 1);
     ctx.restore();
+  },
+
+  // Aktiver Gegenstand (#42) unter der Erfahrungsleiste: Bild (oder Raute), dahinter der Ladebalken in einem Segment je Raum.
+  // Voll: leuchtet und nennt die Taste (Leertaste, auf dem iPad der Knopf); drückt man ohne volle Ladung, blinkt der Rahmen rot (Signal).
+  aktivLeiste(ctx, s) {
+    const d = s && Kern.AKTIVE[s.aktiv];
+    if (!d) return;
+    const x = 8, y = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 26 + 8, gr = 44; // unter dem Ortsfeld (ebenenAnzeige)
+    const voll = (s.ladung || 0) >= d.ladung;
+    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(x - 2, y - 2, gr + 12 + d.ladung * 34 + (voll ? 130 : 0), gr + 4);
+    ctx.fillStyle = "#2b3040";
+    ctx.fillRect(x, y, gr, gr);
+    const bild = Bilder.holen(d.bild.split("/")[1]);
+    if (this.ersatzBild(ctx, s.aktiv, x + 6, y + 6, 32)) { /* eigenes Ersatzbild */ }
+    else if (bild) ctx.drawImage(bild, x + 6, y + 6, 32, 32);
+    else {
+      ctx.fillStyle = d.farbe;
+      ctx.beginPath();
+      ctx.moveTo(x + gr / 2, y + 6); ctx.lineTo(x + gr - 6, y + gr / 2); ctx.lineTo(x + gr / 2, y + gr - 6); ctx.lineTo(x + 6, y + gr / 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const signal = (s.signal || 0) > 0 && Math.floor((s.signal || 0) / 4) % 2 === 1;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = signal ? "#ff4040" : voll ? "#ffd640" : "#cfd3dc";
+    if (voll) { ctx.shadowColor = "rgba(255, 200, 0, 0.9)"; ctx.shadowBlur = 8; }
+    ctx.strokeRect(x + 1.5, y + 1.5, gr - 3, gr - 3);
+    ctx.shadowBlur = 0;
+    for (let k = 0; k < d.ladung; k++) { // Segmente
+      const sx = x + gr + 8 + k * 34;
+      ctx.fillStyle = k < (s.ladung || 0) ? d.farbe : "#2b3040";
+      ctx.fillRect(sx, y + gr / 2 - 9, 30, 18);
+      ctx.strokeStyle = signal ? "#ff4040" : "#ffffff";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sx + 0.5, y + gr / 2 - 8.5, 29, 17);
+    }
+    if (voll) {
+      ctx.font = "bold 18px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffd640";
+      ctx.fillText(touch ? "bereit" : "Leertaste", x + gr + 14 + d.ladung * 34, y + gr / 2);
+    }
+    ctx.restore();
+  },
+
+  // Wirkung der aktiven Fähigkeiten (#42), nur Darstellung, Zeit aus dem Zustand: Schockwelle (wachsender Ring), Lichtkegel des Projektors,
+  // Blitz für Foto und Schlüssel, geblendete Gegner (gelber Ring) und ein blauer Rand, solange die Stoppuhr läuft.
+  aktivWirkung(ctx, zustand) {
+    const g = this.groesse(zustand.raum);
+    for (const s of zustand.spieler) {
+      const z = s.zeigen, d = z && Kern.AKTIVE[z.typ];
+      if (!d) continue;
+      const fortschritt = 1 - z.rest / Kern.ZEIGEN_DAUER;
+      const p = this.bildschirm(s.x, s.y);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - fortschritt);
+      if (d.effekt === "schockwelle") {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 8 * (1 - fortschritt) + 2;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, d.weite * fortschritt * this.KACHEL_B, d.weite * fortschritt * this.KACHEL_H, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (d.effekt === "blenden") {
+        const w = d.weite, q = Math.SQRT1_2;
+        const a = { x: (z.rx - z.ry) * q, y: (z.rx + z.ry) * q }, b = { x: (z.rx + z.ry) * q, y: (z.ry - z.rx) * q }; // Richtung um ±45° gedreht
+        ctx.fillStyle = "rgba(255, 240, 150, 0.55)";
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + a.x * w * this.KACHEL_B, p.y + a.y * w * this.KACHEL_H);
+        ctx.lineTo(p.x + b.x * w * this.KACHEL_B, p.y + b.y * w * this.KACHEL_H);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = d.farbe;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, (0.6 + 1.2 * fortschritt) * this.KACHEL_B, (0.6 + 1.2 * fortschritt) * this.KACHEL_H, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const e of zustand.gegner) { // geblendet: gelber Ring am Boden
+      if (!(e.geblendet > 0)) continue;
+      const p = this.bildschirm(e.x, e.y);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 230, 90, 0.9)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 0.5 * this.KACHEL_B, 0.5 * this.KACHEL_H, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if ((zustand.zeitlupe || 0) > 0) { // Stoppuhr läuft: blauer Rand
+      ctx.save();
+      ctx.strokeStyle = "rgba(90, 192, 168, 0.7)";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, g.breite - 10, g.hoehe - 10);
+      ctx.restore();
+    }
   },
 
   // Die Karten der Wahlphase (px auf der Leinwand): n Rechtecke { x, y, b, h } nebeneinander, mittig.

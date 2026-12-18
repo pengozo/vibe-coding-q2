@@ -14,8 +14,9 @@
 // lokal gibt bei einer zweiten Eingabe im selben Schritt { abgelehnt: true } zurück; takt holt dann gar nichts ab, so geht kein Klick verloren.
 var Gleichschritt = (function () {
   var RASTER = 256; // Ziel auf 1/256 Kachel gerastert (exakte Binärbrüche)
-  var TASTEN = ["oben", "unten", "links", "rechts", "werfen", "schlagen", "bestaetigen"]; // Bit 0 bis 6; Bit 7: Ziel vorhanden
+  var TASTEN = ["oben", "unten", "links", "rechts", "werfen", "schlagen", "bestaetigen"]; // Bit 0 bis 6; Bit 7: Ziel vorhanden; Bit 8: aktiv
   var ZIEL_BIT = 128;
+  var AKTIV_BIT = 256; // Bit 8: aktive Fähigkeit auslösen (Leertaste, #42)
   var MAX_VERZOEGERUNG = 30; // d höchstens 30 Schritte (eine halbe Sekunde); mehr spielt sich nicht mehr
   var WAHLEN = 3; // so viele Karten gibt es je Stufenaufstieg (Kern.AUSWAHL_ANZAHL; ein Test vergleicht beide)
 
@@ -24,6 +25,7 @@ var Gleichschritt = (function () {
     var e = eingabe || {};
     var bits = 0;
     TASTEN.forEach(function (taste, k) { if (e[taste]) bits |= 1 << k; });
+    if (e.aktiv) bits |= AKTIV_BIT;
     var hatZiel = !!e.ziel && typeof e.ziel.x === "number" && typeof e.ziel.y === "number" && isFinite(e.ziel.x) && isFinite(e.ziel.y);
     // geklemmt auf den Bereich, den gueltig annimmt; "+ 0" macht aus -0 eine 0. Alles, was kodiere liefert, ist gültig.
     var raster = function (v) { return Math.max(-32768, Math.min(32767, Math.round(v * RASTER))) + 0; };
@@ -34,6 +36,7 @@ var Gleichschritt = (function () {
   function dekodiere(zahlen) {
     var e = {};
     TASTEN.forEach(function (taste, k) { e[taste] = (zahlen[0] & (1 << k)) !== 0; });
+    e.aktiv = (zahlen[0] & AKTIV_BIT) !== 0;
     e.ziel = zahlen[0] & ZIEL_BIT ? { x: zahlen[2] / RASTER, y: zahlen[3] / RASTER } : null;
     if (zahlen[1] > 0) e.wahl = zahlen[1] - 1;
     e.pause = false;
@@ -79,7 +82,7 @@ var Gleichschritt = (function () {
 
   var ganz = function (v, von, bis) { return Number.isInteger(v) && v >= von && v <= bis; };
   function gueltig(m) {
-    return Array.isArray(m) && m.length === 7 && m[0] === "e" && ganz(m[1], 0, 1) && ganz(m[2], 0, 2147483647) && ganz(m[3], 0, 255) && ganz(m[4], 0, WAHLEN) && ganz(m[5], -32768, 32767) && ganz(m[6], -32768, 32767);
+    return Array.isArray(m) && m.length === 7 && m[0] === "e" && ganz(m[1], 0, 1) && ganz(m[2], 0, 2147483647) && ganz(m[3], 0, 511) && ganz(m[4], 0, WAHLEN) && ganz(m[5], -32768, 32767) && ganz(m[6], -32768, 32767);
   }
 
   // Nachricht des Mitspielers: alte, doppelte und unverständliche werden ignoriert; die Reihenfolge ist egal (es wird nach Schrittnummer abgelegt).
