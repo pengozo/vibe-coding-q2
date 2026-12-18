@@ -58,6 +58,12 @@ const Werte = (function () {
     return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung } : null;
   }
 
+  // Alle Synergien (#44) für die Übersicht: Name, Zutaten, Wirkung und ob sie bei dieser Figur wirken.
+  function synergienVon(s) {
+    const aktiv = K.aktiveSynergien(s);
+    return Object.keys(K.SYNERGIEN).map((t) => ({ typ: t, name: K.SYNERGIEN[t].name, zutaten: K.SYNERGIEN[t].zutaten.map((z) => z.name), wirkung: K.SYNERGIEN[t].beschreibung, aktiv: aktiv.includes(t) }));
+  }
+
   // Alle Werte einer Figur: Kernwerte, Zuwachs gegenüber dem Start, Listen, Rausch.
   function berechne(s) {
     const w = kernwerte(s);
@@ -68,7 +74,7 @@ const Werte = (function () {
     return { ...w, erfahrung: s.erfahrung, erfahrungNoetig: K.schwelle(s.stufe), herzen: s.herzen, zuwachs,
              figur: c ? { nr: s.figur, name: c.name, rolle: c.rolle, besonderheit: c.besonderheit } : null,
              rausch: s.rausch > 0 ? Math.ceil(s.rausch / K.TICKS_PRO_SEKUNDE) : 0, rauschPlus: s.rausch > 0 ? K.RAUSCH.schadenPlus : 0,
-             aktiv: aktivVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
+             aktiv: aktivVon(s), synergien: synergienVon(s), faehigkeiten: eintraege(s, K.FAEHIGKEITEN), gegenstaende: eintraege(s, K.GEGENSTAENDE).concat(eintraege(s, K.SCHAETZE)) };
   }
   const alle = (zustand) => zustand.spieler.map(berechne);
 

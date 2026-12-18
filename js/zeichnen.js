@@ -151,7 +151,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 7 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0);
+    const zeilenZahl = (w) => 7 + (w.aktiv ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -172,7 +172,8 @@ const Zeichnen = {
       const kopf = (koop ? "Figur " + (k + 1) : "Werte") + (w.figur ? ": " + w.figur.name + " (" + w.figur.rolle + ") – " + w.figur.besonderheit : ""); // #48
       const zeilen = [[kopf, "kopf"]].concat(stat.map((z) => [z, "wert"]))
         .concat(liste("Fähigkeiten", w.faehigkeiten).map((z) => [z[0], z[1] ? "titel" : "eintrag"]))
-        .concat(liste("Gegenstände", w.gegenstaende).map((z) => [z[0], z[1] ? "titel" : "eintrag"]));
+        .concat(liste("Gegenstände", w.gegenstaende).map((z) => [z[0], z[1] ? "titel" : "eintrag"]))
+        .concat(w.synergien.length ? [["Synergien", "titel"]].concat(w.synergien.flatMap((e) => [[(e.aktiv ? "● " : "○ ") + e.name + ": " + e.zutaten.join(" + "), e.aktiv ? "eintrag" : "aus"], ["      " + e.wirkung, e.aktiv ? "eintrag" : "aus"]])) : []);
       // Eine Figur: Werte links, Listen rechts; Koop: alles untereinander, die Schrift passt sich der Zeilenzahl an.
       const spalten = koop ? [zeilen] : [zeilen.slice(0, 1 + stat.length), zeilen.slice(1 + stat.length)];
       spalten.forEach((spalte, s) => {
@@ -181,10 +182,10 @@ const Zeichnen = {
         const gross = koop ? koopGross : Math.min(30, (g.hoehe - 2 * rand) / (spalte.length * 1.45 + 0.5));
         let y = rand + 6;
         for (const [text, art] of spalte) {
-          let px = art === "kopf" ? gross * 1.3 : art === "eintrag" ? gross * 0.8 : gross;
-          ctx.font = (art === "eintrag" ? "" : "bold ") + Math.round(px) + "px sans-serif";
-          ctx.fillStyle = art === "kopf" ? farben[k] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : "#ffffff";
-          while (ctx.measureText(text).width > sb && px > 10) { px -= 1; ctx.font = (art === "eintrag" ? "" : "bold ") + Math.round(px) + "px sans-serif"; }
+          let px = art === "kopf" ? gross * 1.3 : art === "eintrag" || art === "aus" ? gross * 0.8 : gross;
+          ctx.font = (art === "eintrag" || art === "aus" ? "" : "bold ") + Math.round(px) + "px sans-serif";
+          ctx.fillStyle = art === "kopf" ? farben[k] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : art === "aus" ? "#6f7788" : "#ffffff"; // aus: Synergie, die (noch) nicht wirkt
+          while (ctx.measureText(text).width > sb && px > 10) { px -= 1; ctx.font = (art === "eintrag" || art === "aus" ? "" : "bold ") + Math.round(px) + "px sans-serif"; }
           y += px * 0.75;
           ctx.fillText(text, sx, y);
           y += px * 0.7 + (art === "titel" ? 2 : 0);
@@ -1629,7 +1630,7 @@ const Zeichnen = {
       ctx.restore();
     }
     for (const e of zustand.gegner) { // Schätze (#43): markiert (gelbgrüner Ring, Textmarker) oder festgeklebt (rosa Ring, Kaugummi)
-      if (!(e.markiert > 0) && !(e.klebt > 0)) continue;
+      if (!(e.markiert > 0) && !(e.klebt > 0) && !(e.haftet > 0)) continue;
       const p = this.bildschirm(e.x, e.y);
       ctx.save();
       ctx.strokeStyle = e.markiert > 0 ? "rgba(200, 240, 40, 0.95)" : "rgba(240, 138, 192, 0.95)";
