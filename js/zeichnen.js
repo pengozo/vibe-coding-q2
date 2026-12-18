@@ -2399,7 +2399,7 @@ const Zeichnen = {
   // Eingabe und Zeichnen fragen hier nach, damit der Klick genau die gezeichnete Karte trifft.
   wahlkartenRechtecke(raum, n) {
     const g = this.groesse(raum);
-    const b = 300, h = 330, luecke = 40;
+    const b = Textpassen.KARTE.b, h = Textpassen.KARTE.h, luecke = 40;
     const x0 = (g.breite - (n * b + (n - 1) * luecke)) / 2;
     const y = (g.hoehe - h) / 2 + 30;
     return Array.from({ length: n }, (_, k) => ({ x: x0 + k * (b + luecke), y, b, h }));
@@ -2423,6 +2423,22 @@ const Zeichnen = {
       const rest = Kern.wahlRest(zustand);
       if (rest !== null) {
         ctx.font = "28px sans-serif";
+  // Text in eine Box setzen (Textpassen): umbrochen, Schrift von max bis min verkleinert; mittig (Standard) oder links, oben in der Box.
+  // o: { x (Mitte bzw. linker Rand), y (oben), b, h, max, min, fett, farbe, links }. Gibt das Ergebnis von Textpassen.einpassen zurück.
+  textKasten(ctx, text, o) {
+    const messen = (t, px, fett) => { ctx.font = (fett ? "bold " : "") + px + "px sans-serif"; return ctx.measureText(t).width; };
+    const r = Textpassen.einpassen(text, { breite: o.b, hoehe: o.h, max: o.max, min: o.min, fett: o.fett, messen });
+    ctx.save();
+    ctx.font = (o.fett ? "bold " : "") + r.px + "px sans-serif";
+    ctx.fillStyle = o.farbe || "#ffffff";
+    ctx.textAlign = o.links ? "left" : "center";
+    ctx.textBaseline = "middle";
+    const y0 = o.mittig ? o.y + (o.h - r.zeilen.length * r.zeilenHoehe) / 2 : o.y;
+    r.zeilen.forEach((z, i) => ctx.fillText(z, o.x, y0 + i * r.zeilenHoehe + r.zeilenHoehe / 2));
+    ctx.restore();
+    return r;
+  },
+
         ctx.fillText("Noch " + rest + " s, dann wird automatisch gewählt", g.breite / 2, g.hoehe / 2 + 50);
       }
       ctx.restore();
@@ -2456,28 +2472,27 @@ const Zeichnen = {
       const eigenes = Bilder.holen("ding-" + typ); // eigenes Bild; das Ersatzbild ist nur noch der Rückfall
       const bild = eigenes || Bilder.holen(d.bild.split("/")[1]);
       const gr = 64; // 16×16-Bild in vierfacher Größe
-      if (!eigenes && this.ersatzBild(ctx, typ, Math.round(mx - gr / 2), r.y + 36, gr)) { /* eigenes Ersatzbild */ }
-      else if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 36, gr, gr);
+      if (!eigenes && this.ersatzBild(ctx, typ, Math.round(mx - gr / 2), r.y + 28, gr)) { /* eigenes Ersatzbild */ }
+      else if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 28, gr, gr);
       else {
         ctx.fillStyle = d.farbe;
         ctx.beginPath();
-        ctx.moveTo(mx, r.y + 30);
-        ctx.lineTo(mx + 34, r.y + 68);
-        ctx.lineTo(mx, r.y + 106);
-        ctx.lineTo(mx - 34, r.y + 68);
+        ctx.moveTo(mx, r.y + 22);
+        ctx.lineTo(mx + 34, r.y + 60);
+        ctx.lineTo(mx, r.y + 98);
+        ctx.lineTo(mx - 34, r.y + 60);
         ctx.closePath();
         ctx.fill();
       }
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 30px sans-serif";
-      ctx.fillText(d.name, mx, r.y + 140);
-      ctx.font = "22px sans-serif";
+      this.textKasten(ctx, d.name, { x: mx, y: r.y + K.nameY, b: inn, h: K.nameH, max: 30, min: 16, fett: true, mittig: true });
+      this.textKasten(ctx, d.beschreibung, { x: mx, y: r.y + K.textY, b: inn, h: K.textH, max: 22, min: 14, farbe: "#cfd3dc" });
       ctx.fillStyle = "#cfd3dc";
-      ctx.fillText(d.beschreibung, mx, r.y + 185);
-      if (d.maxStufe !== null) ctx.fillText("Stufe " + (gesammelt + 1) + " von " + d.maxStufe, mx, r.y + 225);
+      const K = Textpassen.KARTE, inn = r.b - 2 * K.innen;
+      ctx.font = "20px sans-serif";
+      if (d.maxStufe !== null) ctx.fillText("Stufe " + (gesammelt + 1) + " von " + d.maxStufe, mx, r.y + K.stufeY);
       ctx.fillStyle = d.farbe;
       ctx.font = "bold 36px sans-serif";
-      ctx.fillText(touch ? "Tippen" : "Taste " + (k + 1), mx, r.y + r.h - 45);
+      ctx.fillText(touch ? "Tippen" : "Taste " + (k + 1), mx, r.y + K.tasteY);
     });
     ctx.restore();
   },

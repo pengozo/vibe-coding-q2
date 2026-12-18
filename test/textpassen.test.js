@@ -1,0 +1,49 @@
+// Textpassen: Umbruch und Einpassen (reine Funktionen, Messfunktion wird übergeben).
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Kern = require("../js/kern.js");
+const Textpassen = require("../js/textpassen.js");
+
+// Vorsichtige Messung: breiter als echte Schrift (normal 0,6 em je Zeichen, fett 0,66 em)
+const messen = (t, px, fett) => t.length * px * (fett ? 0.66 : 0.6);
+
+test("Wenn ein Wort breiter als die Zeile ist, dann wird es hart getrennt und keine Zeile ragt hinaus", () => {
+  const z = Textpassen.umbrechen("Donaudampfschifffahrtsgesellschaft", 100, messen, 10, false);
+  assert.ok(z.length > 1);
+  z.forEach((l) => assert.ok(messen(l, 10, false) <= 100, l));
+  assert.equal(z.join("").replace(/-/g, ""), "Donaudampfschifffahrtsgesellschaft");
+});
+
+test("Wenn ein Text lang ist, dann wird er auf mehrere Zeilen umbrochen, ohne Wörter zu verlieren", () => {
+  const t = "Rolle durch ein gegnerisches Geschoss lädt den aktiven Gegenstand um 1 auf";
+  const z = Textpassen.umbrechen(t, 260, messen, 22, false);
+  assert.ok(z.length >= 2);
+  assert.equal(z.join(" "), t);
+});
+
+test("Wenn ein Level-up-Text in eine Karte gesetzt wird, dann ragt keine Zeile über die Innenbreite und die Zeilen passen in die Höhe", () => {
+  const K = Textpassen.KARTE, inn = K.b - 2 * K.innen;
+  let n = 0;
+  for (const [typ, d] of Object.entries(Kern.FAEHIGKEITEN)) {
+    const name = Textpassen.einpassen(d.name, { breite: inn, hoehe: K.nameH, max: 30, min: 16, fett: true, messen });
+    const text = Textpassen.einpassen(d.beschreibung, { breite: inn, hoehe: K.textH, max: 22, min: 14, messen });
+    for (const [was, r, fett] of [["Name", name, true], ["Beschreibung", text, false]]) {
+      assert.ok(r.passt, typ + " " + was + " passt nicht");
+      assert.ok(r.px >= 14);
+      r.zeilen.forEach((z) => assert.ok(messen(z, r.px, fett) <= inn, typ + ": " + z));
+    }
+    assert.ok(name.zeilen.length * name.zeilenHoehe <= K.nameH);
+    assert.ok(text.zeilen.length * text.zeilenHoehe <= K.textH);
+    // lesbar: die Beschreibung bleibt ohne Verkleinerung unter 3 Zeilen oder wird höchstens bis 16 px kleiner
+    assert.ok(text.px >= 16, typ + " Beschreibung zu klein: " + text.px);
+    n++;
+  }
+  assert.ok(n >= 18);
+});
+
+test("Wenn die Karten gezeichnet werden, dann liegen Beschreibung, Stufe und Taste innerhalb der Karte", () => {
+  const K = Textpassen.KARTE;
+  assert.ok(K.textY + K.textH <= K.stufeY - 10);
+  assert.ok(K.stufeY + 12 <= K.tasteY - 18);
+  assert.ok(K.tasteY + 18 <= K.h);
+});
