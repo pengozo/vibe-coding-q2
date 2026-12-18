@@ -1,0 +1,21 @@
+name: Fehler melden
+description: Meldung aus dem Spiel (Meldekasten). Sie wird von der Lehrkraft geprüft, bevor jemand daran arbeitet.
+title: "Fehler: "
+labels: ["needs-triage", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Keine Namen von Personen eintragen.** Dieses Ticket bleibt gesperrt (`needs-triage`), bis die Lehrkraft es geprüft hat.
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Beschreibung
+      description: "Was ist passiert, und was hast du erwartet? Wie kommt man dorthin?"
+    validations:
+      required: true
+  - type: textarea
+    id: spieldaten
+    attributes:
+      label: Spieldaten (automatisch eingetragen)
+      description: Version, Stockwerk, Figur und Browser. Keine persönlichen Daten.
