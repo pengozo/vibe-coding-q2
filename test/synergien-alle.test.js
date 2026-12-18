@@ -16,7 +16,7 @@ const heft = (id, x, y, felder = {}) => ({ id, typ: "vokabelheft", x, y, leben: 
 const feind = (x, y, vx = -0.1, vy = 0) => ({ x, y, vx, vy, radius: 0.12, schaden: 1, von: "gegner" });
 // Spiel mit Figuren (felder je Figur), Gegnern und weiteren Feldern des Zustands
 function spiel(figuren, gegner = [], extra = {}) {
-  const z = Kern.neuesSpiel(figuren.length, { raum: RAUM, phase: "spiel" });
+  const z = Kern.neuesSpiel(1, { raum: RAUM, phase: "spiel", spielerAnzahl: figuren.length });
   return { ...z, ruhe: 0, gegner, ...extra, raum: { ...z.raum, tuerenZu: gegner.length > 0 },
            spieler: figuren.map((f, k) => ({ ...z.spieler[k], herzen: 99, herzenMax: 99, wurfSchaden: 4, ...(f.aktiv ? { ladung: A[f.aktiv].ladung } : {}), ...f })) };
 }

@@ -15,7 +15,7 @@ const AUSLOESEN = [{ aktiv: true, ziel: { x: 8.5, y: 2.5 } }]; // Blick nach rec
 const zeit = (z, n, e = [{}, {}]) => { for (let k = 0; k < n; k++) z = Kern.tick(z, e); return z; };
 // Figuren: Nummer 0 auf (2.5, 2.5), Nummer 1 auf (2.5, 4.5); felder je Figur
 function zwei(f0, f1, gegner = []) {
-  const z = Kern.neuesSpiel(2, { raum: RAUM, phase: "spiel" });
+  const z = Kern.neuesSpiel(2, { raum: RAUM, phase: "spiel", spielerAnzahl: 2 }); // zwei vollständige Figuren
   const fig = (s, x, y, f) => ({ ...s, x, y, herzen: 99, herzenMax: 99, ...(f.aktiv ? { ladung: A[f.aktiv].ladung } : {}), ...f });
   return { ...z, ruhe: 0, gegner, spieler: [fig(z.spieler[0], 2.5, 2.5, f0), fig(z.spieler[1], 2.5, 4.5, f1)], raum: { ...z.raum, tuerenZu: gegner.length > 0 } };
 }

@@ -71,6 +71,12 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 45 | #69 | Klassensprecher-Verbündete wurden vom Automaten beschossen, beschädigten die Attrappe und fingen eigene Flieger ab; Snackautomat gab halbe Herzen | Merge-Agent (Opus) | vor dem Push |
 | 46 | Level-up-/Kiosk-Texte | Das Online-Paket ließ die neue Datei textpassen.js weg: online wäre das Zeichnen bei Kiosk und Level-up abgestürzt (offline lief alles) | Merge-Agent (Opus) beim Lesen von build.mjs | vor dem Push, Test vergleicht jetzt index.html und Paket |
 | 47 | #78 | Der Nerd hat noch kein Bild: in Online-Figurenwahl und Lobby blieb sein Feld leer (im Spiel wird er aus Formen gezeichnet) | Koop-Probe mit zwei Firefox | vor dem Push |
+| 48 | #67 | Klebepfütze hielt den Endgegner fest, solange er im Fleck stand (bis 8 s je Fleck, ohne Angriff); der Test prüfte nur das Feld in einer Pause ohne Bewegung | Merge-Agent (Opus) | im ersten Bosskampf mit Kaugummi |
+| 49 | #67 | Saug-Schwamm ohne Obergrenze: im Geschosshagel bekam ein Flieger unbegrenzt Durchschlag | Merge-Agent (Opus) | Balance, spät |
+| 50 | #67 | Töne der Synergien fehlten (5 von 11) oder kamen falsch: Klebepfütze-Ton auch bei der Zirkelfalle, Umschlag-Ton beim Raumwechsel | Merge-Agent (Opus) | beim Spielen mit Ton |
+| 51 | #70 | Sammelschlag: nur wer den Tafelmagnet trug, sah die Synergie; der Partner mit Durchsage sah „aus“ | Lehrkraft + Merge-Agent | im Koop |
+| 52 | #70 | Eisfarbe: der Dauerschaden umging Schutzpausen und traf verbündete Gegner (Klassensprecher); den Endgegner traf der Frost dreifach | Merge-Agent (Opus) | Balance, spät |
+| 53 | #67 + #70 | Werte-Übersicht: 21 Synergien mit je zwei Zeilen hätten die Schrift im Koop auf etwa 8 px geschrumpft | Merge-Agent (Opus) | am Beamer |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
