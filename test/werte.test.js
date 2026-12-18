@@ -59,14 +59,14 @@ test("Wenn die Figur Fähigkeiten und Gegenstände gesammelt hat, dann stehen si
   const w = Werte.berechne(mit({ gesammelt: { schnellwurf: 1, spurt: 3, lineal: 2, apfel: 4, unbekannt: 1 } }).spieler[0]);
   const f = Object.fromEntries(w.faehigkeiten.map((e) => [e.typ, e]));
   assert.equal(f.schnellwurf.stufe, 1);
-  assert.equal(f.schnellwurf.max, 2);
+  assert.equal(f.schnellwurf.max, 4);
   assert.equal(f.schnellwurf.name, Kern.FAEHIGKEITEN.schnellwurf.name);
   assert.equal(f.schnellwurf.wirkung, Kern.FAEHIGKEITEN.schnellwurf.beschreibung);
   assert.equal(f.spurt.stufe, 3);
-  assert.equal(f.spurt.max, 3);
+  assert.equal(f.spurt.max, 5);
   const g = Object.fromEntries(w.gegenstaende.map((e) => [e.typ, e]));
   assert.equal(g.lineal.stufe, 2);
-  assert.equal(g.lineal.max, 2);
+  assert.equal(g.lineal.max, 4);
   assert.equal(g.apfel.stufe, 4);
   assert.equal(g.apfel.max, null); // beliebig oft
   assert.equal(w.faehigkeiten.length, 2);

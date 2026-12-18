@@ -248,7 +248,7 @@ const Kern = (function () {
   ZEICHEN_ZU_GEGNER.M = "ballmaschine"; // 'M' = Endgegner von Schule 2 (#33), steht nur im Ausgangsraum von Schule 2 (siehe SCHULEN und setzeAusgang)
 
   // Gegenstände: ein neuer Gegenstand ist ein neuer Eintrag hier (Fähigkeiten nutzen später dasselbe Format).
-  // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden).
+  // wirkung: Spielerfeld -> Änderung (erlaubt: tempo, herzen, herzenMax, wurfSchaden, schlagSchaden, abklingWurf, durchschlag, wurfTempo, abprall, magnet, schutzPlus).
   // maxStufe: so oft kann man ihn höchstens aufheben (null = beliebig oft). freischaltung: null = von Anfang an.
   // gewicht (#47): relative Fallhäufigkeit unter den noch wirkenden Typen. Apfel 6 ist der Alltags-Drop, Pausenbrot 1 (heilt zwei Herzen) bleibt selten,
   // auch wenn nur Apfel und Pausenbrot übrig sind (dann 1 von 7 = 14 %); Stärkungen 2 (je 2 : 6 gegenüber dem Apfel), die Sammelstücke gleich.
@@ -257,11 +257,11 @@ const Kern = (function () {
              bild: "items/apfel", farbe: "#d9344a", freischaltung: null, gewicht: 6 },
     herz: { name: "Herz", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 1,
             bild: "items/herz", farbe: "#e0457b", freischaltung: null, gewicht: 2 },
-    turnschuh: { name: "Turnschuh", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
+    turnschuh: { name: "Turnschuh", beschreibung: "schneller laufen", wirkung: { tempo: 0.006 }, maxStufe: 5, staffel: [1.5, 1.25, 1, 0.75, 0.5],
                  bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null, gewicht: 2 },
     stift: { name: "Spitzer Bleistift", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
              bild: "items/stift", farbe: "#e6b422", freischaltung: null, gewicht: 2 },
-    lineal: { name: "Lineal", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
+    lineal: { name: "Lineal", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 0.5 }, maxStufe: 4, staffel: [1.5, 1, 0.75, 0.75],
               bild: "items/lineal", farbe: "#c9a96a", freischaltung: null, gewicht: 2 },
     // Gesperrt, bis die Bedingung in einem Run erfüllt war (siehe BEDINGUNGEN):
     radiergummi: { name: "Radiergummi", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 1,
@@ -275,21 +275,39 @@ const Kern = (function () {
   // maxStufe: so oft kann man sie höchstens wählen; ist sie erreicht, wird sie nicht mehr angeboten.
   // Die Schlüssel dürfen nicht zugleich Gegenstände sein (beide Zähler stehen in `gesammelt`).
   // abklingWurf: Ticks zwischen zwei Würfen (Startwert ABKLINGZEIT_WURF, kleiner = schneller).
+  // Mehr Stufen, jede schwächer (#39): die Summe über alle Stufen blieb gleich (Schlag 3 + 5, Wurf alle 16 Ticks, Tempo + 0,03 je Quelle),
+  // nur in kleineren Schritten (Feld staffel: Stufe k bringt wirkung * staffel[k - 1], vorn mehr, hinten weniger; die Summe ist maxStufe * wirkung);
+  // darum gelten die Höchstwert-Rechnungen (siehe Glocke unten) unverändert. AUSNAHME Wurf-Schaden (Stift, Scharfer Wurf, Taschenrechner): bleibt bei
+  // einer Stufe mit +1, weil die Gegner 2 bis 3 Leben haben: ein Bruchteil Schaden verpufft, erst die ganze Zahl lässt sie einen Treffer früher fallen
+  // (Messbot: mit Viertelschritten erreichte kaum noch ein Run die Glocke). Neue Felder der Figur:
+  // durchschlag (so viele weitere Gegner trifft ein Flieger), wurfTempo (Zuschlag aufs Fliegertempo), abprall (so oft prallt er an einer Wand ab),
+  // magnet (Radius in Kacheln, aus dem Gegenstände zur Figur gezogen werden), schutzPlus (Ticks mehr Unverwundbarkeit nach einem Treffer).
   const FAEHIGKEITEN = {
-    schnellwurf: { name: "Schnellwurf", beschreibung: "Wurf öfter möglich", wirkung: { abklingWurf: -2 }, maxStufe: 2,
+    schnellwurf: { name: "Schnellwurf", beschreibung: "Wurf öfter möglich", wirkung: { abklingWurf: -1 }, maxStufe: 4,
                    bild: "items/xp", farbe: "#3fb0c9", freischaltung: null },
     scharfwurf: { name: "Scharfer Wurf", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
                   bild: "items/stift", farbe: "#e6b422", freischaltung: null },
-    kraftschlag: { name: "Kräftiger Schlag", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 2,
+    kraftschlag: { name: "Kräftiger Schlag", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 0.5 }, maxStufe: 4, staffel: [1.5, 1, 0.75, 0.75],
                    bild: "items/lineal", farbe: "#c9a96a", freischaltung: null },
     ausdauer: { name: "Ausdauer", beschreibung: "ein Herz mehr", wirkung: { herzenMax: 1, herzen: 1 }, maxStufe: 2,
                 bild: "items/herz", farbe: "#e0457b", freischaltung: null },
-    spurt: { name: "Spurt", beschreibung: "schneller laufen", wirkung: { tempo: 0.01 }, maxStufe: 3,
+    spurt: { name: "Spurt", beschreibung: "schneller laufen", wirkung: { tempo: 0.006 }, maxStufe: 5, staffel: [1.5, 1.25, 1, 0.75, 0.5],
              bild: "items/turnschuh", farbe: "#3b6fc4", freischaltung: null },
     taschenrechner: { name: "Taschenrechner", beschreibung: "Wurf macht mehr Schaden", wirkung: { wurfSchaden: 1 }, maxStufe: 1,
                       bild: "items/doppelwurf", farbe: "#5aa469", freischaltung: { bedingung: "schule1" } },
-    zirkel: { name: "Zirkel", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 1 }, maxStufe: 1,
+    zirkel: { name: "Zirkel", beschreibung: "Schlag macht mehr Schaden", wirkung: { schlagSchaden: 0.25 }, maxStufe: 4, staffel: [2, 1, 0.5, 0.5],
               bild: "items/lineal", farbe: "#8a8f9c", freischaltung: { bedingung: "stufe", stufe: 8 } },
+    // Neu (#39), alle von Anfang an wählbar. `schule`: ab welcher Schule (0 = Schule 1, 1 = Schule 2) sie angeboten werden; ohne Angabe überall.
+    kreide: { name: "Spitze Kreide", beschreibung: "Flieger trifft einen Gegner mehr", wirkung: { durchschlag: 1 }, maxStufe: 3,
+              bild: "items/stift", farbe: "#e8e4d4", freischaltung: null },
+    gummiband: { name: "Gummiband", beschreibung: "Flieger fliegt schneller", wirkung: { wurfTempo: 0.05 }, maxStufe: 3,
+                 bild: "items/doppelwurf", farbe: "#d9703c", freischaltung: null },
+    flummi: { name: "Flummi", beschreibung: "Flieger prallt ab", wirkung: { abprall: 1 }, maxStufe: 2,
+              bild: "items/xp", farbe: "#e04a9a", freischaltung: null, schule: 1 },
+    magnet: { name: "Magnet", beschreibung: "zieht Gegenstände an", wirkung: { magnet: 1 }, maxStufe: 3,
+              bild: "items/schild", farbe: "#c43b3b", freischaltung: null, schule: 1 },
+    heftumschlag: { name: "Heftumschlag", beschreibung: "länger unverwundbar", wirkung: { schutzPlus: 15 }, maxStufe: 3,
+                    bild: "items/schild", farbe: "#4a78c8", freischaltung: null, schule: 1 },
   };
 
   // Freischaltungen (#17): Im Datensatz steht freischaltung: null (von Anfang an) oder { bedingung: "<Name>", ...Angaben }.
@@ -332,6 +350,7 @@ const Kern = (function () {
   function neuFuerMich(eigene, zustand) {
     return (zustand.neuFreigeschaltet || []).filter((t) => !(eigene || []).includes(t));
   }
+  const MAGNET_TEMPO = 0.12; // Kacheln pro Tick, mit denen der Magnet (#39) einen Gegenstand heranzieht (schneller als die Figur läuft)
   const GEGENSTAND_RADIUS = 0.3; // so nah muss die Figur kommen, um ihn aufzuheben
   const MELDUNG_DAUER = 120; // Ticks, die die Meldung beim Aufheben sichtbar bleibt
   const DROP_CHANCE = 0.15; // Wahrscheinlichkeit, dass ein besiegter Gegner einen Gegenstand fallen lässt
@@ -588,11 +607,16 @@ const Kern = (function () {
     const geschoss = {
       x: s.x,
       y: s.y,
-      vx: (dx / laenge) * GESCHOSS_TEMPO,
-      vy: (dy / laenge) * GESCHOSS_TEMPO,
+      vx: (dx / laenge) * (GESCHOSS_TEMPO + (s.wurfTempo || 0)),
+      vy: (dy / laenge) * (GESCHOSS_TEMPO + (s.wurfTempo || 0)),
       radius: GESCHOSS_RADIUS,
       schaden: s.wurfSchaden + rauschPlus(s), // der Schaden steht beim Wurf fest (im Rausch etwas mehr)
     };
+    // #39: Durchschlag (durchschlag: so viele weitere Gegner trifft er) und Abprall (prall: so oft prallt er an einer Wand ab); "getroffen" merkt sich,
+    // wen er schon getroffen hat (jeden Gegner trifft ein Flieger nur einmal)
+    if (s.durchschlag > 0) geschoss.durchschlag = s.durchschlag;
+    if (s.abprall > 0) geschoss.prall = s.abprall;
+    if (s.durchschlag > 0 || s.abprall > 0) geschoss.getroffen = [];
     return { spieler: { ...s, abklingzeitWurf: s.abklingWurf ?? ABKLINGZEIT_WURF }, neu: [geschoss] };
   }
 
@@ -631,6 +655,8 @@ const Kern = (function () {
       let vx = g.vx; // ändert sich nur bei einem Ball (Feld "prall": so oft prallt er noch von einer Wand ab, #33)
       let vy = g.vy;
       let prall = g.prall;
+      let durch = g.durchschlag || 0; // #39: so viele weitere Gegner trifft das Geschoss noch
+      let getroffen = g.getroffen; // #39: Gegner, die dieses Geschoss schon getroffen hat
       let weg = false;
       for (let n = 0; n < schritte && !weg; n++) {
         const xAlt = x, yAlt = y; // die Stelle vor diesem Schritt
@@ -651,7 +677,7 @@ const Kern = (function () {
             if (!lebt(spieler[k]) || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue;
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
             if (spieler[k].unverwundbar <= 1) {
-              spieler[k] = { ...spieler[k], herzen: Math.max(0, spieler[k].herzen - g.schaden), unverwundbar: UNVERWUNDBAR_DAUER };
+              spieler[k] = { ...spieler[k], herzen: Math.max(0, spieler[k].herzen - g.schaden), unverwundbar: UNVERWUNDBAR_DAUER + (spieler[k].schutzPlus || 0) };
             }
             weg = true;
           }
@@ -661,13 +687,15 @@ const Kern = (function () {
           const typ = GEGNERTYPEN[gegner[k].typ];
           // Treffer nur, wenn das Geschoss sich auf den Gegner zubewegt (Skalarprodukt > 0), nicht von ihm weg
           const darauf = (gegner[k].x - x) * vx + (gegner[k].y - y) * vy > 0;
-          if (darauf && gegner[k].leben > 0 && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
+          if (darauf && gegner[k].leben > 0 && !(getroffen && getroffen.includes(gegner[k].id)) && beruehrt({ x, y, radius: g.radius }, { ...gegner[k], radius: typ.radius })) {
             gegner[k] = treffe(gegner[k], g.schaden === undefined ? START_WURF_SCHADEN : g.schaden, g.figur); // ohne Angabe: Standardschaden
-            weg = true;
+            if (getroffen) getroffen = getroffen.concat([gegner[k].id]);
+            if (durch > 0) durch -= 1; // Durchschlag (#39): fliegt weiter, trifft nur diesen Gegner nicht noch einmal
+            else weg = true;
           }
         }
       }
-      if (!weg) uebrig.push(prall === undefined ? { ...g, x, y } : { ...g, x, y, vx, vy, prall });
+      if (!weg) uebrig.push({ ...g, x, y, ...(prall === undefined ? {} : { vx, vy, prall }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }) });
     }
     return { geschosse: uebrig, gegner, spieler };
   }
@@ -798,9 +826,27 @@ const Kern = (function () {
   function wende(typ, s, tabelle = GEGENSTAENDE) {
     const wirkung = tabelle[typ].wirkung;
     const neu = { ...s, gesammelt: { ...s.gesammelt, [typ]: (s.gesammelt[typ] || 0) + 1 } };
-    for (const feld in wirkung) if (feld !== "herzen") neu[feld] = s[feld] + wirkung[feld];
+    const faktor = tabelle[typ].staffel ? tabelle[typ].staffel[Math.min(tabelle[typ].staffel.length - 1, s.gesammelt[typ] || 0)] : 1; // #39: Stufe k bringt wirkung * staffel[k - 1]
+    for (const feld in wirkung) if (feld !== "herzen") neu[feld] = (s[feld] ?? 0) + wirkung[feld] * faktor; // ?? 0: auch eine ältere Figur ohne das Feld
     if (wirkung.herzen) neu.herzen = Math.min(neu.herzenMax, s.herzen + wirkung.herzen);
     return neu;
+  }
+
+  // Magnet (#39): Ein Gegenstand, der höchstens `magnet` Kacheln (Feld der Figur) von einer lebenden Figur entfernt ist, bei der er wirkt und zu der er
+  // freie Sicht hat, rutscht pro Tick MAGNET_TEMPO Kacheln auf die nächste solche Figur zu. Liefert die neue Liste der Gegenstände.
+  function magnetZiehen(raum, spieler, gegenstaende) {
+    if (!spieler.some((s) => s.magnet > 0 && lebt(s))) return gegenstaende;
+    return gegenstaende.map((g) => {
+      let beste = null;
+      let abstand = Infinity;
+      for (const s of spieler) {
+        const d = laengeXY(s.x - g.x, s.y - g.y);
+        if (s.magnet > 0 && lebt(s) && d <= s.magnet && d < abstand && wirktBei(g.typ, s) && freieSicht(raum, g, s)) { beste = s; abstand = d; }
+      }
+      if (!beste || abstand === 0) return g;
+      const schritt = Math.min(MAGNET_TEMPO, abstand);
+      return { ...g, x: g.x + ((beste.x - g.x) / abstand) * schritt, y: g.y + ((beste.y - g.y) / abstand) * schritt };
+    });
   }
 
   // Schritt 7c im Tick: Lebende Figuren heben Gegenstände auf, die sie berühren.
@@ -834,17 +880,20 @@ const Kern = (function () {
     return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe } : s));
   }
 
+  // Karten, die diese Figur beim Aufstieg bekommen kann (#39): freigeschaltet, in dieser Schule schon im Angebot (Feld "schule") und noch nicht ausgereizt.
+  const kartenFuer = (s, frei, schule) => Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && (FAEHIGKEITEN[t].schule || 0) <= schule && wirktBei(t, s, FAEHIGKEITEN));
+
   // Stufenaufstieg: Erreicht die erste lebende Figur (im Koop jede Figur, auch ein Geist) mit genug Erfahrung die Schwelle, steigt ihre Stufe
   // (der Überschuss bleibt) und es gibt drei verschiedene Fähigkeiten zur Wahl – nur solche, die noch wirken können.
   // Gibt es keine, steigt sie trotzdem, ohne Wahl. Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl, wahlSpieler, zufall }.
-  function aufstieg(spieler, stand, frei) {
-    if (spieler.length > 1) return aufstiegKoop(spieler, stand, frei);
+  function aufstieg(spieler, stand, frei, schule = 0) {
+    if (spieler.length > 1) return aufstiegKoop(spieler, stand, frei, schule);
     const nr = spieler.findIndex((s) => lebt(s) && s.erfahrung >= schwelle(s.stufe));
     if (nr < 0) return null;
     const s = { ...spieler[nr], stufe: spieler[nr].stufe + 1, erfahrung: spieler[nr].erfahrung - schwelle(spieler[nr].stufe) };
     const neu = spieler.map((x, k) => (k === nr ? s : x));
-    const typen = Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && wirktBei(t, s, FAEHIGKEITEN));
-    if (typen.length === 0) return aufstieg(neu, stand, frei) || { spieler: neu, auswahl: null, wahlSpieler: null, zufall: stand };
+    const typen = kartenFuer(s, frei, schule);
+    if (typen.length === 0) return aufstieg(neu, stand, frei, schule) || { spieler: neu, auswahl: null, wahlSpieler: null, zufall: stand };
     const auswahl = [];
     while (auswahl.length < AUSWAHL_ANZAHL && typen.length > 0) {
       const z = zufallszahl(stand);
@@ -857,12 +906,12 @@ const Kern = (function () {
   // Koop: Jede Figur (auch ein Geist) steigt für sich auf und bekommt eigene drei Karten, nacheinander aus dem Zufall (erst Figur 0).
   // Liefert null, wenn niemand aufsteigt, sonst { spieler, auswahl: [Liste | null je Figur], gewaehlt: [true, wenn nichts zu wählen ist], wahlSpieler: null, zufall }.
   // auswahl ist null, wenn keine Figur etwas zu wählen hat.
-  function aufstiegKoop(spieler, stand, frei) {
+  function aufstiegKoop(spieler, stand, frei, schule = 0) {
     let neu = spieler;
     let aufgestiegen = false;
     const auswahl = [];
     for (let nr = 0; nr < spieler.length; nr++) {
-      const f = figurAufsteigen(neu, nr, stand, frei);
+      const f = figurAufsteigen(neu, nr, stand, frei, schule);
       if (f.stufeNeu) aufgestiegen = true;
       neu = f.spieler;
       stand = f.zufall;
@@ -874,13 +923,13 @@ const Kern = (function () {
 
   // Eine Figur steigt auf, solange sie die Schwelle erreicht, bis es Karten zur Wahl gibt (ohne wählbare Fähigkeit steigt sie gleich weiter).
   // Liefert { spieler, auswahl (Liste von drei Karten oder null), zufall, stufeNeu (ob sie aufgestiegen ist) }.
-  function figurAufsteigen(spieler, nr, stand, frei) {
+  function figurAufsteigen(spieler, nr, stand, frei, schule = 0) {
     let s = spieler[nr];
     let stufeNeu = false;
     while (s.erfahrung >= schwelle(s.stufe)) {
       s = { ...s, stufe: s.stufe + 1, erfahrung: s.erfahrung - schwelle(s.stufe) };
       stufeNeu = true;
-      const typen = Object.keys(FAEHIGKEITEN).filter((t) => offen(FAEHIGKEITEN, t, frei) && wirktBei(t, s, FAEHIGKEITEN));
+      const typen = kartenFuer(s, frei, schule);
       if (typen.length === 0) continue;
       const auswahl = [];
       while (auswahl.length < AUSWAHL_ANZAHL && typen.length > 0) {
@@ -915,7 +964,7 @@ const Kern = (function () {
       const wahl = gueltig ? w : 0;
       const geist = !lebt(spieler[nr]);
       spieler = spieler.map((s, k) => (k === nr ? (geist ? { ...wende(auswahl[nr][wahl], s, FAEHIGKEITEN), herzen: 0 } : wende(auswahl[nr][wahl], s, FAEHIGKEITEN)) : s));
-      const weiter = figurAufsteigen(spieler, nr, stand, zustand.freigeschaltet); // Kettenaufstieg
+      const weiter = figurAufsteigen(spieler, nr, stand, zustand.freigeschaltet, zustand.schule || 0); // Kettenaufstieg
       spieler = weiter.spieler;
       stand = weiter.zufall;
       auswahl[nr] = weiter.auswahl;
@@ -940,7 +989,7 @@ const Kern = (function () {
     const wahl = e && e.wahl;
     if (!Number.isInteger(wahl) || wahl < 0 || wahl >= zustand.auswahl.length) return { ...zustand };
     const spieler = zustand.spieler.map((s, nr) => (nr === zustand.wahlSpieler ? wende(zustand.auswahl[wahl], s, FAEHIGKEITEN) : s));
-    const weiter = aufstieg(spieler, zustand.zufall, zustand.freigeschaltet);
+    const weiter = aufstieg(spieler, zustand.zufall, zustand.freigeschaltet, zustand.schule || 0);
     if (weiter && weiter.auswahl) return { ...zustand, ...weiter };
     return { ...zustand, spieler: weiter ? weiter.spieler : spieler, zufall: weiter ? weiter.zufall : zustand.zufall, phase: "spiel", auswahl: null, wahlSpieler: null };
   }
@@ -954,7 +1003,7 @@ const Kern = (function () {
       const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
         || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl oder Lache
       if (unverwundbar > 0 || !gegenspieler) return { ...s, unverwundbar };
-      return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER };
+      return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER + (s.schutzPlus || 0) };
     });
   }
 
@@ -2161,7 +2210,7 @@ const Kern = (function () {
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
-                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0,
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0,
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, serie: 0, rausch: 0 }];
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
@@ -2305,13 +2354,13 @@ const Kern = (function () {
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
       const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
-      const gesammelt = aufheben(nahkampf.spieler, fallen.gegenstaende, meldungWeiter(zustand.meldung));
+      const gesammelt = aufheben(nahkampf.spieler, magnetZiehen(zustand.raum, nahkampf.spieler, fallen.gegenstaende), meldungWeiter(zustand.meldung));
       // 8. Berührung kostet Herzen
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
       spieler = rausch.spieler;
       const vorbei = spieler.every((s) => !lebt(s));
-      const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall, zustand.freigeschaltet);
+      const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall, zustand.freigeschaltet, zustand.schule || 0);
       if (stufe) spieler = stufe.spieler;
       const phase = vorbei ? "vorbei" : stufe && stufe.auswahl ? "levelup" : zustand.phase;
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
