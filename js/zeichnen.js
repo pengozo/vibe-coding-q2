@@ -356,30 +356,6 @@ const Zeichnen = {
     ctx.stroke();
   },
 
-  // Rückstoß-Anzeige (#38): ein goldener Ring um die Füße der Figur, solange der Rückstoß bereit ist; in der Abklingzeit füllt sich ein grauer Bogen.
-  rueckstossRing(ctx, s) {
-    if (!(s.herzen > 0) || !Kern.RUECKSTOSS) return;
-    const rest = s.rueckstossRest || 0;
-    const p = this.bildschirm(s.x, s.y);
-    const rx = 0.62 * this.KACHEL_B, ry = 0.62 * this.KACHEL_H;
-    ctx.save();
-    ctx.lineWidth = 4;
-    if (rest === 0) {
-      ctx.strokeStyle = "rgba(255, 214, 64, 0.95)";
-      ctx.shadowColor = "rgba(255, 190, 0, 0.9)";
-      ctx.shadowBlur = 8;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
-      const anteil = 1 - rest / Kern.RUECKSTOSS.abklingzeit;
-      ctx.strokeStyle = "rgba(190, 195, 205, 0.7)";
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + anteil * Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  },
 
   // Das Lineal schwingt (#38): Bild "lineal" (zeigt nach rechts oben) dreht in einem Bogen von -70° bis +70° um die Schlagrichtung, über die Schlagdauer;
   // dahinter ein heller Bogen. Größer als im Inventar (5-fach), damit es am Beamer auffällt.
@@ -428,7 +404,6 @@ const Zeichnen = {
   // Trefferbereich des Nahkampfs: Schlagbild (zeigt nach rechts), in Schlagrichtung gedreht (in 90°-Schritten, bleibt scharf),
   // blendet aus. Ohne Bild: halbtransparenter Kreis (auf dem Boden eine Ellipse).
   schlag(ctx, s) {
-    this.rueckstossRing(ctx, s);
     if (!s.schlag) return;
     const k = s.schlag;
     const p = this.bildschirm(k.x, k.y);
