@@ -31,6 +31,11 @@ var Gleichlauf = (function () {
   // Schulkiosk (#45): ein Raum mit vier Warenplätzen 'W' (die Waren legt der Kern beim Aufbau hin), die Figur steht mitten unter ihnen
   var KIOSKRAUM = ["####################", "#..................#", "#..................#", "#.....W.W.W.W......#", "#........S.........#", "#..................#", "#..................#", "####################"];
 
+  // Räume mit den neuen Gegnern der Schule 3 (#75): Notenblätter (n), Reagenzgläser (r), Bücherstapel (b); je ein Tisch als Deckung
+  var NOTENRAUM = ["####################", "#..................#", "#...n..........n...#", "#..................#", "#.......oo.........#", "#..S...............#", "#..................#", "#...n..........o...#", "#..................#", "#..................#", "#..................#", "####################"];
+  var GLASRAUM = ["####################", "#..................#", "#...r..........r...#", "#..................#", "#.......oo.........#", "#..S...............#", "#..................#", "#...r..........r...#", "#..................#", "#..........oo......#", "#..................#", "####################"];
+  var STAPELRAUM = ["####################", "#..................#", "#...b..........b...#", "#..................#", "#.......oo.........#", "#..S...............#", "#..................#", "#...b..........b...#", "#..................#", "#..................#", "#..................#", "####################"];
+
   // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, figur (Figur je Spieler, #48), stockwerk (eigene Räume statt Erzeugung), selten (Liste seltener Fundstücke, die der Lauf nacheinander unter Figur 0 legt), ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten), felder (Werte, die beide Figuren zusätzlich haben, z. B. neue Upgrades) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
@@ -116,6 +121,11 @@ var Gleichlauf = (function () {
     { name: "Aktiv IV, Fundbüro und Zettelpost", seed: 72, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["fundbuero", "zettelpost"], nachladen: 100 }, // #69: Gegenstände einsammeln, Ladung an den Partner
     { name: "Aktiv IV, Klassensprecher", seed: 73, ticks: 3000, spieler: 2, schule: 1, herzen: 99, aktiv: ["klassensprecher", "klassensprecher"], nachladen: 100 }, // #69: verbündete Gegner
     { name: "Aktiv IV, Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["taschengeld", "klassensprecher"], nachladen: 100, felder: { muenzen: 30, konfetti: 1 } }, // #69: Blitz trifft den Endgegner, Klassensprecher nicht
+    { name: "Schule 3, Notenblätter", seed: 75, ticks: 3000, spieler: 2, raum: NOTENRAUM, schule: 2, herzen: 99 }, // #75: fliegen in Wellen, werfen Noten im Takt
+    { name: "Schule 3, Reagenzgläser", seed: 76, ticks: 3000, spieler: 2, raum: GLASRAUM, schule: 2, herzen: 99 }, // #75: warnen, platzen, Pfützen
+    { name: "Schule 3, Bücherstapel", seed: 77, ticks: 3000, spieler: 2, raum: STAPELRAUM, schule: 2, herzen: 99 }, // #75: Schatten, kippen, aufstehen
+    { name: "Schule 3, Bibliothek", seed: 78, ticks: 4000, spieler: 2, schule: 2, herzen: 99 }, // #75: erzeugtes Stockwerk der Schule 3 (Bibliothek, oberstes Stockwerk) mit verstärkten Gegnern
+    { name: "Schule 3, Chemie", seed: 79, ticks: 4000, spieler: 2, schule: 2, ebene: 1, herzen: 99 },
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
   ];
 
@@ -142,6 +152,7 @@ var Gleichlauf = (function () {
     kenn.stern = 0; kenn.metro = 0; kenn.pose = 0; kenn.fleiss = 0; // #64
     kenn.schutzbruch = 0; kenn.notbrot = 0; kenn.rettung = 0; // #65 (notbrot: Notfall-Pausenbrot; kenn.notfall zählt den Notfallknopf aus #58)
     kenn.team = 0; kenn.konfetti = 0; // #69
+    kenn.noten = 0; kenn.warnen = 0; kenn.pfuetze = 0; kenn.schatten = 0; kenn.kippt = 0; // #75: Noten unterwegs, Reagenzglas warnt, Pfütze liegt (aktiv), Schatten des Stapels, Stapel kippt
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
@@ -189,6 +200,11 @@ var Gleichlauf = (function () {
       if (zustand.gegner.some(function (g) { return g.typ === "beamer" && g.phase === "strahl"; })) kenn.strahl++;
       if (zustand.gegner.some(function (g) { return g.typ === "basketball" && g.phase === "rollen"; })) kenn.rollen++;
       if (zustand.gegner.some(function (g) { return g.typ === "farbtopf" && g.lachen && g.lachen.length > 0; })) kenn.lachen++;
+      if (zustand.geschosse.some(function (g) { return g.muster === "note"; })) kenn.noten++;
+      if (zustand.gegner.some(function (g) { return g.typ === "reagenzglas" && g.phase === "warnen"; })) kenn.warnen++;
+      if ((zustand.pfuetzen || []).some(function (p) { return p.vor <= 0; })) kenn.pfuetze++;
+      if (zustand.gegner.some(function (g) { return g.typ === "buecherstapel" && g.phase === "zielen"; })) kenn.schatten++;
+      if (zustand.gegner.some(function (g) { return g.typ === "buecherstapel" && g.phase === "kippen"; })) kenn.kippt++;
       if (zustand.geschosse.some(function (g) { return g.muster === "ball"; })) kenn.ball++; // Bälle der Ballmaschine unterwegs (prallen ab)
       if (zustand.geschosse.some(function (g) { return g.getroffen && g.getroffen.length > 0; })) kenn.durchschlag++; // Ticks mit einem Flieger, der schon getroffen hat und weiterfliegt (#39)
       if (zustand.gegenstaende.some(function (g, k) { var v = vorher.gegenstaende.filter(function (a) { return a.id === g.id; })[0]; return v && (v.x !== g.x || v.y !== g.y); })) kenn.magnet++; // Ticks mit einem vom Magneten gezogenen Gegenstand (#39)

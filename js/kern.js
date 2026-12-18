@@ -144,6 +144,35 @@ const Kern = (function () {
                 sichtweite: 9, vergessen: 240, streifTempo: 0.5,
                 kleckseAlle: 70, lachenVorlauf: 30, lachenDauer: 200, lachenMax: 4, // lachenMax greift im Spiel nie: je Lache vergehen 230 Ticks, es kommt alle 70 eine, also höchstens 4 gleichzeitig; es ist die Sicherung
                 lachenRadius: 0.55 },
+    // Neue Gegner der Schule 3 (#75); nur in den Themen der Schule 3 (Musik, Chemie, Bibliothek, siehe THEMEN). Alle mit "elite" (#32).
+    // Flatterer: fliegt in einer Wellenlinie (quer zur Richtung zur Figur mit welleTempo, welleRate Bogenmaß je Tick), hält abstand Kacheln Abstand und wirft
+    // in einem festen Takt Noten: taktLaenge Ticks je Takt, je Takt ein Wurf bei jedem Tick aus "schlaege" (die Zählung beginnt bei taktStart; gleiche Wurfzeiten in jedem Takt).
+    // Geworfen wird nur bei freier Sicht und höchstens reichweite weit. Verstärkt: faecher Noten im Winkel winkel.
+    notenblatt: { name: "Notenblatt", muster: "flatterer", leben: 2, tempo: 0.03, radius: 0.3,
+                  schaden: 1, farbe: "#e8e1c8", bild: "gegner/notenblatt", erfahrung: 2,
+                  platzhalter: { form: "blatt", buchstabe: "N" },
+                  sichtweite: 10, vergessen: 240, streifTempo: 0.5,
+                  abstand: 3.5, reichweite: 7, welleTempo: 0.04, welleRate: 0.09,
+                  taktLaenge: 96, taktStart: 40, schlaege: [0, 24, 72], geschossTempo: 0.1, geschossRadius: 0.12,
+                  elite: { leben: 1.5, erfahrung: 4, faecher: 3, winkel: 0.35 } },
+    // Platzer: läuft auf die Figur zu; bemerkt er sie in zuendAbstand Kacheln Nähe (freie Sicht), warnt er warnDauer Ticks (sichtbar, er läuft weiter) und platzt dann:
+    // er verschwindet (ohne Erfahrung, ohne Drop) und lässt eine Pfütze (Radius pfuetzeRadius) zurück: kein Schaden in den ersten pfuetzeVorlauf Ticks (nur der Rand zeigt sich),
+    // dann pfuetzeDauer Ticks Schaden. Pfützen liegen in zustand.pfuetzen ([{ x, y, radius, vor, rest }], enden beim Raumwechsel). Verstärkt: pfuetzen Pfützen im Ring
+    // (Abstand pfuetzeAbstand) statt einer.
+    reagenzglas: { name: "Reagenzglas", muster: "platzer", leben: 2, tempo: 0.045, radius: 0.3,
+                   schaden: 1, farbe: "#b6e34a", bild: "gegner/reagenzglas", erfahrung: 2,
+                   platzhalter: { form: "glas", buchstabe: "R" },
+                   sichtweite: 9, vergessen: 240, streifTempo: 0.5,
+                   zuendAbstand: 3, warnDauer: 45, pfuetzeRadius: 1, pfuetzeVorlauf: 12, pfuetzeDauer: 150,
+                   elite: { leben: 1.5, erfahrung: 4, pfuetzen: 3, pfuetzeAbstand: 1.1 } },
+    // Kipper: steht still; sieht er eine Figur (freie Sicht, höchstens reichweite), legt er eine Linie in ihre Richtung (Länge laenge Kacheln, Breite 2 * kippRadius, endet an einer Wand)
+    // und zeigt sie vorlauf Ticks als Schatten (kein Schaden, die Figur kann hinauslaufen), kippt dann kippDauer Ticks (Schaden auf der Linie) und steht nach erholung Ticks wieder auf.
+    // linien: [{ x, y, ex, ey }]. Verstärkt: gegenrichtung, die Linie gilt auch in die Gegenrichtung (beide zeigt der Schatten). Der Vorlauf ist nie unter 42 Ticks (0,7 s).
+    buecherstapel: { name: "Bücherstapel", muster: "kipper", leben: 4, tempo: 0, radius: 0.35,
+                     schaden: 1, farbe: "#8a5a35", bild: "gegner/buecherstapel", erfahrung: 3,
+                     platzhalter: { form: "stapel", buchstabe: "S" },
+                     reichweite: 7, vorlauf: 54, kippDauer: 18, erholung: 80, laenge: 3.5, kippRadius: 0.45,
+                     elite: { leben: 1.5, erfahrung: 5, gegenrichtung: true } },
     // Endgegner (Ausgangsraum, immer ein leerer Raum ohne Tische): läuft auf die Figur zu und greift in Abständen mit Mustern aus Geschossen an.
     // Der Kampf hat vier Phasen, bestimmt aus den Leben; "phasen" ist die Reihenfolge, "unter" der Anteil des Maximums, unter dem
     // die Phase beginnt (die erste hat keins: sie gilt ab dem Start). Je Phase:
@@ -254,7 +283,7 @@ const Kern = (function () {
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
   // 'B' = Endgegner, kommt nur im Ausgangsraum vor (der Generator setzt keine zufälligen 'B').
-  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", e: "beamer", u: "basketball", f: "farbtopf", B: "schulglocke" };
+  const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", e: "beamer", u: "basketball", f: "farbtopf", B: "schulglocke", n: "notenblatt", r: "reagenzglas", b: "buecherstapel" };
   ZEICHEN_ZU_GEGNER.M = "ballmaschine"; // 'M' = Endgegner von Schule 2 (#33), steht nur im Ausgangsraum von Schule 2 (siehe SCHULEN und setzeAusgang)
 
   // Begleiter (#63): Helfer, die der Figur folgen oder um sie kreisen. Jede Figur hat ihre eigenen (Felder der Figur: banknachbar, maskottchen = Treffer, die es noch hält,
@@ -2619,15 +2648,17 @@ const Kern = (function () {
   }
 
   // Schritt 8 im Tick: Berührt ein Gegner die Figur und ist sie nicht unverwundbar, verliert sie Herzen.
-  function beruehrung(spieler, gegner) {
+  // pfuetzen (#75): Pfützen geplatzter Reagenzgläser, [{ x, y, radius, vor, rest }]; nur wer im Radius steht und wessen Pfütze den Vorlauf hinter sich hat, nimmt Schaden (nimmTreffer).
+  function beruehrung(spieler, gegner, pfuetzen = []) {
     return spieler.map((s) => {
       if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
       // Ein Gegner, der am Rand der Figur steht (Abstand = Summe der Radien), berührt sie noch
       const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
-        || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl oder Lache
-      if (unverwundbar > 0 || !(gegenspieler) || s.rolle > 0) return { ...s, unverwundbar };
-      return nimmTreffer(s, GEGNERTYPEN[gegenspieler.typ].schaden);
+        || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl, Lache oder kippender Stapel
+      const pfuetze = gegenspieler ? null : pfuetzen.find((p) => p.vor <= 0 && laengeXY(s.x - p.x, s.y - p.y) <= s.radius + p.radius);
+      if (unverwundbar > 0 || !(gegenspieler || pfuetze) || s.rolle > 0) return { ...s, unverwundbar };
+      return nimmTreffer(s, gegenspieler ? GEGNERTYPEN[gegenspieler.typ].schaden : GEGNERTYPEN.reagenzglas.schaden);
     });
   }
 
@@ -2935,10 +2966,104 @@ const Kern = (function () {
     return { ...pos, lachen, kleckseIn: Math.max(0, kleckseIn) };
   }
 
-  // Gefahrenzonen eines Gegners, die jetzt Schaden machen: [{ x, y, radius }] (Strahl des Beamers, aktive Lachen des Farbtopfs).
+  // Muster "flatterer" (Notenblatt): Beschreibung bei GEGNERTYPEN.notenblatt. "welle" zählt die Wellenlinie, "taktTick" den Takt (immer, auch ohne Wurf).
+  // Ohne freie Sicht geht er wie ein Verfolger (ohne Welle) und wirft nicht.
+  function flatterer(raum, g, typ, spieler) {
+    const welle = (g.welle || 0) + 1;
+    const taktTick = ((g.taktTick === undefined ? typ.taktStart : g.taktTick) + 1) % typ.taktLaenge;
+    const ziel = naechsteFigur(g, spieler);
+    const abstand = ziel ? laengeXY(ziel.x - g.x, ziel.y - g.y) : 0;
+    if (!ziel || abstand === 0) return { x: g.x, y: g.y, welle, taktTick };
+    const sicht = freieSicht(raum, g, ziel);
+    let pos = { x: g.x, y: g.y };
+    if (!sicht) pos = verfolger(raum, g, typ, spieler);
+    else {
+      const ux = (ziel.x - g.x) / abstand, uy = (ziel.y - g.y) / abstand;
+      const laengs = abstand > typ.abstand + 0.5 ? typ.tempo : abstand < typ.abstand - 0.5 ? -typ.tempo : 0;
+      const quer = typ.welleTempo * kosinus(welle * typ.welleRate);
+      const vx = ux * laengs - uy * quer, vy = uy * laengs + ux * quer;
+      const l = laengeXY(vx, vy);
+      if (l > 0) pos = geheAuf(raum, g, typ, { x: g.x + vx, y: g.y + vy }, l);
+    }
+    if (!sicht || abstand > typ.reichweite || !typ.schlaege.includes(taktTick)) return { ...pos, welle, taktTick };
+    const ux = (ziel.x - g.x) / abstand, uy = (ziel.y - g.y) / abstand;
+    const n = g.elite && typ.elite && typ.elite.faecher ? typ.elite.faecher : 1;
+    const geschosse = [];
+    for (let k = 0; k < n; k++) {
+      const a = (k - (n - 1) / 2) * (n > 1 ? typ.elite.winkel : 0), c = kosinus(a), w = sinus(a);
+      geschosse.push({ x: g.x, y: g.y, vx: (ux * c - uy * w) * typ.geschossTempo, vy: (ux * w + uy * c) * typ.geschossTempo,
+                       radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "note" });
+    }
+    return { ...pos, welle, taktTick, geschosse };
+  }
+
+  // Muster "platzer" (Reagenzglas): "laufen" (Anfang): wie der Verfolger; sieht er die nächste Figur (freie Sicht) höchstens zuendAbstand weit, beginnt
+  //   "warnen": warnDauer Ticks (er läuft weiter), dann platzt er: "platzt" (der Gegner verschwindet, siehe bewegeGegner) und "neuePfuetzen" ([{ x, y, radius, vor, rest }]).
+  function platzer(raum, g, typ, spieler) {
+    const phase = g.phase || "laufen";
+    const pos = verfolger(raum, g, typ, spieler);
+    if (phase === "warnen") {
+      const ticks = (g.phaseTicks || 0) - 1;
+      if (ticks > 0) return { ...pos, phaseTicks: ticks };
+      const n = g.elite && typ.elite && typ.elite.pfuetzen ? typ.elite.pfuetzen : 1;
+      const neuePfuetzen = [];
+      for (let k = 0; k < n; k++) {
+        const a = Math.PI / 2 + (k / n) * ZWEI_PI, d = n > 1 ? typ.elite.pfuetzeAbstand : 0;
+        neuePfuetzen.push({ x: pos.x + kosinus(a) * d, y: pos.y + sinus(a) * d, radius: typ.pfuetzeRadius, vor: typ.pfuetzeVorlauf, rest: typ.pfuetzeDauer });
+      }
+      return { ...pos, platzt: true, neuePfuetzen };
+    }
+    const ziel = naechsteFigur(g, spieler);
+    if (ziel && laengeXY(ziel.x - g.x, ziel.y - g.y) <= typ.zuendAbstand && freieSicht(raum, g, ziel)) return { ...pos, phase: "warnen", phaseTicks: typ.warnDauer };
+    return { ...pos, phase: "laufen" };
+  }
+
+  // Linie des Bücherstapels: von seiner Mitte in Richtung (ux, uy), höchstens typ.laenge lang, endet vor einer festen Kachel.
+  function kippLinie(raum, g, typ, ux, uy) {
+    let l = 0;
+    while (l < typ.laenge && !stoesstAn(raum, g.x + ux * (l + 0.1), g.y + uy * (l + 0.1), 0.05)) l += 0.1;
+    return { x: g.x, y: g.y, ex: g.x + ux * l, ey: g.y + uy * l };
+  }
+  // Mittelpunkte der Kreise entlang einer Linie (alle 0,3 Kacheln); die halbe Breite der Linie ist ihr Radius.
+  function linienKreise(linie) {
+    const l = laengeXY(linie.ex - linie.x, linie.ey - linie.y);
+    const n = Math.max(1, Math.ceil(l / 0.3));
+    const kreise = [];
+    for (let k = 0; k <= n; k++) kreise.push({ x: linie.x + ((linie.ex - linie.x) * k) / n, y: linie.y + ((linie.ey - linie.y) * k) / n });
+    return kreise;
+  }
+
+  // Muster "kipper" (Bücherstapel): "warten" (Anfang): sieht er eine Figur, legt er die Linien (Feld "linien") und zeigt sie als Schatten;
+  //   "zielen": typ.vorlauf Ticks Schatten (kein Schaden), dann "kippen": typ.kippDauer Ticks Schaden auf den Linien, dann "erholen": typ.erholung Ticks, dann "warten".
+  function kipper(raum, g, typ, spieler) {
+    const phase = g.phase || "warten";
+    const ticks = (g.phaseTicks || 0) - 1;
+    if (phase === "warten") {
+      const ziel = naechsteFigur(g, spieler);
+      const abstand = ziel ? laengeXY(ziel.x - g.x, ziel.y - g.y) : Infinity;
+      if (!ziel || abstand === 0 || abstand > typ.reichweite || !freieSicht(raum, g, ziel)) return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
+      const ux = (ziel.x - g.x) / abstand, uy = (ziel.y - g.y) / abstand;
+      const linien = [kippLinie(raum, g, typ, ux, uy)];
+      if (g.elite && typ.elite && typ.elite.gegenrichtung) linien.push(kippLinie(raum, g, typ, -ux, -uy));
+      return { x: g.x, y: g.y, phase: "zielen", phaseTicks: typ.vorlauf, linien };
+    }
+    if (phase === "zielen") {
+      if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+      return { x: g.x, y: g.y, phase: "kippen", phaseTicks: typ.kippDauer };
+    }
+    if (phase === "kippen") {
+      if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+      return { x: g.x, y: g.y, phase: "erholen", phaseTicks: typ.erholung, linien: null };
+    }
+    if (ticks > 0) return { x: g.x, y: g.y, phaseTicks: ticks };
+    return { x: g.x, y: g.y, phase: "warten", phaseTicks: 0 };
+  }
+
+  // Gefahrenzonen eines Gegners, die jetzt Schaden machen: [{ x, y, radius }] (Strahl des Beamers, aktive Lachen des Farbtopfs, kippender Bücherstapel).
   function gefahrZonen(g) {
     const typ = GEGNERTYPEN[g.typ];
     const zonen = [];
+    if (g.phase === "kippen" && g.linien) for (const linie of g.linien) for (const k of linienKreise(linie)) zonen.push({ x: k.x, y: k.y, radius: typ.kippRadius });
     if (g.phase === "strahl" && g.zone) zonen.push({ x: g.zone.x, y: g.zone.y, radius: typ.zoneRadius });
     for (const l of g.lachen || []) if (l.vor <= 0) zonen.push({ x: l.x, y: l.y, radius: typ.lachenRadius });
     return zonen;
@@ -3161,7 +3286,7 @@ const Kern = (function () {
   // Ein Muster bekommt (raum, gegner, typ, spieler, ctx) und liefert die neue Position { x, y }.
   // Es darf zusätzlich liefern: Felder für den Gegner (z. B. abklingzeit), "geschosse" (neue Geschosse)
   // und "zufall" (der weitergedrehte Zufallsstand; ctx.zufall ist der aktuelle).
-  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, glocke, ballmaschine: glocke }; // die Ballmaschine (#33) nutzt dieselbe Phasentechnik wie die Glocke
+  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, flatterer, platzer, kipper, glocke, ballmaschine: glocke }; // die Ballmaschine (#33) nutzt dieselbe Phasentechnik wie die Glocke
 
   // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
   const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
@@ -3219,7 +3344,7 @@ const Kern = (function () {
     const vorher = g.aufmerksam || 0;
     const rest = sieht ? typ.vergessen : Math.max(0, vorher - 1);
     const bemerkt = vorher === 0 && rest > 0 ? STREIFEN.bemerkt : Math.max(0, (g.bemerktTicks || 0) - 1);
-    const mittenDrin = ["zielen", "stuermen", "wackeln", "rollen", "strahl"].includes(g.phase);
+    const mittenDrin = ["zielen", "stuermen", "wackeln", "rollen", "strahl", "warnen", "kippen"].includes(g.phase);
     return { aufmerksam: rest > 0 || mittenDrin || !ziel, felder: { aufmerksam: rest, bemerktTicks: bemerkt } };
   }
 
@@ -3260,6 +3385,8 @@ const Kern = (function () {
   function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene, schule, koeder) {
     let neu = [];
     let gerufen = [];
+    let pfuetzen = []; // neue Pfützen geplatzter Reagenzgläser (#75)
+    const geplatzt = new Set();
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
       if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
@@ -3273,16 +3400,19 @@ const Kern = (function () {
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
       const wach = typ.sichtweite !== undefined && !g.gerufen ? aufmerksamkeit(raum, g, typ, ziele) : null; // #46
-      const { geschosse, neueGegner, zufall: stand, ...rest } = wach && !wach.aufmerksam
+      const { geschosse, neueGegner, neuePfuetzen, platzt, zufall: stand, ...rest } = wach && !wach.aufmerksam
         ? streife(raum, g, typ, zufall)
         : MUSTER[typ.muster](raum, g, typ, ziele, { zufall, thema, helfer });
       if (geschosse) neu = neu.concat(geschosse);
       if (neueGegner) gerufen = gerufen.concat(neueGegner);
+      if (neuePfuetzen) pfuetzen = pfuetzen.concat(neuePfuetzen);
+      if (platzt) geplatzt.add(g.id);
       if (stand !== undefined) zufall = stand;
       return { ...g, ...rest, ...(wach ? wach.felder : {}), blinken: Math.max(0, g.blinken - 1) };
     });
     const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene, schule), blinken: 0, gerufen: true, ...(GEGNERTYPEN[h.typ].sichtweite === undefined ? {} : { aufmerksam: GEGNERTYPEN[h.typ].vergessen }) }));
-    return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, bewegt), spieler).concat(dazu), geschosse: neu, zufall, naechsteId: naechsteId + dazu.length };
+    const uebrig = geplatzt.size > 0 ? bewegt.filter((g) => !geplatzt.has(g.id)) : bewegt; // geplatzte Reagenzgläser sind weg (nur ihre Pfützen bleiben)
+    return { gegner: halteAbstandZurFigur(raum, stosseAb(raum, uebrig), spieler).concat(dazu), geschosse: neu, pfuetzen, zufall, naechsteId: naechsteId + dazu.length };
   }
 
   // Wie viele Ebenen liegt dieses Stockwerk unter dem obersten? (0 oben, ohne Angabe ebenfalls 0)
@@ -3460,6 +3590,7 @@ const Kern = (function () {
       gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
       ruhe: gegner.length > 0 ? ANKUNFT_RUHE : 0,
       zonen: [], // Bodenzonen (#61) enden beim Raumwechsel
+      pfuetzen: [], // Pfützen (#75) ebenso
       strahlen: [], // Tintenstrahlen (#60) ebenso
       knalle: [], // Knalle und Blitze (#57): nicht in den neuen Raum mitnehmen
       objekte: [], // Raum-Objekte (#68) ebenso
@@ -3548,6 +3679,13 @@ const Kern = (function () {
              farben: { boden: "#a8502c", wand: "#cc7a52", akzent: "#ff8a5a" } },
     informatik: { name: "Informatik", gegner: { spitzer: 3, kopierer: 3, kolben: 2, vokabelheft: 1, beamer: 3, farbtopf: 1 },
                   farben: { boden: "#4b3f6e", wand: "#7d70a8", akzent: "#c08cff" } },
+    // Themen der Schule 3 (#75; #74 legt Farben und Feinheiten fest): die neuen Gegner der Schule 3 nur hier.
+    musik: { name: "Musik", gegner: { notenblatt: 4, kopierer: 2, kolben: 2, spitzer: 1, vokabelheft: 1 },
+             farben: { boden: "#6a4aa8", wand: "#9a7ad8", akzent: "#d0a8ff" } },
+    chemie: { name: "Chemie", gegner: { reagenzglas: 4, kolben: 2, kopierer: 2, spitzer: 2, farbtopf: 1 },
+              farben: { boden: "#3a9a6a", wand: "#6acc9a", akzent: "#8aff6a" } },
+    bibliothek: { name: "Bibliothek", gegner: { buecherstapel: 4, notenblatt: 1, reagenzglas: 1, spitzer: 2, kopierer: 2, vokabelheft: 1 },
+                  farben: { boden: "#7a5a3a", wand: "#a8845a", akzent: "#e0b070" } },
   };
   // Ebene (Index; 0 = Erdgeschoss) -> Schlüssel in THEMEN. Das oberste Stockwerk (Ebene 2) ist zugleich das Standardthema.
   // Feste Zuordnung statt Zufall: das Thema ist am Stockwerk ablesbar, und jeder Test kennt es ohne den Seed zu kennen.
@@ -3564,6 +3702,7 @@ const Kern = (function () {
   const SCHULEN = [
     { name: "Schule 1", themen: THEMA_JE_EBENE, faktoren: { leben: 1, tempo: 1, gegnerPlus: 0, endgegnerLeben: 1 }, eliteAnteil: 0, endgegner: "schulglocke" },
     { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, eliteAnteil: 0.25, endgegner: "ballmaschine" },
+    { name: "Schule 3", themen: ["musik", "chemie", "bibliothek"], faktoren: { leben: 2, tempo: 1.35, gegnerPlus: 3, endgegnerLeben: 2 }, eliteAnteil: 0.4, endgegner: "ballmaschine" },
   ];
   const schuleDaten = (schule) => SCHULEN[schule || 0] || SCHULEN[0];
   const ebenenName = (ebene) => (ebene > 0 ? ebene + ". OG" : "EG");
@@ -3956,6 +4095,7 @@ const Kern = (function () {
       wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt (nur Einzelspiel; im Koop wählen alle gleichzeitig)
       ...(spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur); wahlTicks: Ticks der Wahlphase (Zeitlimit)
       zonen: [], // Bodenzonen (#61): { typ, x, y, rest, figur }
+      pfuetzen: [], // Pfützen geplatzter Reagenzgläser (#75): { x, y, radius, vor, rest }
       strahlen: [], // Tintenstrahlen (#60): { typ, x, y, ex, ey, rest, figur, getroffen }
       knalle: [], // Knalle und Blitze (#57), nur Darstellung: { art, x, y, radius | x2, y2, rest }
       objekte: [], // Raum-Objekte (#68): { art: marke | attrappe | schild | automat, typ, x, y, rest, figur }
@@ -4098,6 +4238,7 @@ const Kern = (function () {
       const gegnerSchritt = ruhe > 0 || lahm
         ? { gegner: feinde.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
         : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule, obj.koeder); // #68: Attrappe als Ziel
+      const pfuetzen = (zustand.pfuetzen || []).map((p) => (p.vor > 0 ? { ...p, vor: p.vor - 1 } : { ...p, rest: p.rest - 1 })).filter((p) => p.rest > 0).concat(gegnerSchritt.pfuetzen || []); // Pfützen (#75): erst Vorlauf, dann Schaden, dann weg
       const gegner = markierSchritt(verbuendet ? teamSchritt(zustand.raum, obj.gegner, gegnerSchritt.gegner, spieler, zustand.tick, ruhe > 0 || lahm) : gegnerSchritt.gegner); // Textmarker (#43)
       geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
@@ -4135,7 +4276,7 @@ const Kern = (function () {
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0))); // #69: Verbündete (Klassensprecher) berühren nicht
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen); // #69: Verbündete (Klassensprecher) berühren nicht
       const bruch = bruchSchritt(spieler, fund.geschosse); // #65: kaputter Schutzpunkt: alle gegnerischen Geschosse weg
       spieler = bruch.spieler;
       // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus (nach dem Federmäppchen: hat das die Geschosse schon gelöscht, bleibt die Ladung)
@@ -4157,7 +4298,7 @@ const Kern = (function () {
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: alarm.ausgeloest ? loescheGeschosse(bruch.geschosse) : bruch.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
-                    zonen: boden.zonen, objekte: obj.objekte, knalle: knalleWeiter(zustand.knalle, flug.knalle.concat(obj.knalle)), strahlen: boden.strahlen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
+                    pfuetzen, zonen: boden.zonen, objekte: obj.objekte, knalle: knalleWeiter(zustand.knalle, flug.knalle.concat(obj.knalle)), strahlen: boden.strahlen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
