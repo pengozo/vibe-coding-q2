@@ -243,7 +243,7 @@ function ausgangsBot(z) {
 }
 
 test("Wenn ein Bot durch den Ausgangsraum geht und die Glocke besiegt, dann endet der Run im Sieg mit Zeit und Zählung", () => {
-  let z = Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, schule: 1, stockwerk: BOSS_ETAGE });
+  let z = Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, schule: Kern.SCHULEN.length - 1, stockwerk: BOSS_ETAGE });
   z = vollAusgebaut(z); // mit Startwerten dauert der Kampf Minuten; die Dauer des Kampfes testen die Tests zu #26
   const phasen = new Set();
   for (let n = 0; n < 9000 && z.phase !== "sieg"; n++) {

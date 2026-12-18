@@ -405,11 +405,12 @@ test("Wenn die Ballmaschine durch alle Phasen kämpft, dann ist der Verlauf dete
 });
 
 // ---- Sieg ----
-test("Wenn die Ballmaschine besiegt ist und die Figur durch den Ausgang von Schule 2 geht, dann ist der Run gewonnen", () => {
+test("Wenn die Ballmaschine besiegt ist und die Figur durch den Ausgang von Schule 2 geht, dann beginnt Schule 3 (seit #74; der Sieg folgt erst dort)", () => {
   const z0 = kampf();
   let z = { ...z0, gegner: [], spieler: z0.spieler.map((s) => ({ ...s, x: 18.5, y: 5.5 })) };
-  for (let n = 0; n < 200 && z.phase === "spiel"; n++) z = Kern.tick(z, [{ rechts: true }]);
-  assert.equal(z.phase, "sieg");
+  for (let n = 0; n < 200 && z.phase === "spiel" && z.schule === 1; n++) z = Kern.tick(z, [{ rechts: true }]);
+  assert.equal(z.phase, "spiel");
+  assert.equal(z.schule, 2);
 });
 
 // ---- Fordernde frühe Phasen (Probespiel: "die Pattern in den ersten Phasen sind zu leicht") ----

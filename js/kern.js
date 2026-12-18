@@ -734,9 +734,10 @@ const Kern = (function () {
     stufe: { erfuellt: (z, f) => z.spieler.some((s) => s.stufe >= f.stufe), text: (f) => "Erreiche Stufe " + f.stufe },
     // Entscheidung (#30): "sieg" (Phase sieg) ist jetzt der Sieg über Schule 2, also der ganze Run. Was früher am ersten Sieg hing (Taschenrechner),
     // hängt weiter am Sieg über die Glocke in Schule 1: "schule1" gilt, sobald die Figur durch den Ausgang in Schule 2 gekommen ist.
-    // "schule2" gilt erst beim Sieg des Runs (Phase sieg).
+    // Seit #74 hat der Run drei Schulen: "schule2" gilt, sobald Schule 3 erreicht ist; "schule3" erst beim Sieg des Runs (Phase sieg).
     schule1: { erfuellt: (z) => (z.schule || 0) >= 1, text: () => "Schaffe Schule 1" },
-    schule2: { erfuellt: (z) => z.phase === "sieg", text: () => "Schaffe Schule 2" },
+    schule2: { erfuellt: (z) => (z.schule || 0) >= 2 || z.phase === "sieg", text: () => "Schaffe Schule 2" },
+    schule3: { erfuellt: (z) => z.phase === "sieg", text: () => "Schaffe Schule 3" },
     sieg: { erfuellt: (z) => z.phase === "sieg", text: () => "Gewinne einen Run" },
   };
   // Alle Typen (Gegenstände und Fähigkeiten) mit Bedingung: { typ, name, freischaltung }
@@ -3548,6 +3549,13 @@ const Kern = (function () {
              farben: { boden: "#a8502c", wand: "#cc7a52", akzent: "#ff8a5a" } },
     informatik: { name: "Informatik", gegner: { spitzer: 3, kopierer: 3, kolben: 2, vokabelheft: 1, beamer: 3, farbtopf: 1 },
                   farben: { boden: "#4b3f6e", wand: "#7d70a8", akzent: "#c08cff" } },
+    // Themen der Schule 3 (#74): Gold-Orange, Türkisgrün, Burgunder; Gegnermischungen vorerst aus vorhandenen Typen (neue Gegner: #75).
+    musik: { name: "Musik", gegner: { vokabelheft: 2, kopierer: 2, spitzer: 2, basketball: 2, beamer: 2 },
+             farben: { boden: "#c8782a", wand: "#e0a25c", akzent: "#ffb04a" } },
+    chemie: { name: "Chemie", gegner: { kolben: 4, kopierer: 2, spitzer: 2, farbtopf: 3, beamer: 1 },
+              farben: { boden: "#2a9d8f", wand: "#5fc4b6", akzent: "#4ff0d0" } },
+    bibliothek: { name: "Bibliothek", gegner: { vokabelheft: 4, spitzer: 3, kopierer: 2, kolben: 1, farbtopf: 2, basketball: 1 },
+                  farben: { boden: "#7a2e3c", wand: "#a85868", akzent: "#ff7a90" } },
   };
   // Ebene (Index; 0 = Erdgeschoss) -> Schlüssel in THEMEN. Das oberste Stockwerk (Ebene 2) ist zugleich das Standardthema.
   // Feste Zuordnung statt Zufall: das Thema ist am Stockwerk ablesbar, und jeder Test kennt es ohne den Seed zu kennen.
@@ -3564,6 +3572,8 @@ const Kern = (function () {
   const SCHULEN = [
     { name: "Schule 1", themen: THEMA_JE_EBENE, faktoren: { leben: 1, tempo: 1, gegnerPlus: 0, endgegnerLeben: 1 }, eliteAnteil: 0, endgegner: "schulglocke" },
     { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, eliteAnteil: 0.25, endgegner: "ballmaschine" },
+    // Schule 3 (#74): schwerer als Schule 2; der Endgegner ist vorerst die Ballmaschine als Platzhalter (die Turmuhr folgt in #76).
+    { name: "Schule 3", themen: ["musik", "chemie", "bibliothek"], faktoren: { leben: 2, tempo: 1.35, gegnerPlus: 3, endgegnerLeben: 2 }, eliteAnteil: 0.4, endgegner: "ballmaschine" },
   ];
   const schuleDaten = (schule) => SCHULEN[schule || 0] || SCHULEN[0];
   const ebenenName = (ebene) => (ebene > 0 ? ebene + ". OG" : "EG");
