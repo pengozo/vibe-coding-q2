@@ -393,7 +393,7 @@ test("Wenn ein ausweichender Bot (voll ausgebaut, 6 Herzen, mit Rolle) gegen die
 // ---- Ton, Musik, Bilder, Anzeige ----
 test("Wenn die Turmuhr lebt, dann spielt die Bossmusik; das Bild steht im Bilder-Mapping (erscheint in der Liste fehlender Bilder)", () => {
   const Musik = require("../js/musik.js"), Bilder = require("../js/bilder.js");
-  assert.equal(Musik.stueckFuer(kampf(1)), "boss_glocke");
+  assert.equal(Musik.stueckFuer(kampf(1)), "boss_turmuhr"); // eigenes Stück seit #77
   const namen = Bilder.uebersicht().map((b) => b.pfad);
   assert.ok(namen.includes("boss/turmuhr.png") && namen.includes("gegner/zahnrad.png"));
   assert.equal(T.bild, "boss/turmuhr");

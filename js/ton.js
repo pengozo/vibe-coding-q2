@@ -6,7 +6,9 @@ const Ton = (function () {
   const ORDNER = "ton/";
   // Tonname → kürzester Abstand zwischen zwei Abspielungen in ms (Drosselung gegen Klangbrei in der Bullet-Hell)
   const ABSTAND = { wurf: 110, schlag: 110, treffer_gegner: 220, gegner_besiegt: 120, treffer_figur: 250, aufstieg: 600,
-    gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450, rolle: 300 };
+    gegenstand: 120, muenze: 60, kauf: 300, tuer: 600, glocke: 800, ballmaschine: 450, rolle: 300,
+    // Schule 3 (#77): Turmuhr (Zeiger-Strahl beginnt, Glocke schlägt auf, Klappe auf/zu), Reagenzglas platzt, Bücherstapel kippt, Notenblatt wirft
+    uhr_strahl: 500, glocke_schlag: 250, klappe: 400, glas_platzt: 200, buecher_kippen: 250, note: 180 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
   const BOSSE = ["schulglocke", "ballmaschine", "turmuhr"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
@@ -45,6 +47,21 @@ const Ton = (function () {
       if (vorher.raum.tuerenZu && !nachher.raum.tuerenZu) da.add("tuer");
       const baelle = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && BALL_MUSTER.includes(b.muster));
       if (baelle(nachher) > baelle(vorher)) da.add("ballmaschine");
+      // Schule 3 (#77)
+      const noten = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === "note");
+      if (noten(nachher) > noten(vorher)) da.add("note");
+      const altePfuetzen = vorher.pfuetzen || [];
+      if ((nachher.pfuetzen || []).some((p) => !altePfuetzen.some((q) => q.x === p.x && q.y === p.y))) da.add("glas_platzt");
+      for (const g of nachher.gegner) {
+        const v = vorher.gegner.find((h) => h.id === g.id);
+        if (!v) continue;
+        if (g.typ === "buecherstapel" && g.phase === "kippen" && v.phase !== "kippen") da.add("buecher_kippen");
+        if (g.typ !== "turmuhr") continue;
+        const strahl = (u) => ((u.angriff && u.angriff.haende) || []).some((h) => h.vor <= 0);
+        if (strahl(g) && !strahl(v)) da.add("uhr_strahl");
+        if ((g.glocken || []).some((b) => b.vor <= 0 && (v.glocken || []).some((a) => a.x === b.x && a.y === b.y && a.vor > 0))) da.add("glocke_schlag");
+        if (g.schutz !== undefined && v.schutz !== undefined && g.schutz !== v.schutz) da.add("klappe");
+      }
     }
     return TOENE.filter((t) => da.has(t));
   }

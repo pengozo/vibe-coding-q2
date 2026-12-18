@@ -32,7 +32,7 @@ test("Wenn der Endgegner besiegt ist, dann spielt wieder die Schleife der Schule
 
 test("Wenn der Lauf vorbei oder gewonnen ist, dann kommt der Jingle", () => {
   assert.equal(Musik.stueckFuer({ ...lauf(), phase: "vorbei" }), "vorbei");
-  assert.equal(Musik.stueckFuer({ ...lauf(1), phase: "sieg" }), "sieg");
+  assert.equal(Musik.stueckFuer({ ...lauf(1), phase: "sieg" }), "sieg_schulschluss"); // #77: der Sieg ist der Schulschluss nach Schule 3
 });
 
 // --- Abspieler mit Attrappen ---
@@ -159,4 +159,18 @@ test("Wenn die Datei der Schule 3 fehlt, dann spielt stattdessen die Schleife de
   assert.equal(at.alle.schule2.paused, false);
   assert.ok(at.alle.schule2.volume > 0);
   assert.equal(at.alle.schule3.paused, true);
+});
+
+test("Wenn die neuen Stücke (#77) fehlen, dann spielen Bossmusik der Glocke und der alte Sieg-Jingle (einmal, ohne Schleife)", () => {
+  const { a, at } = neu();
+  a.entsperren();
+  a.schritt("boss_turmuhr", false, 16);
+  at.alle.boss_turmuhr.fehler();
+  for (let n = 0; n < 60; n++) a.schritt("boss_turmuhr", false, 16);
+  assert.ok(at.alle.boss_glocke.volume > 0 && at.alle.boss_glocke.paused === false);
+  a.schritt("sieg_schulschluss", false, 16);
+  at.alle.sieg_schulschluss.fehler();
+  for (let n = 0; n < 60; n++) a.schritt("sieg_schulschluss", false, 16);
+  assert.equal(at.alle.sieg.paused, false);
+  assert.equal(at.alle.sieg.loop, false);
 });

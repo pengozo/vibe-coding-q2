@@ -133,3 +133,34 @@ test("Wenn die Datei fehlt (play lehnt ab) oder der Speicher fehlt/kaputt ist, d
   assert.equal(kaputt.spiele("wurf"), false);
   assert.doesNotThrow(() => kaputt.stummUmschalten());
 });
+
+// ---- Schule 3 (#77): Töne aus dem Vergleich zweier echter Kern-Zustände ----
+const RAUM3 = (zeichen) => ["####################", "#..................#", "#..S...............#", "#..................#", "#......" + zeichen + "...........#", "#..................#", "####################"];
+const TURM = ["####################", "#.........U........#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..S...............#", "#..................#", "#..................#", "####################"];
+// Spielt n Ticks (Figur steht, viele Herzen) und zählt, in wie vielen Ticks jeder Ton ausgelöst wird.
+function toeneIn(raum, n, eingabe = [{}]) {
+  let z = Kern.neuesSpiel(5, { phase: "spiel", ebene: 0, schule: 2, raum });
+  z = { ...z, ruhe: 0, spieler: z.spieler.map((s) => ({ ...s, herzen: 9999, herzenMax: 9999 })) };
+  const zahl = {};
+  for (let t = 0; t < n; t++) {
+    const nach = Kern.tick(z, eingabe);
+    for (const ton of Ton.ereignisse(z, nach)) zahl[ton] = (zahl[ton] || 0) + 1;
+    z = nach.phase === "levelup" ? Kern.tick(nach, [{ wahl: 0 }]) : nach;
+  }
+  return zahl;
+}
+
+test("Wenn ein Notenblatt wirft, ein Reagenzglas platzt oder ein Bücherstapel kippt, dann spielen note, glas_platzt und buecher_kippen (nur im Tick des Ereignisses)", () => {
+  const n = toeneIn(RAUM3("n"), 600), r = toeneIn(RAUM3("r"), 600), b = toeneIn(RAUM3("b"), 600);
+  assert.ok(n.note >= 2 && n.note < 100, "Noten: " + JSON.stringify(n));
+  assert.equal(r.glas_platzt, 1, "ein Reagenzglas platzt einmal: " + JSON.stringify(r));
+  assert.ok(b.buecher_kippen >= 2 && b.buecher_kippen < 20, "Stapel: " + JSON.stringify(b));
+});
+
+test("Wenn die Turmuhr kämpft, dann spielen Zeiger-Strahl, Glockenschlag und Klappe; die Klappe je Öffnen und Schließen einmal", () => {
+  const u = toeneIn(TURM, 2400, [{ rolle: false }]);
+  assert.ok(u.uhr_strahl >= 1 && u.uhr_strahl < 20, JSON.stringify(u));
+  assert.ok(u.glocke_schlag >= 3 && u.glocke_schlag < 100, JSON.stringify(u));
+  assert.ok(u.klappe >= 2 && u.klappe < 30, JSON.stringify(u));
+  for (const t of ["uhr_strahl", "glocke_schlag", "klappe", "glas_platzt", "buecher_kippen", "note"]) assert.ok(Ton.TOENE.includes(t) && Ton.ABSTAND[t] > 0, t);
+});
