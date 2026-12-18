@@ -292,7 +292,18 @@ const Kern = (function () {
                  bild: "items/schulplan", farbe: "#b9c7e0", freischaltung: null, gewicht: 1 },
     sparschwein: { name: "Sparschwein", beschreibung: "zwei Herzen mehr, bis die erste Münze ausgegeben wird", wirkung: { herzenMax: 2, herzen: 2, sparschwein: 1 }, maxStufe: 1,
                    bild: "items/sparschwein", farbe: "#f0a0b8", freischaltung: null, gewicht: 1 },
+    // Rettung und Risiko (#65). Neue Felder der Figur: schutz (Schutzpunkte, nicht heilbar, gehen vor den Herzen verloren), notfall (1: das Notfall-Pausenbrot heilt automatisch),
+    // fluch (Nachsitzen-Zettel: Gegner mehr Leben, mehr Münzen und Funde). Werte siehe RETTUNG. Das Pausenbrot liegt nur im Kiosk (gewicht 0).
+    federmaeppchen: { name: "Federmäppchen", beschreibung: "2 Schutzpunkte (nicht heilbar); geht einer kaputt, verschwinden alle gegnerischen Geschosse", wirkung: { schutz: 2 }, maxStufe: 2,
+                      bild: "items/federmaeppchen", farbe: "#5a8fd0", freischaltung: null, gewicht: 1 },
+    notfallPausenbrot: { name: "Notfall-Pausenbrot", beschreibung: "heilt 2 Herzen, sobald nur noch 1 Herz da ist (einmalig)", wirkung: { notfall: 1 }, maxStufe: 1,
+                         bild: "items/notfallPausenbrot", farbe: "#e0a04c", freischaltung: null, gewicht: 0 },
+    nachsitzenZettel: { name: "Nachsitzen-Zettel", beschreibung: "Gegner haben mehr Leben, lassen dafür öfter Münzen und Funde fallen", wirkung: { fluch: 1 }, maxStufe: 1,
+                        bild: "items/nachsitzenZettel", farbe: "#c8b88a", freischaltung: null, gewicht: 1 },
   };
+  // Werte zu #65: notfallBei/notfallHeilt (Notfall-Pausenbrot: bei so wenigen Herzen nach einem Treffer heilt es so viele), entschuldigungHerzen (Herzen beim Aufstehen),
+  // fluchLeben (Faktor auf die Leben der Gegner, aufgerundet, nie der Endgegner), fluchMuenzChance und fluchFundChance (feste Zuschläge auf die Chancen im Drop).
+  const RETTUNG = { notfallBei: 1, notfallHeilt: 2, entschuldigungHerzen: 1, fluchLeben: 1.5, fluchMuenzChance: 0.15, fluchFundChance: 0.01 };
   const GLUECK_PLUS = 0.5; // Glücksfeder: Chancen auf seltene Drops (Fundstücke, aktive Gegenstände, Endgegner-Beute) mal 1,5
   const SPARSCHWEIN_HERZEN = 2; // so viele Herzen verliert die Figur, sobald sie die erste Münze ausgibt (muss zur Wirkung des Sparschweins passen)
   // Fähigkeiten: gleiches Format wie GEGENSTAENDE (und dieselbe Funktion `wende`), aber man wählt sie beim Stufenaufstieg.
@@ -402,6 +413,8 @@ const Kern = (function () {
                   bild: "items/textmarker", farbe: "#f2e23c", freischaltung: null },
     kaugummi: { name: "Kaugummi", beschreibung: "Getroffene Gegner kleben fest: langsamer", wirkung: { klebt: 1 }, maxStufe: 1,
                 bild: "items/kaugummi", farbe: "#f08ac0", freischaltung: null },
+    entschuldigung: { name: "Entschuldigungsschreiben", beschreibung: "einmal ohne Herzen: wieder aufstehen mit 1 Herz", wirkung: { entschuldigung: 1 }, maxStufe: 1,
+                      bild: "items/entschuldigung", farbe: "#f0e8d0", freischaltung: null },
     brotdose: { name: "Brotdose", beschreibung: "zwei Herzen mehr, etwas langsamer", wirkung: { herzenMax: 2, herzen: 2, tempo: -0.008 }, maxStufe: 1,
                 bild: "items/brotdose", farbe: "#6bbf6b", freischaltung: null },
     tafelschwamm: { name: "Tafelschwamm", beschreibung: "Flieger treffen zwei Gegner mehr", wirkung: { durchschlag: 2 }, maxStufe: 1, schule: 1,
@@ -499,6 +512,7 @@ const Kern = (function () {
       apfel: { preis: 2, gewicht: 0 }, pausenbrot: { preis: 4, gewicht: 0 }, herz: { preis: 8, gewicht: 3 }, turnschuh: { preis: 6, gewicht: 2 },
       stift: { preis: 7, gewicht: 2 }, lineal: { preis: 6, gewicht: 2 }, radiergummi: { preis: 8, gewicht: 2 }, schulranzen: { preis: 10, gewicht: 2, schule: 1 },
       klassenkasse: { preis: 12, gewicht: 1 }, kioskgutschein: { preis: 5, gewicht: 1 }, // #66
+      notfallPausenbrot: { preis: 7, gewicht: 1 }, // #65
     },
     preisFaktor: [1, 1.5],
     blinkDauer: 30,
@@ -958,11 +972,13 @@ const Kern = (function () {
   // Was lässt der besiegte Gegner `g` fallen (#45)? { typ, wert? } oder null. `wurf` ist der Zufallswurf dieses Gegners. Seltene Fundstücke (#40) und aktive Gegenstände (#42)
   // fallen wie früher (je Gegner 15 % mal ihre Chance), sehr selten ein Apfel, sonst mit der Chance der Gegnerart eine Münze.
   function fallenArt(g, wurf, stand, spieler) {
-    const sonder = seltenerTyp(stand, spieler, SELTEN_CHANCE_DROP * DROP_CHANCE) || aktiverTyp(stand, spieler, AKTIV_CHANCE_DROP * DROP_CHANCE);
+    const fluch = hatFluch(spieler); // #65: Nachsitzen-Zettel: feste Zuschläge auf Fund- und Münzchance
+    const fund = fluch ? RETTUNG.fluchFundChance : 0;
+    const sonder = seltenerTyp(stand, spieler, SELTEN_CHANCE_DROP * DROP_CHANCE + fund) || aktiverTyp(stand, spieler, AKTIV_CHANCE_DROP * DROP_CHANCE + fund);
     if (sonder) return { typ: sonder };
     if (zufallszahl((stand ^ (KIOSK_SALZ + 2)) | 0).wert < KIOSK.herzChance) return { typ: "apfel" };
     const art = GEGNERTYPEN[g.typ].endgegner ? "endgegner" : g.elite ? "elite" : g.klein ? "klein" : "normal";
-    return wurf < KIOSK.muenzen[art].chance ? { typ: "muenze", wert: KIOSK.muenzen[art].wert } : null;
+    return wurf < Math.min(1, KIOSK.muenzen[art].chance + (fluch ? RETTUNG.fluchMuenzChance : 0)) ? { typ: "muenze", wert: KIOSK.muenzen[art].wert } : null;
   }
 
   // Schritt 4b im Tick (#43, Textmarker): Markierte Gegner zählen herunter; alle MARKIERT_TAKT Ticks verliert jeder Gegner (nicht der Endgegner) in der Nähe
@@ -1403,6 +1419,33 @@ const Kern = (function () {
     return { ...g, leben: g.leben - schaden, blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
   }
 
+  // Eine Figur nimmt `schaden` (#65): erst gehen Schutzpunkte verloren (Federmäppchen; dann schutzBruch, siehe bruchSchritt), der Rest kostet Herzen. Bleibt nach dem Treffer
+  // nur noch RETTUNG.notfallBei Herz übrig, heilt das Notfall-Pausenbrot (einmalig, wirkt vor dem Tod); wäre sie sonst ohne Herzen, steht sie mit dem Entschuldigungsschreiben
+  // (einmal, nur für sie selbst) mit RETTUNG.entschuldigungHerzen Herz wieder auf. Die Unverwundbarkeit setzt der Aufrufer wie bisher.
+  function figurSchaden(s, schaden) {
+    let rest = schaden;
+    if ((s.schutz || 0) > 0 && rest > 0) {
+      const weg = Math.min(s.schutz, rest);
+      s = { ...s, schutz: s.schutz - weg, schutzBruch: true };
+      rest -= weg;
+    }
+    if (rest <= 0) return s;
+    s = { ...s, herzen: Math.max(0, s.herzen - rest) };
+    if (s.herzen > 0 && s.herzen <= RETTUNG.notfallBei && s.notfall > 0) return { ...s, herzen: Math.min(s.herzenMax, s.herzen + RETTUNG.notfallHeilt), notfall: 0 };
+    if (s.herzen <= 0 && s.entschuldigung > 0) return { ...s, herzen: RETTUNG.entschuldigungHerzen, entschuldigung: 0 };
+    return s;
+  }
+
+  // Schritt 8b im Tick (#65): Ist bei einer Figur ein Schutzpunkt kaputtgegangen, verschwinden alle gegnerischen Geschosse. Liefert { spieler, geschosse }.
+  function bruchSchritt(spieler, geschosse) {
+    if (!spieler.some((s) => s.schutzBruch)) return { spieler, geschosse };
+    return { spieler: spieler.map((s) => { if (!s.schutzBruch) return s; const { schutzBruch, ...rest } = s; return rest; }), geschosse: geschosse.filter((g) => g.von !== "gegner") };
+  }
+
+  // Nachsitzen-Zettel (#65): Faktor auf die Leben der Gegner (nie der Endgegner), aufgerundet; nur, wenn eine lebende Figur den Zettel hat.
+  const hatFluch = (spieler) => (spieler || []).some((s) => lebt(s) && s.fluch > 0);
+  const fluchGegner = (gegner) => gegner.map((g) => (GEGNERTYPEN[g.typ].endgegner ? g : { ...g, leben: Math.ceil(g.leben * RETTUNG.fluchLeben), ...(g.lebenMax ? { lebenMax: Math.ceil(g.lebenMax * RETTUNG.fluchLeben) } : {}) }));
+
   // Eine Figur lebt, solange sie mindestens ein Herz hat.
   function lebt(spieler) {
     return spieler.herzen > 0;
@@ -1466,7 +1509,7 @@ const Kern = (function () {
             if (!lebt(spieler[k]) || spieler[k].rolle > 0 || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue; // wer rollt (#53), wird nicht getroffen: das Geschoss fliegt durch
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
             if (spieler[k].unverwundbar <= 1) {
-              spieler[k] = { ...spieler[k], herzen: Math.max(0, spieler[k].herzen - g.schaden), unverwundbar: UNVERWUNDBAR_DAUER + (spieler[k].schutzPlus || 0) };
+              spieler[k] = { ...figurSchaden(spieler[k], g.schaden), unverwundbar: UNVERWUNDBAR_DAUER + (spieler[k].schutzPlus || 0) }; // #65: Schutz, Notfall, Entschuldigung
             }
             weg = true;
           }
@@ -1881,7 +1924,7 @@ const Kern = (function () {
       const gegenspieler = gegner.find((g) => laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
         || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl oder Lache
       if (unverwundbar > 0 || !(gegenspieler) || s.rolle > 0) return { ...s, unverwundbar };
-      return { ...s, herzen: Math.max(0, s.herzen - GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER + (s.schutzPlus || 0) };
+      return { ...figurSchaden(s, GEGNERTYPEN[gegenspieler.typ].schaden), unverwundbar: UNVERWUNDBAR_DAUER + (s.schutzPlus || 0) }; // #65
     });
   }
 
@@ -2696,6 +2739,7 @@ const Kern = (function () {
     if (!ziel.besucht) {
       const roh = verstaerke(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zufall, zustand.schule);
       gegner = roh.gegner.map((g) => ({ ...g, id: g.id + naechsteId }));
+      if (hatFluch(zustand.spieler)) gegner = fluchGegner(gegner); // #65: Nachsitzen-Zettel
       zufall = roh.stand;
       const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet, zustand.schule);
       gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
@@ -3242,6 +3286,8 @@ const Kern = (function () {
     SCHAETZE, // Schätze auf dem Podest im Schatzraum (#43): Name, Wirkung, Bild; fürs Zeichnen und Testen
     FAEHIGKEITEN, // fürs Zeichnen der Wahlkarten
     SYNERGIEN, aktiveSynergien, // Synergien (#44): Datensatz und aktive Schlüssel einer Figur; fürs Zeichnen, die Werte-Übersicht und Testen
+    fallenArt, // was ein besiegter Gegner fallen lässt (für Tests, #65)
+    RETTUNG, // Werte zu Federmäppchen, Notfall-Pausenbrot, Entschuldigung, Nachsitzen-Zettel (#65)
     SELTENE, // seltene Fundstücke (#40): Name, Effekt, Regel für den Endgegner; fürs Zeichnen und Testen
     SELTEN_MELDUNG_DAUER, SELTEN_CHANCE_DROP, SELTEN_CHANCE_RAUM,
     seltenerTyp, // seltenerTyp(stand, spieler, chance) -> Typ oder null (fürs Testen)
@@ -3343,10 +3389,13 @@ const Kern = (function () {
       const fund = seltenWirkung(gesammelt.ausgeloest, gesammelt.spieler, lebende, flug.geschosse);
       gesammelt.spieler = fund.spieler;
       lebende = fund.gegner;
+      if (!hatFluch(zustand.spieler) && hatFluch(gesammelt.spieler)) lebende = fluchGegner(lebende); // #65: der Zettel wirkt gleich auf die Gegner im Raum
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
       spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende);
+      const bruch = bruchSchritt(spieler, fund.geschosse); // #65: kaputter Schutzpunkt: alle gegnerischen Geschosse weg
+      spieler = bruch.spieler;
       const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
       spieler = rausch.spieler;
       const synergie = synergienMelden(spieler, gesammelt.meldung); // #44
@@ -3360,7 +3409,7 @@ const Kern = (function () {
       const zu = lebende.length > 0 && !zustand.raum.schluessel; // mit dem Hausmeisterschlüssel (#42) bleiben die Türen dieses Raums offen
       const raum = zustand.raum.tuerenZu === zu ? zustand.raum : { ...zustand.raum, tuerenZu: zu };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
-      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
+      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: bruch.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
                     zonen: boden.zonen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
