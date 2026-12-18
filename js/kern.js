@@ -371,6 +371,21 @@ const Kern = (function () {
                         bild: "items/pausenbrotTeilen", farbe: "#8fcf6b", freischaltung: null },
     energydrink: { name: "Energydrink", beschreibung: "6 s schneller und halbe Wurf-Abklingzeit, danach 3 s kein Wurf", ladung: 3, effekt: "energie", dauer: 360, abklingFaktor: 0.5, tempoFaktor: 1.3, sperre: 180, endgegner: "wirkt",
                   bild: "items/energydrink", farbe: "#4fd9d0", freischaltung: null },
+    // Bodenzonen (#61): effekt "zone" legt eine Zone in zustand.zonen (Mitte, Radius in Kacheln, dauer in Ticks, endet spätestens beim Raumwechsel). abstand: so weit vor der Figur
+    // (0 = auf ihr). folgt: die Zone liegt immer um die Figur. langsam: Gegner darin gehen nur jeden zweiten Tick (wie Kaugummi). fest: Gegner darin stehen still.
+    // schaden/takt: alle takt Ticks verlieren Gegner darin schaden Leben. verfehlt: Gegner darin (nicht der Endgegner) werfen nichts. max: so viele Zonen dieser Art gleichzeitig.
+    tintenfleck: { name: "Tintenfleck", beschreibung: "Fleck: Gegner darin langsam und mit Schaden", ladung: 3, effekt: "zone", endgegner: "wirkt",
+                   zone: { radius: 1.5, dauer: 480, abstand: 2, folgt: false, langsam: true, fest: false, schaden: 1, takt: 30, verfehlt: false, max: 2 },
+                   bild: "items/tintenfleck", farbe: "#3b3fa8", freischaltung: null },
+    bunsenbrenner: { name: "Bunsenbrenner", beschreibung: "Flamme als Wurf: Getroffene brennen", ladung: 4, effekt: "flamme", endgegner: "wirkt",
+                     flamme: { schaden: 1, tempo: 0.2, durchschlag: 2, brennDauer: 180, brennTakt: 30, radius: 0.3 },
+                     bild: "items/bunsenbrenner", farbe: "#f07a28", freischaltung: null },
+    zirkelfalle: { name: "Zirkelfalle", beschreibung: "Kreis: Gegner darin stehen fest, mit Schaden", ladung: 3, effekt: "zone", endgegner: "nicht",
+                   zone: { radius: 2, dauer: 300, abstand: 2, folgt: false, langsam: false, fest: true, schaden: 1, takt: 60, verfehlt: false, max: 1 },
+                   bild: "items/zirkelfalle", farbe: "#b8bcc8", freischaltung: null },
+    kreidestaub: { name: "Kreidestaub", beschreibung: "Wolke um dich: Gegner langsam, Schüsse gehen daneben", ladung: 3, effekt: "zone", endgegner: "wirkt",
+                   zone: { radius: 2.5, dauer: 240, abstand: 0, folgt: true, langsam: true, fest: false, schaden: 0, takt: 60, verfehlt: true, max: 1 },
+                   bild: "items/kreidestaub", farbe: "#f4f1e4", freischaltung: null },
   };
   // Schätze (#43): Der Schatzraum (je Stockwerk genau einer, Kachel 'P' = Podest) hält einen starken Gegenstand, der ändert, wie man spielt. Format wie GEGENSTAENDE
   // (Funktion `wende`), jeder höchstens einmal pro Run (maxStufe 1, wer ihn schon hat, bekommt ihn nicht noch einmal angeboten). schule: ab welcher Schule (ohne Angabe überall).
@@ -1003,6 +1018,8 @@ const Kern = (function () {
     let raum = zustand.raum;
     let gegner = zustand.gegner;
     let zeitlupe = zustand.zeitlupe || 0;
+    let zonen = zustand.zonen || []; // Bodenzonen (#61)
+    let geschosse = zustand.geschosse;
     const bossDa = gegner.some((g) => g.leben > 0 && GEGNERTYPEN[g.typ].endgegner);
     let teilen = 0; // Herzen, die jede lebende Figur durch das Pausenbrot bekommt (#59)
     let spieler = zustand.spieler.map((alt, nr) => {
@@ -1015,10 +1032,11 @@ const Kern = (function () {
       const nein = { ...s, signal: SIGNAL_DAUER };
       if (!eigen || (s.ladung || 0) < eigen.ladung) return nein;
       if (eigen.endgegner === "gesperrt" && bossDa) return nein;
-      let d = eigen;
+      let d = eigen, dTyp = s.aktiv; // dTyp: Schlüssel des ausgelösten Effekts (bei der Wundertüte der gezogene, #61: so weiß eine Zone, welche sie ist)
       if (eigen.effekt === "wunder") { // Wundertüte (#59): der Kern-Zufall zieht einen anderen aktiven Effekt, der mit seiner eigenen Endgegner-Regel läuft
         const andere = Object.keys(AKTIVE).filter((k) => k !== s.aktiv);
-        d = AKTIVE[andere[Math.floor(zufallszahl((zustand.zufall ^ WUNDER_SALZ ^ Math.imul(zustand.tick + 1, 40503) ^ nr) | 0).wert * andere.length)]];
+        dTyp = andere[Math.floor(zufallszahl((zustand.zufall ^ WUNDER_SALZ ^ Math.imul(zustand.tick + 1, 40503) ^ nr) | 0).wert * andere.length)];
+        d = AKTIVE[dTyp];
         if (d.endgegner === "gesperrt" && bossDa) return nein;
       }
       let rx = 1, ry = 0; // Blickrichtung (Richtung zum Ziel), für den Kegel und die Anzeige
@@ -1063,11 +1081,58 @@ const Kern = (function () {
       } else if (d.effekt === "energie") { // Energydrink (#59): Dauer läuft, danach der Crash (siehe oben und werfe)
         if ((s.energie || 0) > 0 || (s.crash || 0) > 0) return nein;
         mehr = { energie: d.dauer };
+      } else if (d.effekt === "zone") { // #61: Zone legen (vor der Figur, sonst auf ihr); über dem Höchstwert der Art verschwindet die älteste
+        const z = d.zone, vor = z.abstand > 0 && !stoesstAn(raum, s.x + rx * z.abstand, s.y + ry * z.abstand, 0.3);
+        const neu = { typ: dTyp, x: vor ? s.x + rx * z.abstand : s.x, y: vor ? s.y + ry * z.abstand : s.y, rest: z.dauer, figur: nr };
+        const gleiche = zonen.filter((q) => q.typ === dTyp);
+        zonen = gleiche.length >= z.max ? zonen.filter((q) => q !== gleiche[0]).concat([neu]) : zonen.concat([neu]);
+      } else if (d.effekt === "flamme") { // #61: Flamme als Wurf, durchschlägt und setzt Getroffene in Brand
+        const f = d.flamme;
+        geschosse = geschosse.concat([{ x: s.x, y: s.y, vx: rx * f.tempo, vy: ry * f.tempo, radius: f.radius, schaden: f.schaden, durchschlag: f.durchschlag, getroffen: [], brennt: f.brennDauer, flamme: true, figur: nr }]);
       }
       return { ...s, ...mehr, ladung: 0, doppelwurf, zeigen: { typ: s.aktiv, rest: ZEIGEN_DAUER, rx, ry } };
     });
     if (teilen > 0) spieler = spieler.map((f) => (lebt(f) ? { ...f, herzen: Math.min(f.herzenMax, f.herzen + teilen) } : f));
-    return { ...zustand, spieler, gegner, raum, zeitlupe };
+    return { ...zustand, spieler, gegner, raum, zeitlupe, zonen, geschosse };
+  }
+
+  // Schritt 3b im Tick (#61): Bodenzonen und Brennen wirken auf die Gegner (vor deren Bewegung). Zonen folgen ggf. ihrer Figur, zählen herunter und enden
+  // spätestens beim Raumwechsel. Je Gegner in einer Zone: langsam (klebt wie Kaugummi, nur jeden zweiten Tick einer), fest (steht still), Schaden alle takt Ticks.
+  // Brennende Gegner verlieren alle brennTakt Ticks 1 Leben und zählen herunter. Die Endgegner-Regel "nicht" gilt auch hier. Liefert { gegner, zonen }.
+  function bodenSchritt(zustand, spieler) {
+    const zonen = (zustand.zonen || []).map((z) => {
+      const d = AKTIVE[z.typ].zone, f = d.folgt && spieler[z.figur] && lebt(spieler[z.figur]) ? spieler[z.figur] : z;
+      return { ...z, x: f.x, y: f.y };
+    });
+    const gegner = zustand.gegner.map((g) => {
+      if (g.leben <= 0) return g;
+      const boss = GEGNERTYPEN[g.typ].endgegner;
+      for (const z of zonen) {
+        const a = AKTIVE[z.typ], d = a.zone;
+        if (laengeXY(g.x - z.x, g.y - z.y) > d.radius || (boss && a.endgegner === "nicht")) continue;
+        if (d.langsam && !(g.klebt > 0) && zustand.tick % 2 === 0) g = { ...g, klebt: 2 };
+        if (d.fest) g = { ...g, fest: 2 };
+        if (d.schaden > 0 && zustand.tick % d.takt === 0) g = treffe(g, d.schaden, z.figur);
+      }
+      if (g.brennt > 0) {
+        const f = AKTIVE.bunsenbrenner.flamme;
+        g = { ...g, brennt: g.brennt - 1 };
+        if (g.brennt % f.brennTakt === 0) g = treffe(g, f.schaden, g.letzter);
+      }
+      return g;
+    });
+    return { gegner, zonen: zonen.map((z) => ({ ...z, rest: z.rest - 1 })).filter((z) => z.rest > 0) };
+  }
+
+  // Kreidestaub (#61): Ein Schuss eines Gegners (nicht des Endgegners), der in einer Wolke steht, geht daneben (er entsteht gar nicht erst).
+  function staubFilter(neue, gegner, zonen) {
+    const staub = zonen.filter((z) => AKTIVE[z.typ].zone.verfehlt);
+    if (staub.length === 0 || neue.length === 0) return neue;
+    return neue.filter((sch) => {
+      let nah = null;
+      for (const g of gegner) if (g.leben > 0 && (!nah || laengeXY(g.x - sch.x, g.y - sch.y) < laengeXY(nah.x - sch.x, nah.y - sch.y))) nah = g;
+      return !(nah && !GEGNERTYPEN[nah.typ].endgegner && staub.some((z) => laengeXY(nah.x - z.x, nah.y - z.y) <= AKTIVE[z.typ].zone.radius));
+    });
   }
 
   // Schleichweg (#59): eine zufällige freie Kachelmitte im Raum (nicht fest, keine Tür, kein Gegner und keine andere Figur nah), gewählt mit dem Zufallsstand `stand`;
@@ -1415,6 +1480,7 @@ const Kern = (function () {
             gegner[k] = treffe(gegner[k], nahSchaden(g, x, y), g.figur); // ohne Angabe: Standardschaden
             if (g.spur) gegner[k] = { ...gegner[k], markiert: hatSyn(g, "farbfaecher") ? MARKIERT_DAUER * 2 : MARKIERT_DAUER }; // #43: Textmarker
             if (g.klebt) gegner[k] = { ...gegner[k], klebt: KLEBT_DAUER }; // #43: Kaugummi
+            if (g.brennt) gegner[k] = { ...gegner[k], brennt: g.brennt }; // #61: Bunsenbrenner (neu entzündet, nicht gestapelt)
             if (getroffen) getroffen = getroffen.concat([gegner[k].id]);
             if (durch > 0) { durch -= 1; if (hatSyn(g, "schlaueKreide")) ({ vx, vy } = lenke({ ...g, x, y, getroffen }, vx, vy, gegner, true)); } // Durchschlag (#39): fliegt weiter, trifft nur diesen Gegner nicht noch einmal; Schlaue Kreide (#44): neues Ziel
             else weg = true;
@@ -2453,6 +2519,7 @@ const Kern = (function () {
       if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
       if (g.haftet > 0) return { ...g, haftet: g.haftet - 1, blinken: Math.max(0, g.blinken - 1) }; // Klebewand (#44): sitzt an der Wand fest
       if (g.klebt > 0) { g = { ...g, klebt: g.klebt - 1 }; if (g.klebt % 2 === 0) return { ...g, blinken: Math.max(0, g.blinken - 1) }; } // Kaugummi (#43): bewegt sich nur jeden zweiten Tick
+      if (g.fest > 0) return { ...g, fest: g.fest - 1, blinken: Math.max(0, g.blinken - 1) }; // Zirkelfalle (#61): steht still
       if (g.geblendet > 0) return { ...g, geblendet: g.geblendet - 1, blinken: Math.max(0, g.blinken - 1) }; // geblendet (Overheadprojektor, #42): steht still
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
@@ -2642,6 +2709,7 @@ const Kern = (function () {
       stockwerk: { ...zustand.stockwerk, aktuell: nr, raeume }, // Thema und Zufalls-Kennzeichen bleiben
       gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
       ruhe: gegner.length > 0 ? ANKUNFT_RUHE : 0,
+      zonen: [], // Bodenzonen (#61) enden beim Raumwechsel
     };
   }
 
@@ -3132,6 +3200,7 @@ const Kern = (function () {
       auswahl: null, // in Phase "levelup": die drei Fähigkeiten zur Wahl (Schlüssel in FAEHIGKEITEN)
       wahlSpieler: null, // in Phase "levelup": Nummer der Figur, die wählt (nur Einzelspiel; im Koop wählen alle gleichzeitig)
       ...(spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), // Koop, Phase "levelup": je Figur true, wenn sie fertig ist (auswahl ist dann eine Liste je Figur); wahlTicks: Ticks der Wahlphase (Zeitlimit)
+      zonen: [], // Bodenzonen (#61): { typ, x, y, rest, figur }
       zeitlupe: 0, // Stoppuhr (#42): Restticks, in denen Gegner und ihre Geschosse halb so schnell sind
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
@@ -3237,14 +3306,16 @@ const Kern = (function () {
         geschosse = geschosse.concat(w.neu.map((g) => ({ ...g, figur: nr }))); // wer geworfen hat (für den Rausch-Zähler, #36)
         return schlage(w.spieler, e);
       });
+      // 3b. Bodenzonen und Brennen (#61)
+      const boden = bodenSchritt(zustand, spieler);
       // 4. Gegner bewegen
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
       const lahm = (zustand.zeitlupe || 0) > 0 && zustand.tick % 2 === 1; // Stoppuhr (#42): jeden zweiten Tick tun Gegner und ihre Geschosse nichts
       const gegnerSchritt = ruhe > 0 || lahm
-        ? { gegner: zustand.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
-        : bewegeGegner(zustand.raum, zustand.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
+        ? { gegner: boden.gegner.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
+        : bewegeGegner(zustand.raum, boden.gegner, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule);
       const gegner = markierSchritt(gegnerSchritt.gegner); // Textmarker (#43)
-      geschosse = geschosse.concat(gegnerSchritt.geschosse);
+      geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
       geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
       // 5. Geschosse bewegen
@@ -3291,7 +3362,7 @@ const Kern = (function () {
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: fund.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
-                    zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
+                    zonen: boden.zonen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };

@@ -8,6 +8,7 @@ media data:/blob:, höchstens 2 MB, nichts von außen).
 Aufruf:  python3 werkzeuge/einzeldatei.py [--theme light|dark]   (--theme wird ignoriert)
 Was passiert:
   - index.html ist die Basis; alle <script src="js/..."> werden inline eingesetzt (Reihenfolge bleibt).
+    Reine Kommentarzeilen (//) im Code entfallen dabei, der Kopfkommentar jeder Datei bleibt (spart rund 100 kB).
   - Bilder: die tatsächlich geladenen Pfade (js/bilder.js wird in Node mit einer Attrappe für Image
     ausgeführt) und alle ton/*.mp3 kommen als data:-Adressen in window.EINGEBETTET (vor den Skripten);
     bilder.js und ton.js fragen dort zuerst nach. Fehlt ein Bild (eigenes grafik/ gibt es nicht),
@@ -62,6 +63,21 @@ def umgebungspfade():
     return json.loads(subprocess.check_output(["node", "-e", skript], cwd=WURZEL, text=True))
 
 
+def ohne_zeilenkommentare(js):
+    """Spart Platz (Grenze 2 MB): Zeilen, die nur aus einem //-Kommentar bestehen, entfallen, außer im Kopf der Datei
+    (bis zur ersten Code-Zeile). Code und Kommentare am Zeilenende bleiben. Sicher, weil die Skripte keine mehrzeiligen
+    Template-Strings haben (eine Zeile mit // kann also nie mitten in einer Zeichenkette stehen)."""
+    zeilen, im_kopf = [], True
+    for zeile in js.split("\n"):
+        kommentar = re.match(r"\s*//", zeile) is not None
+        if im_kopf and zeile.strip() and not kommentar:
+            im_kopf = False
+        if kommentar and not im_kopf:
+            continue
+        zeilen.append(zeile)
+    return "\n".join(zeilen)
+
+
 def selbstpruefung(html):
     probleme = [grund for muster, grund in VERBOTEN if re.search(muster, html, re.I)]
     groesse = len(html.encode("utf-8"))
@@ -96,7 +112,7 @@ def bauen():
                 eingebettet["ton/musik/" + datei.name] = data_uri(klein, "audio/mpeg")
 
     def skript(treffer):
-        js = (WURZEL / treffer.group(1)).read_text(encoding="utf-8")
+        js = ohne_zeilenkommentare((WURZEL / treffer.group(1)).read_text(encoding="utf-8"))
         js = re.sub(r"</(script)", r"<\\/\1", js, flags=re.I)  # nie ein vorzeitiges Ende des Tags
         return "<script>\n" + js + "\n</script>"
 

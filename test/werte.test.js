@@ -113,3 +113,13 @@ test("Wenn Zahlen angezeigt werden, dann mit deutschem Komma und ohne unnötige 
   assert.equal(Werte.plus(0), "");
   assert.equal(Werte.plus(1.5), " (+1,5)");
 });
+
+test("Wenn eine Figur einen Bodenzonen-Gegenstand trägt, dann zeigt die Übersicht Radius, Dauer und Schaden (#61)", () => {
+  const K = require("../js/kern.js"), W = require("../js/werte.js");
+  const z = K.neuesSpiel(1, { phase: "spiel" });
+  const w = (t) => W.berechne({ ...z.spieler[0], aktiv: t, ladung: 0 }).aktiv;
+  assert.match(w("zirkelfalle").werte, /Radius 2, 5 s, 1 Schaden je 1 s/);
+  assert.match(w("kreidestaub").werte, /Radius 2,5, 4 s/);
+  assert.match(w("bunsenbrenner").werte, /brennt 3 s/);
+  assert.match(w("tintenfleck").werte, /8 s/);
+});

@@ -57,9 +57,12 @@ const Werte = (function () {
   function aktivVon(s) {
     const d = K.AKTIVE[s.aktiv];
     const sek = (n) => Math.ceil(n / K.TICKS_PRO_SEKUNDE) + " s";
+    const komma = (ticks) => String(ticks / K.TICKS_PRO_SEKUNDE).replace(".", ","); // Sekunden mit Komma (#61)
+    const werte = d && d.zone ? "Radius " + String(d.zone.radius).replace(".", ",") + ", " + komma(d.zone.dauer) + " s" + (d.zone.schaden > 0 ? ", " + d.zone.schaden + " Schaden je " + komma(d.zone.takt) + " s" : "") // #61: Bodenzonen
+      : d && d.flamme ? "brennt " + komma(d.flamme.brennDauer) + " s, " + d.flamme.schaden + " Schaden je " + komma(d.flamme.brennTakt) + " s" : "";
     const status = [(s.extra || 0) > 0 ? "Mehrschaden +" + s.extra + " bis Raumende" : "", s.trommel ? "Lostrommel gedreht" : "", (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : "",
                     (s.crash || 0) > 0 ? "Crash: kein Wurf " + sek(s.crash) : ""].filter(Boolean).join(", "); // #59: laufende Wirkungen
-    return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, status } : null;
+    return d ? { typ: s.aktiv, name: d.name, ladung: s.ladung || 0, max: d.ladung, wirkung: d.beschreibung, status, werte } : null;
   }
 
   // Wurfart der Figur (#56) für die Übersicht: Name und Wirkung; null, wenn sie keine hat.

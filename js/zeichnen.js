@@ -97,6 +97,9 @@ const Zeichnen = {
       if (e.ruf) for (const ort of e.ruf.orte) this.helferKreis(ctx, ort, e.ruf.ticks, Kern.GEGNERTYPEN[e.typ].rufVorlauf);
     }
 
+    // 1d. Bodenzonen (#61): Tintenfleck, Zirkelfalle, Kreidestaub liegen auf dem Boden, unter allen Figuren
+    this.bodenzonen(ctx, zustand);
+
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
@@ -157,7 +160,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const farben = ["#ffd866", "#7fd4ff"];
-    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 : 0) + (w.wurfart ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
+    const zeilenZahl = (w) => 9 + (w.aktiv ? 1 + (w.aktiv.werte ? 1 : 0) : 0) + (w.wurfart ? 1 : 0) + (w.rausch > 0 ? 1 : 0) + (w.faehigkeiten.length ? w.faehigkeiten.length + 1 : 0) + (w.gegenstaende.length ? w.gegenstaende.length + 1 : 0) + (w.synergien.length ? 2 * w.synergien.length + 1 : 0);
     const koopGross = Math.min(22, (g.hoehe - 2 * rand) / (Math.max(...alle.map(zeilenZahl)) * 1.45 + 0.5)); // im Koop haben beide Figuren dieselbe Schriftgröße
     alle.forEach((w, k) => {
       const x0 = koop ? rand + k * (breite + rand) : rand;
@@ -176,6 +179,7 @@ const Zeichnen = {
       const wirtschaft = [w.rabatt > 0 ? "Kiosk −" + w.rabatt + " %" : "", w.glueck > 1 ? "Glück ×" + zahl(w.glueck) : "", w.plan ? "Schulplan" : "", w.sparschwein ? "Sparschwein: +2 Herzen" : ""].filter(Boolean); // #66
       if (wirtschaft.length > 0) stat.push(wirtschaft.join(" · "));
       if (w.aktiv) stat.push("Aktiv: " + w.aktiv.name + " " + w.aktiv.ladung + " / " + w.aktiv.max + " – " + w.aktiv.wirkung + (w.aktiv.status ? " [" + w.aktiv.status + "]" : ""));
+      if (w.aktiv && w.aktiv.werte) stat.push("      " + w.aktiv.werte); // #61: Radius, Dauer, Schaden der Bodenzonen
       if (w.wurfart) stat.push("Wurfart: " + w.wurfart.name + " – " + w.wurfart.wirkung); // #56
       if (w.rausch > 0) stat.push("Rausch aktiv: " + w.rausch + " s (+" + w.rauschPlus + " Schaden)");
       const liste = (titel, eintraege) => (eintraege.length === 0 ? [] : [[titel, true]].concat(eintraege.map((e) =>
@@ -498,11 +502,45 @@ const Zeichnen = {
     return k;
   },
 
+  // Bodenzonen (#61), nur Darstellung: Ellipse in der Farbe des Gegenstands, gefüllt und mit Rand; in den letzten 60 Ticks blinkt sie.
+  bodenzonen(ctx, zustand) {
+    for (const z of zustand.zonen || []) {
+      const a = Kern.AKTIVE[z.typ];
+      if (!a || !a.zone) continue;
+      if (z.rest < 60 && Math.floor(z.rest / 6) % 2 === 1) continue;
+      const p = this.bildschirm(z.x, z.y), rx = a.zone.radius * this.KACHEL_B, ry = a.zone.radius * this.KACHEL_H;
+      ctx.save();
+      ctx.globalAlpha = a.zone.folgt ? 0.35 : 0.5;
+      ctx.fillStyle = a.farbe;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = a.zone.fest ? "#2a2d38" : "#ffffff"; // Zirkelfalle: dunkler Kreis
+      ctx.lineWidth = 3;
+      if (a.zone.fest) ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  },
+
   // Geschoss: kleine Papierkugel mit Schatten am Boden; sie schwebt ein Stück über dem Boden.
   geschoss(ctx, g) {
     const f = this.farben;
     const p = this.bildschirm(g.x, g.y);
     const r = Math.max(4, g.radius * this.KACHEL_B);
+    if (g.flamme) { // Flamme des Bunsenbrenners (#61): orange mit hellem Kern, flackert
+      const fl = 1 + 0.2 * Math.sin(this.jetzt * 0.8), h = this.GESCHOSS_HOEHE;
+      ctx.fillStyle = "#e8402a";
+      ctx.beginPath(); ctx.arc(p.x, p.y - h, r * 1.6 * fl, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f6b73c";
+      ctx.beginPath(); ctx.arc(p.x, p.y - h, r * 1.1 * fl, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff4b0";
+      ctx.beginPath(); ctx.arc(p.x, p.y - h, r * 0.5, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
     ctx.fillStyle = f.schatten;
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
@@ -1287,6 +1325,19 @@ const Zeichnen = {
     stoppuhr(r) { // runde Uhr mit Knopf, Zeigern und Rand
       r("#333845", 5, 0, 6, 2); r("#c9ced8", 7, 2, 2, 1); r("#333845", 3, 3, 10, 12); r("#f2f2f2", 4, 4, 8, 10); r("#5ac0a8", 4, 4, 8, 1); r("#14161c", 7, 5, 1, 4); r("#d9344a", 8, 8, 3, 1);
     },
+    // Bodenzonen (#61), Code-Formen bis es Bilder gibt (items/<id>.png)
+    tintenfleck(r) { // blauer Klecks mit Spritzern
+      r("#1c1f5e", 3, 5, 10, 7); r("#3b3fa8", 4, 4, 8, 9); r("#3b3fa8", 2, 7, 3, 3); r("#3b3fa8", 12, 6, 3, 3); r("#6a70e0", 6, 6, 3, 2); r("#3b3fa8", 7, 1, 2, 3); r("#3b3fa8", 1, 12, 2, 2);
+    },
+    bunsenbrenner(r) { // Fuß, Rohr und Flamme
+      r("#333845", 3, 13, 10, 2); r("#8a8f9c", 7, 6, 2, 8); r("#c9ced8", 6, 5, 4, 2); r("#e8402a", 6, 1, 4, 5); r("#f6b73c", 7, 2, 2, 3); r("#fff4b0", 7, 3, 1, 1);
+    },
+    zirkelfalle(r) { // Zirkel mit Spitze, Kreis darunter
+      r("#333845", 7, 0, 2, 3); r("#b8bcc8", 5, 3, 2, 10); r("#b8bcc8", 9, 3, 2, 10); r("#14161c", 5, 13, 1, 2); r("#d9344a", 10, 13, 1, 2); r("#d9344a", 1, 14, 14, 1); r("#d9344a", 1, 12, 1, 2); r("#d9344a", 14, 12, 1, 2);
+    },
+    kreidestaub(r) { // Kreidestück mit Staubwolke
+      r("#f4f1e4", 6, 8, 4, 7); r("#c8c4b4", 6, 13, 4, 2); r("#f4f1e4", 2, 2, 4, 3); r("#d8d4c4", 7, 1, 4, 3); r("#f4f1e4", 11, 3, 3, 3); r("#d8d4c4", 3, 6, 3, 2); r("#f4f1e4", 11, 7, 3, 2);
+    },
     taschenrechner(r) { // Gerät mit Anzeige und Tasten
       r("#2a2d38", 2, 1, 12, 14); r("#4a4f5c", 3, 2, 10, 12); r("#9ad4a0", 4, 3, 8, 3);
       for (const y of [8, 11]) for (const x of [4, 7, 10]) r("#d8dae0", x, y, 2, 2);
@@ -1926,6 +1977,24 @@ const Zeichnen = {
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, 0.45 * this.KACHEL_B, 0.45 * this.KACHEL_H, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+    for (const e of zustand.gegner) { // brennt (Bunsenbrenner, #61): flackernde Flamme über dem Gegner; steht fest (Zirkelfalle): dunkler Ring
+      if (!(e.brennt > 0) && !(e.fest > 0)) continue;
+      const p = this.bildschirm(e.x, e.y);
+      ctx.save();
+      if (e.brennt > 0) {
+        const fl = 1 + 0.25 * Math.sin(this.jetzt * 0.9 + e.id);
+        ctx.fillStyle = "rgba(232, 64, 42, 0.9)";
+        ctx.beginPath(); ctx.ellipse(p.x, p.y - 30, 9 * fl, 14 * fl, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(246, 183, 60, 0.95)";
+        ctx.beginPath(); ctx.ellipse(p.x, p.y - 28, 5 * fl, 8 * fl, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      if (e.fest > 0) {
+        ctx.strokeStyle = "rgba(42, 45, 56, 0.95)";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.5 * this.KACHEL_B, 0.5 * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.restore();
     }
     for (const e of zustand.gegner) { // geblendet: gelber Ring am Boden
