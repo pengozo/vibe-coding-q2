@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "3F976E73";
+const FESTER_CODE = "4946F641";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -221,6 +221,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Aktiv IV, Taschengeld und Snack").kenn.kauf >= 10 && lauf("Aktiv IV, Taschengeld und Snack").kenn.konfetti >= 10, "Münzen ausgegeben, Konfetti-Ring (#69): " + summe("konfetti"));
   assert.ok(lauf("Aktiv IV, Klassensprecher").kenn.team >= 100, "verbündeter Gegner (#69): " + summe("team"));
   assert.ok(lauf("Aktiv IV, Bossraum").kenn.konfetti >= 5 && lauf("Aktiv IV, Fundbüro und Zettelpost").kenn.aktiv >= 10, "Bossraum und Fundbüro/Zettelpost (#69)");
+  const rush = lauf("Boss Rush").kenn, rush4 = lauf("Vier Figuren, Boss Rush im Easy Mode").kenn;
+  assert.ok(rush.rushKaempfe === 4 && rush.rushFertig === 1 && rush.rushPause > 600 && rush.rushWahl >= 3, "Boss Rush (#96): alle vier Kämpfe, Pausen, Belohnungen, Ergebnis: " + JSON.stringify([rush.rushKaempfe, rush.rushFertig, rush.rushPause, rush.rushWahl]));
+  assert.ok(rush4.rushKaempfe >= 2 && rush4.rushAufstehen >= 1 && rush4.vorbei >= 1 && rush4.raus > 1000, "Boss Rush zu viert (#96): Aufstehen nach dem Kampf, ein Ausstieg, Niederlage: " + JSON.stringify([rush4.rushKaempfe, rush4.rushAufstehen, rush4.vorbei, rush4.raus]));
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");

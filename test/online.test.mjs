@@ -808,6 +808,37 @@ test("Wenn jemand während der Kartenwahl aussteigt, dann warten die anderen nic
   for (const k of [0, 1, 2]) assert.equal(sims[k].stable.phase, "spiel");
 });
 
+test("Wenn online eine Person den Boss Rush startet (#96), dann beginnt er auf allen Rechnern im selben Schritt, und die Spielstände bleiben gleich, auch wenn jemand mitten im Kampf aussteigt", () => {
+  for (const n of [2, 4]) for (const platz of [0, 1]) {
+    const roh = Kern.neuesSpiel(31, { phase: "spiel", spielerAnzahl: n });
+    const start = { ...roh, phase: "sieg", sperre: 0, spieler: roh.spieler.map((s) => ({ ...s, herzen: 40, herzenMax: 40 })) }; // Figur 1 drückt im ersten Schritt; die anderen erfahren es erst mit dem ersten Paket und rechnen zurück
+    const lauf = netz(n, 700, { seed: 20 + n + platz, verlust: 0.3, start, weg: [{ platz, bild: 300 }] });
+    const wo = n + " Rechner, Platz " + platz + " geht";
+    pruefeGleich(lauf, wo);
+    for (const k of lauf.lebende) {
+      const s = lauf.sims[k].stable;
+      assert.deepEqual([s.bossRush.stufe, s.bossRush.figuren, s.spieler.map((f) => !!f.raus).indexOf(true)], ["kampf", n, platz], wo);
+      assert.ok(s.bossRush.ticks > 300, wo + ": Schritte im Boss Rush " + s.bossRush.ticks);
+    }
+  }
+});
+
+test("Wenn online jemand zwischen zwei Kämpfen aussteigt (Jubel, Belohnung, Pause, #96), dann kommt für die anderen überall derselbe nächste Kampf", () => {
+  const roh = Kern.neuesSpiel(32, { phase: "spiel", spielerAnzahl: 3 });
+  const kampf = Kern.tick({ ...roh, phase: "sieg", sperre: 0, spieler: roh.spieler.map((s) => ({ ...s, herzen: 40, herzenMax: 40 })) }, [{ wahl: Kern.BOSSRUSH.eingabe }]);
+  const start = { ...kampf, gegner: [], bossRush: { ...kampf.bossRush, geschafft: 1, zeiten: [1], stufe: "jubel", rest: 60 } };
+  const phasen = new Set();
+  for (const bild of [30, 75, 110, 170, 260]) {
+    const lauf = netz(3, 800, { seed: 40 + bild, verlust: 0.3, start, weg: [{ platz: 1, bild }] });
+    pruefeGleich(lauf, "Ausstieg in Bild " + bild);
+    let z = start; // Wo war das Spiel beim Ausstieg?
+    for (let i = 0; i < lauf.ausstiege[0].schluss; i++) z = Kern.tick(z, lauf.gespielt.map((g) => g[i]));
+    phasen.add(z.phase + "/" + z.bossRush.stufe);
+    for (const k of lauf.lebende) assert.deepEqual([lauf.sims[k].stable.bossRush.nr, lauf.sims[k].stable.gegner[0].typ], [1, "ballmaschine"], "Bild " + bild);
+  }
+  for (const p of ["spiel/jubel", "levelup/pause", "spiel/pause"]) assert.ok(phasen.has(p), p + " kam vor: " + [...phasen]);
+});
+
 test("Wenn einer von vier Rechnern anders rechnet, dann bemerken es alle", () => {
   const start = Kern.neuesSpiel(114, { phase: "spiel", spielerAnzahl: 4 });
   const falsch = { ...start, spieler: start.spieler.map((s, k) => (k === 1 ? { ...s, x: s.x + 1 / 1024 } : s)) };

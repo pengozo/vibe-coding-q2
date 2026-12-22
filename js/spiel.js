@@ -106,6 +106,12 @@
     }
   }
 
+  // Boss Rush geschafft (#96): mit der Bestzeit vergleichen und sie merken (nicht im Debug-Modus). huelle.bestzeit gilt für den Ergebnis-Bildschirm.
+  function bossRushErgebnis(vorher, nachher) {
+    if (!(nachher.bossRush && nachher.bossRush.fertig) || (vorher.bossRush && vorher.bossRush.fertig)) return;
+    huelle.bestzeit = debug && debug.an ? { debug: true } : Speicher.merkeBossRush(nachher.modus, nachher.bossRush.figuren, nachher.bossRush.ticks);
+  }
+
   let letzteZeit = null;
   let rest = 0; // Akkumulator in ms
 
@@ -133,6 +139,7 @@
       zustand = Kern.tick(zustand, ein);
       if (debug) zustand = debug.nachTick(vorher, zustand); // #94: ohne Debug-Modus unverändert
       speichereNeues(vorher, zustand);
+      bossRushErgebnis(vorher, zustand);
       if (ton) ton.abspielen(Ton.ereignisse(vorher, zustand)); // Töne aus dem Vergleich alt/neu (der Kern weiß nichts davon)
       if (zustand.phase === "titel" && zustand.spieler.some((s, k) => s.aussehen !== vorher.spieler[k].aussehen)) Speicher.speichernAussehen(zustand.spieler.map((s) => s.aussehen)); // Figurwahl merken (#35, #48: die Figur ist das Aussehen)
       if (zustand.phase === "titel" && zustand.modus !== vorher.modus) Speicher.speichernModus(zustand.modus); // Easy Mode merken (#83)

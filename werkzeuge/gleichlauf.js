@@ -166,7 +166,9 @@ var Gleichlauf = (function () {
     { name: "Vier Figuren, Etage", seed: 106, ticks: 4000, spieler: 4, schule: 2, ebene: 1, herzen: 99 }, // #95: Obergrenze je Raum, der Rest über Leben
     { name: "Vier Figuren, Schatzraum", seed: 202, ticks: 3000, spieler: 4, stockwerk: SCHATZSTOCKWERK, schule: 1, herzen: 99 }, // #90, #95: vier Podeste, je Figur ein Schatz
     { name: "Vier Figuren, Glocke", seed: 98, ticks: 3000, spieler: 4, raum: BOSSRAUM, herzen: 99, glockeLeben: 0.6 }, // #95: Endgegner mit fünffachem Leben gegen vier Ziele
-    { name: "Vier Figuren, Kiosk und Aussteiger", seed: 114, ticks: 4000, spieler: 4, stockwerk: KIOSKSTOCKWERK, schule: 1, herzen: 99, felder: { muenzen: 30, herzen: 20 }, raus: { 1500: 1, 2500: 0 } } // #98: mehr Ware ab drei Figuren; Figur 2 und später die erste Figur (der Host) steigen aus
+    { name: "Vier Figuren, Kiosk und Aussteiger", seed: 114, ticks: 4000, spieler: 4, stockwerk: KIOSKSTOCKWERK, schule: 1, herzen: 99, felder: { muenzen: 30, herzen: 20 }, raus: { 1500: 1, 2500: 0 } }, // #98: mehr Ware ab drei Figuren; Figur 2 und später die erste Figur (der Host) steigen aus
+    { name: "Boss Rush", seed: 96, ticks: 9000, spieler: 2, herzen: 99, bossRush: 0.03, felder: { wurfSchaden: 3, schlagSchaden: 6 } }, // #96: vom Sieg-Bildschirm durch alle vier Endgegner (mit wenig Leben), Heilung, Belohnung, Pause, Ergebnis
+    { name: "Vier Figuren, Boss Rush im Easy Mode", seed: 97, ticks: 6000, spieler: 4, modus: "easy", herzen: 2, bossRush: 0.05, felder: { wurfSchaden: 3, schlagSchaden: 6 }, raus: { 1500: 1 } } // #96: vier Belohnungen, Figur 2 steigt mitten darin aus, wer am Boden liegt, steht nach dem Kampf auf; am Ende Niederlage und Neustart
   ];
 
   // Ein Bot-Lauf. Eingaben nur aus Zustand und eigenem Zufall. Liefert Code (Hash über den Zustand alle 100 Ticks) und Kennzahlen.
@@ -188,6 +190,7 @@ var Gleichlauf = (function () {
     if (def.herzen) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, { herzen: def.herzen, herzenMax: def.herzen }); }) });
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
+    if (def.bossRush) zustand = Object.assign({}, zustand, { phase: "sieg", sperre: 0 }); // #96: gerade gewonnen; die Bots starten den Boss Rush, jeder Endgegner bekommt den Anteil def.bossRush seiner Leben
     var richtung = [{}, {}, {}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0, strahlen: 0, gezogen: 0, gefroren: 0, flieht: 0, wirr: 0, versteckt: 0, sprint: 0, rempelt: 0, gekippt: 0, knappt: 0, gleiten: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.marke = 0; kenn.attrappe = 0; kenn.schild = 0; kenn.automat = 0; kenn.schwarm = 0; kenn.koeder = 0; // #68
@@ -206,6 +209,7 @@ var Gleichlauf = (function () {
     kenn.gross = 0; kenn.grossFigur = 0; kenn.grossWeit = 0; // #82: Ticks in einem großen Raum; Ticks mit Figur jenseits von x = 20 oder y = 12; Ticks mit Gegner und Geschoss dort
     kenn.fnWarn = 0; kenn.fnLaser = 0; kenn.fnPhase2 = 0; kenn.fnSchutz = 0; // #85: Funktionator (Ticks mit Warnlinie, mit Laser, in Phase 2, unverwundbar)
     kenn.fnTeleport = 0; kenn.fnSprung = 0; kenn.fnKern = 0; kenn.fnHelfer = 0; kenn.fnRing = 0; kenn.fnPaar = 0; kenn.fnKnall = 0; kenn.fnDoppelt = 0; kenn.fnWelle = 0; // #97: Zielort sichtbar, Sprünge, Kern, Plus/Geteilt, Zahlenkreis, zwei Funktionen, Explosion, doppelter Schaden, Flieger auf der Welle
+    kenn.rushKaempfe = 0; kenn.rushPause = 0; kenn.rushWahl = 0; kenn.rushFertig = 0; kenn.rushAufstehen = 0; // #96: begonnene Kämpfe, Ticks zwischen den Kämpfen, Ticks der Belohnung, Ergebnis erreicht, nach dem Kampf aufgestanden
     kenn.uhrZeiger = 0; kenn.uhrZwei = 0; kenn.uhrGlocke = 0; kenn.uhrSchlag = 0; kenn.uhrRad = 0; kenn.uhrOffen = 0; // #76: Turmuhr (Ticks mit Strahl, mit zwei Zeigern, mit Schatten, mit schlagender Glocke, mit Zahnrad, mit offener Klappe)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
@@ -226,6 +230,7 @@ var Gleichlauf = (function () {
         var ziel = g && z() < 0.8 ? { x: Math.round(g.x * 256) / 256, y: Math.round(g.y * 256) / 256 } : { x: Math.floor(z() * Math.max(20, zustand.raum.breite) * 256) / 256, y: Math.floor(z() * Math.max(12, zustand.raum.hoehe) * 256) / 256 }; // #82: im großen Raum der ganze Raum
         var e = { oben: richtung[p].oben, unten: richtung[p].unten, links: richtung[p].links, rechts: richtung[p].rechts, ziel: ziel, werfen: z() < 0.7, schlagen: z() < 0.2, bestaetigen: z() < 0.02, aktiv: z() < 0.03, rolle: !!def.rolle && (Math.imul(t + 31 * p + def.seed, 2654435761) >>> 24) < 8, notfall: !!def.notfall && (Math.imul(t + 17 * p + def.seed, 2246822519) >>> 24) < 6 }; // #53: nur in den Läufen mit rolle: true, etwa jeder 32. Tick (ohne den Zufallsstrom der Bots zu verschieben)
         if (zustand.phase === "levelup" && z() < 0.2) e.wahl = Math.floor(z() * 3);
+        if (def.bossRush && t === 0) e.wahl = Kern.BOSSRUSH.eingabe; // #96
         ein.push(e);
       }
       if (def.raus && def.raus[t] !== undefined) ein[def.raus[t]] = { ausgestiegen: true }; // #98: so kommt der Ausstieg auch online in den Kern
@@ -234,6 +239,13 @@ var Gleichlauf = (function () {
       }
       if (def.nachladen && t % def.nachladen === def.nachladen - 1 && zustand.phase === "spiel") zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return s.aktiv ? Object.assign({}, s, { ladung: Kern.AKTIVE[s.aktiv].ladung }) : s; }) }); // #61: alle so viele Ticks wieder voll geladen
       zustand = Kern.tick(zustand, ein);
+      if (zustand.bossRush) { // #96
+        var neuerKampf = zustand.bossRush.stufe === "kampf" && zustand.phase === "spiel" && (!vorher.bossRush || vorher.bossRush.nr !== zustand.bossRush.nr);
+        if (neuerKampf) { kenn.rushKaempfe++; zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return Object.assign({}, g, { leben: Math.ceil(g.leben * def.bossRush) }); }) }); }
+        if (zustand.bossRush.stufe !== "kampf") { if (zustand.phase === "levelup") kenn.rushWahl++; else kenn.rushPause++; }
+        if (zustand.bossRush.fertig && !(vorher.bossRush && vorher.bossRush.fertig)) kenn.rushFertig++;
+        if (zustand.bossRush.stufe === "jubel" && vorher.bossRush && vorher.bossRush.stufe === "kampf" && vorher.spieler.some(function (s, k) { return s.herzen <= 0 && zustand.spieler[k].herzen > 0; })) kenn.rushAufstehen++;
+      }
       if (zustand.stockwerk.aktuell !== vorher.stockwerk.aktuell) raumwechsel++;
       if (zustand.ebene !== vorher.ebene) kenn.ebenenwechsel++;
       if (zustand.spieler.some(function (s) { return s.raus; })) kenn.raus++;

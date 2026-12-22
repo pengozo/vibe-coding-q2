@@ -4,6 +4,8 @@ const Speicher = (function () {
   const SCHLUESSEL = "schulschluss-freischaltungen";
   const SCHLUESSEL_AUSSEHEN = "schulschluss-aussehen"; // Figurwahl (#35): Aussehen je Figur, z. B. [3, 2]
   const SCHLUESSEL_MODUS = "schulschluss-modus"; // Easy Mode (#83): "normal" oder "easy"
+  const SCHLUESSEL_BOSSRUSH = "schulschluss-bossrush"; // Bestzeiten im Boss Rush (#96) in Ticks, je Modus und Zahl der Figuren: { "normal-1": 18000, "easy-2": 21000 }
+  let bestzeitenOhneSpeicher = {}; // ist der Speicher gesperrt (z. B. im Rahmen der Lernplattform), gelten die Bestzeiten wenigstens, bis die Seite neu lädt
 
   // Der Speicher des Browsers, oder null wenn er nicht benutzbar ist (schon der Zugriff auf window.localStorage kann einen Fehler werfen).
   function speicher() {
@@ -18,6 +20,30 @@ const Speicher = (function () {
     SCHLUESSEL,
     SCHLUESSEL_AUSSEHEN,
     SCHLUESSEL_MODUS,
+    SCHLUESSEL_BOSSRUSH,
+    // Bestzeiten im Boss Rush (#96): { ticks: beste Zeit nach diesem Lauf, alt: die bisherige oder null, neu: ist dieser Lauf der beste? }. Ein schnellerer Lauf wird gleich gespeichert.
+    // Kaputte Einträge zählen als keine; geht der Speicher nicht, merkt sich die Seite die Zeit selbst. "Zurücksetzen" (loeschen) lässt die Bestzeiten stehen.
+    merkeBossRush(modus, figuren, ticks) {
+      const name = (modus === "easy" ? "easy" : "normal") + "-" + figuren;
+      let zeiten = bestzeitenOhneSpeicher;
+      try {
+        const s = speicher();
+        const liste = s ? JSON.parse(s.getItem(SCHLUESSEL_BOSSRUSH)) : null;
+        if (liste && typeof liste === "object" && !Array.isArray(liste)) zeiten = { ...zeiten, ...liste };
+      } catch (fehler) { /* gesperrt oder kaputt: ohne die gespeicherten Zeiten */ }
+      const alt = Number.isInteger(zeiten[name]) && zeiten[name] > 0 ? zeiten[name] : null;
+      const neu = alt === null || ticks < alt;
+      if (neu) {
+        zeiten = { ...zeiten, [name]: ticks };
+        try {
+          speicher().setItem(SCHLUESSEL_BOSSRUSH, JSON.stringify(zeiten));
+          bestzeitenOhneSpeicher = {};
+        } catch (fehler) {
+          bestzeitenOhneSpeicher = zeiten;
+        }
+      }
+      return { ticks: neu ? ticks : alt, alt, neu };
+    },
     // Gespeicherter Modus (#83): "easy" oder "normal"; fehlt, kaputt oder unbekannt: "normal". "Zurücksetzen" (loeschen) lässt die Wahl stehen.
     ladenModus() {
       try {

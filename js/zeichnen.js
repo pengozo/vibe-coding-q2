@@ -217,6 +217,7 @@ const Zeichnen = {
     this.ebenenAnzeige(ctx, zustand);
     this.partnerHerzen(ctx, zustand, meine); // Koop: Herzen der Mitspieler, klein (#92)
     this.gegenstandsMeldung(ctx, zustand);
+    this.bossRushTafel(ctx, zustand); // Boss Rush (#96): Pause zwischen zwei Kämpfen
     this.zeichneMeldung(ctx, zustand, huelle); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
     this.wahlkarten(ctx, zustand, meine); // Stufenaufstieg: drei Karten zur Wahl
     this.werteUebersicht(ctx, zustand, huelle); // Tab gedrückt (oder Knopf): Werte der Figur(en), das Spiel läuft weiter
@@ -1348,7 +1349,7 @@ const Zeichnen = {
     const liste = zustand && zustand.phase === "levelup" ? this.eigeneAuswahl(zustand, meine) : null;
     if (!liste) return 0;
     const nr = zustand.gewaehlt ? meine || 0 : zustand.wahlSpieler || 0;
-    const karten = liste.join() + "|" + zustand.spieler[nr].stufe, jetzt = this.uhr();
+    const karten = liste.join() + "|" + zustand.spieler[nr].stufe + (zustand.bossRush ? "|" + zustand.bossRush.nr : ""), jetzt = this.uhr();
     if (this.kartenMerker.karten !== karten) this.kartenMerker = { karten, seit: jetzt };
     return Math.max(0, 1 - (jetzt - this.kartenMerker.seit) / this.KARTEN_SPERRE);
   },
@@ -2843,7 +2844,10 @@ const Zeichnen = {
     const balken = Math.max(100, Math.min(300, frei - textBreite - 28));
     const gesamt = textBreite + 28 + balken;
     const mitte = ((beste.von + beste.bis) / 2) * this.KACHEL_B;
-    const x0 = Math.max(4, Math.min(gr.breite - gesamt - 4, mitte - gesamt / 2));
+    let x0 = Math.max(4, Math.min(gr.breite - gesamt - 4, mitte - gesamt / 2));
+    // #96: unten links steht die Leiste „Wurfart“ (wurfartLeiste); sie verdeckte den Namen des Endgegners. Rechts davon ist Platz, solange dort keine Tür in der Wand ist.
+    const rechtsDavon = 552;
+    if (x0 < rechtsDavon && zustand.spieler.some((s) => s.wurfart) && rechtsDavon + gesamt + 12 <= Math.min(gr.breite, beste.bis * this.KACHEL_B)) x0 = rechtsDavon;
     const pulsieren = anzeige.puls ? 0.5 + 0.5 * Math.abs(Math.sin(this.jetzt / 6)) : 0; // 0 bis 1
     ctx.fillStyle = anzeige.puls ? "rgba(" + Math.round(60 + 120 * pulsieren) + ",0,20,0.85)" : "rgba(0,0,0,0.75)";
     ctx.fillRect(x0 - 8, y, gesamt + 16, kasten);
@@ -3504,7 +3508,8 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     const thema = this.themaVon(zustand);
-    const text = Kern.ortText(zustand); // z. B. "Schule 2 · 1. OG – Kunst"
+    const rush = zustand.bossRush; // #96: im Boss Rush stehen hier Kampf und Uhr
+    const text = rush ? "Boss Rush \u00B7 Kampf " + (rush.nr + 1) + " von " + Kern.SCHULEN.length + " \u00B7 " + this.zeitText(rush.ticks) : Kern.ortText(zustand); // z. B. "Schule 2 · 1. OG – Kunst"
     const breite = ctx.measureText(text).width + 16;
     ctx.globalAlpha = this.figurUnter(zustand, x - 2, y - 2, breite, 26) ? 0.25 : 1; // wie die Mini-Karte: bei Figur darunter fast weg
     ctx.fillStyle = "rgba(0,0,0,0.55)";
@@ -4060,7 +4065,7 @@ const Zeichnen = {
     const karten = this.wahlkartenRechtecke(zustand.raum, karte.length);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 44px sans-serif";
-    ctx.fillText("Stufe " + zustand.spieler[nr].stufe + "!", g.breite / 2, karten[0].y - 70);
+    ctx.fillText(zustand.bossRush && zustand.bossRush.stufe === "pause" ? "Belohnung!" : "Stufe " + zustand.spieler[nr].stufe + "!", g.breite / 2, karten[0].y - 70); // #96
     ctx.font = "24px sans-serif";
     const rest = Kern.wahlRest(zustand); // nur im Koop (Zeitlimit)
     ctx.fillText((touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick") + (rest !== null ? "  \u2013  noch " + rest + " s" : ""), g.breite / 2, karten[0].y - 28);
@@ -4117,6 +4122,117 @@ const Zeichnen = {
     return String(Math.floor(sekunden / 60)).padStart(2, "0") + ":" + String(sekunden % 60).padStart(2, "0");
   },
 
+  // === Boss Rush (#96) ===
+  // Zeit mit Zehntelsekunde: 16290 Ticks = "04:31,5"
+  bossZeit(ticks) {
+    return this.zeitText(ticks) + "," + Math.floor((ticks % Kern.TICKS_PRO_SEKUNDE) * 10 / Kern.TICKS_PRO_SEKUNDE);
+  },
+  bossName(nr) {
+    return Kern.GEGNERTYPEN[Kern.SCHULEN[nr].endgegner].name;
+  },
+  // Bietet dieser Bildschirm den Boss Rush an? Nur nach einem gewonnenen Run (nicht nach dem Boss Rush selbst).
+  bossRushAngebot(zustand) {
+    return !!zustand && zustand.phase === "sieg" && !zustand.bossRush;
+  },
+  // Die drei Knöpfe des Sieg-Bildschirms (Rechtecke in px, auch für Klick und Tippen in js/eingabe.js). Im Koop ohne „Figur wählen“ (die Figur steht in der Lobby fest); dort steht, wer startet.
+  siegKnoepfe(zustand) {
+    const g = this.groesse(zustand.raum), b = 280, luecke = 28, x0 = (g.breite - 3 * b - 2 * luecke) / 2;
+    return ["neu", "bossrush", "figur"].slice(0, zustand.spieler.length > 1 ? 2 : 3).map((art, k) => ({ art, x: x0 + k * (b + luecke), y: g.hoehe - 72, b, h: 50 }));
+  },
+  // Während der Sperre des Kerns sind sie blass und ein Balken füllt sich (wie bei den Karten, #93)
+  siegKnoepfeZeichnen(ctx, zustand, touch) {
+    const texte = { neu: (touch ? "" : "Enter: ") + "Neues Spiel", bossrush: (touch ? "" : "B: ") + "Boss Rush", figur: (touch ? "" : "F: ") + "Figur wählen" };
+    const knoepfe = this.siegKnoepfe(zustand), a = knoepfe[0], z = knoepfe[knoepfe.length - 1], sperre = zustand.sperre / Kern.VORBEI_SPERRE;
+    ctx.save();
+    if (sperre > 0) {
+      const b = z.x + z.b - a.x;
+      ctx.fillStyle = "#2b3040"; ctx.fillRect(a.x, a.y + a.h + 8, b, 6);
+      ctx.fillStyle = "#ffd866"; ctx.fillRect(a.x, a.y + a.h + 8, b * (1 - sperre), 6);
+      ctx.globalAlpha = 0.45;
+    }
+    ctx.lineWidth = 3;
+    ctx.font = "bold 24px sans-serif";
+    for (const r of knoepfe) {
+      const rush = r.art === "bossrush";
+      ctx.fillStyle = rush ? "#8e1f2f" : "#2b3040";
+      ctx.strokeStyle = rush ? "#ffd84a" : "#cfd3dc";
+      ctx.beginPath();
+      ctx.roundRect(r.x, r.y, r.b, r.h, 12);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(texte[r.art], r.x + r.b / 2, r.y + r.h / 2 + 1, r.b - 16);
+    }
+    if (zustand.spieler.length > 1) { // Koop: wer startet (am Platz des dritten Knopfs)
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillStyle = "#cfd3dc";
+      ctx.fillText("Wer zuerst drückt,", z.x + z.b + 28 + z.b / 2, z.y + 12, z.b);
+      ctx.fillText("startet für alle.", z.x + z.b + 28 + z.b / 2, z.y + 39, z.b);
+    }
+    ctx.restore();
+  },
+  // Tafel zwischen zwei Kämpfen: erst der Sieg mit der Heilung, nach der Belohnung der nächste Endgegner mit Countdown
+  bossRushTafel(ctx, zustand) {
+    const b = zustand.bossRush;
+    if (!b || b.stufe === "kampf" || (zustand.phase !== "spiel" && zustand.phase !== "pause")) return;
+    const g = this.groesse(zustand.raum), jubel = b.stufe === "jubel", breite = 660, x = (g.breite - breite) / 2, y = 150, h = 150;
+    ctx.save();
+    ctx.fillStyle = "rgba(8,10,16,0.88)";
+    ctx.strokeStyle = jubel ? "#7be08a" : "#ffd84a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(x, y, breite, h, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 40px sans-serif";
+    ctx.fillText(jubel ? this.bossName(b.nr) + " besiegt!" : "Gleich: " + this.bossName(b.nr + 1), g.breite / 2, y + 42, breite - 40);
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillStyle = jubel ? "#ff8a9a" : "#ffd84a";
+    ctx.fillText(jubel ? "+" + Kern.BOSSRUSH.heilung + " Herzen" : "Kampf " + (b.nr + 2) + " von " + Kern.SCHULEN.length + " beginnt in " + Math.ceil(b.rest / Kern.TICKS_PRO_SEKUNDE), g.breite / 2, y + 86);
+    ctx.font = "20px sans-serif";
+    ctx.fillStyle = "#cfd3dc";
+    ctx.fillText((jubel ? "Gleich gibt es eine Belohnung" : "Kurz durchatmen") + " \u2013 die Uhr steht bei " + this.zeitText(b.ticks), g.breite / 2, y + 122);
+    ctx.restore();
+  },
+  // Ergebnis-Bildschirm nach dem Boss Rush (Phase sieg oder vorbei): Zeit und Bestzeit bzw. geschaffte Endgegner, darunter alle Endgegner mit ihrer Zeit
+  bossRushErgebnis(ctx, zustand, huelle, touch, g) {
+    const b = zustand.bossRush, best = huelle && huelle.bestzeit, mitte = g.breite / 2, alle = Kern.SCHULEN.length;
+    const zeile = (text, px, farbe, y) => { ctx.font = "bold " + px + "px sans-serif"; ctx.fillStyle = farbe; ctx.fillText(text, mitte, y, g.breite - 40); };
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    zeile(b.fertig ? "Boss Rush geschafft!" : "Boss Rush vorbei", 56, "#ffffff", 62);
+    if (b.fertig) {
+      zeile("Zeit: " + this.bossZeit(b.ticks) + (best && best.ticks ? "   Bestzeit: " + this.bossZeit(best.ticks) : ""), 38, "#ffffff", 130);
+      const wo = " (" + (zustand.modus === "easy" ? "Easy Mode, " : "") + (b.figuren > 1 ? b.figuren + " Figuren" : "allein") + ")";
+      if (best && best.debug) zeile("Debug-Modus: Die Zeit wird nicht gespeichert", 24, "#ff9d2e", 178);
+      else if (best) zeile(best.neu ? "Neue Bestzeit!" + (best.alt ? "  Bisher " + this.bossZeit(best.alt) : "") + wo : "Bestzeit" + wo, 26, best.neu ? "#ffd84a" : "#cfd3dc", 178);
+    } else {
+      zeile("Geschafft: " + b.geschafft + " von " + alle + " Endgegnern", 38, "#ffd84a", 130);
+      zeile("Zeit: " + this.bossZeit(b.ticks), 24, "#cfd3dc", 178);
+    }
+    const breite = 620, x = mitte - breite / 2;
+    for (let nr = 0; nr < alle; nr++) {
+      const y = 222 + nr * 54, geschafft = nr < b.geschafft, hier = nr === b.geschafft && !b.fertig;
+      ctx.fillStyle = geschafft ? "rgba(70,160,90,0.28)" : hier ? "rgba(200,50,60,0.32)" : "rgba(255,255,255,0.06)";
+      ctx.beginPath();
+      ctx.roundRect(x, y, breite, 46, 10);
+      ctx.fill();
+      ctx.font = "bold 26px sans-serif";
+      ctx.fillStyle = geschafft ? "#7be08a" : hier ? "#ff8a80" : "#9aa1b0";
+      ctx.textAlign = "left";
+      ctx.fillText((geschafft ? "\u2713 " : hier ? "\u2717 " : "\u25CB ") + this.bossName(nr), x + 20, y + 24);
+      ctx.textAlign = "right";
+      if (geschafft) ctx.fillText(this.bossZeit(b.zeiten[nr]), x + breite - 20, y + 24);
+      ctx.textAlign = "center";
+    }
+    if (zustand.sperre > 0) return;
+    zeile((touch ? "Tippen" : "Klicken oder Enter") + ": Neues Spiel", 24, "#ffffff", 474);
+    this.figurenwahlKnopfZeichnen(ctx, zustand, touch);
+  },
+
   // Meldung über dem Spiel: das Bild abdunkeln und Text mittig schreiben.
   // Phase titel: Titel, Untertitel, Hinweis; pause: "Pause"; vorbei: "Run vorbei" und Hinweis; sieg: "Schulschluss!" mit Zeit und besiegten Gegnern.
   // Auf Titel, vorbei und sieg folgt die Übersicht der Freischaltungen; dort dunkelt der Hintergrund stärker ab, damit nichts durchscheint.
@@ -4133,8 +4249,7 @@ const Zeichnen = {
       // Sieg: Zeit als mm:ss (aus den Ticks) und Zahl der besiegten Gegner in einer Zeile
       sieg: [["Schulschluss!", 64], ["Geschafft: Du bist raus aus allen drei Schulen", 26],
              ["Gesamtzeit: " + this.zeitText(zustand.statistik.ticks) + "   Besiegte Gegner: " + zustand.statistik.besiegt, 34]]
-             .concat(zustand.sperre > 0 ? [] : [[los + ": neuer Run", 24]]),
-    }[zustand.phase];
+    }[zustand.phase]; // was es danach gibt, steht auf den Knöpfen (siegKnoepfe, #96)
     if (!zeilen) return;
     const mitUebersicht = zustand.phase === "titel" || zustand.phase === "vorbei" || zustand.phase === "sieg";
     // Run-Ende: neue Freischaltungen einblenden (Namen aus der Tabelle)
@@ -4151,13 +4266,19 @@ const Zeichnen = {
       ctx.restore();
       return;
     }
+    if (mitUebersicht && zustand.bossRush) { // #96: Ergebnis des Boss Rush
+      this.bossRushErgebnis(ctx, zustand, huelle, touch, g);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const gesamt = zeilen.reduce((summe, z) => summe + z[1] * 1.6, 0);
     const mitHinweis = false; // Zurücksetzen gibt es nur auf dem Titel (dort zeichnet es auswahlBildschirm)
     const hoeheUebersicht = mitUebersicht ? 14 + this.uebersichtHoehe(mitHinweis) : 0;
-    let y = zustand.phase === "titel" ? 28 : Math.max(14, (g.hoehe - gesamt - hoeheUebersicht) / 2); // Titel: oben; sonst Text und Übersicht zusammen mittig
+    const unten = zustand.phase === "sieg" ? g.hoehe - this.siegKnoepfe(zustand)[0].y : 0; // #96: Platz für die Knöpfe
+    let y = zustand.phase === "titel" ? 28 : Math.max(unten ? 6 : 14, (g.hoehe - unten - gesamt - hoeheUebersicht) / 2); // Titel: oben; sonst Text und Übersicht zusammen mittig
     for (const [text, groesse] of zeilen) {
       y += groesse * 0.8;
       ctx.font = "bold " + groesse + "px sans-serif";
@@ -4166,7 +4287,8 @@ const Zeichnen = {
       y += groesse * 0.8;
     }
     if (mitUebersicht) this.freischaltungsUebersicht(ctx, zustand, huelle, y + 14, g, touch, mitHinweis);
-    if (zustand.phase === "vorbei" || zustand.phase === "sieg") this.figurenwahlKnopfZeichnen(ctx, zustand, touch);
+    if (zustand.phase === "vorbei") this.figurenwahlKnopfZeichnen(ctx, zustand, touch);
+    if (zustand.phase === "sieg") this.siegKnoepfeZeichnen(ctx, zustand, touch);
     ctx.restore();
   },
 
@@ -4224,7 +4346,7 @@ const Zeichnen = {
     return { x: g.breite / 2 - 130, y: g.hoehe - 58, b: 260, h: 44 };
   },
   figurenwahlKnopfZeichnen(ctx, zustand, touch) {
-    if (zustand.sperre > 0) return;
+    if (zustand.sperre > 0 || zustand.spieler.length > 1) return; // im Koop steht die Figur in der Lobby fest
     const r = this.figurenwahlKnopf(zustand.raum);
     ctx.fillStyle = "rgba(255,255,255,0.1)";
     ctx.strokeStyle = "#cfd3dc";

@@ -5,6 +5,8 @@ Der Kurs entscheidet, was gebaut wird, die KI schreibt den Code.
 
 Das Spiel startet offline über `index.html`. Zu zweit bis zu viert über das Netz: siehe [online/README.md](online/README.md) (eigener kleiner Server, nicht Teil des Offline-Spiels).
 
+**Boss Rush:** Nach einem gewonnenen Run auf dem Sieg-Bildschirm „Boss Rush“ anklicken oder `B` drücken: alle vier Endgegner hintereinander mit der Ausrüstung aus dem Run, auf Zeit (Bestzeit getrennt nach Easy Mode und Zahl der Figuren). Im Debug-Modus: Taste `0`, dann Enter.
+
 **Zum Testen (Debug-Modus):** Auf dem Titelbild das Wort `debug` tippen oder die Adresse mit `#debug` öffnen (`index.html#debug`).
 Dann erscheint die Levelauswahl: Level 1 bis 9 (3 Schulen × 3 Stockwerke), Level 10 (Mathe-Finale, ein Stockwerk) und die vier Endgegner. Anklicken startet, oder Ziffer 1 bis 9 bzw. ↑ ↓ (auch für Level 10) und Enter.
 Die Figur bekommt eine zufällige Ausrüstung, wie sie bis dahin üblich ist. Es wird nichts gespeichert. Nochmal `debug` tippen: aus.

@@ -643,6 +643,7 @@
         !shown ||
         shown.stockwerk.aktuell !== state.stockwerk.aktuell ||
         shown.ebene !== state.ebene ||
+        shown.bossRush?.nr !== state.bossRush?.nr || // Boss Rush (#96): neuer Raum, die Figuren springen an ihren Start
         state.tick < shown.tick ||
         state.phase !== "spiel" ||
         shown.phase !== state.phase
@@ -668,6 +669,7 @@
       own = frei.laden(),
       prevNew = 0,
       gehoert = z,
+      bestzeit = null, // Boss Rush (#96)
       beendet = false;
     function animate(now) {
       if (!playing || (r && room !== r)) return;
@@ -707,12 +709,15 @@
         frei.speichern(own);
       }
       prevNew = stable.neuFreigeschaltet.length;
+      // Boss Rush geschafft (#96): einmal mit der Bestzeit vergleichen, erst auf dem bestätigten Stand. Es zählt die Zahl der Personen bei Beginn.
+      if (!stable.bossRush?.fertig) bestzeit = null;
+      else if (!bestzeit) bestzeit = Speicher.merkeBossRush(stable.modus, stable.bossRush.figuren, stable.bossRush.ticks);
       if (ton && gehoert !== z) ton.abspielen(Ton.ereignisse(gehoert, z)); // Töne aus dem Vergleich alt/neu (angezeigter Stand: sofort hörbar)
       gehoert = z;
       if (musik) musik.schritt(z, now);
-      const hide = !(z.phase === "vorbei" || z.phase === "sieg") || z.sperre > 0;
+      const hide = !(z.phase === "vorbei" || z.phase === "sieg") || z.sperre > 0 || Zeichnen.bossRushAngebot(z); // auf dem Sieg-Bildschirm stehen die Knöpfe im Bild (#96)
       if ($("again").hidden !== hide) $("again").hidden = hide;
-      Zeichnen.zeichne(ctx, sim ? view(z, now) : z, dpr, { meineFigur: role, zeiger, werte, eigene: own });
+      Zeichnen.zeichne(ctx, sim ? view(z, now) : z, dpr, { meineFigur: role, zeiger, werte, eigene: own, bestzeit });
       requestAnimationFrame(animate);
     }
     requestAnimationFrame(animate);
