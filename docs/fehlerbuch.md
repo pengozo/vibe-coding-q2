@@ -86,6 +86,10 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 60 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
 | 61 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
 | 62 | #84 Koop auf der Lernplattform | Beitreten mit Code ging im Rahmen der Plattform nicht: das Menü wartete auf das Absenden des Formulars, und im Sandbox-iframe (ohne allow-forms) schickt der Browser dieses Ereignis gar nicht. Lobby erstellen ging, also sah alles fertig aus | Browser-Test (zwei Firefox, Nachbildung der Plattform-Einbettung) | erst im Unterricht auf der Selbstlernseite |
+| 80 | #94 Debug-Modus | Eine Konstante stand im Kern hinter dem `return`: sie wurde nie gesetzt, jeder Start in Level 2 bis 9 wäre abgestürzt | erster Probelauf mit dem Messbot | beim ersten Klick auf „Level 4“ |
+| 81 | #94 Debug-Modus | Das Abzeichen „DEBUG“ verdeckte die Anzeige „Rolle: Shift“ | Browser-Test (Bildschirmfoto) | beim Spielen |
+| 82 | #94 Debug-Modus | Beim Start in höheren Levels meldete das Spiel alle Synergien der Ausrüstung auf einmal, quer über das Bild und statt des Levelnamens | Browser-Test (Bildschirmfoto) | bei jedem Debug-Start |
+| 83 | #94 Debug-Modus | Beim Start „Endgegner Turmuhr“ stand die Figur oft unsichtbar hinter der Uhr (Tür in der oberen Wand); der Test hatte genau das als Ausnahme erlaubt | Browser-Test (Bildschirmfoto) | beim ersten Start am Endgegner |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
