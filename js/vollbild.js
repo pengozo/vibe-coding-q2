@@ -35,8 +35,10 @@ const Vollbild = {
       knopf.addEventListener("click", () => { this.umschalten(dok); knopf.blur(); }); // Fokus weg, sonst bekäme der Knopf Leertaste/Enter statt des Spiels
       ["keydown", "keyup"].forEach((n) => knopf.addEventListener(n, (e) => { if (e.code === "Enter" || e.code === "Space" || e.code === "NumpadEnter") e.stopPropagation(); }));
     }
-    // Der Meldedialog hält seine Tasten selbst zurück (meldung.js), V im Kurztitel schaltet also nichts.
+    // Der Meldedialog hält seine Tasten selbst zurück (meldung.js); in Eingabefeldern (Lobby-Code im Online-Spiel) ist V ein Buchstabe.
     fenster.addEventListener("keydown", (e) => {
+      const ziel = e.target;
+      if (ziel && (ziel.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(ziel.tagName))) return;
       if (e.code === "KeyV" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) this.umschalten(dok);
     });
   },

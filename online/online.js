@@ -89,6 +89,14 @@
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyM") setTimeout(soundAnzeigen, 0);
   });
+  // Vollbild (#79): Knopf in der Spielleiste und Taste V wie im Offline-Spiel; schaerfe passt die Zeichenschärfe an die angezeigte Größe an (nur Anzeige).
+  let schaerfe = null;
+  if (typeof Vollbild !== "undefined") {
+    Vollbild.starten(window, () => requestAnimationFrame(() => schaerfe && schaerfe()));
+    window.addEventListener("resize", () => schaerfe && schaerfe());
+    const vk = $("vollbild-knopf");
+    if (vk) vk.addEventListener("click", () => $("leinwand").focus()); // Tab (Werte) braucht den Fokus auf der Leinwand
+  }
   $("help").onclick = () => $("manual").showModal();
   $("closeHelp").onclick = () => $("manual").close();
   heroes.forEach((btn, i) => {
@@ -451,8 +459,15 @@
     // Im Koop zählen die Freischaltungen beider Spieler (Host zuerst, dann der Gast): auf beiden Rechnern dieselbe Liste aus denselben Angaben der Lobby.
     if (r) freigeschaltetKoop = Kern.vereinigt(fremdeFrei(r.hostFrei), fremdeFrei(r.guestFrei));
     let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins);
-    const dpr = Zeichnen.anpassen(canvas, z.raum);
+    let dpr = Zeichnen.anpassen(canvas, z.raum);
     canvas.style.setProperty("--ratio", String(canvas.width / canvas.height));
+    if (typeof Vollbild !== "undefined") {
+      schaerfe = () => {
+        const f = Vollbild.faktor(canvas.getBoundingClientRect().width, Zeichnen.groesse(z.raum).breite);
+        if (Math.abs((window.devicePixelRatio || 1) * f - dpr) > 1e-9) dpr = Zeichnen.anpassen(canvas, z.raum, f);
+      };
+      schaerfe();
+    }
     canvas.focus();
     const input = Eingabe.starten(window, canvas, role);
     let replay = false,

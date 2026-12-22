@@ -82,3 +82,10 @@ test("Wenn der Browser das Vollbild ablehnt, dann gibt es keinen Fehler", async 
   await new Promise((r) => setTimeout(r, 0)); // unbehandelte Ablehnung würde den Test scheitern lassen
   assert.strictEqual(a.dok.fullscreenElement, null);
 });
+
+test("Wenn man in einem Eingabefeld V tippt (Lobby-Code), dann bleibt das Vollbild aus", () => {
+  const a = attrappe();
+  Vollbild.starten(a.fenster);
+  a.taste("KeyV", { target: { tagName: "INPUT" } });
+  assert.strictEqual(a.dok.fullscreenElement, null);
+});

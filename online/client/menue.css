@@ -405,7 +405,11 @@ dialog::backdrop {
   outline: none;
   touch-action: none;
 }
-#exit {
+#vollbild-knopf[hidden] {
+  display: none;
+}
+#exit,
+#vollbild-knopf {
   font: 700 0.95rem system-ui;
   width: auto;
   height: 36px;
