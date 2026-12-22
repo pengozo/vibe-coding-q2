@@ -168,13 +168,36 @@ test("Wenn in einem Raum ein Gegenstand liegt, dann liegt dort im Koop einer je 
   }
 });
 
-test("Wenn mehrere Figuren den Kiosk betreten, dann ist er genau wie allein und ohne Gegner", () => {
-  jederRaum(4, (r) => r.typ === "kiosk", (z, allein, wo) => {
+test("Wenn zwei Figuren den Kiosk betreten, dann ist er genau wie allein und ohne Gegner", () => {
+  jederRaum(2, (r) => r.typ === "kiosk", (z, allein, wo) => {
     const ohneId = (l) => l.map(({ id, ...g }) => g); // die Nummern zählen weiter: im Startraum lagen mehr Gegenstände
     assert.deepEqual(ohneId(z.gegenstaende), ohneId(allein.gegenstaende), wo);
     assert.deepEqual(z.raum, allein.raum, wo);
     assert.equal(z.gegner.length, 0, wo);
   });
+});
+
+test("Wenn drei oder vier Figuren den Kiosk betreten, dann liegt je Kopf so viel Ware wie zu zweit, erreichbar, mit Abstand und mit einem Apfel mehr (#98)", () => {
+  for (const n of [3, 4]) for (const schule of [0, 2]) {
+    let alle = 0;
+    const gesehen = jederRaum(n, (r) => r.typ === "kiosk", (z, allein, wo) => {
+      const waren = z.gegenstaende, soll = Math.ceil((allein.gegenstaende.length * n) / 2);
+      assert.ok(waren.length > allein.gegenstaende.length && waren.length <= soll, wo + ": " + waren.length);
+      if (waren.length === soll) alle++;
+      assert.equal(z.gegner.length, 0, wo);
+      assert.equal(zeichen(z.raum.kacheln, "W").length, waren.length, wo + ": jeder Warenplatz hat Ware");
+      const da = erreichbar(z.raum.kacheln, z.spieler[0]);
+      waren.forEach((w, k) => {
+        assert.ok(w.preis > 0 && da(w), wo);
+        assert.ok(vonTueren(z.raum.kacheln, w) >= 2, wo + ": Tür frei");
+        waren.slice(0, k).forEach((v) => assert.ok(abstand(v, w) >= 2, wo + ": Abstand " + abstand(v, w)));
+      });
+      const zahl = (l, t) => l.filter((w) => w.typ === t).length;
+      assert.ok(zahl(waren, "apfel") > zahl(allein.gegenstaende, "apfel"), wo + ": Apfel");
+      assert.ok(allein.gegenstaende.every((w) => waren.some((v) => v.x === w.x && v.y === w.y)), wo + ": die Plätze der ersten Reihe bleiben");
+    }, { schule });
+    assert.ok(alle >= gesehen * 0.9, n + " Figuren: fast immer passt alles (" + alle + " von " + gesehen + ")");
+  }
 });
 
 // ===== Gegner =====

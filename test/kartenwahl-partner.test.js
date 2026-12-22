@@ -76,3 +76,17 @@ test("Wenn mehrere Figuren spielen, dann kennt die Anzeige je Mitspieler Nummer 
   const vier = { ...zwei, spieler: [0, 1, 2, 3].map(() => s) };
   assert.deepEqual(Zeichnen.partnerListe(vier, 2).map((p) => p.nr), [0, 1, 3], "auch für vier Figuren");
 });
+
+test("Wenn mehrere noch wählen, dann nennt der Wartetext sie; zu zweit bleibt er wie bisher (#98)", () => {
+  const z = (gewaehlt) => ({ spieler: gewaehlt.map(() => ({})), gewaehlt });
+  assert.equal(Zeichnen.wartetAufWahl(z([true, false]), 0), "Mitspieler wählt noch …");
+  assert.equal(Zeichnen.wartetAufWahl(z([true, true, false]), 0), "Spieler 3 wählt noch …");
+  assert.equal(Zeichnen.wartetAufWahl(z([false, true, false, true]), 1), "Spieler 1 und 3 wählen noch …");
+  assert.equal(Zeichnen.wartetAufWahl(z([false, false, true, false]), 2), "Spieler 1, 2 und 4 wählen noch …");
+});
+
+test("Wenn jemand ausgestiegen ist, dann steht er nicht mehr bei den Herzen der Mitspieler (#98)", () => {
+  let z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 4 });
+  z = Kern.tick(z, [{}, { ausgestiegen: true }, {}, {}]);
+  assert.deepEqual(Zeichnen.partnerListe(z, 0).map((p) => p.nr), [2, 3]);
+});

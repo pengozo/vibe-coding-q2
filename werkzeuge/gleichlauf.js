@@ -37,6 +37,12 @@ var Gleichlauf = (function () {
   // Schulkiosk (#45): ein Raum mit vier Warenplätzen 'W' (die Waren legt der Kern beim Aufbau hin), die Figur steht mitten unter ihnen
   var KIOSKRAUM = ["####################", "#..................#", "#..................#", "#.....W.W.W.W......#", "#........S.........#", "#..................#", "#..................#", "####################"];
 
+  // Kiosk hinter der ersten Tür (#98): Der Kern legt beim Aufbau des Stockwerks ab drei Figuren mehr Ware aus.
+  var KIOSKSTOCKWERK = [
+    { gitter: { x: 0, y: 0 }, kacheln: SCHATZSTOCKWERK[0].kacheln },
+    { gitter: { x: 1, y: 0 }, typ: "kiosk", kacheln: ["####################", "#..................#", "#..................#", "#.....W.W.W.W......#", "T..................#", "#..................#", "#..................#", "####################"] }
+  ];
+
   // Räume mit den neuen Gegnern der Schule 3 (#75): Notenblätter (n), Reagenzgläser (r), Bücherstapel (b); je ein Tisch als Deckung
   var NOTENRAUM = ["####################", "#..................#", "#...n..........n...#", "#..................#", "#.......oo.........#", "#..S...............#", "#..................#", "#...n..........o...#", "#..................#", "#..................#", "#..................#", "####################"];
   var GLASRAUM = ["####################", "#..................#", "#...r..........r...#", "#..................#", "#.......oo.........#", "#..S...............#", "#..................#", "#...r..........r...#", "#..................#", "#..........oo......#", "#..................#", "####################"];
@@ -159,7 +165,8 @@ var Gleichlauf = (function () {
     { name: "Drei Figuren, Etage", seed: 95, ticks: 4000, spieler: 3, schule: 1, herzen: 99 }, // #95: dreimal so viele Gegner (Drittel-Anteile bei Erfahrung und Drops), je Figur ein Gegenstand
     { name: "Vier Figuren, Etage", seed: 106, ticks: 4000, spieler: 4, schule: 2, ebene: 1, herzen: 99 }, // #95: Obergrenze je Raum, der Rest über Leben
     { name: "Vier Figuren, Schatzraum", seed: 202, ticks: 3000, spieler: 4, stockwerk: SCHATZSTOCKWERK, schule: 1, herzen: 99 }, // #90, #95: vier Podeste, je Figur ein Schatz
-    { name: "Vier Figuren, Glocke", seed: 98, ticks: 3000, spieler: 4, raum: BOSSRAUM, herzen: 99, glockeLeben: 0.6 } // #95: Endgegner mit fünffachem Leben gegen vier Ziele
+    { name: "Vier Figuren, Glocke", seed: 98, ticks: 3000, spieler: 4, raum: BOSSRAUM, herzen: 99, glockeLeben: 0.6 }, // #95: Endgegner mit fünffachem Leben gegen vier Ziele
+    { name: "Vier Figuren, Kiosk und Aussteiger", seed: 114, ticks: 4000, spieler: 4, stockwerk: KIOSKSTOCKWERK, schule: 1, herzen: 99, felder: { muenzen: 30, herzen: 20 }, raus: { 1500: 1, 2500: 0 } } // #98: mehr Ware ab drei Figuren; Figur 2 und später die erste Figur (der Host) steigen aus
   ];
 
   // Ein Bot-Lauf. Eingaben nur aus Zustand und eigenem Zufall. Liefert Code (Hash über den Zustand alle 100 Ticks) und Kennzahlen.
@@ -189,6 +196,7 @@ var Gleichlauf = (function () {
     kenn.schutzbruch = 0; kenn.notbrot = 0; kenn.rettung = 0; // #65 (notbrot: Notfall-Pausenbrot; kenn.notfall zählt den Notfallknopf aus #58)
     kenn.team = 0; kenn.konfetti = 0; // #69
     kenn.maxGegner = 0; kenn.gesperrt = 0; kenn.anteil = 0; // #90, #95: meiste Gegner zugleich; Ticks mit der Meldung, dass ein Schatz für jemand anderen bleibt; Ticks mit Gegnern, die sich den Anteil eines Gegners teilen
+    kenn.raus = 0; kenn.wareDrei = 0; // #98: Ticks mit einer ausgestiegenen Figur; Ticks in einem Kiosk mit mehr als vier Waren
     kenn.halbesHerz = 0; // #83: Ticks, in denen eine Figur ein halbes Herz hat (Easy Mode)
     kenn.noten = 0; kenn.warnen = 0; kenn.pfuetze = 0; kenn.schatten = 0; kenn.kippt = 0; // #75: Noten unterwegs, Reagenzglas warnt, Pfütze liegt (aktiv), Schatten des Stapels, Stapel kippt
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
@@ -220,6 +228,7 @@ var Gleichlauf = (function () {
         if (zustand.phase === "levelup" && z() < 0.2) e.wahl = Math.floor(z() * 3);
         ein.push(e);
       }
+      if (def.raus && def.raus[t] !== undefined) ein[def.raus[t]] = { ausgestiegen: true }; // #98: so kommt der Ausstieg auch online in den Kern
       if (def.selten && t % 150 === 100 && t / 150 < def.selten.length && zustand.phase === "spiel" && zustand.spieler[0].herzen > 0) { // #40: ein seltenes Fundstück unter Figur 0
         zustand = Object.assign({}, zustand, { gegenstaende: zustand.gegenstaende.concat([{ id: zustand.naechsteGegenstandId, typ: def.selten[Math.floor(t / 150)], x: zustand.spieler[0].x, y: zustand.spieler[0].y }]), naechsteGegenstandId: zustand.naechsteGegenstandId + 1 });
       }
@@ -227,6 +236,8 @@ var Gleichlauf = (function () {
       zustand = Kern.tick(zustand, ein);
       if (zustand.stockwerk.aktuell !== vorher.stockwerk.aktuell) raumwechsel++;
       if (zustand.ebene !== vorher.ebene) kenn.ebenenwechsel++;
+      if (zustand.spieler.some(function (s) { return s.raus; })) kenn.raus++;
+      if (zustand.gegenstaende.filter(function (g) { return g.preis !== undefined; }).length > 4) kenn.wareDrei++;
       if (zustand.schule > vorher.schule) kenn.schulwechsel++; // nur hinauf (der Neustart setzt zurück)
       if (zustand.phase === "levelup" && vorher.phase !== "levelup") kenn.levelup++;
       if (zustand.phase === "sieg" && vorher.phase !== "sieg") kenn.sieg++;

@@ -55,7 +55,7 @@ const Ton = (function () {
       if (s.schlag && (!v.schlag || s.schlag.ticksRest > v.schlag.ticksRest)) da.add("schlag");
       if ((s.rolle || 0) > 0 && !((v.rolle || 0) > 0)) da.add("rolle"); // #53: Rolle beginnt
       if ((s.wellen || 0) > (v.wellen || 0)) da.add("alarmwelle"); // #67: der Notfallknopf hat mit der Trillerpfeife eine Welle ausgelöst
-      if (s.herzen < v.herzen) da.add("treffer_figur");
+      if (s.herzen < v.herzen && !s.raus) da.add("treffer_figur");
       if (s.stufe > v.stufe) da.add("aufstieg");
       if ((s.muenzen || 0) > (v.muenzen || 0)) da.add("muenze"); // #45: Münze aufgehoben
       if ((s.muenzen || 0) < (v.muenzen || 0)) da.add("kauf"); // #45: im Kiosk gekauft

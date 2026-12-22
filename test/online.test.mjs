@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { createDB } from "../online/sqlite.mjs";
-import { lobby, signalGueltig, freiGueltig, GRENZEN } from "../online/lobby.mjs";
+import { lobby, signalGueltig, freiGueltig, GRENZEN, PLAETZE } from "../online/lobby.mjs";
 import { erstelleServer } from "../online/server.mjs";
 import { SKRIPTE, spielJs, baueEinzeldatei, LOBBY_PLATTFORM } from "../online/build.mjs";
 import Synchron from "../online/synchron.js";
@@ -23,7 +23,7 @@ function setup(t, grenzen) {
     const request = new Request("http://localhost/api/lobby", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...data, action }),
+      body: JSON.stringify({ ...(action === "create" || action === "join" ? { plaetze: 4 } : {}), ...data, action }),
     });
     const response = await lobby(request, { DB, GRENZEN: grenzen, jetzt: () => uhr.jetzt }, quelle);
     const result = await response.json();
@@ -34,6 +34,16 @@ function setup(t, grenzen) {
   send.DB = DB;
   return send;
 }
+const VER = "0A1B2C3D";
+// Eine Lobby mit n Personen (Platz 0 ist der Host), auf Wunsch gestartet
+async function gruppe(send, n, gestartet = true) {
+  const leute = [await send("create", { skin: 1, ver: VER, frei: [] })];
+  for (let k = 1; k < n; k++) leute.push(await send("join", { code: leute[0].code, skin: k + 1, ver: VER, frei: [] }));
+  if (gestartet) await send("start", leute[0]);
+  return leute;
+}
+const paket = (bis, rest) => ({ from: 0, moves: Array(bis).fill(Gleichschritt.NEUTRAL), ...rest });
+const figuren = (r) => r.spieler.map((s) => s.figur);
 const raeume = (send) => send.DB.prepare("SELECT COUNT(*) AS n FROM rooms").bind().first().n;
 
 // So sieht die Aushandlung eines Datenkanals in Firefox aus (Adressen aus dem Dokumentationsbereich).
@@ -52,31 +62,154 @@ test("Wenn zwei Figuren gewählt sind, dann startet nur der Host und beide bekom
   const send = setup(t);
   const a = await send("create", { skin: 3 });
   assert.match(a.code, /^[A-Z2-9]{6}$/);
+  assert.match((await send("start", a, 409)).message, /noch niemand/);
   const b = await send("join", { code: a.code, skin: 5 });
-  assert.deepEqual([b.first, b.second, b.seed, b.role], [3, 5, a.seed, 1]);
+  assert.deepEqual([figuren(b), b.seed, b.role], [[3, 5], a.seed, 1]);
   assert.ok(!JSON.stringify(b).includes(a.token));
-  await send("join", { code: a.code, skin: 2 }, 409);
   await send("start", b, 403);
   await send("start", a);
-  const packet = { from: 0, ack: 0, moves: [Gleichschritt.kodiere({ aktiv: true, ziel: { x: 2, y: 1 } })] };
+  const packet = { from: 0, acks: [0, 0], moves: [Gleichschritt.kodiere({ aktiv: true, ziel: { x: 2, y: 1 } })] };
   await send("sync", { ...a, packet });
   const update = await send("sync", b);
   assert.equal(update.started, 1);
-  assert.deepEqual(JSON.parse(update.peer), packet);
+  assert.deepEqual(JSON.parse(update.pakete[0]), packet);
+  assert.equal(update.pakete[1], null, "das eigene Paket kommt nicht zurück");
   assert.ok(!JSON.stringify(update).includes(a.token));
-  await send("leave", b);
-  await send("sync", a, 410);
 });
 
-test("Wenn ein Gast vor dem Start geht, dann wird nur sein Platz frei", async (t) => {
+test("Wenn vier Personen in der Lobby sind, dann sieht jede alle vier Figuren; für eine fünfte ist sie voll", async (t) => {
   const send = setup(t);
-  const host = await send("create", { skin: 2 });
-  const guest = await send("join", { code: host.code, skin: 1 });
-  await send("leave", guest);
-  assert.equal((await send("sync", host)).second, null);
-  await send("join", { code: host.code, skin: 4 });
-  await send("sync", guest, 410);
-  assert.equal((await send("sync", host)).second, 4);
+  const leute = await gruppe(send, 4, false);
+  assert.equal(PLAETZE, Kern.KOOP.maxFiguren);
+  for (const [k, p] of leute.entries()) {
+    const r = await send("sync", p);
+    assert.deepEqual([r.role, figuren(r)], [k, [1, 2, 3, 4]]);
+    leute.forEach((q) => assert.ok(!JSON.stringify(r).includes(q.token), "kein Geheimnis in der Antwort"));
+  }
+  assert.match((await send("join", { code: leute[0].code, skin: 5, ver: VER }, 409)).message, /voll/);
+  await send("start", leute[0]);
+  for (const p of leute) assert.equal((await send("sync", p)).started, 1);
+});
+
+test("Wenn das Spiel schon läuft oder es die Lobby nicht gibt, dann sagt die Meldung das beim Beitreten", async (t) => {
+  const send = setup(t);
+  const [host] = await gruppe(send, 3);
+  assert.match((await send("join", { code: host.code, skin: 5, ver: VER }, 409)).message, /läuft schon/);
+  assert.match((await send("join", { code: "ZZZZZZ", skin: 5, ver: VER }, 409)).message, /nicht gefunden/);
+});
+
+test("Wenn ein Gast vor dem Start geht, dann wird nur sein Platz frei und die anderen rücken auf", async (t) => {
+  const send = setup(t);
+  const [host, b, c] = await gruppe(send, 3, false);
+  await send("leave", b);
+  assert.deepEqual(figuren(await send("sync", host)), [1, 3]);
+  assert.equal((await send("sync", c)).role, 1, "Platznummer = Stelle in der Liste");
+  await send("sync", b, 410);
+  const neu = await send("join", { code: host.code, skin: 6, ver: VER });
+  assert.deepEqual([neu.role, figuren(neu)], [1, [1, 6, 3]], "der freie Platz wird wieder besetzt");
+  await send("start", host);
+  assert.deepEqual([(await send("sync", neu)).role, (await send("sync", c)).role], [1, 2]);
+});
+
+test("Wenn der Host vor dem Start geht oder verstummt, dann ist die Lobby für alle zu", async (t) => {
+  const send = setup(t);
+  const [host, b] = await gruppe(send, 3, false);
+  await send("leave", host);
+  await send("sync", b, 410);
+  assert.equal(raeume(send), 0);
+  const [host2, c] = await gruppe(send, 2, false);
+  send.uhr.jetzt += 30_000;
+  await send("sync", c);
+  send.uhr.jetzt += 6_000; // der Host hat sich 36 s nicht gemeldet
+  await send("sync", c, 410);
+  await send("sync", host2, 410);
+});
+
+test("Wenn ein Gast vor dem Start verstummt, dann wird sein Platz nach 35 Sekunden frei", async (t) => {
+  const send = setup(t);
+  const [host, , c] = await gruppe(send, 3, false);
+  send.uhr.jetzt += 30_000;
+  await send("sync", host);
+  await send("sync", c);
+  send.uhr.jetzt += 6_000;
+  assert.deepEqual(figuren(await send("sync", host)), [1, 3]);
+});
+
+test("Wenn eine Seite von vor den vier Plätzen anfragt, dann soll sie neu laden", async (t) => {
+  const send = setup(t);
+  assert.match((await send("create", { skin: 1, plaetze: undefined }, 409)).message, /neu laden/);
+  const a = await send("create", { skin: 1 });
+  assert.match((await send("join", { code: a.code, skin: 1, plaetze: 2 }, 409)).message, /neu laden/);
+});
+
+// ===== Lobby: Aussteigen im laufenden Spiel (#98) =====
+
+test("Wenn jemand das laufende Spiel verlässt, dann legt die Lobby den gemeinsamen letzten Schritt fest: so viele Schritte, wie alle übrigen haben", async (t) => {
+  const send = setup(t);
+  const [a, b, c, d] = await gruppe(send, 4);
+  await send("leave", b);
+  let r = await send("sync", { ...a, packet: paket(1) });
+  assert.deepEqual(r.spieler.map((s) => [s.weg, s.schluss]), [[0, null], [1, null], [0, null], [0, null]]);
+  await send("sync", { ...a, packet: paket(1), haben: [null, 130, null, null] });
+  r = await send("sync", { ...c, packet: paket(1), haben: [null, 127, null, null] });
+  assert.equal(r.spieler[1].schluss, null, "Person 4 fehlt noch");
+  r = await send("sync", { ...d, packet: paket(1), haben: [null, 129, null, null] });
+  assert.equal(r.spieler[1].schluss, 127);
+  await send("sync", { ...a, packet: paket(1), haben: [null, 5, null, null] });
+  for (const p of [a, c, d]) assert.equal((await send("sync", { ...p, packet: paket(1) })).spieler[1].schluss, 127, "steht fest");
+  assert.equal((await send("sync", { ...b, packet: paket(1) }, 410)).weg, true);
+});
+
+test("Wenn eine Seite sich beim Schließen als text/plain abmeldet (ohne CORS-Vorabfrage), dann zählt es; andere Aktionen brauchen JSON (#98)", async (t) => {
+  const send = setup(t);
+  const [a, b] = await gruppe(send, 2);
+  const roh = (action) => lobby(new Request("http://localhost/api/lobby", { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ action, code: b.code, token: b.token }) }), { DB: send.DB, jetzt: () => send.uhr.jetzt }, "roh");
+  assert.equal((await roh("sync")).status, 400);
+  assert.equal((await roh("leave")).status, 200);
+  assert.equal((await send("sync", a)).spieler[1].weg, 1);
+});
+
+test("Wenn der Host das laufende Spiel verlässt, dann bleibt der Raum für die anderen; geht die letzte Person, verschwindet er", async (t) => {
+  const send = setup(t);
+  const [a, b, c] = await gruppe(send, 3);
+  await send("leave", a);
+  assert.equal((await send("sync", { ...b, packet: paket(1) })).spieler[0].weg, 1);
+  await send("leave", b);
+  const r = await send("sync", { ...c, packet: paket(1), haben: [40, 41, null] });
+  assert.deepEqual(r.spieler.map((s) => s.schluss), [40, 41, null], "die letzte Person entscheidet allein");
+  await send("leave", c);
+  assert.equal(raeume(send), 0);
+});
+
+test("Wenn sich jemand im Spiel 15 Sekunden nicht meldet, dann gilt er als weg; war die Lobby für alle weg, fällt niemand heraus", async (t) => {
+  const send = setup(t);
+  const [a, b, c] = await gruppe(send, 3);
+  const beide = async (ms, wer) => { send.uhr.jetzt += ms; let r; for (const p of wer) r = await send("sync", { ...p, packet: paket(1) }); return r; };
+  for (let k = 0; k < 7; k++) assert.equal((await beide(2_000, [a, b])).spieler[2].weg, 0);
+  assert.equal((await beide(2_000, [a, b])).spieler[2].weg, 1, "nach 16 s");
+  await send("sync", { ...c, packet: paket(1) }, 410);
+  // Störung: 20 s lang erreicht niemand die Lobby
+  assert.deepEqual((await beide(20_000, [a])).spieler.map((s) => s.weg), [0, 0, 1]);
+  assert.deepEqual((await beide(2_000, [a, b])).spieler.map((s) => s.weg), [0, 0, 1]);
+});
+
+test("Wenn die anderen auf jemanden warten, dessen Eingaben stillstehen, dann gilt er als weg; wer weiterspielt, fliegt durch eine Klage nicht heraus", async (t) => {
+  const send = setup(t);
+  const [a, b, c] = await gruppe(send, 3);
+  for (let n = 1; n <= 5; n++) { // Person 3 meldet sich, spielt aber nicht (Fenster im Hintergrund)
+    send.uhr.jetzt += 2_000;
+    await send("sync", { ...b, packet: paket(n) });
+    await send("sync", { ...c, packet: paket(1) });
+    const r = await send("sync", { ...a, packet: paket(n), klage: n < 5 ? 0 : 0b110 });
+    assert.deepEqual(r.spieler.map((s) => s.weg), [0, 0, n < 5 ? 0 : 1]);
+  }
+});
+
+test("Wenn Angaben zum Aussteigen ungültig sind, dann weist die Lobby sie zurück", async (t) => {
+  const send = setup(t);
+  const [a] = await gruppe(send, 2);
+  for (const haben of ["x", [-1], [1.5], [0, 0, 0, 0, 0], 5]) await send("sync", { ...a, haben }, 400);
+  for (const klage of [-1, 16, "1", [1]]) await send("sync", { ...a, klage }, 400);
 });
 
 test("Wenn Eingaben ungültig sind, dann weist die Lobby sie zurück", async (t) => {
@@ -90,8 +223,13 @@ test("Wenn Eingaben ungültig sind, dann weist die Lobby sie zurück", async (t)
     { from: -1, moves: [] },
     { from: 0, moves: [[2048, 0, 0, 0]] },
     { from: 0, moves: [[0, 0, 32768, 0]] },
-    { from: 0, moves: [], signal: "abc" },
-    { from: 0, moves: [], ack: -1 },
+    { from: 0, moves: [], signale: ["abc"] },
+    { from: 0, moves: [], signale: SDP },
+    { from: 0, moves: [], signale: [null, null, null, null, null] },
+    { from: 0, moves: [], acks: [-1] },
+    { from: 0, moves: [], acks: 3 },
+    { from: 0, moves: [], acks: [0, 0, 0, 0, 0] },
+    { from: 0, moves: [], aus: 16 },
     { from: 0, moves: [], sum: [60] },
     { from: 0, moves: [], sum: [60, -1] },
     { from: 0, moves: [], sum: [60, 4294967296] },
@@ -103,7 +241,7 @@ test("Wenn Eingaben ungültig sind, dann weist die Lobby sie zurück", async (t)
 
 test("Wenn die Lobby eine Figur annimmt, dann ist es eine der Figuren aus dem Kern (kein zweiter Datensatz)", async (t) => {
   const send = setup(t);
-  for (let figur = 1; figur <= Kern.CHARAKTERE.length; figur++) assert.equal((await send("create", { skin: figur })).first, figur);
+  for (let figur = 1; figur <= Kern.CHARAKTERE.length; figur++) assert.deepEqual(figuren(await send("create", { skin: figur })), [figur]);
 });
 
 // ===== Lobby: Absicherung =====
@@ -148,6 +286,21 @@ test("Wenn eine Quelle die Lobby mit Anfragen flutet, dann wird sie für den Res
   await send("sync", a);
 });
 
+test("Wenn eine ganze Klasse (acht Gruppen zu viert) hinter einer Adresse eine Minute nur über die Lobby spielt, dann bremst das Rate-Limit niemanden (#98)", async (t) => {
+  const send = setup(t);
+  const leute = [];
+  for (let g = 0; g < 8; g++) leute.push(...(await gruppe(send, 4)));
+  // Ersatzweg: eine Anfrage je Person und Runde, die nächste frühestens nach 78 ms; die Zahl der Mitspieler ändert daran nichts
+  let anfragen = 0;
+  for (let ms = 0; ms < 12_000; ms += 78) { // mehr als ein Zeitfenster
+    send.uhr.jetzt += 78;
+    for (const p of leute) { await send("sync", { ...p, packet: { from: 0, moves: [] } }); anfragen++; }
+  }
+  const je10s = (anfragen / 12_000) * 10_000;
+  assert.ok(je10s > 4000 && je10s * 1.4 < GRENZEN.anfragenJe10s, "Luft nach oben: " + Math.round(je10s) + " von " + GRENZEN.anfragenJe10s);
+  assert.ok(GRENZEN.erstellenJeMinute >= 3 * 8 && GRENZEN.beitretenJeMinute >= 3 * 24, "auch drei Versuche je Gruppe in einer Minute gehen");
+});
+
 test("Wenn nur noch Lebenszeichen kommen (kein Erstellen), dann werden abgelaufene Räume trotzdem entfernt", async (t) => {
   const send = setup(t);
   const alt = await send("create", { skin: 1 });
@@ -166,9 +319,9 @@ test("Wenn die Verbindungsaushandlung eines Datenkanals kommt, dann nimmt die Lo
   const a = await send("create", { skin: 1 });
   const b = await send("join", { code: a.code, skin: 2 });
   await send("start", a);
-  await send("sync", { ...a, packet: { from: 0, moves: [], signal: SDP, sum: [60, 4294967295] } });
-  const beimGast = JSON.parse((await send("sync", b)).peer);
-  assert.equal(beimGast.signal, SDP);
+  await send("sync", { ...a, packet: { from: 0, moves: [], signale: [null, SDP], sum: [60, 4294967295] } });
+  const beimGast = JSON.parse((await send("sync", b)).pakete[0]);
+  assert.deepEqual(beimGast.signale, [null, SDP]);
   assert.deepEqual(beimGast.sum, [60, 4294967295], "die Prüfsumme kommt beim Mitspieler an");
 });
 
@@ -196,27 +349,31 @@ test("Wenn im Feld für die Verbindungsaushandlung etwas anderes steht, dann leh
 
 // ===== Spielversion und Freischaltungen beim Verbinden (#19) =====
 
-test("Wenn beide dieselbe Spielversion haben, dann sieht jede Seite Version und Freischaltungen der anderen und der Start geht", async (t) => {
+test("Wenn alle dieselbe Spielversion haben, dann sieht jede Seite Version und Freischaltungen der anderen und der Start geht", async (t) => {
   const send = setup(t);
-  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: ["zirkel", "pausenbrot"] });
-  const b = await send("join", { code: a.code, skin: 2, ver: "0A1B2C3D", frei: ["taschenrechner"] });
-  assert.deepEqual([b.hostVer, b.hostFrei, b.guestVer, b.guestFrei], ["0A1B2C3D", "zirkel,pausenbrot", "0A1B2C3D", "taschenrechner"]);
+  const a = await send("create", { skin: 1, ver: VER, frei: ["zirkel", "pausenbrot"] });
+  await send("join", { code: a.code, skin: 2, ver: VER, frei: ["taschenrechner"] });
+  const c = await send("join", { code: a.code, skin: 2, ver: VER, frei: [] });
+  const soll = [[VER, "zirkel,pausenbrot"], [VER, "taschenrechner"], [VER, ""]];
+  assert.deepEqual(c.spieler.map((s) => [s.ver, s.frei]), soll);
   const start = await send("start", a);
-  assert.deepEqual([start.guestVer, start.guestFrei], ["0A1B2C3D", "taschenrechner"]);
+  assert.deepEqual(start.spieler.map((s) => [s.ver, s.frei]), soll);
+  assert.deepEqual((await send("sync", c)).spieler.map((s) => [s.ver, s.frei]), soll, "auch die Gäste lesen sie beim Start");
   assert.ok(!JSON.stringify(start).includes(a.token));
 });
 
-test("Wenn der Host den Easy Mode wählt, dann sieht der Gast ihn beim Beitreten und Start; der Gast kann ihn nicht ändern (#83)", async (t) => {
+test("Wenn der Host den Easy Mode wählt, dann sehen alle Gäste ihn beim Beitreten und Start; ein Gast kann ihn nicht ändern (#83)", async (t) => {
   const send = setup(t);
-  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [], easy: true });
+  const a = await send("create", { skin: 1, ver: VER, frei: [], easy: true });
   assert.equal(a.easy, 1);
-  const b = await send("join", { code: a.code, skin: 2, ver: "0A1B2C3D", frei: [], easy: false });
+  const b = await send("join", { code: a.code, skin: 2, ver: VER, frei: [], easy: false });
+  const c = await send("join", { code: a.code, skin: 2, ver: VER, frei: [], easy: false });
   assert.equal(b.easy, 1, "die Wahl des Gasts zählt nicht");
   assert.equal((await send("start", a)).easy, 1);
-  assert.equal((await send("sync", b)).easy, 1);
-  const normal = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [] });
+  for (const p of [b, c]) assert.equal((await send("sync", p)).easy, 1);
+  const normal = await send("create", { skin: 1, ver: VER, frei: [] });
   assert.equal(normal.easy, 0, "ohne Angabe: normal");
-  for (const easy of ["ja", 1, null, {}]) await send("create", { skin: 1, ver: "0A1B2C3D", frei: [], easy }, 400);
+  for (const easy of ["ja", 1, null, {}]) await send("create", { skin: 1, ver: VER, frei: [], easy }, 400);
 });
 
 test("Wenn beide Rechner mit dem Easy-Mode-Wert der Lobby starten, dann rechnen sie gleich und im Easy Mode (#83)", () => {
@@ -229,16 +386,14 @@ test("Wenn beide Rechner mit dem Easy-Mode-Wert der Lobby starten, dann rechnen 
   assert.equal(start(0).modus, "normal");
 });
 
-test("Wenn die Spielversionen verschieden sind, dann startet die Lobby nicht und meldet es klar; nach dem Verlassen des Gasts geht es wieder", async (t) => {
+test("Wenn eine von vier Spielversionen anders ist, dann startet die Lobby nicht und meldet es klar; nach dem Verlassen dieser Person geht es wieder", async (t) => {
   const send = setup(t);
-  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [] });
-  const b = await send("join", { code: a.code, skin: 2, ver: "FFFFFFFF", frei: [] });
-  assert.notEqual(b.hostVer, b.guestVer);
+  const [a, , c] = await gruppe(send, 3, false);
+  const d = await send("join", { code: a.code, skin: 2, ver: "FFFFFFFF", frei: [] });
+  assert.deepEqual(d.spieler.map((s) => s.ver), [VER, VER, VER, "FFFFFFFF"]);
   assert.match((await send("start", a, 409)).message, /Spielversionen sind verschieden/);
   assert.equal((await send("sync", a)).started, 0);
-  await send("leave", b);
-  assert.equal((await send("sync", a)).guestVer, null, "die Angaben des Gasts sind mit ihm gegangen");
-  const c = await send("join", { code: a.code, skin: 3, ver: "0A1B2C3D", frei: ["zirkel"] });
+  await send("leave", d);
   await send("start", a);
   assert.equal((await send("sync", c)).started, 1);
 });
@@ -250,7 +405,7 @@ test("Wenn eine Seite keine Version meldet (alter Stand), dann zählt das als ve
   await send("start", a, 409);
   const alt = await send("create", { skin: 1 });
   await send("join", { code: alt.code, skin: 2 });
-  await send("start", alt); // beide ohne Angabe: wie bisher
+  await send("start", alt); // alle ohne Angabe: wie bisher
 });
 
 test("Wenn Version oder Freischaltungen ungültig oder zu groß sind, dann lehnt die Lobby sie ab", async (t) => {
@@ -296,7 +451,7 @@ test("Wenn der lokale Server läuft, dann beantwortet er die Lobby nur per POST 
   t.after(() => new Promise((fertig) => server.close(fertig)));
   assert.equal(server.address().address, "127.0.0.1");
   const basis = "http://127.0.0.1:" + server.address().port;
-  const erstelle = () => fetch(basis + "/api/lobby", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create", skin: 1 }) });
+  const erstelle = () => fetch(basis + "/api/lobby", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create", skin: 1, plaetze: 4 }) });
   assert.equal((await erstelle()).status, 200);
   assert.equal((await erstelle()).status, 200);
   assert.equal((await erstelle()).status, 429, "das Rate-Limit je Quelle greift auch am Server");
@@ -326,7 +481,7 @@ test("Wenn der Sandbox-Rahmen der Plattform (Origin: null) die Lobby fragt, dann
     assert.equal(f.headers.get("access-control-allow-origin"), null, fremd);
     assert.equal(f.headers.get("access-control-allow-methods"), null, fremd);
   }
-  const erstelle = (origin) => fetch(adresse, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ action: "create", skin: 1 }) });
+  const erstelle = (origin) => fetch(adresse, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ action: "create", skin: 1, plaetze: 4 }) });
   const a = await erstelle("null");
   assert.equal(a.status, 200);
   assert.equal(a.headers.get("access-control-allow-origin"), "null");
@@ -345,10 +500,10 @@ test("Wenn die Lobby als Worker läuft, dann gibt sie dem Sandbox-Rahmen dieselb
   const v = await worker.fetch(new Request("http://localhost/api/lobby", { method: "OPTIONS", headers: { origin: "null" } }), env);
   assert.equal(v.status, 204);
   assert.equal(v.headers.get("access-control-allow-origin"), "null");
-  const a = await worker.fetch(new Request("http://localhost/api/lobby", { method: "POST", headers: { origin: "null", "content-type": "application/json", "cf-connecting-ip": "test-worker" }, body: JSON.stringify({ action: "create", skin: 2 }) }), env);
+  const a = await worker.fetch(new Request("http://localhost/api/lobby", { method: "POST", headers: { origin: "null", "content-type": "application/json", "cf-connecting-ip": "test-worker" }, body: JSON.stringify({ action: "create", skin: 2, plaetze: 4 }) }), env);
   assert.equal(a.status, 200);
   assert.equal(a.headers.get("access-control-allow-origin"), "null");
-  assert.equal((await a.json()).first, 2);
+  assert.equal((await a.json()).spieler[0].figur, 2);
   const f = await worker.fetch(new Request("http://localhost/api/lobby", { method: "OPTIONS", headers: { origin: "https://example.org" } }), env);
   assert.equal(f.headers.get("access-control-allow-origin"), null);
 });
@@ -426,7 +581,7 @@ test("Wenn beide ihre Fähigkeit nutzen, dann stimmen Ziel, Ladung und Auslösez
   const inputs = start.spieler.map((s, i) => ({ aktiv: true, ziel: { x: s.x, y: s.y + (i ? 1 : -1) } }));
   const sims = [0, 1].map((role) => Synchron.neu(start, role, Kern, Gleichschritt));
   sims.forEach((sim, i) => sim.advance(() => inputs[i]));
-  sims.forEach((sim, i) => sim.receive(sims[1 - i].packet()));
+  sims.forEach((sim, i) => sim.receive(1 - i, sims[1 - i].packet()));
   const expected = Kern.tick(start, inputs);
   assert.deepEqual(expected.spieler.map((s) => s.ladung), [0, 0]);
   sims.forEach((sim) => {
@@ -442,7 +597,7 @@ test("Wenn die Verbindung abreißt, dann endet der Vorlauf nach 48 Schritten und
   let abgeholt = 0;
   assert.equal(sim.advance(() => (abgeholt++, {})), false);
   assert.equal(abgeholt, 0, "ein Klick während des Wartens geht nicht verloren");
-  sim.receive({ from: 0, moves: [Gleichschritt.NEUTRAL] });
+  sim.receive(1, { from: 0, moves: [Gleichschritt.NEUTRAL] });
   assert.equal(sim.advance(() => ({})), true);
 });
 
@@ -459,12 +614,12 @@ function spiele(schritte, opt = {}) {
     const liefA = a.advance(() => left), liefB = b.advance(() => right);
     if (opt.nachSchritt) opt.nachSchritt(n, a, b, liefA, liefB);
     else assert.ok(liefA && liefB);
-    if (n % 9 === 0) a.receive(b.packet());
+    if (n % 9 === 0) a.receive(1, b.packet());
     if (n % 13 === 0) {
       const current = a.packet();
-      b.receive(current);
-      b.receive(old);
-      b.receive(current);
+      b.receive(0, current);
+      b.receive(0, old);
+      b.receive(0, current);
       old = current;
     }
   }
@@ -473,12 +628,12 @@ function spiele(schritte, opt = {}) {
 
 test("Wenn Pakete verspätet, doppelt und in anderer Reihenfolge eintreffen, dann bleibt der Spielstand gleich", () => {
   const { a, b, expected } = spiele(360);
-  a.receive(b.packet());
-  b.receive(a.packet());
+  a.receive(1, b.packet());
+  b.receive(0, a.packet());
   assert.deepEqual(a.stable, expected);
   assert.deepEqual(b.stable, expected);
   // Erst die Antwort auf das letzte Paket bestätigt auch dessen Eingaben.
-  a.receive(b.packet());
+  a.receive(1, b.packet());
   assert.equal(a.packet().moves.length, 2);
   assert.equal(b.packet().moves.length, 2);
 });
@@ -489,7 +644,7 @@ test("Wenn ein unverständliches Paket ankommt, dann wird es ignoriert und der S
   const vorher = sim.state;
   for (const paket of [null, "text", {}, { from: 0 }, { from: 0, moves: [[2048, 0, 0, 0]] }, { from: 0, moves: [[0, 0, 0]] }, { from: -1, moves: [] }, { from: 0.5, moves: [] },
     { from: 0, moves: [Gleichschritt.NEUTRAL], sum: "x" }, { from: 0, moves: [Gleichschritt.NEUTRAL], sum: [60, 1.5] }, { from: 0, moves: Array(129).fill(Gleichschritt.NEUTRAL) }])
-    assert.equal(sim.receive(paket), false, JSON.stringify(paket));
+    assert.equal(sim.receive(1, paket), false, JSON.stringify(paket));
   assert.equal(sim.state, vorher);
   assert.equal(sim.gap, -1);
 });
@@ -513,8 +668,8 @@ test("Wenn der Zustand eines Rechners verfälscht ist, dann bemerken es beide am
   const stand = {};
   const { a, b } = spiele(400, { startA: falsch, nachSchritt(n, a, b) { if ((a.abweichung || b.abweichung) && stand.n === undefined) stand.n = n; } });
   assert.ok(stand.n !== undefined && stand.n < 200, "bemerkt nach wenigen Sekunden, bei Schritt " + stand.n);
-  a.receive(b.packet());
-  b.receive(a.packet());
+  a.receive(1, b.packet());
+  b.receive(0, a.packet());
   for (const sim of [a, b]) {
     assert.ok(sim.abweichung, "beide haben die Abweichung");
     assert.equal(sim.abweichung.schritt % 60, 0);
@@ -532,12 +687,134 @@ test("Wenn eine Prüfsumme für einen Schritt kommt, der noch nicht bestätigt i
   const sim = Synchron.neu(start, 0, Kern, Gleichschritt);
   let erwartet = start;
   for (let n = 0; n < 60; n++) erwartet = Kern.tick(erwartet, [{}, {}]);
-  sim.receive({ from: 0, moves: [], sum: [60, Gleichschritt.pruefsumme(erwartet)] });
+  sim.receive(1, { from: 0, moves: [], aus: 0, sum: [60, Gleichschritt.pruefsumme(erwartet)] });
   assert.equal(sim.geprueft, 0);
   for (let n = 0; n < 60; n++) {
     sim.advance(() => ({}));
-    sim.receive({ from: n, moves: [Gleichschritt.NEUTRAL] });
+    sim.receive(1, { from: n, moves: [Gleichschritt.NEUTRAL] });
   }
   assert.equal(sim.geprueft, 1);
   assert.equal(sim.abweichung, null);
+});
+
+// ===== Drei und vier Rechner (#98) =====
+
+// Ein Netz aus n Rechnern: jeder schickt jedem in jedem Bild ein Paket. Pakete gehen verloren, kommen später und überholen sich; dazu laufen die Rechner verschieden schnell.
+// weg: { platz, bild } steigt aus (danach schickt er nichts mehr). Die Lobby spielt der Test selbst: erst einfrieren, dann die kleinste gemeldete Zahl.
+function netz(n, bilder, { verlust = 0.2, verzug = 6, streuung = 8, seed = 1, weg = [], spiel = {}, start: anfang } = {}) {
+  let z = seed;
+  const zufall = () => { z = (z + 0x6d2b79f5) | 0; let t = Math.imul(z ^ (z >>> 15), 1 | z); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const start = anfang || Kern.neuesSpiel(100 + seed, { phase: "spiel", spielerAnzahl: n, ...spiel });
+  const sims = Array.from({ length: n }, (_, k) => Synchron.neu(start, k, Kern, Gleichschritt));
+  const gespielt = sims.map(() => []), da = sims.map(() => true), offen = [], ausstiege = [], wann = {};
+  const eingabe = (k, i) => ({ rechts: (i + k * 17) % 60 < 25, links: (i + k * 17) % 60 >= 35, unten: (i + k * 11) % 50 < 20, oben: (i + k * 11) % 50 >= 30, werfen: i % (4 + k) === 0, schlagen: i % 13 === k, ziel: { x: 4 + k, y: 3 }, wahl: i % 90 === 0 ? k % 3 : undefined });
+  const lebende = () => sims.map((_, k) => k).filter((k) => da[k]);
+  for (let bild = 0; bild < bilder; bild++) {
+    for (const w of weg) if (w.bild === bild) { da[w.platz] = false; ausstiege.push({ platz: w.platz, gesehen: {}, bild }); }
+    for (const a of ausstiege) {
+      const rest = lebende();
+      for (const k of rest) if (a.gesehen[k] === undefined && bild > a.bild + 5 + k * 9) { sims[k].einfrieren(a.platz); a.gesehen[k] = sims[k].haben[a.platz]; } // jeder erfährt es zu einer anderen Zeit
+      if (a.schluss === undefined && rest.every((k) => a.gesehen[k] !== undefined)) { a.schluss = Math.min(...rest.map((k) => a.gesehen[k])); a.spanne = Math.max(...rest.map((k) => a.gesehen[k])) - a.schluss; a.ab = bild; }
+      if (a.schluss !== undefined) for (const k of rest) if (bild === a.ab + 1 + k * 7) sims[k].ausstieg(a.platz, a.schluss);
+    }
+    for (const k of lebende()) {
+      if (zufall() < 0.05) continue; // ein Bild ausgelassen
+      if (sims[k].advance(() => { const e = eingabe(k, gespielt[k].length); gespielt[k].push(e); return e; })) wann[k] = bild;
+    }
+    for (const k of lebende()) for (const an of lebende()) if (an !== k && zufall() >= verlust) offen.push({ da: bild + verzug + Math.floor(zufall() * streuung), von: k, an, paket: JSON.stringify(sims[k].packet(zufall() < 0.8 ? an : undefined)) });
+    for (let i = offen.length - 1; i >= 0; i--) if (offen[i].da <= bild) { const [p] = offen.splice(i, 1); if (da[p.an]) sims[p.an].receive(p.von, JSON.parse(p.paket)); }
+  }
+  // Danach in Ruhe alles austauschen
+  for (let runde = 0; runde < 4; runde++) for (const k of lebende()) for (const an of lebende()) if (an !== k) sims[an].receive(k, sims[k].packet(an));
+  return { sims, start, gespielt, ausstiege, lebende: lebende() };
+}
+// Derselbe Lauf ohne Netz: alle Eingaben in Reihenfolge, die Figur steigt am vereinbarten Schritt aus
+function ohneNetz({ start, gespielt, ausstiege, lebende }) {
+  const schritte = Math.min(...lebende.map((k) => gespielt[k].length));
+  let z = start;
+  for (let i = 0; i < schritte; i++) z = Kern.tick(z, gespielt.map((g, k) => {
+    const a = ausstiege.find((x) => x.platz === k);
+    if (a && i >= a.schluss) return { ausgestiegen: true };
+    const e = g[i];
+    return Gleichschritt.dekodiere(Gleichschritt.kodiere(e.werfen || e.schlagen || e.aktiv ? e : { ...e, ziel: null }));
+  }));
+  return { z, schritte };
+}
+function pruefeGleich(lauf, wo) {
+  const { z, schritte } = ohneNetz(lauf);
+  for (const k of lauf.lebende) {
+    assert.equal(lauf.sims[k].abweichung, null, wo + ": Rechner " + k + " ohne Abweichung");
+    const s = lauf.sims[k].stable;
+    assert.ok(s.statistik.ticks > 0);
+    assert.deepEqual(s, z, wo + ": Rechner " + k);
+  }
+  const summen = lauf.lebende.map((k) => { const p = lauf.sims[k].packet(); return p.sum && p.sum.join(); });
+  assert.equal(new Set(summen).size, 1, wo + ": gleiche letzte Prüfsumme " + summen);
+  return schritte;
+}
+
+test("Wenn zwei bis vier Rechner bei Paketverlust, Verzögerung und vertauschter Reihenfolge spielen, dann haben alle denselben Spielstand wie ohne Netz", () => {
+  for (const n of [2, 3, 4]) for (const [seed, verlust, verzug, streuung] of [[1, 0, 1, 1], [2, 0.3, 4, 12], [3, 0.6, 10, 20]]) {
+    const wo = n + " Rechner, Verlust " + verlust;
+    const lauf = netz(n, 600, { seed, verlust, verzug, streuung });
+    const schritte = pruefeGleich(lauf, wo);
+    assert.ok(schritte > 250, wo + ": " + schritte + " Schritte");
+    lauf.sims.forEach((s) => assert.ok(s.geprueft >= 3 * (n - 1), wo + ": Prüfsummen mit jedem verglichen, " + s.geprueft));
+  }
+});
+
+test("Wenn einer von vieren aussteigt, dann nehmen ihn alle im selben Schritt heraus und spielen weiter, auch wenn sie verschieden viel von ihm bekommen haben", () => {
+  let verschieden = 0;
+  for (const platz of [0, 1, 3]) for (const seed of [4, 5, 6]) { // 0 = der Host
+    const lauf = netz(4, 700, { seed, verlust: 0.4, verzug: 5, streuung: 15, weg: [{ platz, bild: 200 + seed * 7 }] });
+    const wo = "Platz " + platz + ", Seed " + seed;
+    if (lauf.ausstiege[0].spanne > 0) verschieden++;
+    const schritte = pruefeGleich(lauf, wo);
+    assert.ok(schritte > lauf.ausstiege[0].schluss + 200, wo + ": es geht weiter (" + schritte + " Schritte, Ausstieg bei " + lauf.ausstiege[0].schluss + ")");
+    lauf.lebende.forEach((k) => assert.deepEqual(lauf.sims[k].stable.spieler.map((s) => !!s.raus), [0, 1, 2, 3].map((q) => q === platz), wo));
+  }
+  assert.ok(verschieden >= 5, "der Fall, dass jemand zurückgehen muss, kam vor: " + verschieden);
+});
+
+test("Wenn nacheinander oder zugleich mehrere aussteigen, dann spielt auch der Letzte allein weiter", () => {
+  for (const weg of [[{ platz: 1, bild: 150 }, { platz: 2, bild: 160 }], [{ platz: 0, bild: 200 }, { platz: 3, bild: 200 }], [{ platz: 0, bild: 100 }, { platz: 1, bild: 220 }, { platz: 3, bild: 230 }]]) {
+    const lauf = netz(4, 700, { seed: 8, verlust: 0.3, weg });
+    const wo = JSON.stringify(weg);
+    const schritte = pruefeGleich(lauf, wo);
+    assert.ok(schritte > 400, wo + ": " + schritte);
+    assert.equal(lauf.sims[lauf.lebende[0]].stable.spieler.filter((s) => !s.raus).length, 4 - weg.length);
+  }
+  const zwei = netz(2, 500, { seed: 9, weg: [{ platz: 0, bild: 100 }] });
+  assert.ok(zwei.gespielt[1].length > 400);
+  assert.deepEqual(zwei.sims[1].wartetAuf, []);
+  pruefeGleich(zwei, "zu zweit, der Host geht");
+});
+
+test("Wenn jemand während der Kartenwahl aussteigt, dann warten die anderen nicht auf seine Karte", () => {
+  const roh = Kern.neuesSpiel(7, { phase: "spiel", spielerAnzahl: 4 });
+  const start = { ...roh, spieler: roh.spieler.map((s) => ({ ...s, erfahrung: Kern.schwelle(s.stufe) })) };
+  const sims = [0, 1, 2, 3].map((k) => Synchron.neu(start, k, Kern, Gleichschritt));
+  const runde = (wer, wahl) => { wer.forEach((k) => sims[k].advance(() => (wahl === undefined ? {} : { wahl }))); wer.forEach((k) => wer.forEach((an) => k !== an && sims[an].receive(k, sims[k].packet(an)))); };
+  runde([0, 1, 2, 3]);
+  runde([0, 1, 2]); // Platz 3 ist weg
+  assert.equal(sims[0].state.phase, "levelup");
+  runde([0, 1, 2], 1);
+  assert.deepEqual(sims[0].wartetAuf, [3]);
+  [0, 1, 2].forEach((k) => sims[k].einfrieren(3));
+  assert.deepEqual(sims[0].haben, [null, null, null, 1]);
+  [0, 1, 2].forEach((k) => sims[k].ausstieg(3, 1));
+  assert.equal(sims[0].haben, undefined);
+  runde([0, 1, 2]);
+  for (const k of [0, 1, 2]) assert.equal(sims[k].stable.phase, "spiel");
+});
+
+test("Wenn einer von vier Rechnern anders rechnet, dann bemerken es alle", () => {
+  const start = Kern.neuesSpiel(114, { phase: "spiel", spielerAnzahl: 4 });
+  const falsch = { ...start, spieler: start.spieler.map((s, k) => (k === 1 ? { ...s, x: s.x + 1 / 1024 } : s)) };
+  const sims = [0, 1, 2, 3].map((k) => Synchron.neu(k === 2 ? falsch : start, k, Kern, Gleichschritt));
+  for (let n = 0; n < 130; n++) {
+    sims.forEach((s) => s.advance(() => ({ rechts: n % 40 < 20 })));
+    sims.forEach((s, k) => sims.forEach((q, an) => k !== an && q.receive(k, s.packet(an))));
+  }
+  assert.deepEqual(sims.map((s) => s.abweichung && s.abweichung.platz), [2, 2, 0, 2]);
 });

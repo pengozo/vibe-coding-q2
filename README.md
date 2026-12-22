@@ -3,7 +3,7 @@
 Ein Informatik-LK baut gemeinsam eine Browser-App mit einer KI (Claude Code).
 Der Kurs entscheidet, was gebaut wird, die KI schreibt den Code.
 
-Das Spiel startet offline über `index.html`. Zu zweit über das Netz: siehe [online/README.md](online/README.md) (eigener kleiner Server, nicht Teil des Offline-Spiels).
+Das Spiel startet offline über `index.html`. Zu zweit bis zu viert über das Netz: siehe [online/README.md](online/README.md) (eigener kleiner Server, nicht Teil des Offline-Spiels).
 
 **Zum Testen (Debug-Modus):** Auf dem Titelbild das Wort `debug` tippen oder die Adresse mit `#debug` öffnen (`index.html#debug`).
 Dann erscheint die Levelauswahl: Level 1 bis 9 (3 Schulen × 3 Stockwerke), Level 10 (Mathe-Finale, ein Stockwerk) und die vier Endgegner. Anklicken startet, oder Ziffer 1 bis 9 bzw. ↑ ↓ (auch für Level 10) und Enter.
