@@ -109,7 +109,7 @@
   // Boss Rush geschafft (#96): mit der Bestzeit vergleichen und sie merken (nicht im Debug-Modus). huelle.bestzeit gilt für den Ergebnis-Bildschirm.
   function bossRushErgebnis(vorher, nachher) {
     if (!(nachher.bossRush && nachher.bossRush.fertig) || (vorher.bossRush && vorher.bossRush.fertig)) return;
-    huelle.bestzeit = debug && debug.an ? { debug: true } : Speicher.merkeBossRush(nachher.modus, nachher.spieler.length, nachher.bossRush.ticks);
+    huelle.bestzeit = debug && debug.an ? { debug: true } : Speicher.merkeBossRush(nachher.modus, nachher.bossRush.figuren, nachher.bossRush.ticks);
   }
 
   let letzteZeit = null;

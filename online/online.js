@@ -75,7 +75,7 @@
     }
     return btn;
   });
-  // Spielversion (#19): Build-Kennung aus dem Quelltext von Kern, Gleichschritt und Synchron. Beide Rechner müssen sie teilen,
+  // Spielversion (#19): Build-Kennung aus dem Quelltext von Kern, Gleichschritt und Synchron. Alle Rechner müssen sie teilen,
   // sonst rechnen sie verschieden (Gleichlauf). Nur in diesem Programm gerechnet, nichts davon hängt vom Browser ab.
   function buildKennung() {
     let h = 2166136261;
@@ -89,8 +89,11 @@
   const BUILD = buildKennung();
   const meineFrei = () => Kern.vereinigt(frei.laden(), []).slice(0, 40);
   const fremdeFrei = (t) => (typeof t === "string" && t ? t.split(",") : []);
-  const versionPasst = (r) => !r.second || r.hostVer === r.guestVer;
-  // Easy Mode (#83): gemerkt wie im Offline-Spiel; im Koop zählt die Wahl des Hosts (geht über die Lobby an den Gast, Spalte easy).
+  // Vier Plätze (#98): r.spieler ist die Liste aus der Lobby [{ figur, ver, frei, weg, schluss }], r.role die eigene Stelle darin, Platz 0 der Host.
+  const PLAETZE = Kern.KOOP.maxFiguren;
+  const ANZAHL = ["", "allein", "zu zweit", "zu dritt", "zu viert"];
+  const versionPasst = (r) => r.spieler.every((s) => s.ver === r.spieler[0].ver);
+  // Easy Mode (#83): gemerkt wie im Offline-Spiel; im Koop zählt die Wahl des Hosts (geht über die Lobby an die Gäste, Spalte easy).
   let easy = Speicher.ladenModus() === "easy";
   function easyAnzeigen() {
     $("easy").setAttribute("aria-pressed", String(easy));
@@ -188,7 +191,7 @@
   $("leave").onclick = () => leave();
   $("exit").onclick = () => leave();
   $("start").onclick = () => {
-    if (room && !room.role && room.second) {
+    if (room && !room.role && room.spieler.length > 1) {
       room.startWanted = true;
       $("start").disabled = true;
       poll(room);
@@ -206,33 +209,35 @@
   $("invite").onclick = () => copy(location.origin + location.pathname + "?lobby=" + room.code);
   if (EINZELDATEI) $("invite").remove(); // Einladungslink im iframe der Plattform sinnlos: dort nur den Code weitergeben
   $("copyCode").onclick = () => copy(room.code);
-  async function api(action, data, leaving = false) {
+  async function api(action, data) {
     const r = await fetch(LOBBY, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      cache: "no-store",
+      headers: { "content-type": "application/json" }, // ohne cache: "no-store": Firefox fragt sonst im iframe der Plattform vor jeder Anfrage neu nach (CORS), die Antworten sind ohnehin no-store
       body: JSON.stringify({ action, ...data }),
-      keepalive: leaving,
-      signal: leaving ? undefined : AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(7000),
     });
     const payload = await r.json();
     if (!r.ok) {
       const err = new Error(payload.message || "Die Lobby ist nicht erreichbar.");
       err.code = r.status;
+      err.weg = !!payload.weg; // die anderen spielen ohne mich weiter (#98)
       throw err;
     }
     return payload;
   }
   function credentials(r) {
-    return { role: r.role, code: r.code, token: r.token };
+    return { code: r.code, token: r.token };
   }
   function disconnect() {
     if (!room) return;
     const old = room;
     room = null;
     clearTimeout(old.timer);
-    old.link?.close();
-    api("leave", credentials(old), true).catch(() => {});
+    old.links?.forEach((l) => l?.close());
+    // Abmelden als sendBeacon (text/plain): kommt auch beim Schließen der Seite noch an. JSON bräuchte im iframe der Plattform erst eine Vorabfrage (#98).
+    try {
+      navigator.sendBeacon(LOBBY, JSON.stringify({ action: "leave", ...credentials(old) }));
+    } catch {}
   }
   function leave(reason = "") {
     disconnect();
@@ -262,7 +267,8 @@
     msg(join ? "Lobby wird gesucht …" : "Lobby wird erstellt …");
     for (const b of document.querySelectorAll("#select button")) b.disabled = true;
     try {
-      const data = await api(join ? "join" : "create", { skin, code, ver: BUILD, frei: meineFrei(), ...(join ? {} : { easy }) }); // #83: nur der Host bestimmt den Modus
+      const data = await api(join ? "join" : "create", { skin, code, plaetze: PLAETZE, ver: BUILD, frei: meineFrei(), ...(join ? {} : { easy }) }); // #83: nur der Host bestimmt den Modus
+      if (!Array.isArray(data.spieler)) throw Object.assign(new Error("Die Lobby auf dem Server ist noch nicht auf dem neuen Stand. Bitte später noch einmal versuchen."), { code: 409 });
       room = { ...data, lastOk: performance.now() };
       msg("");
       $("waiting").hidden = false;
@@ -277,32 +283,48 @@
       for (const b of document.querySelectorAll("#select button")) b.disabled = false;
     }
   }
+  // Warteraum: vier Plätze, besetzte mit Figur und Name, freie als blasser Geist.
+  const sitze = Array.from({ length: PLAETZE }, (_, k) => {
+    const platz = document.createElement("div"), img = document.createElement("img"), name = document.createElement("b"), rolle = document.createElement("small");
+    img.alt = "";
+    platz.append(img, name, rolle);
+    platz.style.setProperty("--farbe", Zeichnen.FIGUR_FARBEN[k]); // dieselbe Farbe wie im Spiel
+    $("sitze").append(platz);
+    return { platz, img, name, rolle };
+  });
   function renderRoom() {
-    const r = room;
+    const r = room, n = r.spieler.length;
     $("copyCode").textContent = r.code;
-    ersatzPortrait($("p1")).src = bild("figuren/spieler-" + r.first + ".png");
-    (r.second ? ersatzPortrait($("p2")) : $("p2")).src = bild(r.second ? "figuren/spieler-" + r.second + ".png" : "figuren/geist.png");
-    $("p2").style.opacity = r.second ? "1" : ".45";
-    $("name1").textContent = names[r.first - 1] + (!r.role ? " · Du" : " · Host");
-    $("name2").textContent = r.second ? names[r.second - 1] + (r.role ? " · Du" : "") : "Frei";
+    sitze.forEach((s, k) => {
+      const p = r.spieler[k];
+      (p ? ersatzPortrait(s.img) : s.img).src = bild(p ? "figuren/spieler-" + p.figur + ".png" : "figuren/geist.png");
+      s.platz.className = p ? "besetzt" : "frei";
+      s.name.textContent = p ? names[p.figur - 1] : "Frei";
+      s.rolle.textContent = !p ? "" : p.ver !== r.spieler[0].ver ? "andere Version" : k === r.role ? "Du" : k === 0 ? "Host" : "Spieler " + (k + 1);
+      s.rolle.classList.toggle("falsch", !!p && p.ver !== r.spieler[0].ver);
+    });
     const passt = versionPasst(r);
     $("message").textContent = !passt
-      ? "Die Spielversionen sind verschieden. Ihr beide: Seite neu laden (Strg+F5), dann neu verbinden."
+      ? "Die Spielversionen sind verschieden. Ihr alle: Seite neu laden (Strg+F5), dann neu verbinden."
       : r.role
-      ? "Du bist dabei. Der Host startet das Spiel."
-      : r.second
-        ? "Ihr seid zu zweit. Bereit?"
-        : EINZELDATEI
-          ? "Gib den Code an eine zweite Person weiter."
-          : "Teile den Link oder den Code mit einer zweiten Person.";
+        ? "Ihr seid " + ANZAHL[n] + ". Der Host startet das Spiel."
+        : n === PLAETZE
+          ? "Ihr seid zu viert. Bereit?"
+          : n > 1
+            ? "Ihr seid " + ANZAHL[n] + ". Starte – oder warte auf weitere."
+            : EINZELDATEI
+              ? "Gib den Code an bis zu drei Personen weiter."
+              : "Teile den Link oder den Code mit bis zu drei Personen.";
     $("start").hidden = !!r.role;
     if (!EINZELDATEI) $("invite").hidden = !!r.role;
-    $("easyHinweis").hidden = !r.easy; // #83: beide sehen, dass der Run im Easy Mode läuft
-    $("start").disabled = !r.second || !!r.startWanted || !passt;
+    $("easyHinweis").hidden = !r.easy; // #83: alle sehen, dass der Run im Easy Mode läuft
+    $("start").disabled = n < 2 || !!r.startWanted || !passt;
   }
-  // Die Lobby vermittelt eine WebRTC-Verbindung ohne externe STUN- oder TURN-Dienste.
-  // Wenn keine direkte Route verfügbar ist, überträgt die Lobby weiter die Eingaben.
-  function quickLink(r) {
+  // Jeder mit jedem (docs/adr/0001-koop-jeder-mit-jedem.md): Die Lobby vermittelt je Mitspieler eine WebRTC-Verbindung ohne externe STUN- oder TURN-Dienste.
+  // Wenn zu einem Mitspieler keine direkte Route verfügbar ist, überträgt die Lobby für dieses Paar weiter die Eingaben.
+  // k: Platz des Mitspielers. Der niedrigere Platz bietet an, der höhere antwortet.
+  function quickLink(r, k) {
+    const antwortet = r.role > k;
     let pc,
       channel,
       signal = null,
@@ -335,7 +357,7 @@
       ch.onmessage = (e) => {
         if (room !== r || stopped || typeof e.data !== "string" || e.data.length > 7000) return;
         try {
-          if (!sim.receive(JSON.parse(e.data))) return; // unverständlich: ignorieren (Prüfung in Synchron.receive)
+          if (!sim.receive(k, JSON.parse(e.data))) return; // unverständlich: ignorieren (Prüfung in Synchron.receive)
           seen = performance.now();
           signal = null;
         } catch {
@@ -364,7 +386,7 @@
     }
     try {
       pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: "max-bundle" });
-      if (r.role) pc.ondatachannel = (e) => attach(e.channel);
+      if (antwortet) pc.ondatachannel = (e) => attach(e.channel);
       else {
         attach(pc.createDataChannel("q2-input", { ordered: false, maxRetransmits: 0 }));
         pc.createOffer().then(publish).catch(close);
@@ -380,13 +402,13 @@
         return performance.now() - born < 4500 ? signal || undefined : undefined;
       },
       async accept(sdp) {
-        if (!sdp && accepted && r.role) signal = null;
+        if (!sdp && accepted && antwortet) signal = null;
         if (!sdp || accepted || stopped || typeof sdp !== "string" || sdp.length > 6000) return;
         accepted = true;
         try {
           if (!sdp.includes("m=application") || /m=(audio|video)/.test(sdp)) return close();
-          await pc.setRemoteDescription({ type: r.role ? "offer" : "answer", sdp });
-          if (r.role) await publish(await pc.createAnswer());
+          await pc.setRemoteDescription({ type: antwortet ? "offer" : "answer", sdp });
+          if (antwortet) await publish(await pc.createAnswer());
           else signal = null;
         } catch {
           close();
@@ -397,7 +419,7 @@
         const n = sim.frame;
         if (sent === n && performance.now() - (this.sentTime || 0) < 100) return;
         try {
-          channel.send(JSON.stringify(sim.packet()));
+          channel.send(JSON.stringify(sim.packet(k)));
           this.sentTime = performance.now();
           sent = n;
         } catch {
@@ -406,50 +428,101 @@
       },
     };
   }
+  const mitspieler = (r) => r.links.filter((l, k) => l && !r.spieler[k].weg); // Verbindungen zu denen, die noch da sind
+  const alleDirekt = (r) => mitspieler(r).every((l) => l.active());
+  const stockt = (r, ms = 300) => performance.now() - r.lief > ms; // so lange lief kein Schritt mehr
+  const liste = (plaetze) => plaetze.map((k) => "Spieler " + (k + 1)).join(" und ");
   function status(r) {
+    const da = mitspieler(r), direkt = da.filter((l) => l.active()).length;
     const txt =
-      sim.gap <= -47 ? "Warte auf Mitspieler …" : (r.link?.active() ? "Direkt" : "Koop") + " · " + r.code;
+      sim.gap <= -47 ? "Warte auf " + liste(sim.wartetAuf) + " …"
+        : da.length === 0 ? "Du spielst allein weiter"
+        : (direkt === da.length ? "Direkt" : direkt > 0 ? "Direkt " + direkt + " von " + da.length : "Koop") + " · " + r.code;
     if ($("status").textContent !== txt) $("status").textContent = txt;
   }
   let sim = null;
+  // Ein Paket für alle: eine Anfrage je Runde, egal wie viele mitspielen. Verbindungsangebote sind lang; passen sie nicht alle hinein, wechseln sie sich ab.
+  function paketFuerAlle(r) {
+    const signale = r.links.map(() => null);
+    let platz = 11000;
+    r.runde = (r.runde || 0) + 1;
+    for (let i = 0; i < signale.length; i++) {
+      const k = (i + r.runde) % signale.length, s = r.links[k]?.signal;
+      if (!s || s.length > platz) continue;
+      signale[k] = s;
+      platz -= s.length;
+    }
+    return { ...sim.packet(), signale: signale.some(Boolean) ? signale : undefined };
+  }
+  const KLAGE_MS = 8000; // so lange auf jemanden gewartet: der Lobby melden, dass er hängt
+  const AUFGEBEN_MS = 30000; // so lange steht das Spiel: Run beenden (vorher nimmt die Lobby die hängende Person heraus)
   async function poll(r) {
-    if (r.busy || r !== room) return;
+    if (r.busy || r !== room || r.ohneLobby) return;
     clearTimeout(r.timer);
     r.busy = true;
     const started = performance.now();
     try {
-      const packet = sim ? { ...sim.packet(), signal: r.link?.signal } : undefined;
-      const result = await api(r.startWanted && !playing ? "start" : "sync", { ...credentials(r), packet });
+      const anfrage = credentials(r);
+      if (sim) {
+        anfrage.packet = paketFuerAlle(r);
+        anfrage.haben = sim.haben;
+        if (stockt(r, KLAGE_MS) && !document.hidden) anfrage.klage = sim.wartetAuf.reduce((m, k) => m | (1 << k), 0);
+      }
+      const result = await api(r.startWanted && !playing ? "start" : "sync", anfrage);
       if (r !== room) return;
       r.lastOk = performance.now();
       if (r.retry) {
         msg("");
         r.retry = false;
       }
-      const vorher = [r.hostVer, r.guestVer].join();
-      for (const f of ["hostVer", "hostFrei", "guestVer", "guestFrei"]) r[f] = result[f];
-      if (result.second !== r.second || [r.hostVer, r.guestVer].join() !== vorher) {
-        r.second = result.second;
-        if (!r.second) r.startWanted = false;
-        renderRoom();
-        if (r.second) tone(830);
+      if (!playing) {
+        const vorher = r.spieler.length, alt = JSON.stringify([r.role, r.spieler]);
+        r.spieler = result.spieler;
+        r.role = result.role; // rückt auf, wenn vor mir jemand geht
+        if (r.spieler.length < 2) r.startWanted = false;
+        if (JSON.stringify([r.role, r.spieler]) !== alt) renderRoom();
+        if (r.spieler.length > vorher) tone(830);
+        if (result.started) {
+          if (!versionPasst(r)) return leave("Die Spielversionen sind verschieden. Alle Seiten neu laden (Strg+F5).");
+          begin(r);
+        }
       }
-      if (result.started && !playing) {
-        if (!versionPasst(r)) return leave("Die Spielversionen sind verschieden. Beide Seite neu laden (Strg+F5).");
-        begin(r);
+      if (sim) {
+        result.spieler.forEach((s, k) => {
+          if (k === r.role || !s.weg) return;
+          if (!r.spieler[k].weg) tone(500);
+          r.spieler[k].weg = 1;
+          r.links[k]?.close();
+          sim.einfrieren(k); // ab jetzt meldet sim.haben, wie viele Schritte ich habe
+          if (s.schluss !== null) sim.ausstieg(k, s.schluss);
+        });
+        (result.pakete || []).forEach((p, k) => {
+          if (!p || k === r.role) return;
+          const paket = JSON.parse(p);
+          r.links[k]?.accept(paket.signale?.[r.role]);
+          sim.receive(k, paket);
+        });
+        status(r);
       }
-      if (sim && result.peer) {
-        const remote = JSON.parse(result.peer);
-        r.link?.accept(remote.signal);
-        sim.receive(remote);
-      }
-      if (playing) status(r);
     } catch (e) {
       if (r !== room) return;
-      if ($("abbruch").open) return disconnect(); // die Meldung zum Abbruch bleibt stehen, auch wenn der Mitspieler schon gegangen ist
-      if (e.code === 410 || e.code === 403 || e.fatal || performance.now() - r.lastOk > 30000)
-        return leave(e.message);
-      if (playing && !r.link?.active()) {
+      if ($("abbruch").open) return disconnect(); // die Meldung zum Abbruch bleibt stehen, auch wenn die anderen schon gegangen sind
+      if (!playing && r.startWanted && e.code === 409) { // inzwischen ist jemand gegangen, oder die Versionen passen nicht
+        r.startWanted = false;
+        renderRoom();
+        return msg(e.message);
+      }
+      const weg = e.code === 410 || e.code === 403;
+      if (playing && !e.fatal && !e.weg && alleDirekt(r) && (weg || performance.now() - r.lastOk > 30000)) {
+        r.ohneLobby = weg; // die Lobby kennt das Spiel nicht mehr (z. B. neu gestartet), aber alle Verbindungen stehen: weiterspielen
+        return;
+      }
+      if (weg || e.fatal || performance.now() - r.lastOk > 30000) {
+        if (!playing) return leave(e.message);
+        abbruch(e.weg ? "Du bist nicht mehr dabei" : "Verbindung verloren", e.message);
+        return disconnect();
+      }
+      if (playing && !alleDirekt(r)) {
         r.retry = true;
         $("status").textContent = "Verbindung wird wiederhergestellt …";
       }
@@ -461,12 +534,12 @@
       r.busy = false;
       if (r === room) {
         const delay = playing
-          ? r.link?.active()
+          ? alleDirekt(r) && !stockt(r) && !sim.haben
             ? 2100
             : Math.max(8, 78 - (performance.now() - started))
           : r.startWanted
             ? 20
-            : r.second
+            : r.spieler.length > 1
               ? 225
               : 700;
         r.next = performance.now() + delay;
@@ -475,19 +548,19 @@
     }
   }
 
-  // Start: beide Rechner rufen den Kern mit demselben Seed und denselben Figuren-Nummern auf (Startwerte aus Kern.CHARAKTERE,
+  // Start: alle Rechner rufen den Kern mit demselben Seed und denselben Figuren-Nummern auf (Startwerte aus Kern.CHARAKTERE,
   // Startplätze aus dem Kern). Die Hülle verändert den Zustand nicht.
   let freigeschaltetKoop = [];
   function spawn(seed, figur, modus) {
     return Kern.neuesSpiel(seed, {
       phase: "spiel",
-      modus, // #83: allein die eigene Wahl, im Koop die des Hosts (aus der Lobby, auf beiden Rechnern gleich)
+      modus, // #83: allein die eigene Wahl, im Koop die des Hosts (aus der Lobby, auf allen Rechnern gleich)
       figur,
       spielerAnzahl: figur.length,
       freigeschaltet: figur.length === 1 ? frei.laden() : freigeschaltetKoop,
     });
   }
-  // Ende des Runs mit klarer Meldung statt Einfrieren (#21): Prüfsummen weichen ab oder der Mitspieler ist nicht mehr zu erreichen.
+  // Ende des Runs mit klarer Meldung statt Einfrieren (#21): Prüfsummen weichen ab oder niemand ist mehr zu erreichen.
   function abbruch(titel, text) {
     if ($("abbruch").open) return;
     $("abbruchTitel").textContent = titel;
@@ -496,7 +569,6 @@
     $("abbruch").addEventListener("cancel", (e) => e.preventDefault());
     $("abbruch").showModal();
   }
-  const STILLSTAND_MS = 10000; // so lange ohne Eingaben des Mitspielers: Run beenden
   function begin(r) {
     if (playing) return;
     playing = true;
@@ -506,12 +578,12 @@
     const canvas = $("leinwand"),
       ctx = canvas.getContext("2d", { alpha: false }),
       role = r?.role || 0,
-      skins = r ? [r.first, r.second] : [skin];
+      skins = r ? r.spieler.map((s) => s.figur) : [skin];
     $("you").textContent = (r ? "P" + (role + 1) + " · " : "Solo · ") + names[skins[role] - 1];
     $("pause").hidden = !!r;
     $("status").textContent = r ? "Koop · " + r.code : "Esc · Pause";
-    // Im Koop zählen die Freischaltungen beider Spieler (Host zuerst, dann der Gast): auf beiden Rechnern dieselbe Liste aus denselben Angaben der Lobby.
-    if (r) freigeschaltetKoop = Kern.vereinigt(fremdeFrei(r.hostFrei), fremdeFrei(r.guestFrei));
+    // Im Koop zählen die Freischaltungen aller Spieler (Host zuerst, dann die Gäste der Reihe nach): auf allen Rechnern dieselbe Liste aus denselben Angaben der Lobby.
+    if (r) freigeschaltetKoop = r.spieler.reduce((l, s) => Kern.vereinigt(l, fremdeFrei(s.frei)), []);
     let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins, (r ? r.easy === 1 : easy) ? "easy" : "normal");
     let dpr = Zeichnen.anpassen(canvas, z.raum);
     canvas.style.setProperty("--ratio", String(canvas.width / canvas.height));
@@ -558,7 +630,8 @@
     }
     if (r) {
       sim = Synchron.neu(z, role, Kern, Gleichschritt);
-      r.link = quickLink(r);
+      r.lief = performance.now();
+      r.links = r.spieler.map((_, k) => (k === role ? null : quickLink(r, k)));
     }
     // Nur die Anzeige glätten. Treffer und Nachberechnung verwenden die exakten Positionen.
     let shown = null,
@@ -570,6 +643,7 @@
         !shown ||
         shown.stockwerk.aktuell !== state.stockwerk.aktuell ||
         shown.ebene !== state.ebene ||
+        shown.bossRush?.nr !== state.bossRush?.nr || // Boss Rush (#96): neuer Raum, die Figuren springen an ihren Start
         state.tick < shown.tick ||
         state.phase !== "spiel" ||
         shown.phase !== state.phase
@@ -584,7 +658,7 @@
         const fraction = Math.min(
           1,
           (1.55 * s.tempo * dt) / d,
-          i === role || r.link.active() ? 1 : 1 - Math.exp(-dt * 0.58),
+          i === role || r.links[i].active() ? 1 : 1 - Math.exp(-dt * 0.58),
         );
         return fraction === 1 ? s : { ...s, x: a.x + dx * fraction, y: a.y + dy * fraction };
       });
@@ -595,11 +669,11 @@
       own = frei.laden(),
       prevNew = 0,
       gehoert = z,
-      lief = performance.now(),
+      bestzeit = null, // Boss Rush (#96)
       beendet = false;
     function animate(now) {
       if (!playing || (r && room !== r)) return;
-      if (last && now - last > 1000) lief = now; // das eigene Fenster war im Hintergrund: das zählt nicht als Stillstand des Mitspielers
+      if (r && last && now - last > 1000) r.lief = now; // das eigene Fenster war im Hintergrund: das zählt nicht als Stillstand der anderen
       acc += last ? Math.min(100, now - last) : 0;
       last = now;
       let n = 0;
@@ -609,24 +683,24 @@
             acc = 0;
             break;
           }
-          lief = now;
+          r.lief = now;
         } else z = Kern.tick(z, [read(z)]);
         acc -= 1000 / 60;
       }
       if (sim) {
         if (sim.gap > 2) sim.advance(read);
-        r.link.send();
-        if (!r.link.active() && !r.busy && r.next > performance.now() + 240) poll(r);
+        mitspieler(r).forEach((l) => l.send());
+        if ((!alleDirekt(r) || stockt(r)) && !r.busy && r.next > performance.now() + 240) poll(r);
         if (!r.retry && !beendet) status(r);
         z = sim.state;
         if (!beendet && sim.abweichung) {
           beendet = true;
           $("status").textContent = "Spiele laufen auseinander";
-          abbruch("Spiele laufen auseinander", "Eure beiden Rechner haben bei Schritt " + sim.abweichung.schritt + " verschiedene Spielstände berechnet (Prüfsumme " +
-            sim.abweichung.eigene.toString(16) + " gegen " + sim.abweichung.fremde.toString(16) + "). Der Run ist beendet. Startet eine neue Lobby.");
-        } else if (!beendet && now - lief > STILLSTAND_MS) {
+          abbruch("Spiele laufen auseinander", "Eure Rechner haben bei Schritt " + sim.abweichung.schritt + " verschiedene Spielstände berechnet (Prüfsumme " +
+            sim.abweichung.eigene.toString(16) + " gegen " + sim.abweichung.fremde.toString(16) + " bei Spieler " + (sim.abweichung.platz + 1) + "). Der Run ist beendet. Startet eine neue Lobby.");
+        } else if (!beendet && stockt(r, r.ohneLobby ? KLAGE_MS : AUFGEBEN_MS)) {
           beendet = true;
-          abbruch("Verbindung verloren", "Vom Mitspieler kommt seit " + STILLSTAND_MS / 1000 + " Sekunden nichts mehr. Der Run ist beendet. Startet eine neue Lobby.");
+          abbruch("Verbindung verloren", "Von " + (liste(sim.wartetAuf) || "den anderen") + " kommt seit " + (r.ohneLobby ? KLAGE_MS : AUFGEBEN_MS) / 1000 + " Sekunden nichts mehr. Der Run ist beendet. Startet eine neue Lobby.");
         }
       }
       const stable = sim ? sim.stable : z;
@@ -635,12 +709,15 @@
         frei.speichern(own);
       }
       prevNew = stable.neuFreigeschaltet.length;
+      // Boss Rush geschafft (#96): einmal mit der Bestzeit vergleichen, erst auf dem bestätigten Stand. Es zählt die Zahl der Personen bei Beginn.
+      if (!stable.bossRush?.fertig) bestzeit = null;
+      else if (!bestzeit) bestzeit = Speicher.merkeBossRush(stable.modus, stable.bossRush.figuren, stable.bossRush.ticks);
       if (ton && gehoert !== z) ton.abspielen(Ton.ereignisse(gehoert, z)); // Töne aus dem Vergleich alt/neu (angezeigter Stand: sofort hörbar)
       gehoert = z;
       if (musik) musik.schritt(z, now);
-      const hide = !(z.phase === "vorbei" || z.phase === "sieg") || z.sperre > 0;
+      const hide = !(z.phase === "vorbei" || z.phase === "sieg") || z.sperre > 0 || Zeichnen.bossRushAngebot(z); // auf dem Sieg-Bildschirm stehen die Knöpfe im Bild (#96)
       if ($("again").hidden !== hide) $("again").hidden = hide;
-      Zeichnen.zeichne(ctx, sim ? view(z, now) : z, dpr, { meineFigur: role, zeiger, werte, eigene: own });
+      Zeichnen.zeichne(ctx, sim ? view(z, now) : z, dpr, { meineFigur: role, zeiger, werte, eigene: own, bestzeit });
       requestAnimationFrame(animate);
     }
     requestAnimationFrame(animate);

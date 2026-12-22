@@ -172,7 +172,7 @@ const Eingabe = {
         const px = klick0.x * Zeichnen.KACHEL_B, py = klick0.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H;
         const drin = (r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h;
         const treffer = zustand.phase === "titel" ? Zeichnen.figurwahlRechtecke().findIndex(drin) : -1;
-        const knopf = zustand.phase !== "titel" && zustand.sperre === 0 && !Zeichnen.bossRushAngebot(zustand) && drin(Zeichnen.figurenwahlKnopf(zustand.raum)); // mit Boss Rush: siegKnoepfe, siehe unten
+        const knopf = zustand.phase !== "titel" && zustand.sperre === 0 && zustand.spieler.length === 1 && !Zeichnen.bossRushAngebot(zustand) && drin(Zeichnen.figurenwahlKnopf(zustand.raum)); // mit Boss Rush: siegKnoepfe, siehe unten
         const easyKnopf = zustand.phase === "titel" && drin(Zeichnen.easyKnopf(zustand.raum)); // #83: Schalter „Easy Mode“ schaltet um und startet nicht
         if (easyKnopf) easyUmschalten = true;
         if (treffer >= 0 || knopf || easyKnopf) {
@@ -189,7 +189,7 @@ const Eingabe = {
         tippZiel = null;
         if (klick0) {
           const px = klick0.x * Zeichnen.KACHEL_B, py = klick0.y * Zeichnen.KACHEL_H + Zeichnen.WAND_H;
-          const treffer = zustand.sperre === 0 ? Zeichnen.siegKnoepfe(zustand.raum).find((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h) : null;
+          const treffer = zustand.sperre === 0 ? Zeichnen.siegKnoepfe(zustand).find((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h) : null;
           if (treffer && treffer.art === "neu") bestaetigen = true;
           if (treffer && treffer.art === "bossrush") bossRush = true;
           if (treffer && treffer.art === "figur") wahlKnopf = true;

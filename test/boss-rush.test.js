@@ -216,7 +216,7 @@ function pult() {
   const eingaben = Eingabe.starten(ziel(), leinwand, 0);
   const los = (n, e) => (hoerer[n] || []).forEach((f) => f({ preventDefault() {}, ...e }));
   const klick = (x, y, art = "mouse") => { los("pointerdown", { pointerType: art, button: 0, clientX: x, clientY: y }); los("pointerup", { pointerType: art, button: 0 }); };
-  return { eingaben, los, klick, knopf: (z, art, womit) => { const r = Zeichnen.siegKnoepfe(z.raum).find((k) => k.art === art); klick(r.x + r.b / 2, r.y + r.h / 2, womit); } };
+  return { eingaben, los, klick, knopf: (z, art, womit) => { const r = Zeichnen.siegKnoepfe(z).find((k) => k.art === art); klick(r.x + r.b / 2, r.y + r.h / 2, womit); } };
 }
 
 test("Wenn auf dem Sieg-Bildschirm Boss Rush geklickt, angetippt oder B gedrückt wird, dann startet er; die beiden anderen Knöpfe tun, was draufsteht", () => {
@@ -257,8 +257,64 @@ test("Wenn B im laufenden Spiel gedrückt wird, dann löst das später auf dem S
   assert.equal(Kern.tick(ende, p.eingaben(ende)).phase, "spiel");
 });
 
+// ---- Online-Koop (#98): wer startet, wer ausgestiegen ist ----
+const mitRaus = (z, ...weg) => ({ ...z, spieler: z.spieler.map((s, k) => (weg.includes(k) ? { ...s, raus: true, herzen: 0 } : s)) });
+
+test("Wenn im Koop eine Person den Boss Rush startet, dann beginnt er für alle im selben Tick, und die Meldung nennt sie; er schlägt ein gleichzeitiges „Neues Spiel“", () => {
+  const z = Kern.tick(sieg(3), [{}, { bestaetigen: true }, { wahl: B.eingabe }]);
+  assert.deepEqual([z.phase, z.bossRush.stufe, z.spieler.length], ["spiel", "kampf", 3]);
+  assert.match(z.meldung.text, /^Spieler 3 startet: Kampf 1 von 4: Schulglocke$/);
+  assert.equal(Kern.tick(sieg(1), START).meldung.text, "Kampf 1 von 4: Schulglocke", "allein ohne Zusatz");
+});
+
+test("Wenn jemand schon vor dem Boss Rush ausgestiegen ist, dann bleibt er draußen: keine Herzen, keine Karten, der Endgegner richtet sich nach den übrigen; die Bestzeit zählt die Figuren bei Beginn", () => {
+  let z = Kern.tick(mitRaus(sieg(3), 1), START);
+  const zwei = Kern.tick(sieg(2), START);
+  assert.deepEqual(z.spieler.map((s) => s.herzen > 0), [true, false, true]);
+  assert.equal(z.gegner[0].leben, zwei.gegner[0].leben);
+  assert.deepEqual([z.bossRush.figuren, zwei.bossRush.figuren, Kern.tick(sieg(1), START).bossRush.figuren], [2, 2, 1]);
+  z = besiege(z);
+  assert.deepEqual([z.bossRush.stufe, z.spieler[1].herzen, !!z.spieler[1].raus], ["jubel", 0, true]);
+  z = bisWahl(z);
+  assert.deepEqual([z.auswahl.map((a) => !!a), z.gewaehlt], [[true, false, true], [false, true, false]]);
+  z = Kern.tick(z, [{ wahl: 0 }, {}, { wahl: 1 }]);
+  assert.deepEqual([z.phase, z.bossRush.stufe], ["spiel", "pause"]);
+  for (let k = 0; z.bossRush.nr === 0 && k < 1000; k++) z = Kern.tick(z, []);
+  assert.deepEqual([z.bossRush.nr, z.spieler[1].herzen, z.bossRush.figuren], [1, 0, 2]);
+});
+
+test("Wenn jemand mitten im Boss Rush aussteigt (Kampf, Jubel, Belohnung, Pause), dann spielen die anderen weiter bis zum nächsten Kampf", () => {
+  const kampf = Kern.tick(sieg(2), START), jubel = besiege(kampf), wahl = bisWahl(jubel);
+  const pause = waehle(wahl);
+  assert.deepEqual([kampf, jubel, wahl, pause].map((z) => z.phase + "/" + z.bossRush.stufe), ["spiel/kampf", "spiel/jubel", "levelup/pause", "spiel/pause"]);
+  for (const vorher of [kampf, jubel, wahl, pause]) for (const geht of [0, 1]) {
+    const bleibt = 1 - geht, wo = vorher.phase + "/" + vorher.bossRush.stufe + ", Platz " + geht;
+    let z = vorher.phase === "levelup" ? Kern.tick(vorher, bleibt ? [{}, { wahl: 0 }] : [{ wahl: 0 }, {}]) : vorher; // der andere hat schon gewählt und wartet
+    const ein = [{}, {}];
+    ein[geht] = { ausgestiegen: true };
+    z = Kern.tick(z, ein);
+    if (vorher === kampf) z = besiege(z);
+    for (let k = 0; z.bossRush.nr === 0 && k < 1000; k++) z = Kern.tick(z, bleibt ? [{ ausgestiegen: true }, { wahl: 0 }] : [{ wahl: 0 }, { ausgestiegen: true }]);
+    assert.deepEqual([z.bossRush.nr, z.bossRush.stufe, z.phase, !!z.spieler[geht].raus, z.spieler[geht].herzen, z.spieler[bleibt].herzen > 0, z.bossRush.figuren], [1, "kampf", "spiel", true, 0, true, 2], wo);
+    const allein = Kern.tick({ ...Kern.tick(sieg(1), START), gegner: [], bossRush: { ...kampf.bossRush, stufe: "pause", rest: 1 } }, []);
+    assert.equal(z.gegner[0].leben, allein.gegner[0].leben, wo + ": der nächste Endgegner ist der für eine Figur");
+  }
+});
+
+test("Wenn im Koop der Sieg-Bildschirm kommt, dann gibt es „Neues Spiel“ und „Boss Rush“, aber nicht „Figur wählen“ (das gibt es online nicht)", () => {
+  const p = pult(), z = sieg(2);
+  assert.deepEqual(Zeichnen.siegKnoepfe(z).map((r) => r.art), ["neu", "bossrush"]);
+  const weg = Zeichnen.siegKnoepfe(sieg(1))[2];
+  p.klick(weg.x + 20, weg.y + 20);
+  const e = p.eingaben(z)[0];
+  assert.ok(!e.figurenwahl && !e.bestaetigen);
+  const f = Zeichnen.figurenwahlKnopf(z.raum), vorbei = { ...z, phase: "vorbei" };
+  p.klick(f.x + f.b / 2, f.y + f.h / 2);
+  assert.ok(!p.eingaben(vorbei)[0].figurenwahl, "auch nicht nach einer Niederlage");
+});
+
 test("Wenn die Knöpfe des Sieg-Bildschirms gezeichnet werden, dann liegen sie nebeneinander im Bild und sind groß genug zum Tippen", () => {
-  const z = sieg(), g = Zeichnen.groesse(z.raum), k = Zeichnen.siegKnoepfe(z.raum);
+  const z = sieg(), g = Zeichnen.groesse(z.raum), k = Zeichnen.siegKnoepfe(z);
   assert.deepEqual(k.map((r) => r.art), ["neu", "bossrush", "figur"]);
   k.forEach((r, i) => assert.ok(r.x >= 0 && r.x + r.b <= g.breite && r.y + r.h <= g.hoehe && r.h >= 44 && (i === 0 || r.x >= k[i - 1].x + k[i - 1].b + 16)));
 });

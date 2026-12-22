@@ -347,24 +347,42 @@ h1 img {
   text-shadow: 0 5px #1e282c;
   padding: 0;
 }
-.duo {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 25px;
-  margin: 12px 0 24px;
+#sitze {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 600px;
+  margin: 14px auto 18px;
 }
-.duo div {
+#sitze div {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  min-width: 31%;
+  align-content: start;
+  gap: 3px;
+  padding: 10px 6px 9px;
+  background: #112f34a8;
+  border: 3px solid var(--farbe, #629a87);
+  border-radius: 8px;
 }
-.duo span {
-  font: bold 2rem monospace;
+#sitze .frei {
+  border-color: #629a8766;
+  color: #a9cfc2;
 }
-.duo img {
-  width: 96px;
+#sitze .frei img {
+  opacity: 0.35;
+}
+#sitze img {
+  width: 76px;
+  max-width: 100%;
+}
+#sitze small {
+  min-height: 1.3em;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #cbe9df;
+}
+#sitze .falsch {
+  color: #ffcb98;
 }
 #message {
   margin: 16px 0 22px;
@@ -501,11 +519,15 @@ dialog::backdrop {
   #status {
     max-width: 44%;
   }
-  .duo {
-    gap: 5px;
+  #sitze {
+    gap: 6px;
   }
-  .duo img {
-    width: 80px;
+  #sitze div {
+    padding: 7px 2px;
+    font-size: 0.86rem;
+  }
+  #sitze img {
+    width: 56px;
   }
 }
 @media (pointer: coarse), (max-width: 740px) {

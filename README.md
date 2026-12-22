@@ -3,7 +3,7 @@
 Ein Informatik-LK baut gemeinsam eine Browser-App mit einer KI (Claude Code).
 Der Kurs entscheidet, was gebaut wird, die KI schreibt den Code.
 
-Das Spiel startet offline über `index.html`. Zu zweit über das Netz: siehe [online/README.md](online/README.md) (eigener kleiner Server, nicht Teil des Offline-Spiels).
+Das Spiel startet offline über `index.html`. Zu zweit bis zu viert über das Netz: siehe [online/README.md](online/README.md) (eigener kleiner Server, nicht Teil des Offline-Spiels).
 
 **Boss Rush:** Nach einem gewonnenen Run auf dem Sieg-Bildschirm „Boss Rush“ anklicken oder `B` drücken: alle vier Endgegner hintereinander mit der Ausrüstung aus dem Run, auf Zeit (Bestzeit getrennt nach Easy Mode und Zahl der Figuren). Im Debug-Modus: Taste `0`, dann Enter.
 

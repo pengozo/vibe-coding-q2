@@ -160,10 +160,11 @@ const Zeichnen = {
     // 2. Zeile für Zeile von oben nach unten: erst Wände/Hindernisse der Zeile,
     //    dann die Figuren, die in dieser Zeile stehen. Weiter unten liegt also vorne.
     const sortiert = spieler
-      .map((s, nr) => ({ y: s.y, zeichne: () => this.figur(ctx, s, nr) }))
+      .map((s, nr) => ({ y: s.y, raus: s.raus, zeichne: () => this.figur(ctx, s, nr) }))
+      .filter((s) => !s.raus) // Koop (#98): wer ausgestiegen ist, steht nicht mehr da
       .concat(spieler.flatMap((s) => Kern.begleiterPunkte(s).map((b) => ({ y: b.y, zeichne: () => this.begleiter(ctx, b) })))) // Begleiter (#63)
       .concat(gegner.map((e) => ({ y: e.y, zeichne: () => this.gegner(ctx, e) })))
-      .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d.preis === undefined ? d : { ...d, preis: Kern.kioskPreisAnzeige(d.preis, spieler) }) }))) // #66: Preis mit Kioskgutschein
+      .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d) })))
       .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
@@ -186,6 +187,7 @@ const Zeichnen = {
     }
     while (naechster < sortiert.length) sortiert[naechster++].zeichne(); // außerhalb des Raums, zur Sicherheit
     for (const e of gegner) if (Kern.GEGNERTYPEN[e.typ].statisch) this.uhrUeberWand(ctx, e, raum); // Zeiger der Turmuhr auch auf den Innenwänden (#88)
+    for (const d of gegenstaende) if (d.preis !== undefined) this.preisschild(ctx, { ...d, preis: Kern.kioskPreisAnzeige(d.preis, spieler) }); // Preise (#45, #66) nach den Wänden: eine Wand unter dem Regal verdeckte sie sonst (#98)
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
@@ -226,10 +228,12 @@ const Zeichnen = {
   werteUebersicht(ctx, zustand, huelle) {
     if (!huelle || !huelle.werte || (zustand.phase !== "spiel" && zustand.phase !== "pause")) return;
     const g = this.groesse(zustand.raum);
-    const jede = Werte.alle(zustand), nurIch = jede.length > 2 ? this.meineFigur(huelle) : null; // #95: ab drei Figuren ist nur für die eigene Platz
+    // #95, #98: ab drei Plätzen (oder wenn der Mitspieler weg ist) groß nur die eigene Figur, die anderen je eine Zeile am unteren Rand
+    const jede = Werte.alle(zustand), nurIch = jede.length > 2 || zustand.spieler.some((s) => s.raus) ? this.meineFigur(huelle) : null;
+    const andere = nurIch === null ? [] : jede.map((w, nr) => ({ w, nr })).filter((a) => a.nr !== nurIch && !zustand.spieler[a.nr].raus);
     const alle = nurIch === null ? jede : [jede[nurIch] || jede[0]];
     const koop = alle.length > 1;
-    const rand = 24;
+    const rand = 24, fuss = andere.length > 0 ? andere.length * 30 + 12 : 0;
     const breite = (g.breite - 3 * rand) / alle.length - (alle.length - 1) * 0;
     ctx.save();
     ctx.fillStyle = "rgba(8,10,16,0.93)";
@@ -283,7 +287,7 @@ const Zeichnen = {
       spalten.forEach((spalte, s) => {
         const sb = koop ? b : (b - rand) / 2;
         const sx = x0 + s * (sb + rand);
-        const gross = koop ? koopGross : Math.min(30, (g.hoehe - 2 * rand) / (spalte.length * 1.45 + 0.5));
+        const gross = koop ? koopGross : Math.min(30, (g.hoehe - fuss - 2 * rand) / (spalte.length * 1.45 + 0.5));
         let y = rand + 6;
         for (const [text, art] of spalte) {
           let px = art === "kopf" ? gross * 1.3 : art === "eintrag" || art === "aus" ? gross * 0.8 : gross;
@@ -296,7 +300,21 @@ const Zeichnen = {
         }
       });
     });
+    andere.forEach(({ w, nr }, k) => {
+      const y = g.hoehe - fuss + 12 + k * 30;
+      ctx.font = "bold 19px sans-serif";
+      ctx.fillStyle = farben[nr];
+      ctx.fillText("Spieler " + (nr + 1) + (w.figur ? " · " + w.figur.name : ""), rand, y);
+      ctx.fillStyle = "#e6e9f0";
+      ctx.fillText(this.werteZeile(w), rand + 260, y);
+    });
     ctx.restore();
+  },
+  // Die wichtigsten Werte eines Mitspielers in einer Zeile (#98)
+  werteZeile(w) {
+    const zahl = Werte.zahl;
+    return "Stufe " + w.stufe + " · " + (w.herzen > 0 ? "Herzen " + zahl(w.herzen) + " / " + w.herzenMax : "am Boden") + " · Schaden/s: Wurf " + zahl(w.dpsWurf) + ", Schlag " + zahl(w.dpsSchlag)
+      + " · Tempo " + zahl(w.tempo) + " · Münzen " + w.muenzen + (w.aktiv ? " · " + w.aktiv.name : "");
   },
 
   // Bildschirm-Koordinate der Bodenfläche einer Kachel (oben links).
@@ -3176,7 +3194,6 @@ const Zeichnen = {
   // Ohne Bild: Raute in der Farbe des Gegenstands.
   gegenstand(ctx, d) {
     if (d.typ === "muenze") return this.muenze(ctx, d); // #45
-    this.preisschild(ctx, d); // Ware im Kiosk (#45)
     const typ = Kern.GEGENSTAENDE[d.typ] || Kern.AKTIVE[d.typ] || Kern.SELTENE[d.typ] || Kern.SCHAETZE[d.typ];
     const p = this.bildschirm(d.x, d.y);
     if (Kern.SELTENE[d.typ]) this.funkeln(ctx, p, typ.farbe, d.id); // seltenes Fundstück (#40): pulsierender Schein und Funken
@@ -3301,8 +3318,8 @@ const Zeichnen = {
     ctx.font = "bold 22px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    zustand.spieler.forEach((s, k) => {
-      const y = g.hoehe - 24 - (zustand.spieler.length - 1 - k) * 30;
+    zustand.spieler.map((s, k) => ({ s, k })).filter((e) => !e.s.raus).forEach(({ s, k }, reihe, da) => {
+      const y = g.hoehe - 24 - (da.length - 1 - reihe) * 30;
       ctx.fillStyle = "rgba(0,0,0,0.55)";
       ctx.fillRect(8, y - 13, 108, 26);
       ctx.fillStyle = "#ffd640";
@@ -3444,13 +3461,13 @@ const Zeichnen = {
     if (neu.seit === null) return;
     const alter = (tick - neu.seit) / this.ABGANG_DAUER;
     if (alter < 0 || alter >= 1 || (zustand.gegner || []).length > 0 || zustand.phase === "titel") { neu.seit = null; return; }
-    const g = this.groesse(zustand.raum), gr = 64 * this.SKALIERUNG, n = zustand.spieler.length;
+    const g = this.groesse(zustand.raum), gr = 64 * this.SKALIERUNG, da = zustand.spieler.map((s, k) => ({ s, k })).filter((e) => !e.s.raus), n = da.length;
     const breite = n * gr + (n - 1) * 16, x0 = g.breite / 2 - breite / 2;
     if (neu.seit === tick || neu.y == null) neu.y = this.figurUnter(zustand, x0, 84, breite, gr) ? g.hoehe - gr - 90 : 84; // oben unter der Meldung; steht dort eine Figur, dann unten – einmal gewählt, damit das Bild nicht springt
     const y0 = neu.y;
     ctx.save();
     ctx.globalAlpha = Math.min(this.figurUnter(zustand, x0, y0, breite, gr) ? 0.3 : 1, (1 - alter) * 5); // läuft jemand darunter: durchsichtig; am Ende blendet es aus
-    zustand.spieler.forEach((s, k) => this.abgangBild(ctx, s, k, x0 + k * (gr + 16), y0, alter));
+    da.forEach(({ s, k }, reihe) => this.abgangBild(ctx, s, k, x0 + reihe * (gr + 16), y0, alter));
     ctx.restore();
   },
   // Eine Figur auf der Treppe (128 × 128 px). Sind ihre Bilder noch nicht geladen: leere Treppe, dazwischen die gewöhnliche Figur, die nach unten verschwindet.
@@ -3693,7 +3710,7 @@ const Zeichnen = {
   // Koop (#92): die Mitspieler für die kleine Anzeige: alle außer mir. Mehr als PARTNER_REIHE Herzen stehen als Zahl da statt als lange Reihe.
   PARTNER_REIHE: 8,
   partnerListe(zustand, meine) {
-    return zustand.spieler.map((s, nr) => ({ nr, herzen: s.herzen, herzenMax: s.herzenMax, amBoden: s.herzen <= 0, alsZahl: s.herzenMax > this.PARTNER_REIHE })).filter((p) => p.nr !== meine);
+    return zustand.spieler.map((s, nr) => ({ nr, herzen: s.herzen, herzenMax: s.herzenMax, amBoden: s.herzen <= 0, alsZahl: s.herzenMax > this.PARTNER_REIHE })).filter((p) => p.nr !== meine && !zustand.spieler[p.nr].raus);
   },
   // Kleine Herzreihe je Mitspieler links unter der Ortsanzeige, Schild "P2" in der Farbe der Figur (wie die Pfeile am Bildrand).
   partnerHerzen(ctx, zustand, meine) {
@@ -3964,7 +3981,7 @@ const Zeichnen = {
     }
     const meine = huelle && huelle.meineFigur !== undefined ? huelle.meineFigur : null;
     zustand.spieler.forEach((s, nr) => {
-      if (nr === meine) return;
+      if (nr === meine || s.raus) return;
       const p = Kamera.randPfeil(s, this.kamera, this.SICHT);
       if (!p) return;
       ctx.save();
@@ -4009,6 +4026,13 @@ const Zeichnen = {
     return r;
   },
 
+  // Koop: wer in der Kartenwahl noch fehlt, z. B. "Spieler 2 und 4 wählen noch …" (#98)
+  wartetAufWahl(zustand, meine) {
+    const fehlt = (zustand.gewaehlt || []).map((g, nr) => (g || nr === meine || zustand.spieler[nr].raus ? null : nr + 1)).filter(Boolean);
+    if (zustand.spieler.length < 3) return "Mitspieler wählt noch …";
+    return "Spieler " + (fehlt.length > 1 ? fehlt.slice(0, -1).join(", ") + " und " : "") + fehlt[fehlt.length - 1] + (fehlt.length > 1 ? " wählen" : " wählt") + " noch …";
+  },
+
   // Phase levelup: abdunkeln, Überschrift und drei Karten mit Bild (sonst eine Raute in der Farbe), Name, Beschreibung, Taste.
   wahlkarten(ctx, zustand, meine = 0) {
     if (zustand.phase !== "levelup" || !zustand.auswahl) return;
@@ -4023,7 +4047,7 @@ const Zeichnen = {
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 44px sans-serif";
-      ctx.fillText(zustand.spieler.length > 2 ? "Die anderen wählen noch …" : "Mitspieler wählt noch …", g.breite / 2, g.hoehe / 2);
+      ctx.fillText(this.wartetAufWahl(zustand, meine), g.breite / 2, g.hoehe / 2);
       const rest = Kern.wahlRest(zustand);
       if (rest !== null) {
         ctx.font = "28px sans-serif";
@@ -4110,15 +4134,15 @@ const Zeichnen = {
   bossRushAngebot(zustand) {
     return !!zustand && zustand.phase === "sieg" && !zustand.bossRush;
   },
-  // Die drei Knöpfe des Sieg-Bildschirms (Rechtecke in px, auch für Klick und Tippen in js/eingabe.js)
-  siegKnoepfe(raum) {
-    const g = this.groesse(raum), b = 280, luecke = 28, x0 = (g.breite - 3 * b - 2 * luecke) / 2;
-    return ["neu", "bossrush", "figur"].map((art, k) => ({ art, x: x0 + k * (b + luecke), y: g.hoehe - 72, b, h: 50 }));
+  // Die drei Knöpfe des Sieg-Bildschirms (Rechtecke in px, auch für Klick und Tippen in js/eingabe.js). Im Koop ohne „Figur wählen“ (die Figur steht in der Lobby fest); dort steht, wer startet.
+  siegKnoepfe(zustand) {
+    const g = this.groesse(zustand.raum), b = 280, luecke = 28, x0 = (g.breite - 3 * b - 2 * luecke) / 2;
+    return ["neu", "bossrush", "figur"].slice(0, zustand.spieler.length > 1 ? 2 : 3).map((art, k) => ({ art, x: x0 + k * (b + luecke), y: g.hoehe - 72, b, h: 50 }));
   },
   // Während der Sperre des Kerns sind sie blass und ein Balken füllt sich (wie bei den Karten, #93)
   siegKnoepfeZeichnen(ctx, zustand, touch) {
     const texte = { neu: (touch ? "" : "Enter: ") + "Neues Spiel", bossrush: (touch ? "" : "B: ") + "Boss Rush", figur: (touch ? "" : "F: ") + "Figur wählen" };
-    const knoepfe = this.siegKnoepfe(zustand.raum), a = knoepfe[0], z = knoepfe[2], sperre = zustand.sperre / Kern.VORBEI_SPERRE;
+    const knoepfe = this.siegKnoepfe(zustand), a = knoepfe[0], z = knoepfe[knoepfe.length - 1], sperre = zustand.sperre / Kern.VORBEI_SPERRE;
     ctx.save();
     if (sperre > 0) {
       const b = z.x + z.b - a.x;
@@ -4138,6 +4162,12 @@ const Zeichnen = {
       ctx.stroke();
       ctx.fillStyle = "#ffffff";
       ctx.fillText(texte[r.art], r.x + r.b / 2, r.y + r.h / 2 + 1, r.b - 16);
+    }
+    if (zustand.spieler.length > 1) { // Koop: wer startet (am Platz des dritten Knopfs)
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillStyle = "#cfd3dc";
+      ctx.fillText("Wer zuerst drückt,", z.x + z.b + 28 + z.b / 2, z.y + 12, z.b);
+      ctx.fillText("startet für alle.", z.x + z.b + 28 + z.b / 2, z.y + 39, z.b);
     }
     ctx.restore();
   },
@@ -4176,7 +4206,7 @@ const Zeichnen = {
     zeile(b.fertig ? "Boss Rush geschafft!" : "Boss Rush vorbei", 56, "#ffffff", 62);
     if (b.fertig) {
       zeile("Zeit: " + this.bossZeit(b.ticks) + (best && best.ticks ? "   Bestzeit: " + this.bossZeit(best.ticks) : ""), 38, "#ffffff", 130);
-      const wo = " (" + (zustand.modus === "easy" ? "Easy Mode, " : "") + (zustand.spieler.length > 1 ? zustand.spieler.length + " Figuren" : "allein") + ")";
+      const wo = " (" + (zustand.modus === "easy" ? "Easy Mode, " : "") + (b.figuren > 1 ? b.figuren + " Figuren" : "allein") + ")";
       if (best && best.debug) zeile("Debug-Modus: Die Zeit wird nicht gespeichert", 24, "#ff9d2e", 178);
       else if (best) zeile(best.neu ? "Neue Bestzeit!" + (best.alt ? "  Bisher " + this.bossZeit(best.alt) : "") + wo : "Bestzeit" + wo, 26, best.neu ? "#ffd84a" : "#cfd3dc", 178);
     } else {
@@ -4247,7 +4277,7 @@ const Zeichnen = {
     const gesamt = zeilen.reduce((summe, z) => summe + z[1] * 1.6, 0);
     const mitHinweis = false; // Zurücksetzen gibt es nur auf dem Titel (dort zeichnet es auswahlBildschirm)
     const hoeheUebersicht = mitUebersicht ? 14 + this.uebersichtHoehe(mitHinweis) : 0;
-    const unten = zustand.phase === "sieg" ? g.hoehe - this.siegKnoepfe(zustand.raum)[0].y : 0; // #96: Platz für die Knöpfe
+    const unten = zustand.phase === "sieg" ? g.hoehe - this.siegKnoepfe(zustand)[0].y : 0; // #96: Platz für die Knöpfe
     let y = zustand.phase === "titel" ? 28 : Math.max(unten ? 6 : 14, (g.hoehe - unten - gesamt - hoeheUebersicht) / 2); // Titel: oben; sonst Text und Übersicht zusammen mittig
     for (const [text, groesse] of zeilen) {
       y += groesse * 0.8;
@@ -4316,7 +4346,7 @@ const Zeichnen = {
     return { x: g.breite / 2 - 130, y: g.hoehe - 58, b: 260, h: 44 };
   },
   figurenwahlKnopfZeichnen(ctx, zustand, touch) {
-    if (zustand.sperre > 0) return;
+    if (zustand.sperre > 0 || zustand.spieler.length > 1) return; // im Koop steht die Figur in der Lobby fest
     const r = this.figurenwahlKnopf(zustand.raum);
     ctx.fillStyle = "rgba(255,255,255,0.1)";
     ctx.strokeStyle = "#cfd3dc";
