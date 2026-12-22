@@ -45,9 +45,10 @@ const Zeichnen = {
   },
 
   // Stellt Canvas-Größe passend zum Raum ein; scharf auch auf hochauflösenden Bildschirmen.
-  anpassen(leinwand, raum) {
+  // faktor (#79): wird die Leinwand größer angezeigt (Vollbild), so viel mehr Pixel zeichnen; die CSS-Größe bleibt die Spielgröße.
+  anpassen(leinwand, raum, faktor) {
     const g = this.groesse(raum);
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (window.devicePixelRatio || 1) * (faktor || 1);
     leinwand.width = Math.round(g.breite * dpr);
     leinwand.height = Math.round(g.hoehe * dpr);
     leinwand.style.width = g.breite + "px";

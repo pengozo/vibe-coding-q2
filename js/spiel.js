@@ -33,7 +33,21 @@
     figur: [0, 1].map((k) => aussehen[k] || k + 1) }); // #48: die gewählte Figur (gespeichert als Aussehen) bringt auch ihre Startwerte mit; ohne Eintrag Figur 1 und im Koop 2 // index.html#muster: Raum mit allen Gegnermustern
   let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
   let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen())); // zuletzt gewählte Figur (#35)
-  const dpr = Zeichnen.anpassen(leinwand, zustand.raum);
+  let dpr = Zeichnen.anpassen(leinwand, zustand.raum);
+  // Vollbild (#79): wird die Leinwand größer angezeigt als ihre Spielgröße, mit mehr Pixeln zeichnen (scharf statt hochgezogen).
+  let faktor = 1;
+  function schaerfeAnpassen() {
+    const f = Vollbild.faktor(leinwand.getBoundingClientRect().width, Zeichnen.groesse(zustand.raum).breite);
+    const neu = (window.devicePixelRatio || 1) * f;
+    if (f === faktor && Math.abs(neu - dpr) < 1e-9) return;
+    faktor = f;
+    dpr = Zeichnen.anpassen(leinwand, zustand.raum, f);
+  }
+  if (typeof Vollbild !== "undefined") {
+    Vollbild.starten(window, () => requestAnimationFrame(schaerfeAnpassen)); // erst nach dem Umbau des Layouts messen
+    window.addEventListener("resize", schaerfeAnpassen);
+    schaerfeAnpassen();
+  }
   Fehler.zustandLiefern(() => zustand); // für den Fehlerkasten und den Fehlerbericht
   if (typeof Meldung !== "undefined") Meldung.starten(window, () => zustand); // Meldekasten neben dem Spiel (#54)
 
