@@ -129,3 +129,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 18.12. spätabends | 71 von 75 | 1344 | 47 + 7 beim Spielen | > 190 |
 | 18.12. Synergien | 73 von 75 | 1412 | 54 + 7 beim Spielen | > 200 |
 | 22.12. Vollbild (#79), Abfangflieger und Löschpapier-Flieger raus (#80) | 75 von 77 | 1415 | 55 + 7 beim Spielen | > 200 |
+| 22.12. Bosstür (#87), 15 Raumformen (#81), 666 Bilder (PR #86) | 77 von 84 | 1432 | 58 + 7 beim Spielen | > 200 |
