@@ -200,13 +200,13 @@ const Kern = (function () {
     //   zusammen 33,5 pro Sekunde (am Start: 3 + 6,9 = 9,9 pro Sekunde, also gut 3-mal weniger).
     //   leben 740 (vor #38: 650 bei 29 pro Sekunde; mit dem stärkeren Nahkampf mitgewachsen, damit die Mindestdauer bleibt): 740 / 33,5 = 22,1 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die kurzen Schutzpausen
     //   beim Phasenwechsel (3 mal 90 Ticks). Mit typischer Ausrüstung (Stufe 6-7, Wurf 3, Schlag 6, halbe Trefferquote) 60 bis 120 Sekunden.
-    //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75, Entscheidung der Lehrkraft: zu zweit etwas leichter als allein):
-    //   zwei voll ausgebaute Figuren machen doppelten Schaden (67 pro Sekunde), so dauert es 1295 / 67 = 19,3 Sekunden. Das Maximum steht dann als
+    //   Im Koop hat die Glocke leben * koopFaktor * Zahl der Figuren (je Figur 1,25, also 2,5 / 3,75 / 5 bei 2 / 3 / 4 Figuren; Ansage der Lehrkraft in #90, vorher 1,75 zu zweit). Zu zweit:
+    //   zwei voll ausgebaute Figuren machen doppelten Schaden (67 pro Sekunde), so dauert es 1850 / 67 = 27,6 Sekunden. Das Maximum steht dann als
     //   "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf. Ein Test rechnet es nach.
     //   Kommt ein neuer Schadens-Gegenstand dazu, schlägt der Test „Höchstwerte aus den Datensätzen“ an: dann hier nachrechnen.
     // Helfer: erscheinen nach rufVorlauf Ticks Ankündigung (Feld "ruf"), höchstens maxHelfer gleichzeitig, mindestens helferAbstand
     // Kacheln von jeder Figur entfernt; ihr Typ kommt gewichtet aus der Gegnerliste des Stockwerk-Themas.
-    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 740, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 740, mindestSekunden: 22, koopFaktor: 1.25, tempo: 0.012, radius: 0.8,
                    schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
                    geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                    rufErste: 480, rufVorlauf: 30, maxHelfer: 4, helferAbstand: 4,
@@ -244,8 +244,8 @@ const Kern = (function () {
     //   "quer": { lueckeBreite, lueckeSchritt, lueckeUmkehr }: Kreuznetz, jede Salve kommt eine zweite Reihe quer zur ersten ("netzquer", wechselt die Seite) mit eigener Lücke
     //   in Höhe der Figur (gemessen entlang der Richtung zur Figur): sicher steht die Figur nur in der gemeinsamen Lücke beider Reihen.
     // Leben: 540 (vor #38: 480) mal Schul-Faktor 1,5 (endgegnerLeben von Schule 2) = 810; voll ausgebaut (33,5 Schaden pro Sekunde, Rechnung bei der Glocke) 24,2 Sekunden
-    // reiner Schaden (mindestSekunden: 24); typisch (Stufe 14) deutlich länger. Koop: 1,75-faches Leben wie bei der Glocke. Ein Test rechnet es nach.
-    ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 540, mindestSekunden: 24, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+    // reiner Schaden (mindestSekunden: 24); typisch (Stufe 14) deutlich länger. Koop: je Figur 1,25-faches Leben wie bei der Glocke (#90). Ein Test rechnet es nach.
+    ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 540, mindestSekunden: 24, koopFaktor: 1.25, tempo: 0.012, radius: 0.8,
                     schaden: 1, farbe: "#2f7fd6", bild: "boss/ballmaschine", bildGroesse: 64, erfahrung: 15,
                     geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                     phasen: {
@@ -291,7 +291,7 @@ const Kern = (function () {
     // Phasen: mittag, doppelzeiger (unter 50 %: zwei Zeiger), mitternacht (unter 20 %: Dauer-Glockenschläge). Beim Wechsel ist die Klappe wechselPause Ticks zu.
     // Leben: 380 mal endgegnerLeben der Schule (2) = 760. Nur bei offener Klappe (rund 45 % der Zeit) trifft man: voll ausgebaut (33,5 Schaden pro Sekunde)
     // 22,7 Sekunden reiner Schaden (mindestSekunden: 22), also frühestens rund 50 Sekunden Kampf (ein Ausweich-Bot im Test: gut 90 Sekunden). Koop: 1,75-faches Leben wie bei den anderen. Ein Test rechnet es nach.
-    turmuhr: { name: "Turmuhr", muster: "turmuhr", endgegner: true, statisch: true, ohneBeruehrung: true, leben: 380, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0, radius: 1.0,
+    turmuhr: { name: "Turmuhr", muster: "turmuhr", endgegner: true, statisch: true, ohneBeruehrung: true, leben: 380, mindestSekunden: 22, koopFaktor: 1.25, tempo: 0, radius: 1.0,
                schaden: 1, farbe: "#c9a227", bild: "boss/turmuhr", bildGroesse: 96, erfahrung: 20,
                ersterAngriff: 120, wechselPause: 90,
                zeigerLaenge: 9, zeigerRadius: 0.2, zeigerVorlauf: 54, zeigerWinkel: 0.2, zeigerAbstand: 0.4,
@@ -914,6 +914,20 @@ const Kern = (function () {
   //   geschossTempo: Faktor auf das Tempo jedes neuen Gegnergeschosses
   //   endgegnerLeben: Faktor auf Leben und Maximum des Endgegners (aufgerundet)
   // Freischaltungen zählen im Easy Mode wie sonst.
+  // Koop-Regeln (#90, #95): gelten, sobald mehrere Figuren spielen (online und lokal, 2 bis maxFiguren); allein ändert sich nichts.
+  // Alles wächst mit der Zahl der Figuren n: Gegner zusammen Faktor n * leben, also 2,5 / 3,75 / 5 bei 2 / 3 / 4 Figuren, vor allem über die Anzahl:
+  //   maxFiguren: so viele Figuren kann ein Spiel höchstens haben
+  //   leben: Ein Kampfraum bekommt n-mal so viele normale Gegner wie allein, jeder mit so viel Leben. Passen weniger hinein (Platz, hoechstens), gleicht mehr Leben je Gegner den Rest aus.
+  //     Der Endgegner steht allein: er bekommt stattdessen seinen koopFaktor je Figur (GEGNERTYPEN).
+  //   hoechstens: so viele normale Gegner stehen beim Betreten höchstens in einem Raum in Bildgröße (20 × 12); hoechstensGross: in einem größeren Raum (#82).
+  //     Grenze für die Übersicht und die Rechenzeit (Nachrechnen im Online-Koop); ein Raum, der schon allein mehr hat, bleibt, wie er ist.
+  //   erfahrung: so viel Erfahrung bringt ein ganzer Raum, gemessen am Raum für eine Figur (verteilt auf alle Gegner; jede Figur bekommt sie voll).
+  //     1 = gleiche Stufe wie allein; ohne diesen Ausgleich stiegen alle mit n-mal so vielen Gegnern deutlich schneller auf.
+  //   Münzen, Äpfel und aktive Gegenstände hebt nur eine Figur auf: davon fällt je Raum n-mal so viel. Seltene Fundstücke wirken auf alle: davon fällt so viel wie allein (siehe fallenArt).
+  //   figurAbstand: so viele Kacheln stehen Zusatzgegner beim Betreten mindestens von jeder Figur weg (von Türen: TUER_ABSTAND)
+  //   dingAbstand: so viele Kacheln liegen die Podeste bzw. Gegenstände eines Raums mindestens auseinander
+  const KOOP = { maxFiguren: 4, leben: 1.25, hoechstens: 24, hoechstensGross: 36, erfahrung: 1, figurAbstand: 5, dingAbstand: 4 };
+  const KOOP_SALZ = 0x6e5a1c37; // eigene Abwandlung des Zufallsstands: der normale Stand dreht sich genauso weiter wie allein
   const EASY = { herzenPlus: 2, schaden: 0.5, gegnerAnteil: 0.7, geschossTempo: 0.75, endgegnerLeben: 0.7 };
   const MODI = ["normal", "easy"];
   const gueltigerModus = (m) => (MODI.includes(m) ? m : "normal");
@@ -1299,12 +1313,22 @@ const Kern = (function () {
     return { spieler, gegner, geschosse };
   }
 
+  // Sind im Koop alle Schätze vergeben (zu viert braucht ein ganzer Run mehr, als es gibt), kommen die, die am wenigsten Figuren haben, aber nie einer, den schon alle haben.
+  function seltensteSchaetze(spieler, schule, schon) {
+    const zahlVon = (t) => spieler.filter((s) => (s.gesammelt || {})[t] > 0).length;
+    const typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !schon.includes(t) && zahlVon(t) < spieler.length);
+    const wenigste = typen.reduce((n, t) => Math.min(n, zahlVon(t)), Infinity);
+    return typen.filter((t) => zahlVon(t) === wenigste);
+  }
+
   // Schatz fürs Podest (#43): zufällig aus den Schätzen dieser Schule, die noch keine Figur hat (null, wenn alle weg sind). Gewürfelt wird aus einer Abwandlung
   // des Stands, ohne ihn weiterzudrehen (die übrigen Ziehungen bleiben, wie sie waren).
-  function schatzTyp(stand, spieler, schule) {
+  // schon (Koop, #90): Typen, die in diesem Raum schon auf einem Podest liegen; der nächste ist ein anderer.
+  function schatzTyp(stand, spieler, schule, schon = []) {
     const gehabt = (spieler || []).flatMap((s) => Object.keys(s.gesammelt || {}).filter((t) => s.gesammelt[t] > 0));
-    const typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !gehabt.includes(t));
-    return typen.length === 0 ? null : typen[Math.floor(zufallszahl((stand ^ SCHATZ_SALZ) | 0).wert * typen.length)];
+    let typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !gehabt.includes(t) && !schon.includes(t));
+    if (typen.length === 0 && spieler && spieler.length > 1) typen = seltensteSchaetze(spieler, schule, schon);
+    return typen.length === 0 ? null : typen[Math.floor(zufallszahl((stand ^ (SCHATZ_SALZ + 2 * schon.length)) | 0).wert * typen.length)];
   }
 
   // Welcher Raum eines Stockwerks wird der Schatzraum? Nie der Start und nie der Treppen-/Ausgangsraum; gewählt aus dem Stand (ohne ihn zu verbrauchen).
@@ -1363,12 +1387,14 @@ const Kern = (function () {
 
   const nahTuer = (raum, i, j) => [-1, 0, 1].some((dj) => [-1, 0, 1].some((di) => "TX".includes((raum.kacheln[j + dj] && raum.kacheln[j + dj][i + di]) || " ")));
 
+  // Im Koop (#95) je Figur so viele Gegenstände und für jede weitere Figur die Münzen des Endgegners (die ersten liegen dort, wo er stand).
   // Beute des besiegten Endgegners `g` (#52): neue Gegenstände [{ typ, x, y }] ohne id, auf freien Bodenkacheln um ihn herum. Nichts wird verändert.
   function endgegnerBeute(raum, g, stand, spieler, frei, belegt) {
     const B = ENDGEGNER_BEUTE;
     const lebende = (spieler || []).filter(lebt);
     let w = zufallszahl((stand ^ BEUTE_SALZ) | 0);
-    const n = B.anzahl[0] + Math.floor(w.wert * (B.anzahl[1] - B.anzahl[0] + 1));
+    const koop = Math.max(1, (spieler || []).length);
+    const n = koop * (B.anzahl[0] + Math.floor(w.wert * (B.anzahl[1] - B.anzahl[0] + 1)));
     const orte = [];
     for (let j = Math.floor(g.y - B.radius); j <= Math.floor(g.y + B.radius); j++) {
       for (let i = Math.floor(g.x - B.radius); i <= Math.floor(g.x + B.radius); i++) {
@@ -1382,7 +1408,7 @@ const Kern = (function () {
       w = zufallszahl(w.stand);
       const ort = orte.splice(Math.floor(w.wert * orte.length), 1)[0];
       w = zufallszahl(w.stand);
-      let typ = k === 0 ? aktiverTyp((w.stand ^ BEUTE_SALZ) | 0, lebende, B.aktivChance) : null;
+      let typ = k < koop ? aktiverTyp((w.stand ^ BEUTE_SALZ) | 0, lebende, B.aktivChance) : null;
       if (!typ) {
         const gewichte = {};
         for (const t of Object.keys(GEGENSTAENDE)) if (GEGENSTAENDE[t].gewicht !== 0 && offen(GEGENSTAENDE, t, frei) && lebende.some((s) => wirktBei(t, s))) gewichte[t] = GEGENSTAENDE[t].gewicht;
@@ -1392,19 +1418,30 @@ const Kern = (function () {
       }
       neu.push({ typ, x: ort.i + 0.5, y: ort.j + 0.5 });
     }
+    for (let k = 1; k < koop && orte.length > 0; k++) {
+      w = zufallszahl(w.stand);
+      const ort = orte.splice(Math.floor(w.wert * orte.length), 1)[0];
+      neu.push({ typ: "muenze", wert: KIOSK.muenzen.endgegner.wert, x: ort.i + 0.5, y: ort.j + 0.5 });
+    }
     return neu;
   }
 
   // Was lässt der besiegte Gegner `g` fallen (#45)? { typ, wert? } oder null. `wurf` ist der Zufallswurf dieses Gegners. Seltene Fundstücke (#40) und aktive Gegenstände (#42)
   // fallen wie früher (je Gegner 15 % mal ihre Chance), sehr selten ein Apfel, sonst mit der Chance der Gegnerart eine Münze.
+  // Koop (#95): Je Figur soll so viel ankommen wie allein. Was nur eine Figur aufheben kann (Münze, Apfel, aktiver Gegenstand), fällt insgesamt je Figur einmal; seltene Fundstücke
+  // wirken auf alle und fallen so oft wie allein. teil: für welchen Teil eines Gegners im Einzelspiel dieser steht (allein und bei Helfern des Endgegners 1).
   function fallenArt(g, wurf, stand, spieler) {
     const fluch = hatFluch(spieler); // #65: Nachsitzen-Zettel: feste Zuschläge auf Fund- und Münzchance
     const fund = fluch ? RETTUNG.fluchFundChance : 0;
-    const sonder = seltenerTyp(stand, spieler, SELTEN_CHANCE_DROP * DROP_CHANCE + fund) || aktiverTyp(stand, spieler, AKTIV_CHANCE_DROP * DROP_CHANCE + fund);
+    const teil = g.anteil === undefined ? 1 : g.anteil, mal = (spieler || []).length > 1 ? spieler.length * teil : 1;
+    const sonder = seltenerTyp(stand, spieler, (SELTEN_CHANCE_DROP * DROP_CHANCE + fund) * teil) || aktiverTyp(stand, spieler, (AKTIV_CHANCE_DROP * DROP_CHANCE + fund) * mal);
     if (sonder) return { typ: sonder };
-    if (zufallszahl((stand ^ (KIOSK_SALZ + 2)) | 0).wert < KIOSK.herzChance) return { typ: "apfel" };
+    if (zufallszahl((stand ^ (KIOSK_SALZ + 2)) | 0).wert < KIOSK.herzChance * mal) return { typ: "apfel" };
     const art = GEGNERTYPEN[g.typ].endgegner ? "endgegner" : g.elite ? "elite" : g.klein ? "klein" : "normal";
-    return wurf < Math.min(1, KIOSK.muenzen[art].chance + (fluch ? RETTUNG.fluchMuenzChance : 0)) ? { typ: "muenze", wert: KIOSK.muenzen[art].wert } : null;
+    const chance = KIOSK.muenzen[art].chance + (fluch ? RETTUNG.fluchMuenzChance : 0);
+    if (art === "endgegner" || mal <= 1) return wurf < Math.min(1, chance * (art === "endgegner" ? 1 : mal)) ? { typ: "muenze", wert: KIOSK.muenzen[art].wert } : null; // die Münzen des Endgegners für die übrigen Figuren: endgegnerBeute
+    const stapel = Math.ceil(chance * mal); // steht ein Gegner für mehr als einen (Obergrenze je Raum, Helfer), sind seine Münzen mehr wert statt häufiger als immer
+    return wurf < chance * mal / stapel ? { typ: "muenze", wert: KIOSK.muenzen[art].wert * stapel } : null;
   }
 
   // Schritt 4b im Tick (#43, Textmarker): Markierte Gegner zählen herunter; alle MARKIERT_TAKT Ticks verliert jeder Gegner (nicht der Endgegner) in der Nähe
@@ -1445,7 +1482,7 @@ const Kern = (function () {
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         if (kacheln[j][i] === "W") { const w = kioskWaren(stand, spieler, frei, schule, warenplaetze)[ware++]; if (w) gegenstaende.push({ id: gegenstaende.length, typ: w.typ, x: i + 0.5, y: j + 0.5, preis: w.preis }); continue; }
-        if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
+        if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule, gegenstaende.map((g) => g.typ).filter((t) => SCHAETZE[t])); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
         if (kacheln[j][i] !== "g") continue;
         const z = zufallsTyp(stand, spieler, frei);
         stand = z.stand;
@@ -2622,11 +2659,17 @@ const Kern = (function () {
     });
   }
 
+  // Figur ohne das Merkfeld "podest" (Koop, #90).
+  const ohnePodest = ({ podest, ...s }) => s;
+
   // Schritt 7c im Tick: Lebende Figuren heben Gegenstände auf, die sie berühren.
   // Liefert { spieler, gegenstaende, meldung }; meldung ist die neue Meldung oder die bisherige.
   // Aktive Gegenstände (#42): wer einen aufhebt, legt den getragenen an dessen Platz ab (mit seiner Ladung, Feld "abgelegt" = Nummer der Figur, die ihn
   // erst wieder aufheben kann, wenn sie einmal von ihm weg war). Den eigenen Typ nochmal aufzuheben tut nichts. `naechsteId`: nächste freie Gegenstand-id.
-  function aufheben(spieler, gegenstaende, meldung, naechsteId = 0) {
+  // raumNr: Nummer des Raums im Stockwerk. Koop (#90): Von den Schätzen eines Schatzraums (Feld "podest" = Nummer des Raums) bekommt jede Figur nur einen; sie merkt
+  // ihn sich in "podest" { raum, typ }. Eine liegengelassene alte Wurfart gehört nicht dazu, die darf jede Figur nehmen. Wer zurücktauscht, legt den Schatz wieder als
+  // Schatz des Podests hin und darf neu wählen.
+  function aufheben(spieler, gegenstaende, meldung, naechsteId = 0, raumNr = 0) {
     let uebrig = gegenstaende.some((g) => g.blinkt > 0) ? gegenstaende.map((g) => (g.blinkt > 0 ? { ...g, blinkt: g.blinkt - 1 } : g)) : gegenstaende; // #45: roter Preis blinkt ab
     const ausgeloest = []; // aufgehobene seltene Fundstücke (#40), ihre Wirkung folgt in seltenWirkung
     spieler = spieler.map((s, nr) => {
@@ -2655,15 +2698,22 @@ const Kern = (function () {
         }
         if (SCHAETZE[gegenstand.typ]) { // #43: Schatz vom Podest, wirkt bis zum Ende des Runs
           if ((s.gesammelt[gegenstand.typ] || 0) > 0 || gegenstand.abgelegt === nr) continue;
+          if (gegenstand.podest !== undefined && s.podest && s.podest.raum === gegenstand.podest) { // #90: wer schon einen hat, lässt die übrigen den anderen
+            if (!meldung) meldung = { text: "Ein Schatz für jede Figur: dieser ist für jemand anderen", ticksRest: MELDUNG_DAUER };
+            continue;
+          }
           uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
           if (SCHAETZE[gegenstand.typ].wurfart) { // #56: nur eine Wurfart je Figur; die bisherige bleibt an dieser Stelle liegen (wie bei aktiven Gegenständen)
             if (s.wurfart) {
-              uebrig = uebrig.concat([{ id: naechsteId++, typ: s.wurfart, x: gegenstand.x, y: gegenstand.y, abgelegt: nr }]);
+              const zurueck = !!s.podest && s.podest.raum === raumNr && s.podest.typ === s.wurfart; // #90: der Schatz dieses Raums geht zurück
+              uebrig = uebrig.concat([{ id: naechsteId++, typ: s.wurfart, x: gegenstand.x, y: gegenstand.y, abgelegt: nr, ...(zurueck ? { podest: raumNr } : {}) }]);
+              if (zurueck) s = ohnePodest(s);
               s = { ...s, gesammelt: { ...s.gesammelt, [s.wurfart]: 0 } };
             }
             s = { ...s, wurfart: gegenstand.typ };
           }
           s = wende(gegenstand.typ, s, SCHAETZE);
+          if (gegenstand.podest !== undefined) s = { ...s, podest: { raum: gegenstand.podest, typ: gegenstand.typ } }; // #90
           meldung = { text: SCHAETZE[gegenstand.typ].name + ": " + SCHAETZE[gegenstand.typ].beschreibung, ticksRest: MELDUNG_DAUER };
           continue;
         }
@@ -2697,12 +2747,15 @@ const Kern = (function () {
     return meldung && meldung.ticksRest > 1 ? { ...meldung, ticksRest: meldung.ticksRest - 1 } : null;
   }
 
+  // Bruchteile (Koop: ein Drittel Erfahrung je Gegner) summieren sich nicht genau: liegt die Zahl fast auf einer ganzen, ist sie die ganze (sonst fehlte der Stufe ein Milliardstel).
+  const glatt = (x) => (Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) : x);
+
   // Schritt 7d im Tick: Jeder besiegte Gegner gibt Erfahrung. Im Koop bekommen alle Figuren sie, auch ein Geist
   // (jede den vollen Wert); allein nur die lebende. Ohne Angabe beim Gegnertyp zählt ein Gegner 1.
   function erfahrungVerteilen(spieler, besiegte) {
-    const summe = besiegte.reduce((n, g) => n + (g.elite && GEGNERTYPEN[g.typ].elite ? GEGNERTYPEN[g.typ].elite.erfahrung : GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
+    const summe = besiegte.reduce((n, g) => n + (g.elite && GEGNERTYPEN[g.typ].elite ? GEGNERTYPEN[g.typ].elite.erfahrung : GEGNERTYPEN[g.typ].erfahrung ?? 1) * (g.anteil === undefined ? 1 : g.anteil * KOOP.erfahrung), 0); // anteil: Koop (#90), siehe koopGegner
     // Im Koop bekommt auch ein Geist sie (sonst liefen die Stufen auseinander); allein ist eine Figur ohne Herzen ohnehin ausgeschieden.
-    return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe * (s.erfahrungFaktor ?? 1) } : s));
+    return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: spieler.length > 1 ? glatt(s.erfahrung + summe * (s.erfahrungFaktor ?? 1)) : s.erfahrung + summe * (s.erfahrungFaktor ?? 1) } : s));
   }
 
   // Karten, die diese Figur beim Aufstieg bekommen kann (#39): freigeschaltet, in dieser Schule schon im Angebot (Feld "schule") und noch nicht ausgereizt.
@@ -2857,15 +2910,17 @@ const Kern = (function () {
   }
 
   // Startplätze (Koop, #19): Figur 1 steht auf dem Startfeld, jede weitere auf dem ersten freien Nachbarfeld ('.') in der festen
-  // Reihenfolge rechts, links, unten, oben; ist keines frei, auf dem Startfeld. Gilt für jedes Spiel mit mehreren Figuren
+  // Reihenfolge rechts, links, unten, oben, dann schräg; ist keines frei, auf dem Startfeld. Gilt für jedes Spiel mit mehreren Figuren
   // (neuer Run, Neustart, neues Stockwerk), online wie lokal: die Hülle versetzt nichts selbst.
-  const START_NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const START_NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
   function startplaetze(kacheln, anzahl) {
     const start = startpunkt(kacheln);
     const plaetze = [start];
+    const boden = (a, b) => (kacheln[start.y + b - 0.5] || "")[start.x + a - 0.5] === ".";
     for (let k = 1; k < anzahl; k++) {
-      const frei = START_NACHBARN.map(([a, b]) => ({ x: start.x + a, y: start.y + b }))
-        .find((p) => (kacheln[p.y - 0.5] || "")[p.x - 0.5] === "." && !plaetze.some((q) => q.x === p.x && q.y === p.y));
+      const frei = START_NACHBARN.filter(([a, b]) => boden(a, b) && (a === 0 || b === 0 || boden(a, 0) || boden(0, b))) // schräg nur, wo man auch hinlaufen kann
+        .map(([a, b]) => ({ x: start.x + a, y: start.y + b }))
+        .find((p) => !plaetze.some((q) => q.x === p.x && q.y === p.y));
       plaetze.push(frei || start);
     }
     return plaetze;
@@ -3755,7 +3810,7 @@ const Kern = (function () {
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
-  // figuren: Zahl der Figuren im Spiel; ab 2 bekommt ein Gegner mit koopFaktor mehr Leben (Maximum in lebenMax).
+  // figuren: Zahl der Figuren im Spiel; ab 2 bekommt ein Gegner mit koopFaktor leben * koopFaktor * figuren (Maximum in lebenMax).
   // ebene: Ebene des Stockwerks (tiefer = mehr Leben, siehe lebenAufEbene).
   // schule: Nummer der Schule (Leben der Gegner mal faktoren.leben; der Endgegner mal faktoren.endgegnerLeben, auch sein Maximum lebenMax).
   function gegnerImRaum(kacheln, figuren, ebene, schule) {
@@ -3764,7 +3819,7 @@ const Kern = (function () {
       for (let i = 0; i < kacheln[j].length; i++) {
         const typ = ZEICHEN_ZU_GEGNER[kacheln[j][i]];
         if (typ) {
-          const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor : null;
+          const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor * figuren : null;
           gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? lebenAufEbene(typ, ebene, schule) : koop, blinken: 0,
                         ...(koop === null ? {} : { lebenMax: koop }), ...(GEGNERTYPEN[typ].phasen ? { phase: Object.keys(GEGNERTYPEN[typ].phasen)[0] } : {}) });
         } // der Endgegner beginnt in Phase 1
@@ -3801,10 +3856,98 @@ const Kern = (function () {
       const plaetze = TEILUNG_PLAETZE.find((paar) => paar.slice(0, d.teilt).every(([dx, dy]) => !stoesstAn(raum, g.x + dx, g.y + dy, r))) || [];
       for (let k = 0; k < d.teilt; k++) {
         const [dx, dy] = plaetze[k] || [0, 0];
-        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: 1, blinken: 0, klein: true, aufmerksam: GEGNERTYPEN[g.typ].vergessen });
+        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: 1, blinken: 0, klein: true, aufmerksam: GEGNERTYPEN[g.typ].vergessen, ...(g.anteil === undefined ? {} : { anteil: g.anteil }) });
       }
     }
     return neu;
+  }
+
+  // === Koop: Räume für mehrere Figuren (#90, #95) ===
+  // Der Generator baut für jede Zahl von Figuren dasselbe Stockwerk. Erst beim Betreten kommt im Koop dazu, was KOOP vorgibt; gewürfelt wird aus eigenen Zufallsständen.
+  // figuren: Orte { x, y } der Figuren beim Betreten.
+
+  // Freie Kacheln für etwas Zusätzliches: Boden ohne Zeichen, TUER_ABSTAND von jeder Tür entfernt und von der ersten Figur aus zu Fuß erreichbar.
+  function koopPlaetze(kacheln, figuren) {
+    const start = { i: Math.floor(figuren[0].x), j: Math.floor(figuren[0].y) };
+    const besucht = new Set([start.j * 1000 + start.i]);
+    const schlange = [start];
+    for (let n = 0; n < schlange.length; n++) {
+      for (const [di, dj] of NACHBARN.slice(0, 4)) {
+        const i = schlange[n].i + di, j = schlange[n].j + dj, c = kacheln[j] && kacheln[j][i];
+        if (c === undefined || c === "#" || c === "o" || c === "T" || c === "X" || besucht.has(j * 1000 + i)) continue;
+        besucht.add(j * 1000 + i);
+        schlange.push({ i, j });
+      }
+    }
+    return freieKacheln(kacheln.map((zeile) => zeile.split(""))).filter((k) => besucht.has(k.j * 1000 + k.i));
+  }
+  const kachelAbstand = (k, e) => laengeXY(k.i + 0.5 - e.x, k.j + 0.5 - e.y); // von der Mitte der Kachel zum Ort e
+
+  // Schatzraum: je Figur ein Podest 'P', alle dingAbstand voneinander entfernt, sonst so nah am ersten wie möglich (am liebsten in derselben Reihe).
+  // Direkt an den Wänden nur, wenn sonst kein Platz ist: dort verdecken Wandbilder, Karte und Anzeigen das Podest.
+  // Ohne Podest, oder wenn schon mehrere da sind, bleiben die Kacheln, wie sie sind.
+  function koopKacheln(kacheln, figuren) {
+    if (figuren.length < 2 || kacheln.join("").split("P").length !== 2) return kacheln;
+    const j = kacheln.findIndex((zeile) => zeile.includes("P")), erstes = { x: kacheln[j].indexOf("P") + 0.5, y: j + 0.5 };
+    const amRand = (k) => (k.i < 2 || k.j < 2 || k.i > kacheln[0].length - 3 || k.j > kacheln.length - 3 ? 1 : 0);
+    const orte = koopPlaetze(kacheln, figuren)
+      .sort((a, b) => amRand(a) - amRand(b) || kachelAbstand(a, erstes) - kachelAbstand(b, erstes) || Math.abs(a.j - j) - Math.abs(b.j - j) || a.j - b.j || a.i - b.i);
+    const podeste = [erstes];
+    while (podeste.length < figuren.length) {
+      const ort = orte.find((k) => podeste.every((p) => kachelAbstand(k, p) >= KOOP.dingAbstand));
+      if (!ort) break;
+      podeste.push({ x: ort.i + 0.5, y: ort.j + 0.5 });
+    }
+    return kacheln.map((zeile, n) => zeile.split("").map((c, i) => (podeste.some((p) => p.x === i + 0.5 && p.y === n + 0.5) ? "P" : c)).join(""));
+  }
+
+  // Gegner eines Raums für mehrere Figuren. basis: die Gegner, wie sie eine Figur allein träfe (Easy Mode und Verstärkung schon eingerechnet). Dazu kommen Zusatzgegner
+  // derselben Typen (jeder mit eigener Ziehung, ob er verstärkt ist); dann bekommen alle mehr Leben. Jeder steht für den Teil "anteil" eines Gegners des Einzelspiels
+  // (1 / Zahl der Figuren, wenn alle Platz haben): danach richten sich Erfahrung und Drops. Im großen Raum (#82) stehen die Zusatzgegner zuerst außerhalb des Bildes
+  // beim Betreten. Mit einem Endgegner im Raum bleibt alles, wie es ist.
+  function koopGegner(basis, kacheln, figuren, stand, ebene, schule) {
+    if (figuren.length < 2 || basis.length === 0 || basis.some((g) => GEGNERTYPEN[g.typ].endgegner)) return basis;
+    const z = zieher((stand ^ KOOP_SALZ) | 0);
+    const b = kacheln[0].length, h = kacheln.length, gross = b > SICHT.breite || h > SICHT.hoehe;
+    const plaetze = koopPlaetze(kacheln, figuren).filter((k) => figuren.every((f) => kachelAbstand(k, f) >= KOOP.figurAbstand));
+    const imBild = gross ? bildBei(figuren[0].x, figuren[0].y, b, h) : () => false;
+    const versteckt = plaetze.filter((k) => !imBild(k)), sichtbar = plaetze.filter(imBild);
+    const anzahl = Math.max(0, Math.min(basis.length * (figuren.length - 1), (gross ? KOOP.hoechstensGross : KOOP.hoechstens) - basis.length, plaetze.length));
+    const dazu = Array.from({ length: anzahl }, (_, k) => {
+      const liste = versteckt.length > 0 ? versteckt : sichtbar;
+      const ort = liste.splice(zahl(z, liste.length), 1)[0], typ = basis[k % basis.length].typ;
+      return { id: basis.length + k, typ, x: ort.i + 0.5, y: ort.j + 0.5, leben: lebenAufEbene(typ, ebene, schule), blinken: 0, ...(GEGNERTYPEN[typ].phasen ? { phase: Object.keys(GEGNERTYPEN[typ].phasen)[0] } : {}) };
+    });
+    const alle = basis.concat(verstaerke(dazu, z.stand, schule).gegner);
+    const anteil = basis.length / alle.length;
+    let rest = 0; // Leben sind ganze Zahlen: was beim Runden übrig bleibt, geht an den nächsten Gegner, so stimmt die Summe
+    return alle.map((g) => {
+      const soll = g.leben * KOOP.leben * figuren.length * anteil + rest;
+      const leben = Math.max(1, Math.round(soll));
+      rest = soll - leben;
+      return { ...g, leben, anteil };
+    });
+  }
+
+  // Gegenstände eines Raums für mehrere Figuren. liste: aus gegenstaendeImRaum (im Schatzraum schon mit einem Podest je Figur). Zu jedem 'g' kommt je weiterer Figur ein Gegenstand
+  // auf einer eigenen Kachel, gezogen für diese Figur (nichts, was sie schon ausgereizt hat; keine seltenen Fundstücke, die wirken ohnehin auf alle). Liegen mehrere Schätze da,
+  // bekommen sie das Feld "podest" (Nummer des Raums): je Figur nur einer, siehe aufheben. Kiosk: unverändert.
+  function koopGegenstaende(liste, kacheln, figuren, stand, spieler, frei, gegner, raumNr) {
+    if (figuren.length < 2) return liste;
+    if (liste.filter((g) => SCHAETZE[g.typ]).length > 1) liste = liste.map((g) => (SCHAETZE[g.typ] ? { ...g, podest: raumNr } : g));
+    const z = zieher((stand ^ (KOOP_SALZ + 1)) | 0);
+    const anzahl = kacheln.join("").split("g").length - 1;
+    const orte = anzahl > 0 ? koopPlaetze(kacheln, figuren).filter((p) => gegner.concat(figuren).every((e) => kachelAbstand(p, e) >= 1)) : [];
+    for (let k = 0; k < anzahl * (figuren.length - 1); k++) {
+      const plaetze = orte.filter((p) => liste.every((g) => kachelAbstand(p, g) >= KOOP.dingAbstand));
+      if (plaetze.length === 0) break;
+      const ort = plaetze[zahl(z, plaetze.length)], fuer = spieler[1 + k % (spieler.length - 1)];
+      const gezogen = zufallsTyp(z.stand, [fuer], frei);
+      const typ = aktiverTyp(gezogen.stand, spieler, AKTIV_CHANCE_RAUM) || gezogen.typ;
+      z();
+      liste = liste.concat([{ id: liste.length, typ, x: ort.i + 0.5, y: ort.j + 0.5 }]);
+    }
+    return liste;
   }
 
   // === Stockwerk: Türen und Raumwechsel ===
@@ -3878,9 +4021,11 @@ const Kern = (function () {
 
   // Raum betreten: Gegner und Gegenstände kommen aus den Kachelzeichen des Raums – außer der Raum
   // war schon besucht (dann ist er leer, und es liegt, was liegen blieb). Liefert die Teile des neuen Zustands.
-  function betreteRaum(zustand, nr, gegenstaendeAlt) {
+  // ankunft: { x, y }, wo die Figuren den Raum betreten (Koop, #90: Zusatzgegner halten Abstand davon).
+  function betreteRaum(zustand, nr, gegenstaendeAlt, ankunft) {
     const raeume = zustand.stockwerk.raeume.map((r, n) => (n === zustand.stockwerk.aktuell ? { ...r, gegenstaende: gegenstaendeAlt } : r));
-    const ziel = raeume[nr];
+    const figuren = zustand.spieler.map(() => ankunft);
+    const ziel = raeume[nr].besucht ? raeume[nr] : { ...raeume[nr], kacheln: koopKacheln(raeume[nr].kacheln, figuren) }; // #90: je Figur ein Podest
     let gegner = [];
     let gegenstaende = ziel.gegenstaende;
     let zufall = zustand.zufall;
@@ -3888,11 +4033,11 @@ const Kern = (function () {
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
       const roh = verstaerke(leichter(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zustand.modus), zufall, zustand.schule); // #83: Easy Mode
-      gegner = roh.gegner.map((g) => ({ ...g, id: g.id + naechsteId }));
+      gegner = koopGegner(roh.gegner, ziel.kacheln, figuren, zufall, zustand.ebene, zustand.schule).map((g) => ({ ...g, id: g.id + naechsteId })); // #90
       if (hatFluch(zustand.spieler)) gegner = fluchGegner(gegner); // #65: Nachsitzen-Zettel
       zufall = roh.stand;
       const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet, zustand.schule);
-      gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
+      gegenstaende = koopGegenstaende(neu.gegenstaende, ziel.kacheln, figuren, zufall, zustand.spieler, zustand.freigeschaltet, gegner, nr).map((d) => ({ ...d, id: d.id + naechsteGegenstandId })); // #90
       zufall = neu.stand;
       naechsteId += gegner.length;
       naechsteGegenstandId += gegenstaende.length;
@@ -3931,7 +4076,7 @@ const Kern = (function () {
       if (!zustand.raum.kacheln[j] || zustand.raum.kacheln[j][i] !== "T") continue;
       const ziel = tuerZiel(zustand.stockwerk, zustand.raum, i, j);
       if (!ziel) continue;
-      const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende);
+      const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende, { x: ziel.x, y: ziel.y });
       return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ziel.x, y: ziel.y, schlag: null })) };
     }
     return null;
@@ -4510,6 +4655,12 @@ const Kern = (function () {
     return nrn;
   }
 
+  // Welche Kacheln { i, j } zeigt das Bild (mit GROSS_SICHT_RAND ringsum), wenn eine Figur bei (x, y) in einem Raum mit b × h Kacheln steht? Die Kamera zeigt sie in der Mitte, am Raumrand begrenzt.
+  function bildBei(x, y, b, h) {
+    const kx = Math.max(0, Math.min(b - SICHT.breite, x - SICHT.breite / 2)), ky = Math.max(0, Math.min(h - SICHT.hoehe, y - SICHT.hoehe / 2));
+    return (k) => k.i + 1 > kx - GROSS_SICHT_RAND && k.i < kx + SICHT.breite + GROSS_SICHT_RAND && k.j + 1 > ky - GROSS_SICHT_RAND && k.j < ky + SICHT.hoehe + GROSS_SICHT_RAND;
+  }
+
   // Der große Raum für einen Platz (Zeilen als Arrays wie raumAusVorlage). stand: eigener Zufallsstand; seiten: Seiten mit Tür;
   // eingaenge: Seiten zum Start hin (der Nachbar liegt eine Tür näher am Start), die erste ist der Haupteingang;
   // gegner: Gegnerzeichen des normalen Raums an diesem Platz; gegenstand: liegt dort ein Gegenstand; gegnerListe: Gewichte des Themas.
@@ -4523,8 +4674,7 @@ const Kern = (function () {
     // Bild beim Betreten durch die Tür "seite": die Kamera zeigt die Figur (eine Kachel hinter der Tür) in der Mitte, am Raumrand begrenzt (wie Kamera.ziel in js/kamera.js)
     const imBild = (seite) => {
       const t = tuerOrt(seite, b, h), hinein = SEITEN[SEITEN[seite].gegenueber];
-      const kx = Math.max(0, Math.min(b - SICHT.breite, t.i + hinein.di + 0.5 - SICHT.breite / 2)), ky = Math.max(0, Math.min(h - SICHT.hoehe, t.j + hinein.dj + 0.5 - SICHT.hoehe / 2));
-      return (k) => k.i + 1 > kx - GROSS_SICHT_RAND && k.i < kx + SICHT.breite + GROSS_SICHT_RAND && k.j + 1 > ky - GROSS_SICHT_RAND && k.j < ky + SICHT.hoehe + GROSS_SICHT_RAND;
+      return bildBei(t.i + hinein.di + 0.5, t.j + hinein.dj + 0.5, b, h);
     };
     const alleFrei = freieKacheln(zeilen);
     const anzahl = Math.max(gegner.length + 1, Math.round(gegner.length * Math.sqrt((b * h) / (RAUM_BREITE * RAUM_HOEHE))));
@@ -4791,7 +4941,7 @@ const Kern = (function () {
   // optionen.thema: Schlüssel in THEMEN (Standard: das Thema der Ebene; feste Stockwerke: STANDARD_THEMA)
   // optionen.freigeschaltet: [Typ, ...] schon freigeschaltete Typen (Hülle: aus dem localStorage)
   // optionen.schule: Nummer der Schule (Standard 0) | optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
-  // optionen.spielerAnzahl: 1 (Standard) oder 2 (Koop): so viele neue Figuren am Start
+  // optionen.spielerAnzahl: 1 (Standard) bis KOOP.maxFiguren (Koop, #95): so viele neue Figuren am Start; etwas anderes gilt als 1
   // optionen.figur: [n, ...] Figur je neuer Spieler (1 bis 5, Datensatz CHARAKTERE): Aussehen UND Startwerte (#48); ohne Angabe gelten die Standardwerte (Feld figur 0)
   // optionen.aussehen: [a, ...] Aussehen je neuer Figur (1 bis 5; fehlt es oder ist es ungültig: Figur 1 hat 1, Figur 2 hat 2)
   function neuesSpiel(seed, optionen) {
@@ -4803,7 +4953,7 @@ const Kern = (function () {
     const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene, thema, schule);
     const definition = fest || erzeugt.definition;
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
-    const kacheln = definition[startNr].kacheln.slice();
+    let kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, herzenFest: false, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0, alarm: 0, parade: 0, /* #58: Karten */ konfetti: 0, /* #69 */
@@ -4812,7 +4962,8 @@ const Kern = (function () {
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
-    for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
+    const gewuenscht = optionen && optionen.spielerAnzahl;
+    for (let k = 1; k < (Number.isInteger(gewuenscht) && gewuenscht <= KOOP.maxFiguren ? gewuenscht : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
     const freiFiguren = bereinigt(optionen && optionen.freigeschaltet);
     neueSpieler.forEach((s, k) => { // Figurwahl: optionen.aussehen[k] (1 bis AUSSEHEN_ANZAHL, nicht gesperrt), sonst Figur k + 1
       const a = optionen && optionen.aussehen && optionen.aussehen[k];
@@ -4822,13 +4973,15 @@ const Kern = (function () {
     const neueFiguren = neueSpieler.map((s, k) => { const f = optionen && optionen.figur && optionen.figur[k]; return gueltigeFigur(f) && figurFrei(f, freiFiguren) ? alsFigur(s, f) : s; });
     const plaetze = startplaetze(kacheln, (optionen && optionen.spieler ? optionen.spieler : neueFiguren).length);
     const easyStart = gueltigerModus(optionen && optionen.modus) === "easy"; // #83: neue Figuren bekommen im Easy Mode die Extra-Herzen (übernommene haben sie schon)
-    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren.map((s) => (easyStart ? easyHerzen(s, 1) : s))).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
+    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...ohnePodest(s), schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren.map((s) => (easyStart ? easyHerzen(s, 1) : s))).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
     const modus = gueltigerModus(optionen && optionen.modus); // #83: Easy Mode
     const roh = verstaerke(leichter(gegnerImRaum(kacheln, spieler.length, ebene, schule), modus), erzeugt ? erzeugt.stand : seed | 0, schule);
-    const gegner = roh.gegner;
+    kacheln = koopKacheln(kacheln, spieler); // Koop (#90); im erzeugten Stockwerk ist der Startraum ohne Gegner und ohne Podest, da kommen nur die Gegenstände der übrigen Figuren dazu
+    const gegner = koopGegner(roh.gegner, kacheln, spieler, roh.stand, ebene, schule);
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
     const inRaum = gegenstaendeImRaum(kacheln, roh.stand, spieler, freigeschaltet);
-    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
+    inRaum.gegenstaende = koopGegenstaende(inRaum.gegenstaende, kacheln, spieler, roh.stand, spieler, freigeschaltet, gegner, startNr);
+    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: n === startNr ? kacheln.slice() : r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
       modus, // #83: "normal" oder "easy" (Werte in EASY); bleibt über Stockwerk, Schule und Neustart
@@ -4865,6 +5018,7 @@ const Kern = (function () {
   return {
     TICKS_PRO_SEKUNDE,
     figurFrei, // (#78) Ist Figur n mit dieser Freischaltungsliste wählbar?
+    KOOP, // Koop-Regeln (#90, #95): Leben und Obergrenze der Gegner, Erfahrung, Abstände
     EASY, MODI, // Easy Mode (#83): Werte und die beiden Modi ("normal", "easy"); der Modus steht in zustand.modus
     AUSSEHEN_ANZAHL, // Figurwahl (#35): Aussehen 1 bis AUSSEHEN_ANZAHL
     CHARAKTERE, // Figuren mit eigenen Werten (#48): Datensatz, Figur n = Eintrag n - 1
@@ -5039,7 +5193,7 @@ const Kern = (function () {
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
       const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
-      const gesammelt = aufheben(nahkampf.spieler, magnetZiehen(zustand.raum, nahkampf.spieler, fallen.gegenstaende), meldungWeiter(zustand.meldung), fallen.naechsteGegenstandId);
+      const gesammelt = aufheben(nahkampf.spieler, magnetZiehen(zustand.raum, nahkampf.spieler, fallen.gegenstaende), meldungWeiter(zustand.meldung), fallen.naechsteGegenstandId, zustand.stockwerk.aktuell);
       // 7c1. Seltene Fundstücke (#40) wirken sofort auf Figuren, Gegner und Geschosse
       const fund = seltenWirkung(gesammelt.ausgeloest, gesammelt.spieler, lebende, flug.geschosse);
       gesammelt.spieler = fund.spieler;

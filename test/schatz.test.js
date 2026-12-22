@@ -101,12 +101,12 @@ test("Wenn in Schule 1 ein Schatzraum entsteht, dann liegen nur Schule-1-Gegenst
 test("Wenn zwei Figuren spielen, dann bekommt nur die aufhebende den Gegenstand", () => {
   let z0 = schatzEtage({ spielerAnzahl: 2 });
   let z = hinein(z0);
-  const typ = z.gegenstaende[0].typ;
+  const typ = z.gegenstaende.find((g) => g.x === 4.5 && g.y === 2.5).typ;
   z = { ...z, spieler: [{ ...z.spieler[0], x: 4.5, y: 2.5 }, { ...z.spieler[1], x: 1.5, y: 1.5 }] };
   z = Kern.tick(z, [{}, {}]);
   assert.equal(z.spieler[0].gesammelt[typ], 1);
   assert.equal(z.spieler[1].gesammelt[typ] || 0, 0);
-  assert.equal(z.gegenstaende.length, 0);
+  assert.equal(z.gegenstaende.length, 1, "der zweite Schatz bleibt für die andere Figur (#90)");
 });
 
 test("Wenn der Gegenstand liegt und eine Figur mit Magnet nahe ist, dann bleibt er auf dem Podest und nichts bricht ab", () => {

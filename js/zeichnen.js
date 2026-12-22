@@ -220,7 +220,8 @@ const Zeichnen = {
   werteUebersicht(ctx, zustand, huelle) {
     if (!huelle || !huelle.werte || (zustand.phase !== "spiel" && zustand.phase !== "pause")) return;
     const g = this.groesse(zustand.raum);
-    const alle = Werte.alle(zustand);
+    const jede = Werte.alle(zustand), nurIch = jede.length > 2 ? this.meineFigur(huelle) : null; // #95: ab drei Figuren ist nur für die eigene Platz
+    const alle = nurIch === null ? jede : [jede[nurIch] || jede[0]];
     const koop = alle.length > 1;
     const rand = 24;
     const breite = (g.breite - 3 * rand) / alle.length - (alle.length - 1) * 0;
@@ -229,7 +230,7 @@ const Zeichnen = {
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    const farben = ["#ffd866", "#7fd4ff"];
+    const farben = this.FIGUR_FARBEN;
     // Synergien (#44, #67, #70): wirkende mit Zutaten und Wirkung (zwei Zeilen), die übrigen nur mit Namen, SYN_JE_ZEILE je Zeile (sonst wird die Schrift im Koop zu klein)
     const SYN_JE_ZEILE = 5;
     const synZeilen = (w) => {
@@ -281,7 +282,7 @@ const Zeichnen = {
         for (const [text, art] of spalte) {
           let px = art === "kopf" ? gross * 1.3 : art === "eintrag" || art === "aus" ? gross * 0.8 : gross;
           ctx.font = (art === "eintrag" || art === "aus" ? "" : "bold ") + Math.round(px) + "px sans-serif";
-          ctx.fillStyle = art === "kopf" ? farben[k] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : art === "aus" ? "#6f7788" : "#ffffff"; // aus: Synergie, die (noch) nicht wirkt
+          ctx.fillStyle = art === "kopf" ? farben[nurIch === null ? k : nurIch] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : art === "aus" ? "#6f7788" : "#ffffff"; // aus: Synergie, die (noch) nicht wirkt
           while (ctx.measureText(text).width > sb && px > 10) { px -= 1; ctx.font = (art === "eintrag" || art === "aus" ? "" : "bold ") + Math.round(px) + "px sans-serif"; }
           y += px * 0.75;
           ctx.fillText(text, sx, y);
@@ -2539,7 +2540,7 @@ const Zeichnen = {
   // Münzstand (#45) unten links, je Figur eine Zeile (im Koop in der Farbe der Figur); nur im Spiel sichtbar, wenn jemand Münzen hat oder im Kiosk steht.
   muenzenAnzeige(ctx, zustand) {
     const g = this.groesse(zustand.raum);
-    const farben = ["#ffd866", "#7fd4ff"];
+    const farben = this.FIGUR_FARBEN;
     ctx.save();
     ctx.font = "bold 22px sans-serif";
     ctx.textAlign = "left";
@@ -3084,7 +3085,8 @@ const Zeichnen = {
 
   // Randhinweise (#82): Liegt eine Figur außerhalb des Bildes (ein Bildschirm: jede Figur; online: der Mitspieler), zeigt ein Pfeil in ihrer Farbe
   // am Bildrand, wo sie ist; ein schießender Gegner außerhalb des Bildes bekommt einen kleinen roten Keil. In Räumen bis 20 × 12 gibt es beides nie.
-  FIGUR_FARBEN: ["#ffd866", "#7fd4ff"],
+  // Farben der Figuren 1 bis 4 (#95): Gelb, Hellblau, Grün, Pink; sie unterscheiden sich auch in der Helligkeit (Rot bleibt den Gegnern).
+  FIGUR_FARBEN: ["#ffd866", "#7fd4ff", "#3fc46b", "#ff7ad9"],
   randHinweise(ctx, zustand, huelle) {
     if (typeof Kamera === "undefined" || (zustand.raum.breite <= this.SICHT.breite && zustand.raum.hoehe <= this.SICHT.hoehe)) return;
     if (zustand.phase === "titel") return;
@@ -3172,7 +3174,7 @@ const Zeichnen = {
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 44px sans-serif";
-      ctx.fillText("Mitspieler wählt noch …", g.breite / 2, g.hoehe / 2);
+      ctx.fillText(zustand.spieler.length > 2 ? "Die anderen wählen noch …" : "Mitspieler wählt noch …", g.breite / 2, g.hoehe / 2);
       const rest = Kern.wahlRest(zustand);
       if (rest !== null) {
         ctx.font = "28px sans-serif";
@@ -3316,8 +3318,9 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = an ? "#3b3046" : "#cfd3dc";
-    ctx.font = "bold 20px sans-serif";
-    ctx.fillText((touch ? "" : "E: ") + "Easy Mode " + (an ? "an" : "aus"), r.x + 46, r.y + r.h / 2 + 1);
+    const text = (touch ? "" : "E: ") + "Easy Mode " + (an ? "an" : "aus");
+    for (let px = 20; px >= 14; px--) { ctx.font = "bold " + px + "px sans-serif"; if (ctx.measureText(text).width <= r.b - 46 - 12) break; } // je nach Schriftart breiter: im Knopf bleiben
+    ctx.fillText(text, r.x + 46, r.y + r.h / 2 + 1);
     ctx.restore();
   },
   // Abzeichen „Easy“ mit Schnuller im HUD (#83), rechts neben dem Erfahrungsbalken.
@@ -3381,7 +3384,7 @@ const Zeichnen = {
   // Titel mit Figurenwahl (#48): oben der Titel, darunter sechs Karten mit Vorschau und Balken, darunter Stärke, Schwäche und Besonderheit der gewählten Figur,
   // die Freischaltungen in einer Zeile und der Hinweis zum Starten. Im Koop zeigt jede Karte, wer sie hat (Spieler 1 gelb, Spieler 2 blau).
   auswahlBildschirm(ctx, zustand, huelle, touch, g) {
-    const farben = ["#ffd866", "#7fd4ff"];
+    const farben = this.FIGUR_FARBEN;
     const mitte = g.breite / 2;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

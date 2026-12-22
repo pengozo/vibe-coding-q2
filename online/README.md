@@ -7,6 +7,12 @@ Wählt jeweils eine der sechs Figuren (dieselben wie im Offline-Spiel, mit ihren
 
 **Freischaltungen:** Jeder meldet beim Beitreten seine freigeschalteten Gegenstände und Fähigkeiten. Im gemeinsamen Run gilt die Vereinigung (erst die Liste des Hosts, dann was beim Gast dazukommt, `Kern.vereinigt`); beide Rechner bilden sie aus denselben Angaben. Im Browser des Gasts wird davon nichts gespeichert, außer was im Run neu erspielt wird.
 
+**Koop-Regeln (#90, #95, Werte in `Kern.KOOP`):** Der Kern kann 1 bis 4 Figuren; Lobby und Übertragung kennen bisher nur zwei.
+
+- Gegner: je Figur einmal so viele wie allein, jeder mit 1,25-fachem Leben – zusammen 2,5 / 3,75 / 5-mal so zäh bei 2 / 3 / 4 Figuren. Höchstens 24 Gegner je Raum (großer Raum: 36), der Rest geht in ihre Leben. Endgegner bleiben einer und haben 2,5 / 3,75 / 5-mal so viele Leben.
+- Schatzraum: je Figur ein Podest, jede Figur darf einen Schatz nehmen. Andere Gegenstandsräume: je Figur ein Gegenstand. Der Kiosk bleibt, wie er ist.
+- Erfahrung, Münzen und Äpfel: je Figur etwa so viel wie allein.
+
 ## Lokal testen
 
 Im Projektordner mit Node.js 24 oder neuer. Keine npm-Pakete.

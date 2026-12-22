@@ -144,7 +144,7 @@ test("Wenn der Endgegner einer Schule steht, dann hat er den Schul-Faktor (Koop 
     const { g, T } = endgegner(schule, 1), zu2 = endgegner(schule, 2).g;
     assert.equal(g.leben, Math.ceil(T.leben * faktor));
     if (faktor !== 1) assert.equal(g.lebenMax, g.leben, "die Phasen rechnen mit dem Maximum");
-    assert.equal(zu2.leben, faktor === 1 ? T.leben * T.koopFaktor : Math.ceil(T.leben * T.koopFaktor * faktor)); // Schule 1 rechnet ohne Aufrunden (wie bisher)
+    assert.equal(zu2.leben, faktor === 1 ? T.leben * T.koopFaktor * 2 : Math.ceil(T.leben * T.koopFaktor * 2 * faktor)); // Schule 1 rechnet ohne Aufrunden (wie bisher)
     assert.equal(zu2.lebenMax, zu2.leben);
   }
   assert.equal(endgegner(0, 1).g.typ, "schulglocke");

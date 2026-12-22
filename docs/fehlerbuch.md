@@ -88,6 +88,10 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 62 | #84 Koop auf der Lernplattform | Beitreten mit Code ging im Rahmen der Plattform nicht: das Menü wartete auf das Absenden des Formulars, und im Sandbox-iframe (ohne allow-forms) schickt der Browser dieses Ereignis gar nicht. Lobby erstellen ging, also sah alles fertig aus | Browser-Test (zwei Firefox, Nachbildung der Plattform-Einbettung) | erst im Unterricht auf der Selbstlernseite |
 | 63 | #83 Easy Mode | Babysachen (Spieluhr, Schnuller, Entchen) standen in den linken Raumecken genau unter Herzen, Ortsanzeige und Münzen und waren kaum zu sehen | Browser-Test (Firefox, Bildschirmfoto) | beim Spielen, „wo ist denn die Deko?“ |
 | 64 | #83 Easy Mode | Die Figurenkarten auf dem Titel zeigten im Easy Mode weiter 3 Herzen, obwohl der Run mit 5 beginnt | Browser-Test (Firefox, Bildschirmfoto) | Verwirrung am Beamer |
+| 75 | #95 Bis zu 4 Figuren | Startplätze schräg neben dem Startfeld zählten auch dann als frei, wenn man dort nicht hinlaufen kann: Figur 2 hätte hinter Tischen festgesessen | Tests (ganze Suite) | selten, dann ein Run ohne Mitspieler |
+| 76 | #90 Schatzraum im Koop | Ein zusätzliches Podest stand direkt an der oberen Wand; Wandbild und Anzeigen verdeckten den Schatz | Browser-Test (Bildschirmfoto) | beim Spielen, „wo ist der vierte Schatz?“ |
+| 77 | #90 Gleichlauf | Der neue Lauf im Schatzraum zu viert prüfte die Sperre „ein Schatz je Figur“ gar nicht mehr, nachdem die Podeste verrückt waren | Kennzahl im Gleichlauf-Lauf | nie (falsche Sicherheit) |
+| 78 | #83 Easy Mode | Die Schrift „E: Easy Mode aus“ stieß auf dem Titel an den Rand des Knopfs (je nach Schriftart) | Browser-Test (Bildschirmfoto) | am Beamer |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
