@@ -81,6 +81,11 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 55 | #80 Entfernen | Nach dem Entfernen des Löschpapier-Fliegers blieb ein Text-Test rot: er verlangte mindestens 18 Level-up-Karten, es sind nur noch 17 (das Spiel selbst lief) | Tests (ganze Suite) | beim nächsten Push, Ursache erst zu suchen |
 | 56 | #81 Raumformen | Große Wandblöcke sahen in Sport und Informatik aus wie ein Schachbrett: jede Wandkachel nahm ihre eigene Variante (Mauer-Ersatzbild neben der normalen Wand) | Browser-Test (Bildschirmfoto) | beim Spielen in Schule 2 |
 | 57 | #81 | Mit den neuen Räumen knallten im Gleichlauf-Lauf „Flächen, Knetmine“ nur noch 2 Minen: der Koop-Test hätte die Minen kaum noch geprüft | Tests (ganze Suite, Kennzahlen) | unbemerkte Lücke im Gleichlauf-Test |
+| 63 | #88 Turmuhr | In Räumen mit Innenwänden (Kreuz, Nischen) verdeckten die Wände Warnlinie und Strahl: im Seitenarm wäre der Zeiger ohne sichtbare Warnung aus der Wand gekommen – die Regel-Tests waren trotzdem grün, denn im Kern war er angekündigt | Browser-Test (Bildschirmfoto) | „Da war doch nichts!“ |
+| 64 | #88 | Das neue, größere Bild der Uhr verdeckte die Glockenschatten am Fuß der Uhr, genau dort, wo Nahkämpfer stehen | Browser-Test (Bildschirmfoto) | wie 63 |
+| 65 | #88 | Die Kugeln des Stundenschlags waren golden und sahen aus wie Münzen: man wäre hineingelaufen, um sie einzusammeln | Browser-Test (Bildschirmfoto) | beim ersten Spielen |
+| 66 | #88 | Der erste Entwurf ließ die Zahnräder schneller zur Figur ziehen. Fast alle Treffer des guten Bots kamen dann von ihnen statt vom Zeiger; zurückgenommen | Messbot (Treffer nach Ursache gezählt) | „unfair“, Ursache schwer zu benennen |
+| 67 | #76 | Die Zahnrad-Warnung an der Tür dauerte nur 0,67 s, versprochen sind jetzt überall mindestens 0,7 s | Test auf alle Ankündigungszeiten | nie bemerkt |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

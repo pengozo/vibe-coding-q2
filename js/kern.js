@@ -280,41 +280,61 @@ const Kern = (function () {
                                              lueckeHalb: 0.35, lueckeSchritt: 0.05, lueckeUmkehr: 12, streuung: 0.6, pause: 80 },
                                            { art: "netz", zahl: 8, takt: 24, halbe: 10, abstand: 0.8, lueckeBreite: 3.6, lueckeSchritt: 0.7, lueckeUmkehr: 2, streuung: 0.8, pause: 60 }] },
                     } },
-    // Endgegner von Schule 3 (#76): die Turmuhr. Sie sitzt in der oberen Wand des Bossraums und bewegt sich nie ("statisch": kein Rückstoß, kein Ziehen, kein Wegschieben;
-    // "ohneBeruehrung": Berühren der Uhr kostet nichts, Schaden machen nur Zeiger-Strahl, Glockenschläge und Zahnräder). Muster "turmuhr" (Beschreibung bei der Funktion):
-    // Runden aus einem Angriffsmuster (Feld "folge" der Phase, reihum) und danach einer offenen Klappe: nur bei offenem Ziffernblatt (Feld "schutz" ist 0) nimmt sie Schaden.
-    //   zeiger: haende (1 oder 2) fegen als Strahl durch den Raum (Strahl: Länge zeigerLaenge Kacheln, Zone mit Radius zeigerRadius); vorher zeigerVorlauf Ticks nur eine dünne Linie.
-    //   glocken: n Schatten am Boden im Abstand takt Ticks (an der Figur, ab der zweiten streuung Kacheln daneben); erst nach glockenVorlauf Ticks (0,9 s) schlägt die Glocke
-    //     glockenDauer Ticks lang mit Radius glockenRadius zu.
-    //   zahnraeder: n Zahnräder im Abstand takt Ticks abwechselnd aus der linken und rechten Seitentür, vorher tuerVorlauf Ticks Warnung an der Tür.
-    //   dauerGlocken (Phase 3): zusätzlich alle "alle" Ticks ein Glockenschlag, auch bei offener Klappe.
-    // Phasen: mittag, doppelzeiger (unter 50 %: zwei Zeiger), mitternacht (unter 20 %: Dauer-Glockenschläge). Beim Wechsel ist die Klappe wechselPause Ticks zu.
-    // Leben: 380 mal endgegnerLeben der Schule (2) = 760. Nur bei offener Klappe (rund 45 % der Zeit) trifft man: voll ausgebaut (33,5 Schaden pro Sekunde)
-    // 22,7 Sekunden reiner Schaden (mindestSekunden: 22), also frühestens rund 50 Sekunden Kampf (ein Ausweich-Bot im Test: gut 90 Sekunden). Koop: 1,75-faches Leben wie bei den anderen. Ein Test rechnet es nach.
+    // Endgegner von Schule 3 (#76, schwerer seit #88): die Turmuhr. Sie sitzt in der oberen Wand des Bossraums und bewegt sich nie ("statisch": kein Rückstoß, kein Ziehen, kein
+    // Wegschieben; "ohneBeruehrung": Berühren der Uhr kostet nichts, Schaden machen Zeiger-Strahl, Glockenschläge, Stundenschlag und Zahnräder). Muster "turmuhr" (siehe Funktion):
+    // Runden aus einem Angriff (Feld "folge" der Phase, reihum) und danach einer offenen Klappe: nur bei offenem Ziffernblatt (Feld "schutz" ist 0) nimmt sie Schaden.
+    // Ein Angriff besteht aus einem Teil und beliebig vielen Teilen "dazu", die gleichzeitig laufen; bei offener Klappe laufen die Teile aus "dabei". Teile (ab = so viele Ticks später,
+    // n = wie oft, takt = Abstand in Ticks; bei "dabei" ohne n: bis die Klappe schließt):
+    //   zeiger: haende = Liste von Zeigern { weg, tempo, anteil }. Jeder fegt als Strahl bis zur Wand (anteil: Bruchteil davon). weg = Abschnitte [von, bis] als Bruchteil des
+    //     Halbkreises (0 = die Seite, auf der er beginnt, 1 = die andere; die Startseite wechselt je Angriff). [[0, 1]] fegt einmal durch; [[0, 0.6], [0.6, 0.25], [0.25, 1]] kehrt zweimal
+    //     um; [[0, 0.4], [0.57, 1]] springt "fünf Minuten" (30 Grad) vor. Umkehrpunkte schwanken um zeigerStreuung. Vor dem ersten Abschnitt zeigerVorlauf, vor jedem weiteren
+    //     zeigerWende Ticks nur eine dünne Linie mit Pfeilen in Drehrichtung (kein Schaden).
+    //   glocken: Schatten am Boden (der erste an der Figur, weitere streuung Kacheln daneben); erst nach glockenVorlauf Ticks (0,9 s) schlägt die Glocke glockenDauer Ticks lang mit
+    //     Radius glockenRadius zu.
+    //   ring (Stundenschlag): die Uhr wirft einen halben Ring aus n Geschossen (Felder zahl, tempo) nach unten; vorher zeigt sie ihn ringVorlauf Ticks an. Er hat eine Lücke (halbe Breite
+    //     lueckeHalb im Bogenmaß), höchstens ringStreuung neben der Richtung zur Figur.
+    //   zahnraeder: abwechselnd aus der linken und rechten Seitentür, vorher tuerVorlauf Ticks Warnung an der Tür.
+    //   dauerGlocken (Phase 3): zusätzlich alle "alle" Ticks ein Glockenschlag, in jeder Stufe.
+    // Alle Ankündigungen dauern mindestens 0,7 s (42 Ticks). Durch einen Strahl kommt man nur mit der Rolle (18 Ticks unverwundbar, danach 72 Ticks Abklingzeit); ein Test sucht für jeden
+    // Zeiger-Angriff von jeder Stelle aus einen Weg ohne Treffer.
+    // Phasen: mittag, doppelzeiger (unter 50 %: zwei Zeiger, zwei Muster zugleich), mitternacht (unter 20 %: Dauer-Glockenschläge, ein Zeiger fegt auch bei offener Klappe). Beim Wechsel
+    // ist die Klappe wechselPause Ticks zu.
+    // Leben: 380 mal endgegnerLeben der Schule (2) = 760 (unverändert seit #76). Nur bei offener Klappe trifft man: voll ausgebaut (33,5 Schaden pro Sekunde) 22,7 Sekunden reiner Schaden
+    // (mindestSekunden: 22). Koop: 1,75-faches Leben wie bei den anderen. Ein Test rechnet es nach. Gemessen mit
+    // werkzeuge/boss_messen.js (20 Kämpfe, Treffer je Kampf, voll ausgebaut / mittlerer Ausbau "stark"): Anfänger-Bot 13 / 21 (vor #88: 6 / 10; Ballmaschine 5 / 8), guter
+    // Ausweicher 0,7 / 1,7 (vor #88: 0,3 / 0,8). Die Kampfdauer ist geblieben: 117 / 170 Sekunden.
+    // Raumformen (#81): Kreuz, Nischen und Runde Arena taugen alle. Der Strahl geht durch Innenwände, darum ist auch eine Nische kein sicherer Platz (Test in turmuhr-schwerer.test.js).
     turmuhr: { name: "Turmuhr", muster: "turmuhr", endgegner: true, statisch: true, ohneBeruehrung: true, leben: 380, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0, radius: 1.0,
                schaden: 1, farbe: "#c9a227", bild: "boss/turmuhr", bildGroesse: 96, erfahrung: 20,
-               ersterAngriff: 120, wechselPause: 90,
-               zeigerLaenge: 9, zeigerRadius: 0.2, zeigerVorlauf: 54, zeigerWinkel: 0.2, zeigerAbstand: 0.4,
+               ersterAngriff: 90, wechselPause: 90,
+               zeigerRadius: 0.2, zeigerVorlauf: 54, zeigerWende: 45, zeigerStreuung: 0.06, zeigerAbstand: 0.4,
                glockenVorlauf: 54, glockenDauer: 14, glockenRadius: 0.9, glockenMax: 8,
-               tuerVorlauf: 40, maxHelfer: 3, helferAbstand: 1.5,
+               ringVorlauf: 45, ringStreuung: 0.6, geschossRadius: 0.14,
+               tuerVorlauf: 48, maxHelfer: 3, helferAbstand: 1.5,
                phasen: {
-                 mittag: { name: "Mittag", farbe: "#e0b83a", toenung: "", pause: 60, offen: 360,
-                           folge: [{ art: "zeiger", haende: 1, tempo: 0.0075 },
-                                   { art: "glocken", n: 5, takt: 26, streuung: 2.5 },
-                                   { art: "zahnraeder", n: 2, takt: 70, nachlauf: 60 }] },
-                 doppelzeiger: { name: "Doppelzeiger", unter: 0.5, farbe: "#e8742a", toenung: "", pause: 50, offen: 330,
-                                 folge: [{ art: "zeiger", haende: 2, tempo: 0.0085 },
-                                         { art: "glocken", n: 7, takt: 22, streuung: 3 },
-                                         { art: "zahnraeder", n: 3, takt: 60, nachlauf: 50 },
-                                         { art: "zeiger", haende: 2, tempo: 0.0095 }] },
-                 mitternacht: { name: "Mitternacht", unter: 0.2, farbe: "#ff2a6d", toenung: "", puls: true, pause: 40, offen: 300,
-                                dauerGlocken: { alle: 45, streuung: 1.5 },
-                                folge: [{ art: "zeiger", haende: 2, tempo: 0.0095 },
-                                        { art: "zahnraeder", n: 3, takt: 55, nachlauf: 40 },
-                                        { art: "zeiger", haende: 2, tempo: 0.0105 }] },
+                 mittag: { name: "Mittag", farbe: "#e0b83a", toenung: "", pause: 34, offen: 330,
+                           folge: [{ art: "zeiger", haende: [{ weg: [[0, 0.4], [0.57, 1]], tempo: 0.0105, anteil: 1 }] },
+                                   { art: "glocken", n: 6, takt: 24, streuung: 2, dazu: [{ art: "ring", ab: 50, n: 2, takt: 75, zahl: 22, tempo: 0.075, lueckeHalb: 0.28 }] },
+                                   { art: "zeiger", haende: [{ weg: [[0, 0.62], [0.62, 0.25], [0.25, 1]], tempo: 0.012, anteil: 1 }] },
+                                   { art: "zahnraeder", n: 2, takt: 70, nachlauf: 60, dazu: [{ art: "glocken", ab: 30, n: 4, takt: 42, streuung: 1 }] }],
+                           dabei: [{ art: "ring", ab: 15, takt: 95, zahl: 22, tempo: 0.075, lueckeHalb: 0.28 }, { art: "glocken", ab: 50, takt: 66, streuung: 1 }] },
+                 doppelzeiger: { name: "Doppelzeiger", unter: 0.5, farbe: "#e8742a", toenung: "", pause: 28, offen: 320,
+                                 folge: [{ art: "zeiger", haende: [{ weg: [[0, 1]], tempo: 0.0105, anteil: 1 }, { weg: [[1, 0]], tempo: 0.008, anteil: 0.75 }],
+                                           dazu: [{ art: "glocken", ab: 60, n: 4, takt: 60, streuung: 1.5 }] },
+                                         { art: "glocken", n: 7, takt: 22, streuung: 2.5, dazu: [{ art: "ring", ab: 25, n: 3, takt: 62, zahl: 24, tempo: 0.08, lueckeHalb: 0.28 }] },
+                                         { art: "zeiger", haende: [{ weg: [[0, 0.62], [0.62, 0.25], [0.25, 1]], tempo: 0.013, anteil: 1 }],
+                                           dazu: [{ art: "ring", ab: 100, n: 2, takt: 170, zahl: 18, tempo: 0.075, lueckeHalb: 0.35 }] },
+                                         { art: "zahnraeder", n: 3, takt: 60, nachlauf: 50, dazu: [{ art: "zeiger", ab: 20, haende: [{ weg: [[0, 0.4], [0.57, 1]], tempo: 0.0115, anteil: 1 }] }] }],
+                                 dabei: [{ art: "ring", ab: 10, takt: 80, zahl: 24, tempo: 0.08, lueckeHalb: 0.28 }, { art: "glocken", ab: 45, takt: 54, streuung: 1 }] },
+                 mitternacht: { name: "Mitternacht", unter: 0.2, farbe: "#ff2a6d", toenung: "", puls: true, pause: 20, offen: 330,
+                                dauerGlocken: { alle: 48, streuung: 1.5 },
+                                folge: [{ art: "zeiger", haende: [{ weg: [[0, 1]], tempo: 0.0125, anteil: 1 }, { weg: [[1, 0]], tempo: 0.0095, anteil: 0.75 }] },
+                                        { art: "ring", n: 4, takt: 52, zahl: 24, tempo: 0.085, lueckeHalb: 0.3 },
+                                        { art: "zeiger", haende: [{ weg: [[0, 0.4], [0.57, 1]], tempo: 0.0135, anteil: 1 }] }],
+                                dabei: [{ art: "zeiger", ab: 10, haende: [{ weg: [[0, 1]], tempo: 0.0125, anteil: 1 }] }, { art: "ring", ab: 60, takt: 100, zahl: 18, tempo: 0.08, lueckeHalb: 0.35 }] },
                } },
     // Zahnrad (#76): Helfer der Turmuhr, kein normaler Gegner (steht in keinem Thema, "nurHelfer"). Rollt in einer Richtung (x), prallt an der Wand ab und
-    // zieht dabei mit hoehenAnteil mal Tempo zur Höhe der nächsten Figur.
+    // zieht dabei mit hoehenAnteil mal Tempo zur Höhe der nächsten Figur (tempo gilt oben in Schule 1; im EG von Schule 3 sind es 0,115 Kacheln je Tick, eine Figur läuft 0,08).
     zahnrad: { name: "Zahnrad", muster: "zahnrad", nurHelfer: true, leben: 4, tempo: 0.05, hoehenAnteil: 0.3, radius: 0.4,
                schaden: 1, farbe: "#9aa3b2", bild: "gegner/zahnrad", bildGroesse: 32, erfahrung: 1, platzhalter: { form: "zahnrad", buchstabe: "" } },
   };
@@ -3211,7 +3231,7 @@ const Kern = (function () {
       for (const h of (g.angriff && g.angriff.haende) || []) {
         if (h.vor > 0) continue;
         const c = kosinus(h.a), w = sinus(h.a);
-        for (let d = 1; d <= h.laenge + 1e-9; d += typ.zeigerAbstand) zonen.push({ x: g.x + c * d, y: g.y + w * d, radius: typ.zeigerRadius });
+        for (let d = 0; d <= h.laenge + 1e-9; d += typ.zeigerAbstand) zonen.push({ x: g.x + c * d, y: g.y + w * d, radius: typ.zeigerRadius });
       }
     }
     return zonen;
@@ -3430,12 +3450,30 @@ const Kern = (function () {
     return { ...pos, phase, abklingzeit, angriffe, folgeNr, stoss, stossTicks, richtung, schutz, rufIn, ruf, serie, serien, geschosse, neueGegner, zufall };
   }
 
-  // Muster "turmuhr" (Endgegner von Schule 3, #76): die Uhr steht fest (Position bleibt immer die des Raums). Phase aus den Leben wie bei der Glocke (glockenPhase).
-  // Ablauf in Runden ("stufe"): "warte" (stufeTicks Ticks Pause, am Anfang ersterAngriff) -> "angriff" (ein Muster aus der "folge" der Phase, reihum, Feld "angriff" mit art und t)
-  // -> "offen" (offen Ticks: nur jetzt ist das Ziffernblatt ungeschützt, "schutz" ist 0; sonst 1 und treffe richtet nichts aus) -> "warte". Beim Phasenwechsel bricht das
-  // Muster ab, die Klappe ist wechselPause Ticks zu ("ansage" zählt für die Anzeige herunter), bestehende Glockenschatten bleiben.
-  // Gefahren (siehe gefahrZonen): "glocken" ([{ x, y, vor, rest }]: vor zählt bis zum Schlag, danach rest Ticks Schlag), Zeiger in angriff.haende ([{ a (Winkel), da, ende,
-  // laenge, vor }]: vor > 0 nur Warnlinie). "tuer" ([{ seite ("W" oder "O"), ticks }]) kündigt ein Zahnrad an der Seitentür an. Zahnräder kommen als neueGegner (felder.richtung).
+  // Länge des Zeiger-Strahls von (x, y) in Richtung (c, w) bis zur Außenwand des Raums (Innenwände halten ihn nicht auf: hinter ihnen ist man nicht sicher).
+  function strahlLaenge(raum, x, y, c, w) {
+    const inX = c > WINZIG ? (raum.breite - 1 - x) / c : c < -WINZIG ? (1 - x) / c : Infinity;
+    const inY = w > WINZIG ? (raum.hoehe - 1 - y) / w : w < -WINZIG ? (1 - y) / w : Infinity;
+    return Math.min(inX, inY);
+  }
+  // Flugrichtungen (Einheitsvektoren) eines Stundenschlags { zahl, versatz, ux, uy (Mitte der Lücke), halb }: ein halber Ring nach unten ohne die Geschosse in der Lücke.
+  function ringRichtungen(ring) {
+    const grenze = kosinus(ring.halb), liste = [];
+    for (let k = 0; k < ring.zahl; k++) {
+      const a = ((k + ring.versatz) / ring.zahl) * Math.PI, x = kosinus(a), y = sinus(a);
+      if (x * ring.ux + y * ring.uy <= grenze) liste.push({ x, y });
+    }
+    return liste;
+  }
+
+  // Muster "turmuhr" (Endgegner von Schule 3, #76, #88): die Uhr steht fest (Position bleibt immer die des Raums). Phase aus den Leben wie bei der Glocke (glockenPhase).
+  // Ablauf in Runden ("stufe"): "warte" (stufeTicks Ticks Pause, am Anfang ersterAngriff) -> "angriff" (der nächste Eintrag aus der "folge" der Phase mit allen Teilen "dazu", Feld
+  // "angriff" mit art und t) -> "offen" (offen Ticks: nur jetzt ist das Ziffernblatt ungeschützt, "schutz" ist 0, sonst 1 und treffe richtet nichts aus; es laufen die Teile "dabei",
+  // angriff.art ist dann "offen") -> "warte". Beim Phasenwechsel bricht das Muster ab, die Klappe ist wechselPause Ticks zu ("ansage" zählt für die Anzeige herunter), angekündigte
+  // Glockenschatten bleiben, ein angekündigter Stundenschlag verfällt.
+  // Gefahren (siehe gefahrZonen): "glocken" ([{ x, y, vor, rest }]: vor zählt bis zum Schlag, danach rest Ticks Schlag); Zeiger in angriff.haende ([{ a (Winkel), da, ende, anteil, laenge,
+  // vor, weg (die Abschnitte danach) }]: vor > 0 nur Warnlinie); "ringe" ([{ vor, ... siehe ringRichtungen, tempo }]: bei vor 0 fliegen die Geschosse los, Muster "stunde").
+  // "tuer" ([{ seite ("W" oder "O"), ticks }]) kündigt ein Zahnrad an der Seitentür an. Zahnräder kommen als neueGegner (felder.richtung).
   function turmuhr(raum, g, typ, spieler, ctx) {
     const maximum = g.lebenMax === undefined ? typ.leben : g.lebenMax;
     const phase = glockenPhase(typ, g.leben, maximum);
@@ -3448,13 +3486,15 @@ const Kern = (function () {
     let stufeTicks = g.stufeTicks === undefined ? typ.ersterAngriff : g.stufeTicks;
     let folgeNr = g.folgeNr || 0;
     let angriff = g.angriff || null;
-    let zielNr = g.zielNr || 0; // zählt die Glocken: im Koop zielt jede reihum auf die nächste lebende Figur
+    let zielNr = g.zielNr || 0; // zählt Glocken und Stundenschläge: im Koop zielt jeder reihum auf die nächste lebende Figur
     let zahnradNr = g.zahnradNr || 0; // zählt die Zahnräder: abwechselnd links und rechts
     let zeigerNr = g.zeigerNr || 0; // zählt die Zeiger-Muster: abwechselnd von links und von rechts
     let dauerIn = g.dauerIn || 0;
     let ansage = Math.max(0, (g.ansage || 0) - 1);
     let tuer = (g.tuer || []).map((t) => ({ ...t, ticks: t.ticks - 1 }));
     let glocken = (g.glocken || []).map((b) => (b.vor > 0 ? { ...b, vor: b.vor - 1 } : { ...b, rest: b.rest - 1 })).filter((b) => b.rest > 0);
+    let ringe = (g.ringe || []).map((r) => ({ ...r, vor: r.vor - 1 }));
+    const geschosse = [];
     const neueGegner = [];
     const werfeGlocke = (streuung) => {
       if (lebende.length === 0 || glocken.length >= typ.glockenMax) return;
@@ -3467,6 +3507,58 @@ const Kern = (function () {
       }
       glocken.push({ x, y, vor: typ.glockenVorlauf, rest: typ.glockenDauer });
     };
+    // Ein Abschnitt des Wegs einer Hand: beginnt mit der Warnlinie an seinem Anfang (vor Ticks) und fegt dann bis zu seinem Ende
+    const abschnitt = (h, vor) => {
+      const [von, bis] = h.weg[0];
+      return { ...h, a: von, da: bis < von ? -h.tempo : h.tempo, ende: bis, vor, weg: h.weg.slice(1) };
+    };
+    const mitLaenge = (h) => ({ ...h, laenge: strahlLaenge(raum, g.x, g.y, kosinus(h.a), sinus(h.a)) * h.anteil });
+    const neueHaende = (f) => {
+      const gespiegelt = zeigerNr % 2 === 0; // der erste Zeiger-Angriff beginnt links (180 Grad), der nächste rechts (0 Grad), und so weiter
+      zeigerNr += 1;
+      return f.haende.map((h) => {
+        const punkte = h.weg.map((teil) => teil.slice());
+        for (let k = 1; k < punkte.length; k++) { const d = (zieh() - 0.5) * 2 * typ.zeigerStreuung; punkte[k - 1][1] += d; punkte[k][0] += d; } // Umkehr- und Sprungpunkte schwanken
+        const weg = punkte.map((teil) => teil.map((b) => (gespiegelt ? 1 - b : b) * Math.PI));
+        return mitLaenge(abschnitt({ weg, tempo: h.tempo, anteil: h.anteil }, typ.zeigerVorlauf));
+      });
+    };
+    const bewegeHand = (h) => {
+      if (h.vor > 0) return { ...h, vor: h.vor - 1 };
+      const neu = { ...h, a: h.a + h.da };
+      if (h.da < 0 ? neu.a > h.ende : neu.a < h.ende) return mitLaenge(neu);
+      return h.weg && h.weg.length > 0 ? mitLaenge(abschnitt(h, typ.zeigerWende)) : null; // Umkehr oder Sprung: neue Warnlinie; sonst ist die Hand fertig
+    };
+    // Alle Teile eines Angriffs einen Tick weiter (t: Tick des Angriffs, von 1 an). Liefert den neuen Angriff; "fertig" ist wahr, wenn alle Teile vorbei sind (Teile ohne n enden nie).
+    const schritt = (teile, alt) => {
+      const t = alt.t + 1;
+      let haende = (alt.haende || []).map(bewegeHand).filter(Boolean);
+      let fertig = true;
+      for (const f of teile) {
+        const u = t - (f.ab || 0); // Tick dieses Teils, von 1 an
+        const takt = f.takt || 1, n = f.n === undefined ? Infinity : f.n;
+        const nr = u >= 1 && (u - 1) % takt === 0 && (u - 1) / takt < n ? (u - 1) / takt : -1; // jetzt ist die Nummer nr dran (von 0 an)
+        if (f.art === "zeiger") {
+          if (u === 1) haende = haende.concat(neueHaende(f));
+          if (u < 1) fertig = false;
+        } else if (f.art === "glocken") {
+          if (nr >= 0) werfeGlocke(nr > 0 ? f.streuung : 0);
+          if (u < (n - 1) * takt + 1 + typ.glockenVorlauf + typ.glockenDauer) fertig = false;
+        } else if (f.art === "ring") {
+          if (nr >= 0 && lebende.length > 0) {
+            const l = lebende[zielNr % lebende.length], d = laengeXY(l.x - g.x, l.y - g.y);
+            zielNr += 1;
+            const dreh = (zieh() - 0.5) * 2 * typ.ringStreuung, c = kosinus(dreh), w = sinus(dreh), ux = d > 0 ? (l.x - g.x) / d : 0, uy = d > 0 ? (l.y - g.y) / d : 1;
+            ringe.push({ vor: typ.ringVorlauf, zahl: f.zahl, versatz: zieh(), ux: ux * c - uy * w, uy: ux * w + uy * c, halb: f.lueckeHalb, tempo: f.tempo });
+          }
+          if (u < (n - 1) * takt + 1 + typ.ringVorlauf) fertig = false;
+        } else { // zahnraeder
+          if (nr >= 0) { tuer.push({ seite: zahnradNr % 2 === 0 ? "W" : "O", ticks: typ.tuerVorlauf }); zahnradNr += 1; }
+          if (u < (n - 1) * takt + 1 + typ.tuerVorlauf + f.nachlauf) fertig = false;
+        }
+      }
+      return { angriff: { ...alt, t, haende }, fertig: fertig && haende.length === 0 };
+    };
 
     if (wechsel) {
       stufe = "warte";
@@ -3474,6 +3566,7 @@ const Kern = (function () {
       ansage = typ.wechselPause;
       angriff = null;
       tuer = [];
+      ringe = [];
       dauerIn = p.dauerGlocken ? p.dauerGlocken.alle : 0;
     }
 
@@ -3493,41 +3586,19 @@ const Kern = (function () {
     if (stufe === "warte") {
       stufeTicks -= 1;
       if (stufeTicks <= 0) {
-        const f = p.folge[folgeNr % p.folge.length];
+        angriff = { art: p.folge[folgeNr % p.folge.length].art, nr: folgeNr, t: 0, haende: [] };
         folgeNr += 1;
-        angriff = { art: f.art, nr: folgeNr - 1, t: 0 };
-        if (f.art === "zeiger") { // eine Hand von der einen Seite zur anderen; die zweite (kürzer, langsamer) in Gegenrichtung
-          const vonLinks = zeigerNr % 2 === 0, a0 = typ.zeigerWinkel, a1 = Math.PI - typ.zeigerWinkel;
-          zeigerNr += 1;
-          angriff.haende = [{ a: vonLinks ? a1 : a0, da: (vonLinks ? -1 : 1) * f.tempo, ende: vonLinks ? a0 : a1, laenge: typ.zeigerLaenge, vor: typ.zeigerVorlauf }];
-          if (f.haende > 1) angriff.haende.push({ a: vonLinks ? a0 : a1, da: (vonLinks ? 1 : -1) * f.tempo * 0.75, ende: vonLinks ? a1 : a0, laenge: typ.zeigerLaenge * 0.7, vor: typ.zeigerVorlauf });
-        }
         stufe = "angriff";
       }
     } else if (stufe === "angriff") {
       const f = p.folge[angriff.nr % p.folge.length];
-      const t = angriff.t + 1;
-      let fertig = false;
-      if (f.art === "zeiger") {
-        const haende = angriff.haende.map((h) => (h.vor > 0 ? { ...h, vor: h.vor - 1 } : { ...h, a: h.a + h.da })).filter((h) => (h.da < 0 ? h.a > h.ende : h.a < h.ende));
-        angriff = { ...angriff, haende };
-        fertig = haende.length === 0;
-      } else if (f.art === "glocken") {
-        if (t % f.takt === 1 && angriff.k !== f.n) { werfeGlocke(angriff.k ? f.streuung : 0); angriff = { ...angriff, k: (angriff.k || 0) + 1 }; }
-        fertig = t >= (f.n - 1) * f.takt + 1 + typ.glockenVorlauf + typ.glockenDauer;
-      } else { // zahnraeder
-        if (t % f.takt === 1 && (angriff.k || 0) < f.n) {
-          tuer.push({ seite: zahnradNr % 2 === 0 ? "W" : "O", ticks: typ.tuerVorlauf });
-          zahnradNr += 1;
-          angriff = { ...angriff, k: (angriff.k || 0) + 1 };
-        }
-        fertig = t >= (f.n - 1) * f.takt + 1 + typ.tuerVorlauf + f.nachlauf;
-      }
-      angriff = { ...angriff, t };
-      if (fertig) { stufe = "offen"; stufeTicks = p.offen; angriff = null; }
+      const s = schritt([f].concat(f.dazu || []), angriff);
+      angriff = s.angriff;
+      if (s.fertig) { stufe = "offen"; stufeTicks = p.offen; angriff = null; }
     } else {
+      angriff = schritt(p.dabei, angriff || { art: "offen", t: 0, haende: [] }).angriff;
       stufeTicks -= 1;
-      if (stufeTicks <= 0) { stufe = "warte"; stufeTicks = p.pause; }
+      if (stufeTicks <= 0) { stufe = "warte"; stufeTicks = p.pause; angriff = null; }
     }
 
     if (p.dauerGlocken) { // Phase 3: Dauer-Glockenschläge (jede mit voller Vorwarnung)
@@ -3535,7 +3606,10 @@ const Kern = (function () {
       if (dauerIn === 0) { werfeGlocke(p.dauerGlocken.streuung); dauerIn = p.dauerGlocken.alle; }
     } else dauerIn = 0;
 
-    return { x: g.x, y: g.y, phase, stufe, stufeTicks, folgeNr, angriff, glocken, tuer, zielNr, zahnradNr, zeigerNr, dauerIn, ansage, schutz: stufe === "offen" ? 0 : 1, neueGegner, zufall };
+    for (const r of ringe) if (r.vor <= 0) for (const v of ringRichtungen(r)) geschosse.push({ x: g.x, y: g.y, vx: v.x * r.tempo, vy: v.y * r.tempo, radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "stunde" });
+    ringe = ringe.filter((r) => r.vor > 0);
+
+    return { x: g.x, y: g.y, phase, stufe, stufeTicks, folgeNr, angriff, glocken, ringe, tuer, zielNr, zahnradNr, zeigerNr, dauerIn, ansage, schutz: stufe === "offen" ? 0 : 1, geschosse, neueGegner, zufall };
   }
 
   // Muster "zahnrad" (Helfer der Turmuhr, #76): rollt in x-Richtung (g.richtung), dreht an der Wand um und zieht mit hoehenAnteil mal Tempo zur Höhe der nächsten Figur.
@@ -4699,6 +4773,7 @@ const Kern = (function () {
     zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
     erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
     RAUMVORLAGEN, // die Raumvorlagen (Zeilen aus '#', 'o', '.'), z. B. zum Ansehen oder Testen
+    ringRichtungen, // ringRichtungen(ring) -> Flugrichtungen des angekündigten Stundenschlags der Turmuhr (#88, für die Anzeige)
     bossSeiten, // bossSeiten(stockwerk) -> Seiten des aktuellen Raums mit Tür zum Endgegner (#87)
     RAUMFORMEN, // Raumformen (#81): [{ name, breite, hoehe, ohne, passt, kacheln }], Grundriss-Schablonen mit Innenwänden
     ZEICHEN_ZU_GEGNER, // Zeichen im Raum -> Gegnertyp (fürs Testen: welche Zeichen sind Gegner?)

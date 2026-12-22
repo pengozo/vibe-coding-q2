@@ -34,7 +34,7 @@ const Bilder = (function () {
     "spitzer-sturm": "gegner/spitzer-sturm.png", // stürmt
     schulglocke: "boss/schulglocke.png", // Endgegner
     ballmaschine: "boss/ballmaschine.png", // Endgegner von Schule 2
-    turmuhr: "boss/turmuhr.png", // Endgegner von Schule 3 (#76), bis es das Bild gibt aus Code-Formen gezeichnet
+    turmuhr: "boss/turmuhr.png", // Endgegner von Schule 3 (#76); im Kampf gelten die Bilder je Phase und Zeigerstellung (#88, siehe uhrBildName), fehlen sie, zeichnet der Code
     zahnrad: "gegner/zahnrad.png", // Helfer der Turmuhr (#76), bis dahin ein gezeichnetes Zahnrad
     "schulglocke-alarm": "boss/schulglocke-alarm.png", // Endgegner, Phase Lückenringe (ohne Blickrichtung)
     basketball: "gegner/basketball.png", // Schule 2 (#34)
@@ -97,6 +97,14 @@ const Bilder = (function () {
         if (!TABELLE[name]) TABELLE[name] = "boss/" + name + ".png";
       }
     }
+  }
+  // Turmuhr (#88): "turmuhr-<phase>-<0..7>", acht Zeigerstellungen im Uhrzeigersinn (0 = zwölf Uhr, 2 = drei Uhr, 4 = sechs Uhr).
+  const UHR_PHASEN = ["mittag", "doppelzeiger", "mitternacht"], UHR_LAUF = 40; // ohne Strahl rückt der Zeiger alle UHR_LAUF Bilder eine Stellung weiter
+  for (const phase of UHR_PHASEN) for (let k = 0; k < 8; k++) TABELLE["turmuhr-" + phase + "-" + k] = "boss/turmuhr-" + phase + "-" + k + ".png";
+  // Bildname der Turmuhr: winkel = Richtung des Zeiger-Strahls (0 = rechts, im Uhrzeigersinn) oder null (kein Strahl: der Zeiger läuft langsam, jetzt = Bildzähler).
+  function uhrBildName(phase, winkel, jetzt) {
+    const k = winkel === null || winkel === undefined ? Math.floor((jetzt || 0) / UHR_LAUF) : Math.round((winkel + Math.PI / 2) / (Math.PI / 4));
+    return "turmuhr-" + phase + "-" + (((k % 8) + 8) % 8);
   }
   // Tennisbälle: "tennisball-<phase>-<0..7>", acht Drehstellungen, die Farbe gehört zur Phase der Ballmaschine.
   const BALL_ZUSATZ = { aufschlag: "aufschlag", ballwechsel: "ballwechsel", netzangriff: "netzangriff", matchball: "matchball" };
@@ -350,7 +358,7 @@ const Bilder = (function () {
     holen(name) { return geladen[name] || null; },
     // Für den Meldekasten (#54): je Bild Name, Pfad unter grafik/ und Herkunft ("eigen", "ki", "fehlt" oder null = noch offen).
     uebersicht() { return Object.keys(TABELLE).map((name) => ({ name, pfad: TABELLE[name], quelle: quelle[name] || null })); },
-    richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
+    uhrBildName, richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
     UMGEBUNG, umgebungEintraege, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung, istErsatz,
     // Pfade aller Umgebungsbilder (eigen und Platzhalter) für die Einzeldatei: dort werden nur die eingebettet, die es gibt.
     umgebungPfade() {
