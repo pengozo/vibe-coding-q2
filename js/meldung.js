@@ -351,7 +351,7 @@ const Meldung = (function () {
     }
     // Abschnitt "Mehr Abwechslung gewünscht" (#71): eingeklappt, aber gleich beim Start geprüft (einmal, je Pfad eine Anfrage), damit die volle Liste bereitliegt.
     if (typeof Bilder !== "undefined" && Bilder.UMGEBUNG && typeof fenster.Image === "function") {
-      const eintraege = Bilder.umgebungEintraege(Bilder.UMGEBUNG), da = {};
+      const eintraege = Bilder.umgebungEintraege(Bilder.UMGEBUNG_ALLE || Bilder.UMGEBUNG), da = {}; // #83: mit der Baby-Deko des Easy Mode
       const abschnitt = el("details");
       abschnitt.id = "fehl-umgebung";
       abschnitt.appendChild(el("summary", "Mehr Abwechslung gewünscht (" + eintraege.length + " Bilder)"));

@@ -146,7 +146,7 @@ test("Wenn ein neuer Eintrag im Datensatz steht, dann erscheint er automatisch i
 
 test("Wenn die Einzeldatei Bilder der Umgebung braucht, dann liefert umgebungPfade eigene und KI-Pfade; ohne Image-Attrappe wird nichts geladen", () => {
   const p = Bilder.umgebungPfade();
-  assert.equal(p.length, 2 * Bilder.umgebungEintraege(Bilder.UMGEBUNG).length + 6); // + 6 verschiedene KI-Ersatzkacheln (#72)
+  assert.equal(p.length, 2 * Bilder.umgebungEintraege(Bilder.UMGEBUNG_ALLE).length + 6); // UMGEBUNG_ALLE: mit der Baby-Deko (#83) // + 6 verschiedene KI-Ersatzkacheln (#72)
   assert.ok(p.includes("grafik/wanddeko/tafel.png") && p.includes("grafik/ki-platzhalter/randdeko/blumentopf.png"));
   assert.equal(Bilder.holenUmgebung("randdeko/blumentopf"), null);
 });

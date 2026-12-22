@@ -9,7 +9,7 @@ const error = (message, status = 400) => result({ message }, status);
 const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (v) => alphabet[v % 32]).join("");
 const key = () => crypto.randomUUID();
 const maxIdle = 35_000;
-const info = "first,second,seed,started,lastHost,lastGuest,hostVer,hostFrei,guestVer,guestFrei";
+const info = "first,second,seed,started,lastHost,lastGuest,hostVer,hostFrei,guestVer,guestFrei,easy"; // easy (#83): 1 = Easy Mode, der Host bestimmt ihn
 
 // Grenzen (für Tests über env.GRENZEN änderbar). Eine ganze Klasse kann hinter EINER Adresse sitzen (Schulnetz):
 // darum sind die Grenzen je Quelle großzügig; sie halten nur Skripte auf, die die Lobby fluten.
@@ -98,7 +98,7 @@ export async function lobby(request, env, quelle = "?") {
   } catch {
     return error("Ungültige Anfrage.");
   }
-  const { action, code, token, role, skin, packet, ver, frei } = data || {};
+  const { action, code, token, role, skin, packet, ver, frei, easy } = data || {};
   const db = env.DB;
   if (!db) return error("Lobby nicht verfügbar.", 503);
   const now = env.jetzt ? env.jetzt() : Date.now();
@@ -119,6 +119,7 @@ export async function lobby(request, env, quelle = "?") {
     if (!Number.isInteger(skin) || skin < 1 || skin > 6) return error("Bitte wähle eine Figur.");
     const angabe = angaben(ver, frei);
     if (!angabe) return error("Ungültige Angaben zur Spielversion.");
+    if (easy !== undefined && typeof easy !== "boolean") return error("Ungültige Angabe zum Modus."); // #83: nur true/false; beim Beitreten zählt sie nicht
     const secret = key();
     if (action === "create") {
       const offen = await db.prepare("SELECT COUNT(*) AS n FROM rooms WHERE touched >= ?").bind(now - maxIdle).first();
@@ -129,10 +130,10 @@ export async function lobby(request, env, quelle = "?") {
           seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
         const row = await db
           .prepare(
-            "INSERT OR IGNORE INTO rooms (code,host,first,seed,touched,lastHost,hostVer,hostFrei) VALUES (?,?,?,?,?,?,?,?) RETURNING " +
+            "INSERT OR IGNORE INTO rooms (code,host,first,seed,touched,lastHost,hostVer,hostFrei,easy) VALUES (?,?,?,?,?,?,?,?,?) RETURNING " +
               info,
           )
-          .bind(id, secret, skin, seed, now, now, angabe.ver, angabe.frei)
+          .bind(id, secret, skin, seed, now, now, angabe.ver, angabe.frei, easy === true ? 1 : 0)
           .first();
         if (row) return result({ ...row, code: id, token: secret, role: 0 });
       }
