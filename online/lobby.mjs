@@ -1,4 +1,11 @@
-// Lobby des Online-Koops (#19): vermittelt zwei Plätze je Raum, den Start und – als Ersatzweg – die Eingabepakete.
+// Lobby des Online-Koops (#19, #98): vermittelt bis zu vier Plätze je Raum, den Start und – als Ersatzweg – die Eingabepakete.
+// Jede Person stellt je Runde EINE Anfrage: Sie legt ihr Paket für alle ab und bekommt die Pakete aller anderen. Die Zahl der Anfragen hängt also nicht
+// davon ab, wie viele mitspielen. Platznummer (role): Stelle in der Liste der Plätze; Platz 0 ist der Host. Ab dem Start bleibt sie fest.
+//
+// Aussteigen (#98): Die Lobby ist die eine Stelle, die festlegt, wer weg ist und ab welchem Schritt (docs/adr/0001-koop-jeder-mit-jedem.md):
+//   weg      Die Person hat verlassen, meldet sich nicht mehr (WEG_MS) oder die anderen warten nachweislich auf sie (klage).
+//   haben    Jeder, der noch da ist, meldet, wie viele Schritte der Person er bekommen hat (und nimmt ab da keine mehr an).
+//   schluss  Haben es alle gemeldet, gilt die kleinste Zahl: So viele Schritte hat jeder. Sie steht ab dann fest.
 // Läuft unverändert im lokalen Server (server.mjs, node:sqlite) und im Cloudflare-Worker (worker.mjs, D1).
 // Absicherung: Obergrenze offener Räume, Rate-Limit je Quelle (nur im Arbeitsspeicher, die Adresse wird nirgends gespeichert),
 // Aufräumen alter Räume bei jeder Aktion (höchstens alle 10 s), strenge Prüfung von Paket und Verbindungsaushandlung (SDP).
@@ -9,7 +16,10 @@ const error = (message, status = 400) => result({ message }, status);
 const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (v) => alphabet[v % 32]).join("");
 const key = () => crypto.randomUUID();
 const maxIdle = 35_000;
-const info = "first,second,seed,started,lastHost,lastGuest,hostVer,hostFrei,guestVer,guestFrei,easy"; // easy (#83): 1 = Easy Mode, der Host bestimmt ihn
+export const PLAETZE = 4;
+const WEG_MS = 15_000; // im Spiel: so lange kein Lebenszeichen, dann ist die Person weg
+const LUECKE_MS = 5_000; // eine längere Pause zwischen zwei Anfragen zählt als Unterbrechung (dann darf man selbst niemanden für weg erklären)
+const STEHT_MS = 6_000; // eine Klage zählt nur, wenn die Eingaben der Person so lange stillstehen
 
 // Grenzen (für Tests über env.GRENZEN änderbar). Eine ganze Klasse kann hinter EINER Adresse sitzen (Schulnetz):
 // darum sind die Grenzen je Quelle großzügig; sie halten nur Skripte auf, die die Lobby fluten.
@@ -65,9 +75,10 @@ function packetValid(p) {
     p &&
     typeof p === "object" &&
     ganz(p.from, 1e9) &&
-    (p.ack === undefined || ganz(p.ack, 1e9)) &&
+    (p.acks === undefined || (Array.isArray(p.acks) && p.acks.length <= PLAETZE && p.acks.every((v) => ganz(v, 1e9)))) &&
+    (p.aus === undefined || ganz(p.aus, 2 ** PLAETZE - 1)) &&
     (p.sum === undefined || (Array.isArray(p.sum) && p.sum.length === 2 && ganz(p.sum[0], 1e9) && ganz(p.sum[1], 4294967295))) &&
-    (p.signal === undefined || signalGueltig(p.signal)) &&
+    (p.signale === undefined || (Array.isArray(p.signale) && p.signale.length <= PLAETZE && p.signale.every((s) => s === null || signalGueltig(s)))) &&
     Array.isArray(p.moves) &&
     p.moves.length <= 128 &&
     p.moves.every(
@@ -88,7 +99,8 @@ function packetValid(p) {
 }
 // quelle: woher die Anfrage kommt (Worker: Adresse laut Cloudflare, lokaler Server: Adresse der Verbindung). Dient nur dem Rate-Limit.
 export async function lobby(request, env, quelle = "?") {
-  if (!request.headers.get("content-type")?.includes("application/json")) return error("Ungültiges Format.");
+  const art = request.headers.get("content-type") || "";
+  if (!art.includes("application/json") && !art.startsWith("text/plain")) return error("Ungültiges Format.");
   if (Number(request.headers.get("content-length")) > 16384) return error("Zu viele Daten.");
   const raw = await request.text();
   if (raw.length > 16384) return error("Zu viele Daten.");
@@ -98,7 +110,9 @@ export async function lobby(request, env, quelle = "?") {
   } catch {
     return error("Ungültige Anfrage.");
   }
-  const { action, code, token, role, skin, packet, ver, frei, easy } = data || {};
+  const { action, code, token, skin, packet, ver, frei, easy, haben, klage, plaetze } = data || {};
+  // Nur das Abmelden darf als text/plain kommen: ohne Vorabfrage (CORS), damit es auch beim Schließen der Seite noch ankommt. Es braucht den geheimen Zugang.
+  if (!art.includes("application/json") && action !== "leave") return error("Ungültiges Format.");
   const db = env.DB;
   if (!db) return error("Lobby nicht verfügbar.", 503);
   const now = env.jetzt ? env.jetzt() : Date.now();
@@ -110,16 +124,16 @@ export async function lobby(request, env, quelle = "?") {
   // Alte Räume entfernen: bei jeder Aktion (auch sync), aber höchstens alle 10 s; beim Erstellen immer.
   if (action === "create" || Math.abs(now - aufgeraeumt) >= AUFRAEUMEN_MS) {
     aufgeraeumt = now;
-    await db
-      .prepare("DELETE FROM rooms WHERE touched < ?")
-      .bind(now - maxIdle)
-      .run();
+    await db.prepare("DELETE FROM rooms WHERE touched < ?").bind(now - maxIdle).run();
+    await db.prepare("DELETE FROM plaetze WHERE NOT EXISTS (SELECT 1 FROM rooms r WHERE r.code = plaetze.code)").bind().run();
   }
   if (action === "create" || action === "join") {
     if (!Number.isInteger(skin) || skin < 1 || skin > 6) return error("Bitte wähle eine Figur.");
     const angabe = angaben(ver, frei);
     if (!angabe) return error("Ungültige Angaben zur Spielversion.");
     if (easy !== undefined && typeof easy !== "boolean") return error("Ungültige Angabe zum Modus."); // #83: nur true/false; beim Beitreten zählt sie nicht
+    // Seiten von vor #98 kennen nur zwei Plätze und verstehen die Antwort nicht.
+    if (plaetze !== PLAETZE) return error("Es gibt eine neue Version des Spiels. Bitte die Seite neu laden (Strg+F5).", 409);
     const secret = key();
     if (action === "create") {
       const offen = await db.prepare("SELECT COUNT(*) AS n FROM rooms WHERE touched >= ?").bind(now - maxIdle).first();
@@ -129,103 +143,142 @@ export async function lobby(request, env, quelle = "?") {
         const id = fresh(),
           seed = crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
         const row = await db
-          .prepare(
-            "INSERT OR IGNORE INTO rooms (code,host,first,seed,touched,lastHost,hostVer,hostFrei,easy) VALUES (?,?,?,?,?,?,?,?,?) RETURNING " +
-              info,
-          )
-          .bind(id, secret, skin, seed, now, now, angabe.ver, angabe.frei, easy === true ? 1 : 0)
+          .prepare("INSERT OR IGNORE INTO rooms (code,seed,touched,easy) VALUES (?,?,?,?) RETURNING code")
+          .bind(id, seed, now, easy === true ? 1 : 0)
           .first();
-        if (row) return result({ ...row, code: id, token: secret, role: 0 });
+        if (!row) continue;
+        await db
+          .prepare("INSERT INTO plaetze (code,nr,token,figur,ver,frei,zuletzt,seit) VALUES (?,0,?,?,?,?,?,?)")
+          .bind(id, secret, skin, angabe.ver, angabe.frei, now, now)
+          .run();
+        const { raum, sitze } = await lies(db, id);
+        return result({ ...antwort(raum, sitze, secret), code: id, token: secret });
       }
       return error("Bitte noch einmal versuchen.", 503);
     }
-    if (typeof code !== "string" || !/^[A-Z2-9]{6}$/.test(code))
-      return error("Gib den sechsstelligen Code ein.");
+    if (typeof code !== "string" || !/^[A-Z2-9]{6}$/.test(code)) return error("Gib den sechsstelligen Code ein.");
+    const da = await raeume(db, code, now); // räumt Plätze ohne Lebenszeichen, bevor nach einem freien gesucht wird
+    if (!da.raum) return error("Lobby nicht gefunden oder abgelaufen.", 409);
+    if (da.raum.started) return error("Das Spiel in dieser Lobby läuft schon.", 409);
+    // Der niedrigste freie Platz; in einer einzigen Abfrage, damit zwei gleichzeitige Beitritte nicht denselben bekommen.
     const row = await db
       .prepare(
-        "UPDATE rooms SET guest=?,second=?,lastGuest=?,touched=?,guestVer=?,guestFrei=? WHERE code=? AND started=0 AND (guest IS NULL OR lastGuest<?) AND lastHost>=? RETURNING " +
-          info,
+        "INSERT OR IGNORE INTO plaetze (code,nr,token,figur,ver,frei,zuletzt,seit) SELECT ?,f.nr,?,?,?,?,?,? FROM (SELECT 1 AS nr UNION ALL SELECT 2 UNION ALL SELECT 3) f" +
+          " WHERE EXISTS (SELECT 1 FROM rooms WHERE code=? AND started=0) AND NOT EXISTS (SELECT 1 FROM plaetze p WHERE p.code=? AND p.nr=f.nr) ORDER BY f.nr LIMIT 1 RETURNING nr",
       )
-      .bind(secret, skin, now, now, angabe.ver, angabe.frei, code, now - maxIdle, now - maxIdle)
+      .bind(code, secret, skin, angabe.ver, angabe.frei, now, now, code, code)
       .first();
-    if (!row) return error("Lobby nicht gefunden, abgelaufen oder bereits voll.", 409);
-    return result({ ...row, code, token: secret, role: 1 });
+    const { raum, sitze } = await lies(db, code);
+    if (!row) return error(raum?.started ? "Das Spiel in dieser Lobby läuft schon." : "Diese Lobby ist voll (" + PLAETZE + " Personen).", 409);
+    return result({ ...antwort(raum, sitze, secret), code, token: secret });
   }
-  if (
-    typeof code !== "string" ||
-    code.length !== 6 ||
-    typeof token !== "string" ||
-    token.length !== 36 ||
-    ![0, 1].includes(role)
-  )
-    return error("Ungültiger Zugang.", 403);
-  const col = role === 0 ? "host" : "guest",
-    time = role === 0 ? "lastHost" : "lastGuest";
+  if (typeof code !== "string" || code.length !== 6 || typeof token !== "string" || token.length !== 36) return error("Ungültiger Zugang.", 403);
   if (action === "leave") {
-    await db
-      .prepare("DELETE FROM rooms WHERE code=? AND " + col + "=? AND (started=1 OR host=?)")
-      .bind(code, token, token)
-      .run();
-    if (role === 1)
-      await db
-        .prepare(
-          "UPDATE rooms SET guest=NULL,second=NULL,lastGuest=0,b=NULL,guestVer=NULL,guestFrei=NULL WHERE code=? AND guest=? AND started=0",
-        )
-        .bind(code, token)
-        .run();
+    const { raum, sitze } = await lies(db, code);
+    const ich = sitze.find((s) => s.token === token);
+    if (!raum || !ich) return result({ ok: true });
+    if (raum.started) await db.prepare("UPDATE plaetze SET weg=1 WHERE code=? AND token=?").bind(code, token).run();
+    else await db.prepare("DELETE FROM plaetze WHERE code=? AND token=?").bind(code, token).run();
+    // Vor dem Start löst der Host die Lobby auf; im Spiel verschwindet der Raum mit der letzten Person.
+    if (raum.started ? sitze.every((s) => s === ich || s.weg) : ich.nr === 0) await loesche(db, code);
     return result({ ok: true });
   }
   if (action !== "sync" && action !== "start") return error("Unbekannte Aktion.");
   if (action === "start" && packet != null) return error("Start ohne Eingaben senden.");
-  let update = "",
-    condition = "";
-  const vals = [now, now];
-  if (action === "start") {
-    if (role !== 0) return error("Nur der Host kann starten.", 403);
-    // Verschiedene Spielversionen: kein Start (die Clients zeigen es schon vorher an; das hier schützt vor verfälschten Clients).
-    const raum = await db.prepare("SELECT hostVer,guestVer FROM rooms WHERE code=? AND host=?").bind(code, token).first();
-    if (raum && raum.hostVer !== raum.guestVer) return error("Die Spielversionen sind verschieden. Beide Seite neu laden (Strg+F5).", 409);
-    update = ",started=1";
-    condition = " AND guest IS NOT NULL AND lastGuest>=?";
-  }
-  if (packet != null) {
-    if (!packetValid(packet)) return error("Ungültige Eingaben.");
-    condition = " AND started=1";
-    update += role === 0 ? ",a=?" : ",b=?";
-    vals.push(
-      JSON.stringify({ from: packet.from, ack: packet.ack, moves: packet.moves, signal: packet.signal, sum: packet.sum }),
-    );
-  }
-  vals.push(code, token, now - maxIdle);
-  if (action === "start") vals.push(now - maxIdle);
-  const other = role === 0 ? "b" : "a";
-  const sql =
-    "UPDATE rooms SET touched=?," +
-    time +
-    "=?" +
-    update +
-    " WHERE code=? AND " +
-    col +
-    "=? AND " +
-    time +
-    ">=?" +
-    condition +
-    " RETURNING " +
-    info +
-    "," +
-    other +
-    " AS peer";
-  const row = await db
-    .prepare(sql)
-    .bind(...vals)
+  if (packet != null && !packetValid(packet)) return error("Ungültige Eingaben.");
+  if (haben !== undefined && !(Array.isArray(haben) && haben.length <= PLAETZE && haben.every((v) => v === null || ganz(v, 1e9)))) return error("Ungültige Eingaben.");
+  if (klage !== undefined && !ganz(klage, 2 ** PLAETZE - 1)) return error("Ungültige Eingaben.");
+  // Lebenszeichen und Paket. Ein Paket zählt nur im laufenden Spiel.
+  const stand = packet != null ? packet.from + packet.moves.length : 0;
+  const ich = await db
+    .prepare(
+      "UPDATE plaetze SET seit=CASE WHEN zuletzt<? THEN ? ELSE seit END,zuletzt=?" +
+        (packet != null ? ",standAm=CASE WHEN stand<? THEN ? ELSE standAm END,stand=MAX(stand,?),paket=?" : "") +
+        (haben !== undefined ? ",haben=?" : "") +
+        " WHERE code=? AND token=? AND weg=0 AND zuletzt>=?" +
+        (packet != null ? " AND EXISTS (SELECT 1 FROM rooms r WHERE r.code=plaetze.code AND r.started=1)" : "") +
+        " RETURNING nr,seit",
+    )
+    .bind(
+      ...[now - LUECKE_MS, now, now],
+      ...(packet != null
+        ? [stand, now, stand, JSON.stringify({ from: packet.from, acks: packet.acks, moves: packet.moves, signale: packet.signale, sum: packet.sum, aus: packet.aus })]
+        : []),
+      ...(haben !== undefined ? [JSON.stringify(haben)] : []),
+      ...[code, token, now - maxIdle],
+    )
     .first();
-  if (!row) return error("Diese Lobby ist nicht mehr aktiv.", 410);
-  const last = Number(role ? row.lastHost : row.lastGuest);
-  if ((role || row.started) && now - last > maxIdle)
-    return error("Die andere Person hat die Verbindung verloren.", 410);
-  return result({
-    ...row,
-    second: !role && now - last > maxIdle ? null : row.second,
-    age: last ? Math.max(0, now - last) : 0,
-  });
+  if (!ich) {
+    const alt = await db.prepare("SELECT weg FROM plaetze WHERE code=? AND token=?").bind(code, token).first();
+    return alt && alt.weg
+      ? result({ message: "Du warst zu lange nicht erreichbar. Die anderen spielen ohne dich weiter.", weg: true }, 410)
+      : error("Diese Lobby ist nicht mehr aktiv.", 410);
+  }
+  let { raum, sitze } = await raeume(db, code, now);
+  if (!raum) return error("Der Host hat die Lobby verlassen.", 410);
+  if (now - raum.touched >= LUECKE_MS) await db.prepare("UPDATE rooms SET touched=? WHERE code=?").bind(now, code).run();
+  if (action === "start" && !raum.started) {
+    if (ich.nr !== 0) return error("Nur der Host kann starten.", 403);
+    if (sitze.length < 2) return error("Es ist noch niemand beigetreten.", 409);
+    // Verschiedene Spielversionen: kein Start (die Clients zeigen es schon vorher an; das hier schützt vor verfälschten Clients).
+    if (sitze.some((s) => s.ver !== sitze[0].ver)) return error("Die Spielversionen sind verschieden. Alle Seiten neu laden (Strg+F5).", 409);
+    await db.prepare("UPDATE plaetze SET standAm=? WHERE code=?").bind(now, code).run();
+    await db.prepare("UPDATE rooms SET started=1 WHERE code=?").bind(code).run();
+    ({ raum, sitze } = await lies(db, code)); // ab jetzt kommt niemand mehr dazu
+  }
+  if (raum.started && (await ausstiege(db, code, sitze, ich, klage || 0, now))) ({ raum, sitze } = await lies(db, code));
+  return result(antwort(raum, sitze, token, packet != null));
+}
+
+async function lies(db, code) {
+  const raum = await db.prepare("SELECT seed,started,easy,touched FROM rooms WHERE code=?").bind(code).first();
+  const { results } = await db.prepare("SELECT nr,token,figur,ver,frei,zuletzt,standAm,weg,schluss,haben,paket FROM plaetze WHERE code=? ORDER BY nr").bind(code).all();
+  return { raum: raum && results.length > 0 ? raum : null, sitze: results };
+}
+async function loesche(db, code) {
+  await db.prepare("DELETE FROM rooms WHERE code=?").bind(code).run();
+  await db.prepare("DELETE FROM plaetze WHERE code=?").bind(code).run();
+}
+// Vor dem Start: Plätze ohne Lebenszeichen freigeben; ist der Host weg, gibt es die Lobby nicht mehr. Im Spiel bleiben alle Plätze stehen.
+async function raeume(db, code, now) {
+  const { raum, sitze } = await lies(db, code);
+  if (!raum || raum.started || sitze.every((s) => s.zuletzt >= now - maxIdle)) return { raum: raum && (raum.started || sitze[0].nr === 0) ? raum : null, sitze };
+  if (sitze[0].nr !== 0 || sitze[0].zuletzt < now - maxIdle) {
+    await loesche(db, code);
+    return { raum: null, sitze: [] };
+  }
+  await db.prepare("DELETE FROM plaetze WHERE code=? AND zuletzt<?").bind(code, now - maxIdle).run();
+  return lies(db, code);
+}
+// Im Spiel: Wer ist weg, und ab welchem Schritt? Liefert true, wenn sich etwas geändert hat. ich: { nr, seit } der anfragenden Person.
+async function ausstiege(db, code, sitze, ich, klage, now) {
+  let neu = false;
+  for (const [k, s] of sitze.entries()) {
+    if (s.weg || s.nr === ich.nr) continue;
+    const stumm = s.zuletzt < now - WEG_MS && ich.seit <= now - WEG_MS; // nur wer selbst durchgehend da war, kann das beurteilen (sonst fiele nach einer Netzstörung jeder heraus)
+    const haengt = (klage & (1 << k)) !== 0 && s.standAm < now - STEHT_MS && ich.seit <= now - STEHT_MS - 2000;
+    if (!stumm && !haengt) continue;
+    await db.prepare("UPDATE plaetze SET weg=1 WHERE code=? AND nr=?").bind(code, s.nr).run();
+    s.weg = 1;
+    neu = true;
+  }
+  const uebrig = sitze.filter((s) => !s.weg).map((s) => (s.haben ? JSON.parse(s.haben) : []));
+  for (const [k, s] of sitze.entries()) {
+    if (!s.weg || s.schluss !== null || !uebrig.every((h) => Number.isInteger(h[k]))) continue;
+    await db.prepare("UPDATE plaetze SET schluss=? WHERE code=? AND nr=? AND schluss IS NULL").bind(Math.min(...uebrig.map((h) => h[k])), code, s.nr).run();
+    neu = true;
+  }
+  return neu;
+}
+// Was eine Person sieht: alle Plätze (ohne Geheimnisse) und, im Spiel, die jüngsten Pakete der anderen. Version und Freischaltungen nur, solange sie gebraucht werden.
+function antwort(raum, sitze, token, nurSpiel = false) {
+  const role = sitze.findIndex((s) => s.token === token);
+  return {
+    role,
+    seed: raum.seed,
+    started: raum.started,
+    easy: raum.easy, // #83: 1 = Easy Mode, der Host bestimmt ihn
+    spieler: sitze.map((s) => (nurSpiel ? { weg: s.weg, schluss: s.schluss } : { figur: s.figur, ver: s.ver, frei: s.frei, weg: s.weg, schluss: s.schluss })),
+    ...(raum.started ? { pakete: sitze.map((s, k) => (k === role || s.weg ? null : s.paket)) } : {}),
+  };
 }

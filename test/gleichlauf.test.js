@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "8EF8925E";
+const FESTER_CODE = "3F976E73";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -158,6 +158,8 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   const vierSchatz = lauf("Vier Figuren, Schatzraum").kenn;
   assert.ok(vierSchatz.aufgehoben >= 2 && vierSchatz.gesperrt > 10, "Schätze zu viert, Sperre: " + JSON.stringify([vierSchatz.aufgehoben, vierSchatz.gesperrt]));
   assert.ok(lauf("Vier Figuren, Glocke").kenn.alarm > 100, "Glocke zu viert über die erste Phase hinaus");
+  const raus = lauf("Vier Figuren, Kiosk und Aussteiger"); // #98
+  assert.ok(raus.kenn.raus > 1500 && raus.kenn.wareDrei > 10 && raus.kenn.kauf >= 2, "Aussteiger, mehr Ware: " + JSON.stringify([raus.kenn.raus, raus.kenn.wareDrei, raus.kenn.kauf, raus.ende]));
   assert.ok(lauf("Easy Mode, Etage").kenn.halbesHerz > 100 && lauf("Easy Mode, Etage").kenn.treffer >= 2, "Easy Mode (#83): halbe Herzen nach Treffern: " + JSON.stringify([lauf("Easy Mode, Etage").kenn.halbesHerz, lauf("Easy Mode, Etage").kenn.treffer]));
   assert.ok(lauf("Easy Mode, Glocke").maxGeschosse > 10 && lauf("Easy Mode, Glocke").kenn.alarm > 100, "Easy Mode (#83): die Glocke wirft und wechselt die Phase");
   assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in einer späteren Phase (nicht der ersten)");

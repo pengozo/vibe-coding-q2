@@ -9,7 +9,7 @@ export function createDB() {
       const statement = db.prepare(sql);
       return {
         bind(...args) {
-          return { first: () => statement.get(...args), run: () => statement.run(...args) };
+          return { first: () => statement.get(...args), run: () => statement.run(...args), all: () => ({ results: statement.all(...args) }) };
         },
       };
     },
