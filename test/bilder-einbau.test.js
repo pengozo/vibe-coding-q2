@@ -16,6 +16,7 @@ const AUSNAHMEN = [
   [/^sheets\//, "Quellbögen: ihre Einzelbilder sind eingebaut"],
   [/^atlas\.png$/, "Quellbogen"],
   [/^items\/(abfangflieger|loeschpapierFlieger|fangNavi|saugSchwamm)\.png$/, "Gegenstand oder Synergie wurde entfernt (#80)"],
+  [/^items\/(abprall|durchschlag|navi-flieger|schutzzeit|xp-magnet)\.png$/, "abgelöst: PR #91 hat für jede dieser Fähigkeiten und Schätze ein eigenes Bild"],
   [/^items\/(loesungsblatt|reichweite)\.png$/, "aus PR #51: dazu gibt es keinen Gegenstand im Kern"],
 ];
 
@@ -23,7 +24,7 @@ function alleKi(ordner = "") {
   return fs.readdirSync(path.join(KI, ordner), { withFileTypes: true }).flatMap((f) =>
     f.isDirectory() ? alleKi(ordner + f.name + "/") : f.name.endsWith(".png") ? [ordner + f.name] : []);
 }
-const tabellenPfade = () => new Set(Bilder.uebersicht().map((b) => b.pfad).concat(Bilder.umgebungEintraege(Bilder.UMGEBUNG).flatMap((e) => [e.pfad, e.ersatz])));
+const tabellenPfade = () => new Set(Bilder.uebersicht().map((b) => b.pfad).concat(Bilder.umgebungEintraege(Bilder.UMGEBUNG_ALLE).flatMap((e) => [e.pfad, e.ersatz])));
 
 test("Wenn ein Bild unter grafik/ki-platzhalter/ liegt, dann steht es in der Tabelle oder mit Grund auf der Ausnahmeliste", () => {
   const benutzt = tabellenPfade();
@@ -343,4 +344,48 @@ test("Wenn ein Gegner getroffen wird, dann erscheint kurz der Trefferblitz", () 
     assert.deepEqual(male(30, 0), []);
     Zeichnen.merkerGegner = alt;
   });
+});
+
+// ---- PR #91: die Zeichenstellen benutzen die neuen Bilder (Leinwand als Attrappe, die nur mitschreibt) ----
+function mitschreiben() {
+  const namen = [], log = [];
+  const ctx = new Proxy({}, { get: (z, n) => (n in z ? z[n] : n === "drawImage" ? (b, ...a) => log.push({ name: b.name, a }) : n === "measureText" ? () => ({ width: 10 }) : n.startsWith("create") ? () => ({ addColorStop() {} }) : () => {}), set: (z, n, w) => ((z[n] = w), true) });
+  const alt = Bilder.holen;
+  Bilder.holen = (name) => (namen.push(name), Bilder.uebersicht().some((b) => b.name === name) ? { name, width: 32, height: 32 } : null);
+  return { ctx, log, zurueck: () => { Bilder.holen = alt; } };
+}
+
+test("Wenn Bosstür, Ausgang, Geschosse, Flächen und Hülle gezeichnet werden, dann mit den Bildern aus PR #91", () => {
+  global.Kern = Kern; global.Bilder = Bilder; global.window = global.window || { devicePixelRatio: 1 };
+  const m = mitschreiben(), Z = Object.create(Zeichnen);
+  Z.jetzt = 0; Z.farben = { schatten: "#000" }; Z.figurenJetzt = []; Z.block = () => {};
+  const gezeichnet = (tun) => { m.log.length = 0; tun(); return m.log.map((l) => l.name); };
+  const gegnerisch = { x: 5, y: 5, vx: 1, vy: 0, radius: 0.15, von: "gegner" }, eigen = { ...gegnerisch, von: "spieler" };
+  try {
+    assert.deepEqual(gezeichnet(() => Z.bossTuer(m.ctx, { i: 5, j: 0, seite: "N" }, true)).slice(0, 1), ["bosstuer-zu"]);
+    assert.equal(gezeichnet(() => Z.bossTuer(m.ctx, { i: 5, j: 0, seite: "N" }, false)).filter((n) => n.startsWith("feuerschale-")).length, 2, "zwei Feuerschalen");
+    assert.deepEqual(gezeichnet(() => Z.bossTuer(m.ctx, { i: 0, j: 5, seite: "W" }, false)), ["bosstuer-auf"], "in der Seitenwand ohne Schalen");
+    assert.deepEqual(gezeichnet(() => Z.ausgangstuer(m.ctx, 5, 0, false, false)), ["ausgang-auf"]);
+    assert.deepEqual(gezeichnet(() => Z.geschoss(m.ctx, { ...gegnerisch, muster: "note" })), ["note"]);
+    assert.deepEqual(gezeichnet(() => Z.geschoss(m.ctx, { ...eigen, flamme: true })), ["flamme-0"]);
+    assert.deepEqual(gezeichnet(() => Z.geschoss(m.ctx, { ...eigen, bombe: { art: "mine", scharf: false } })), ["wurf-knetmine-0"]);
+    assert.deepEqual(gezeichnet(() => Z.geschoss(m.ctx, { ...eigen, bumerang: { weg: 1 } })), ["wurf-bumerang"]);
+    assert.deepEqual(gezeichnet(() => Z.geschoss(m.ctx, { ...eigen, abgelenkt: true })), ["abgelenkt"]);
+    assert.deepEqual(gezeichnet(() => Z.umschlagHuelle(m.ctx, { x: 5, y: 5 })), ["schutzhuelle"]);
+    assert.deepEqual(gezeichnet(() => Z.bodenzonen(m.ctx, { zonen: [{ typ: "zirkelfalle", x: 5, y: 5, rest: 200 }, { typ: "kreidestaub", x: 5, y: 5, rest: 200 }] })), ["zone-zirkel", "zone-kreide"]);
+  } finally { m.zurueck(); }
+});
+
+test("Wenn eine Säurepfütze gezeichnet wird, dann deckt das Bild genau ihre Trefferfläche, erst als Warnung, dann gefüllt", () => {
+  const m = mitschreiben(), Z = Object.create(Zeichnen), r = Kern.GEGNERTYPEN.reagenzglas.pfuetzeRadius;
+  Z.jetzt = 0;
+  try {
+    for (const [vor, name] of [[20, "pfuetze-0"], [0, "pfuetze-1"]]) {
+      m.log.length = 0;
+      Z.pfuetze(m.ctx, { x: 5, y: 4, radius: r, vor, rest: 200 });
+      const p = Z.bildschirm(5, 4), [, , , , x, y, b, h] = m.log[0].a;
+      assert.equal(m.log[0].name, name);
+      assert.deepEqual([x, y, b, h], [p.x - r * Z.KACHEL_B, p.y - r * Z.KACHEL_H, 2 * r * Z.KACHEL_B, 2 * r * Z.KACHEL_H]);
+    }
+  } finally { m.zurueck(); }
 });

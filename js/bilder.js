@@ -59,9 +59,9 @@ const Bilder = (function () {
   const DING_BILDER = {
     trillerpfeife: "trillerpfeife", overheadprojektor: "overheadprojektor", hausmeisterschluessel: "hausmeisterschluessel", klassenfoto: "klassenfoto", stoppuhr: "stoppuhr", // aktive Gegenstände (#42)
     feueralarm: "feueralarm", hitzefrei: "hitzefrei", pausenklingel: "pausenklingel", notenpolster: "notenpolster", klassenbuch: "klassenbuch", // seltene Fundstücke (#40)
-    dreifachlocher: "dreifachlocher", textmarker: "textmarker", kaugummi: "kaugummi", brotdose: "brotdose", navi: "navi-flieger", gummischleuder: "abprall", // Schätze (#43)
+    dreifachlocher: "dreifachlocher", textmarker: "textmarker", kaugummi: "kaugummi", brotdose: "brotdose", navi: "navi", gummischleuder: "gummischleuder", // Schätze (#43)
     schnellwurf: "schnellwurf", scharfwurf: "scharfwurf", kraftschlag: "kraftschlag", ausdauer: "ausdauer", spurt: "spurt", taschenrechner: "taschenrechner", zirkel: "zirkel", // Karten
-    gummiband: "gummiband", kreide: "durchschlag", flummi: "abprall", magnet: "xp-magnet", heftumschlag: "schutzzeit",
+    gummiband: "gummiband", kreide: "kreide", flummi: "flummi", magnet: "magnet", heftumschlag: "heftumschlag",
     pausenbrot: "pausenbrot", radiergummi: "radiergummi", schulranzen: "schulranzen", // Gegenstände am Boden
   };
   // Dinge, deren Bild so heißt wie sie selbst (#89, Bilder aus PR #86): items/<schlüssel>.png
@@ -72,7 +72,7 @@ const Bilder = (function () {
    "entschuldigung tafelschwamm stundenplan trinkpaeckchen dickerWaelzer streberSet nahwurf bumerang aufladewurf kreiselFlieger fernlenkung schwebeFlieger wasserbombe wasserspritze knetmine kabelsalat " +
    "klecksFlieger radiergummikreis rempelRolle gleitsocken pultKippen notfallknopf schutzumschlag").split(" ").forEach((ding) => { DING_BILDER[ding] = ding; });
   // Synergien mit eigenem Bild (Meldung und Werte-Übersicht): "syn-<schlüssel>"
-  "doppelterUmschlag magnetKreis farbenfleck helferFaecher rueckbahn klebepfuetze paradeNavi alarmwelle konfettiFoto wirbelSchwamm sammelschlag eisfarbe blendstrahl".split(" ").forEach((id) => { TABELLE["syn-" + id] = "items/" + id + ".png"; });
+  "schlaueKreide echoNavi billard farbfaecher klebewand turboNavi doppelterUmschlag magnetKreis farbenfleck helferFaecher rueckbahn klebepfuetze paradeNavi alarmwelle konfettiFoto wirbelSchwamm sammelschlag eisfarbe blendstrahl".split(" ").forEach((id) => { TABELLE["syn-" + id] = "items/" + id + ".png"; });
   for (const ding in DING_BILDER) TABELLE["ding-" + ding] = "items/" + DING_BILDER[ding] + ".png";
   for (let k = 0; k < 4; k++) TABELLE["muenze-" + k] = "items/muenze-" + k + ".png"; // Münze am Boden (#45), vier Bilder einer Drehung
   TABELLE.podest = "raum/podest.png"; // Podest im Schatzraum (#43)
@@ -104,6 +104,14 @@ const Bilder = (function () {
   // Stockwerkwechsel: Figur läuft die Treppe hinunter, 16 Bilder; abgang-hinten und -vorne sind dieselbe Treppe ohne Figur (Rückfall)
   const ABGANG_BILDER = 16;
   for (const nr of [1, 2, 3, 4, 5, 6]) for (const art of ["", "-power"]) for (let k = 0; k < ABGANG_BILDER; k++) NACHLADEN["treppen-" + nr + art + "-" + k] = "treppen/spieler-" + nr + art + "-" + k + ".png";
+  // PR #91: Türen, Geschosse, Flächen, Effekte und der Funktionator (acht Blickrichtungen; das Grundbild ist die Ansicht von unten)
+  for (const n of ["bosstuer-zu", "bosstuer-auf", "bossteppich", "ausgang-zu", "ausgang-auf", "warenplatz", "feuerschale-0", "feuerschale-1", "feuerschale-2", "feuerschale-3"]) NACHLADEN[n] = "raum/" + n + ".png";
+  for (const n of ["note", "flamme-0", "flamme-1", "flamme-2", "flamme-3", "tropfen", "abgelenkt", "pfuetze-0", "pfuetze-1", "zone-kleber", "zone-kreide", "zone-zirkel", "zielmarke"]) NACHLADEN[n] = "kampf/" + n + ".png";
+  for (const n of ["wasserbombe", "bumerang", "knetmine-0", "knetmine-1"]) NACHLADEN["wurf-" + n] = "kampf/" + n + ".png"; // Mine: 0 liegt, 1 blinkt scharf
+  for (const n of ["klecks-0", "klecks-1", "klecks-2", "schutzhuelle", "notfallring"]) NACHLADEN[n] = "effekt/" + n + ".png";
+  NACHLADEN["herz-halb"] = "hud/herz-halb.png";
+  NACHLADEN["hud-schnuller"] = "hud/schnuller.png";
+  for (const r of ["", "-rechts", "-unten-rechts", "-unten", "-unten-links", "-links", "-oben-links", "-oben", "-oben-rechts"]) NACHLADEN["funktionator" + r] = "boss/funktionator" + r + ".png";
   NACHLADEN["abgang-hinten"] = "treppen/abgang-hinten.png";
   NACHLADEN["abgang-vorne"] = "treppen/abgang-vorne.png";
 

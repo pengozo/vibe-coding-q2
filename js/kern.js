@@ -831,17 +831,17 @@ const Kern = (function () {
   // Die Wirkung selbst hängt der Kern an der Stelle ein, die sie ändert (Suche nach "hatSyn" und "aktiveSynergien"). Alles folgt aus den Feldern der Figuren, es gibt keinen Zufall.
   // Die Synergien aus #44 ändern weder Wurfschaden noch Wurfrate noch das Leben der Gegner; die aus #67/#70 dürfen Schaden machen (Werte hier im Datensatz).
   const SYNERGIEN = {
-    schlaueKreide: { name: "Schlaue Kreide", beschreibung: "Flieger suchen nach jedem Durchschlag ein neues Ziel",
+    schlaueKreide: { name: "Schlaue Kreide", beschreibung: "Flieger suchen nach jedem Durchschlag ein neues Ziel", bild: "items/schlaueKreide",
                      zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "durchschlag", name: "Durchschlag" }] },
-    echoNavi: { name: "Echo-Navi", beschreibung: "Flieger suchen nach jedem Abprall ein neues Ziel",
+    echoNavi: { name: "Echo-Navi", beschreibung: "Flieger suchen nach jedem Abprall ein neues Ziel", bild: "items/echoNavi",
                 zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "abprall", name: "Abprall" }] },
-    billard: { name: "Pausenhof-Billard", beschreibung: "Nach jedem Abprall trifft der Flieger einen Gegner mehr",
+    billard: { name: "Pausenhof-Billard", beschreibung: "Nach jedem Abprall trifft der Flieger einen Gegner mehr", bild: "items/billard",
                zutaten: [{ feld: "abprall", name: "Abprall" }, { feld: "durchschlag", name: "Durchschlag" }] },
-    farbfaecher: { name: "Farbfächer", beschreibung: "drei Farbspuren: Markierte bleiben doppelt so lange gefärbt",
+    farbfaecher: { name: "Farbfächer", beschreibung: "drei Farbspuren: Markierte bleiben doppelt so lange gefärbt", bild: "items/farbfaecher",
                    zutaten: [{ feld: "spur", name: "Textmarker" }, { feld: "faecher", name: "Dreifachlocher" }] },
-    klebewand: { name: "Klebewand", beschreibung: "Zurückgestoßene Gegner kleben an der Wand fest",
+    klebewand: { name: "Klebewand", beschreibung: "Zurückgestoßene Gegner kleben an der Wand fest", bild: "items/klebewand",
                  zutaten: [{ feld: "klebt", name: "Kaugummi" }, { immer: true, name: "Rückstoß" }] },
-    turboNavi: { name: "Turbo-Navi", beschreibung: "Schnelle Navi-Flieger lenken doppelt so stark",
+    turboNavi: { name: "Turbo-Navi", beschreibung: "Schnelle Navi-Flieger lenken doppelt so stark", bild: "items/turboNavi",
                  zutaten: [{ feld: "lenkt", name: "Navi-Flieger" }, { feld: "wurfTempo", name: "Flieger-Tempo" }] },
     // #67: Verbindungen aus beiden Ideenlisten
     doppelterUmschlag: { name: "Doppelter Umschlag", beschreibung: "Der Schutzumschlag lädt sich nach 10 Sekunden wieder auf", endgegner: "wirkt", bild: "items/doppelterUmschlag",

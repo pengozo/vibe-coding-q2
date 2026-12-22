@@ -599,13 +599,13 @@ test("Wenn zwei Läufe denselben Seed haben, dann laufen sie gleich (Phase 2 und
 });
 
 // ---- Ton, Bilder ----
-test("Wenn die Bilder gelesen werden, dann stehen Boss je Phase, Plus, Geteilt, leuchtender Kern und Grafikrechner in der Liste offener KI-Bilder (ins Bilder-Mapping kommen sie erst mit der Datei, #89)", () => {
+test("Wenn die Bilder gelesen werden, dann stehen Boss, Plus, Geteilt, leuchtender Kern und Grafikrechner in der Liste offener KI-Bilder (ins Bilder-Mapping kommen sie erst mit der Datei, #89)", () => {
   const Bilder = require("../js/bilder.js");
   const pfade = Bilder.uebersicht().map((b) => b.pfad);
   const da = (p) => fs.existsSync(require("path").join(__dirname, "..", "grafik", p)) || fs.existsSync(require("path").join(__dirname, "..", "grafik", "ki-platzhalter", p));
   const fs = require("fs");
   const offen = fs.readFileSync(require("path").join(__dirname, "..", "docs", "ki-assets-offen.md"), "utf8");
-  for (const pfad of ["boss/funktionator.png", "boss/funktionator-2.png", "boss/funktionator-3.png", "gegner/plus.png", "gegner/geteilt.png", "gegner/leuchtkern.png", "items/grafikrechner.png"]) {
+  for (const pfad of ["boss/funktionator.png", "gegner/plus.png", "gegner/geteilt.png", "gegner/leuchtkern.png", "items/grafikrechner.png"]) {
     if (da(pfad)) assert.ok(pfade.includes(pfad), "bilder.js: " + pfad);
     else assert.ok(offen.includes(pfad), "ki-assets-offen.md: " + pfad);
   }

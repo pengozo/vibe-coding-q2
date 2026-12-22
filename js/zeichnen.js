@@ -825,6 +825,17 @@ const Zeichnen = {
     }
   },
 
+  // Flächenbild 64×32 (PR #91): die gemalte Ellipse liegt genau auf der Fläche mit den Halbachsen rx, ry. false: kein Bild da.
+  flaechenBild(ctx, name, p, rx, ry, alpha) {
+    const b = name && Bilder.holen(name);
+    if (!b) return false;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(b, 1, 1, b.width - 2, b.height - 2, p.x - rx, p.y - ry, 2 * rx, 2 * ry); // außen ein Pixel Luft im Bild
+    ctx.restore();
+    return true;
+  },
+
   // Bodenzonen (#61), nur Darstellung: Ellipse in der Farbe des Gegenstands, gefüllt und mit Rand; in den letzten 60 Ticks blinkt sie.
   bodenzonen(ctx, zustand) {
     for (const z of zustand.zonen || []) {
@@ -832,6 +843,7 @@ const Zeichnen = {
       if (!a || !a.zone) continue;
       if (z.rest < 60 && Math.floor(z.rest / 6) % 2 === 1) continue;
       const p = this.bildschirm(z.x, z.y), rx = a.zone.radius * this.KACHEL_B, ry = a.zone.radius * this.KACHEL_H;
+      if (this.flaechenBild(ctx, z.kleb ? "zone-kleber" : { kreidestaub: "zone-kreide", zirkelfalle: "zone-zirkel" }[z.typ], p, rx, ry, a.zone.folgt ? 0.7 : 1)) continue; // PR #91
       ctx.save();
       ctx.globalAlpha = a.zone.folgt ? 0.35 : 0.5;
       ctx.fillStyle = a.farbe;
@@ -859,7 +871,8 @@ const Zeichnen = {
       ctx.save();
       if (o.art === "marke") {
         const m = a.marke, anteil = Math.max(0, Math.min(1, o.rest / m.verzoegerung)), rx = m.radius * this.KACHEL_B, ry = m.radius * this.KACHEL_H;
-        ctx.globalAlpha = 0.25;
+        const marke = this.flaechenBild(ctx, "zielmarke", p, rx, ry, 1);
+        ctx.globalAlpha = marke ? 0 : 0.25;
         ctx.fillStyle = a.farbe;
         ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
         ctx.globalAlpha = 0.9;
@@ -894,6 +907,8 @@ const Zeichnen = {
       ctx.stroke();
     } else {
       const rx = k.radius * this.KACHEL_B * (1.2 - 0.4 * anteil);
+      const klecks = k.art === "klecks" && Bilder.holen("klecks-" + Math.min(2, Math.floor((1 - anteil) * 3))); // PR #91: drei Bilder, der Fleck wächst und zerspritzt
+      if (klecks) { ctx.drawImage(klecks, p.x - rx, p.y - rx, 2 * rx, 2 * rx); ctx.restore(); return; }
       ctx.fillStyle = k.art === "farbfleck" ? "rgba(200,240,40,0.45)" : k.art === "klecks" ? "rgba(42,107,208,0.45)" : "rgba(74,168,232,0.45)"; // #67: Farbenfleck in Textmarker-Gelbgrün
       ctx.strokeStyle = k.art === "farbfleck" ? "#c8f028" : k.art === "klecks" ? "#2a6bd0" : "#4aa8e8";
       ctx.lineWidth = 3;
@@ -905,12 +920,25 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  // Geschossbild (PR #91), Mitte (x, y), Kantenlänge gr, wahlfrei gedreht. false: kein Bild da.
+  geschossBild(ctx, name, x, y, gr, winkel) {
+    const b = Bilder.holen(name);
+    if (!b) return false;
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    if (winkel) ctx.rotate(winkel);
+    ctx.drawImage(b, -gr / 2, -gr / 2, gr, gr);
+    ctx.restore();
+    return true;
+  },
+
   geschoss(ctx, g) {
     const f = this.farben;
     const p = this.bildschirm(g.x, g.y);
     const r = Math.max(4, g.radius * this.KACHEL_B);
     if (g.flamme) { // Flamme des Bunsenbrenners (#61): orange mit hellem Kern, flackert
       const fl = 1 + 0.2 * Math.sin(this.jetzt * 0.8), h = this.GESCHOSS_HOEHE;
+      if (this.geschossBild(ctx, "flamme-" + Math.floor(this.jetzt / 4) % 4, p.x, p.y - h, Math.max(32, r * 3.2))) return; // PR #91
       ctx.fillStyle = "#e8402a";
       ctx.beginPath(); ctx.arc(p.x, p.y - h, r * 1.6 * fl, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#f6b73c";
@@ -952,6 +980,7 @@ const Zeichnen = {
     }
     if (g.von === "gegner" && g.muster === "note") { // Note des Notenblatts (#75): schwarze Note mit Hals, kein Papierflieger
       const nx = Math.round(p.x), ny = Math.round(p.y - this.GESCHOSS_HOEHE);
+      if (this.geschossBild(ctx, "note", nx, ny, Math.max(32, 2 * r + 6))) return; // PR #91
       ctx.fillStyle = "#f4f0e0";
       ctx.beginPath(); ctx.arc(nx, ny, r + 3, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#202030";
@@ -978,7 +1007,8 @@ const Zeichnen = {
       ctx.restore();
       return;
     }
-    const wurfBild = g.bombe ? Bilder.holen(g.bombe.art === "mine" ? "ding-knetmine" : "ding-wasserbombe") : g.bumerang ? Bilder.holen("ding-bumerang") : null;
+    const wurfName = g.bombe ? (g.bombe.art === "mine" ? "knetmine" : "wasserbombe") : g.bumerang ? "bumerang" : null; // eigenes Geschossbild (PR #91), sonst das Bild der Wurfart
+    const wurfBild = wurfName && (Bilder.holen("wurf-" + wurfName + (wurfName === "knetmine" ? "-" + (g.bombe.scharf ? Math.floor(this.jetzt / 6) % 2 : 0) : "")) || Bilder.holen("ding-" + wurfName));
     if (wurfBild) { // Bild der Wurfart (#89); eine scharfe Mine liegt am Boden und blinkt, der Bumerang dreht sich
       const scharf = g.bombe && g.bombe.scharf, gr = 16 * this.SKALIERUNG;
       ctx.save();
@@ -998,11 +1028,13 @@ const Zeichnen = {
       return;
     }
     if (g.frist !== undefined) { // Spritzer der Wasserspritze (#57): kleiner blauer Tropfen
+      if (this.geschossBild(ctx, "tropfen", p.x, p.y - this.GESCHOSS_HOEHE, 24)) return; // PR #91
       ctx.fillStyle = "#6fd0f0";
       ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, Math.max(3, r), 0, Math.PI * 2); ctx.fill();
       return;
     }
     if (g.abgelenkt) { // von der Lineal-Parade umgedrehtes Geschoss (#58): helle Spur mit hellem Kern
+      if (this.geschossBild(ctx, "abgelenkt", p.x, p.y - this.GESCHOSS_HOEHE, 32, Math.atan2(g.vy * this.KACHEL_H, g.vx * this.KACHEL_B))) return; // PR #91: Schweif nach hinten
       ctx.fillStyle = "rgba(255, 240, 150, 0.9)";
       ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r * 1.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#d9344a";
@@ -1101,6 +1133,8 @@ const Zeichnen = {
   // Schutzumschlag (#58), nur Darstellung: eine durchsichtige blaue Hülle um die Figur, solange sie in diesem Raum noch einen Treffer abfängt.
   umschlagHuelle(ctx, s) {
     const p = this.bildschirm(s.x, s.y), h = 14 * this.SKALIERUNG;
+    const rx = 0.62 * this.KACHEL_B, ry = 0.95 * h + 6, huelle = Bilder.holen("schutzhuelle");
+    if (huelle) { ctx.drawImage(huelle, p.x - rx - 2, p.y - h - ry - 2, 2 * rx + 4, 2 * ry + 4); return; } // PR #91
     ctx.save();
     ctx.fillStyle = "rgba(111, 168, 232, 0.22)";
     ctx.strokeStyle = "rgba(168, 205, 245, 0.95)";
@@ -1121,7 +1155,9 @@ const Zeichnen = {
       ctx.globalAlpha = 1 - fort;
       ctx.strokeStyle = "#e0403c";
       ctx.lineWidth = 8 * (1 - fort) + 2;
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, (0.5 + 9 * fort) * this.KACHEL_B, (0.5 + 9 * fort) * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
+      const nrx = (0.5 + 9 * fort) * this.KACHEL_B, nry = (0.5 + 9 * fort) * this.KACHEL_H, ring = Bilder.holen("notfallring");
+      if (ring) ctx.drawImage(ring, p.x - nrx, p.y - nry, 2 * nrx, 2 * nry); // PR #91
+      else { ctx.beginPath(); ctx.ellipse(p.x, p.y, nrx, nry, 0, 0, Math.PI * 2); ctx.stroke(); }
       if (Kern.aktiveSynergien(s).includes("alarmwelle")) { // #67 Alarmwelle: zweiter, gelber Ring wächst bis zur Weite der Trillerpfeife
         ctx.strokeStyle = "#f2d95c";
         ctx.beginPath(); ctx.ellipse(p.x, p.y, (0.3 + (Kern.AKTIVE.trillerpfeife.weite - 0.3) * fort) * this.KACHEL_B, (0.3 + (Kern.AKTIVE.trillerpfeife.weite - 0.3) * fort) * this.KACHEL_H, 0, 0, Math.PI * 2); ctx.stroke();
@@ -1450,7 +1486,7 @@ const Zeichnen = {
   gegner(ctx, e) {
     const typ = Kern.GEGNERTYPEN[e.typ];
     if (typ.statisch) { this.turmuhr(ctx, e, typ); return; } // Turmuhr (#76, #88): eigene Zeichnung mit Klappe
-    if (e.typ === "funktionator") { this.funktionator(ctx, e, typ); return; } // Funktionator (#85): ganz aus Code-Formen
+    if (e.typ === "funktionator") { this.funktionator(ctx, e, typ); return; } // Funktionator (#85): eigenes Bild mit acht Blickrichtungen (PR #91), sonst Code-Formen
     const m = this.merkerGegner[e.id] || (this.merkerGegner[e.id] = { x: e.x, y: e.y, weg: 0 });
     m.weg += Math.hypot(e.x - m.x, e.y - m.y);
     m.x = e.x;
@@ -1767,6 +1803,8 @@ const Zeichnen = {
 
   // Pfütze (#75): im Vorlauf nur der gestrichelte Rand, dann gefüllt (grünlich, mit Blasen); die letzte Sekunde blinkt sie.
   pfuetze(ctx, pf) {
+    const mitte = this.bildschirm(pf.x, pf.y), blinkt = pf.vor <= 0 && pf.rest < 60 && Math.floor(pf.rest / 4) % 2 === 0;
+    if (this.flaechenBild(ctx, pf.vor > 0 ? "pfuetze-0" : "pfuetze-1", mitte, pf.radius * this.KACHEL_B, pf.radius * this.KACHEL_H, blinkt ? 0.45 : 1)) return; // PR #91
     if (pf.vor > 0) { this.flaeche(ctx, pf, pf.radius, "rgba(150, 255, 90, 0.08)", "rgba(200, 255, 90, 0.9)", true); return; }
     this.flaeche(ctx, pf, pf.radius, pf.rest < 60 && Math.floor(pf.rest / 4) % 2 === 0 ? "rgba(150, 255, 90, 0.25)" : "rgba(120, 230, 70, 0.55)", "rgba(230, 255, 120, 0.9)", false);
     const p = this.bildschirm(pf.x, pf.y);
@@ -2194,12 +2232,11 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // === Der Funktionator (#85, #97): Endgegner aus Code-Formen (Bild je Phase: boss/funktionator.png, -2, -3; fehlt es, bleibt es bei dieser Zeichnung) ===
+  // === Der Funktionator (#85, #97): Bild mit acht Blickrichtungen zur nächsten Figur (PR #91), mit Schein und Schild in der Farbe der Phase; ohne Bild die Zeichnung aus Code-Formen ===
   // Taschenrechner-Kopf mit zwei Augen im Display, Körper als Schultafel („f(x)“, Phase 2 „f′(x)“, Phase 3 „∫f dx“); Rahmen und Display in der Farbe der Phase.
   // Nach dem Phasenwechsel (e.schutz > 0) blinkt er, am Anfang der Schutzzeit läuft ein Ring nach außen (FUNKTIONATOR.animationTicks). Schwebt er (Phase 3, auf dem Weg
   // in die Mitte), ist er halb durchsichtig ohne Schatten. Doppelter Schaden: goldenes Leuchten und „×2“. Phase 3: die Zahlen im Kreis.
   funktionator(ctx, e, typ) {
-    const F = Kern.FUNKTIONATOR;
     const p = this.bildschirm(e.x, e.y);
     const phase = typ.phasen[e.phase] || typ.phasen[Object.keys(typ.phasen)[0]];
     const nr = Math.max(0, Object.keys(typ.phasen).indexOf(e.phase));
@@ -2223,11 +2260,22 @@ const Zeichnen = {
       ctx.ellipse(p.x, p.y + 4, 46, 12, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    const bild = Bilder.holen(["funktionator", "funktionator-2", "funktionator-3"][nr]);
-    if (bild) { // eigenes Bild der Phase (96 × 96), Füße auf dem Boden
-      const gr = (typ.bildGroesse || 96) * this.SKALIERUNG * 0.8;
+    const nah = this.naechsteFigurFuer(e), richtung = nah ? Bilder.richtungVon(nah.x - e.x, nah.y - e.y) : null;
+    const bild = (richtung && Bilder.holen("funktionator-" + richtung)) || Bilder.holen("funktionator");
+    if (bild) { // 96 × 96 Bildpixel, Füße auf dem Boden; so hoch wie die Zeichnung, der Kopf bleibt unter dem Lebensbalken
+      const gr = this.FUNKTIONATOR_BILD, x = Math.round(p.x - gr / 2), y = Math.round(p.y - gr + 8 + schweben);
       if (geschuetzt && Math.floor(this.jetzt / 4) % 2 === 0) ctx.globalAlpha *= 0.45;
-      ctx.drawImage(bild, p.x - gr / 2, p.y - gr + 6, gr, gr);
+      ctx.save();
+      ctx.shadowColor = phase.farbe; ctx.shadowBlur = 16; // Schein in der Farbe der Phase
+      ctx.drawImage(bild, x, y, gr, gr);
+      ctx.restore();
+      if (blinkt) ctx.drawImage(this.eliteFlaeche("funktionator-" + (richtung || ""), bild, "#ffffff", 0.5, false), x, y, gr, gr); // getroffen: heller
+      const text = ["f(x)", "f\u2032(x)", "\u222bf dx"][nr]; // Schild an den Füßen: welche Phase
+      ctx.font = "italic bold 18px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#1f5a3c"; ctx.strokeStyle = phase.farbe; ctx.lineWidth = 3;
+      ctx.fillRect(p.x - 32, p.y + 4, 64, 22); ctx.strokeRect(p.x - 32, p.y + 4, 64, 22);
+      ctx.fillStyle = "#f4f1e4"; ctx.fillText(text, p.x, p.y + 16);
+      this.funktionatorWechsel(ctx, e, p, phase);
       ctx.restore();
       this.funktionatorDoppelt(ctx, e, p);
       return;
@@ -2301,10 +2349,16 @@ const Zeichnen = {
       ctx.fillStyle = "#101018";
       ctx.fillText(t, bx + 5, by + 5);
     });
+    this.funktionatorWechsel(ctx, e, p, phase);
+    ctx.restore();
+    this.funktionatorDoppelt(ctx, e, p);
+  },
+  FUNKTIONATOR_BILD: 122, // Kantenlänge in px: in Phase 1 bleibt der Kopf unter dem Lebensbalken
+  // Wechsel-Animation: Ring nach außen in der Farbe der neuen Phase
+  funktionatorWechsel(ctx, e, p, phase) {
+    const F = Kern.FUNKTIONATOR, seit = F.unverwundbarTicks - (e.schutz || 0);
     ctx.globalAlpha = 1;
-    // Wechsel-Animation: Ring nach außen in der Farbe der neuen Phase
-    const seit = F.unverwundbarTicks - (e.schutz || 0);
-    if (geschuetzt && seit < F.animationTicks) {
+    if (e.schutz > 0 && seit < F.animationTicks) {
       const q = seit / F.animationTicks;
       for (const [r0, breite] of [[40, 10], [10, 5]]) {
         ctx.strokeStyle = phase.farbe;
@@ -2316,8 +2370,6 @@ const Zeichnen = {
       }
       ctx.globalAlpha = 1;
     }
-    ctx.restore();
-    this.funktionatorDoppelt(ctx, e, p);
   },
   // Über dem Boss: „×2“ bei doppeltem Schaden, „y = 0 · −5 %“ nach dem Ableiten bis 0
   funktionatorDoppelt(ctx, e, p) {
@@ -2656,18 +2708,21 @@ const Zeichnen = {
   ausgangstuer(ctx, i, j, zu, unterste) {
     this.block(ctx, i, j, zu ? "tuer-zu" : "tuer-auf", unterste);
     const p = this.bildschirm(i, j);
+    const b = !unterste && Bilder.holen(zu ? "ausgang-zu" : "ausgang-auf"); // PR #91; in der niedrigen unteren Randwand bleibt die flache Fassung
+    if (b) ctx.drawImage(b, p.x, p.y - this.WAND_H, 32 * this.SKALIERUNG, 32 * this.SKALIERUNG);
+    const oben = b ? p.y - this.WAND_H + 2 : p.y + 2; // das Schild "AUSGANG" sitzt auf dem gemalten Schild
     const breite = this.KACHEL_B - 8;
     ctx.save();
     ctx.fillStyle = zu ? "#2f5a3c" : "#2fbf5f";
     ctx.strokeStyle = zu ? "#1c3324" : "#d8ffe2";
     ctx.lineWidth = 2;
-    ctx.fillRect(p.x + 4, p.y + 2, breite, 16);
-    ctx.strokeRect(p.x + 4, p.y + 2, breite, 16);
+    ctx.fillRect(p.x + 4, oben, breite, 16);
+    ctx.strokeRect(p.x + 4, oben, breite, 16);
     ctx.fillStyle = zu ? "#9fbfa8" : "#ffffff";
     ctx.font = "bold 11px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("AUSGANG", p.x + this.KACHEL_B / 2, p.y + 10.5);
+    ctx.fillText("AUSGANG", p.x + this.KACHEL_B / 2, oben + 8.5);
     ctx.restore();
   },
 
@@ -2692,6 +2747,15 @@ const Zeichnen = {
     const r = quer ? { x: t.seite === "W" ? p.x + B : p.x - lang, y: my - breit / 2, b: lang, h: breit }
       : { x: mx - breit / 2, y: t.seite === "N" ? p.y + H : p.y - lang, b: breit, h: lang };
     ctx.save();
+    const stoff = Bilder.holen("bossteppich"); // PR #91: kachelbar in Laufrichtung, für die Seitentüren gedreht
+    if (stoff) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(r.x, r.y, r.b, r.h); ctx.clip();
+      ctx.translate(r.x + r.b / 2, r.y + r.h / 2);
+      if (quer) ctx.rotate(Math.PI / 2);
+      for (let k = -lang / 2; k < lang / 2; k += breit) ctx.drawImage(stoff, -breit / 2, k, breit, breit);
+      ctx.restore();
+    } else {
     ctx.fillStyle = "#6e1423";
     ctx.fillRect(r.x, r.y, r.b, r.h);
     ctx.fillStyle = "#9c1f32";
@@ -2703,6 +2767,7 @@ const Zeichnen = {
     } else {
       ctx.fillRect(r.x + 4, r.y, 2, r.h); ctx.fillRect(r.x + r.b - 6, r.y, 2, r.h);
       for (let k = 2; k < r.b; k += 6) ctx.fillRect(r.x + k, t.seite === "N" ? r.y + r.h : r.y - 4, 2, 4);
+    }
     }
     const puls = zu ? 0.16 : 0.34 + 0.12 * Math.sin(this.jetzt / 14);
     const sx = quer ? (t.seite === "W" ? p.x + B : p.x) : mx, sy = quer ? my : (t.seite === "N" ? p.y + H : p.y);
@@ -2748,6 +2813,15 @@ const Zeichnen = {
     const y0 = unten ? p.y : p.y - this.WAND_H, h = unten ? this.SOCKEL_OBEN + this.SOCKEL_VORN : this.KACHEL_H + this.WAND_H;
     const mx = p.x + B / 2, puls = 0.5 + 0.5 * Math.sin(this.jetzt / 14);
     const augen = zu ? "#8f2a1e" : puls > 0.5 ? "#ffd640" : "#ff5a30";
+    const tor = !unten && Bilder.holen(zu ? "bosstuer-zu" : "bosstuer-auf"); // PR #91; in der niedrigen unteren Randwand bleibt die flache Fassung
+    if (tor) {
+      ctx.drawImage(tor, p.x, y0, B, h);
+      if (!quer) for (const x of [p.x - 32, p.x + B]) { // Feuerschalen links und rechts neben dem Portal, nicht im Gleichtakt
+        const schale = Bilder.holen("feuerschale-" + (Math.floor(this.jetzt / 7 + x) % 4 + 4) % 4);
+        if (schale) ctx.drawImage(schale, x, y0, 32, 64); else this.bossSaeule(ctx, x + 8, y0, h, zu);
+      }
+      return;
+    }
     ctx.save();
     ctx.fillStyle = "#e0a93a"; // Goldrahmen
     ctx.fillRect(p.x, y0, B, h);
@@ -3295,6 +3369,8 @@ const Zeichnen = {
   // Warenplatz im Schulkiosk (#45): kleines Holzregal auf dem Boden; die Ware schwebt darüber (siehe `gegenstand`).
   regal(ctx, i, j) {
     const p = this.bildschirm(i + 0.5, j + 0.5);
+    const tisch = Bilder.holen("warenplatz"), gr = 32 * this.SKALIERUNG;
+    if (tisch) { ctx.drawImage(tisch, Math.round(p.x - gr / 2), Math.round(p.y + this.KACHEL_H / 2 - gr + 4), gr, gr); return; } // PR #91
     ctx.save();
     ctx.fillStyle = "#6b4a2b";
     ctx.beginPath();
@@ -3673,6 +3749,7 @@ const Zeichnen = {
       const voll = k + 1 <= s.herzen, halb = !voll && k < s.herzen; // halbes Herz (#83: im Easy Mode kostet ein Treffer ein halbes)
       const x = 8 + k * (16 * this.SKALIERUNG + 4);
       if (halb) {
+        if (this.bild(ctx, "herz-halb", x, 8)) continue; // PR #91
         if (!this.bild(ctx, "herz-leer", x, 8)) { ctx.fillStyle = "#4a3a52"; ctx.beginPath(); ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2); ctx.fill(); }
         ctx.save();
         ctx.beginPath();
@@ -4450,7 +4527,7 @@ const Zeichnen = {
     ctx.roundRect(r.x, r.y, r.b, r.h, 12);
     ctx.fill();
     ctx.stroke();
-    this.babyForm(ctx, "schnuller", r.x + 6, r.y + 4, 1.15);
+    if (!this.geschossBild(ctx, "hud-schnuller", r.x + 24, r.y + r.h / 2, 32)) this.babyForm(ctx, "schnuller", r.x + 6, r.y + 4, 1.15);
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = an ? "#3b3046" : "#cfd3dc";
@@ -4470,7 +4547,7 @@ const Zeichnen = {
     ctx.roundRect(x, y, b, h, 11);
     ctx.fill();
     ctx.stroke();
-    this.babyForm(ctx, "schnuller", x + 3, y - 1, 0.75);
+    if (!this.geschossBild(ctx, "hud-schnuller", x + 16, y + h / 2, 16)) this.babyForm(ctx, "schnuller", x + 3, y - 1, 0.75);
     ctx.fillStyle = "#3b3046";
     ctx.font = "bold 16px sans-serif";
     ctx.textAlign = "left";

@@ -4,10 +4,10 @@ Stand: 2026-12-22 (erzeugt mit `node werkzeuge/fehlende_assets.js`)
 
 | Bereich | Anzahl |
 |---|---|
-| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 5 |
+| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 4 |
 | Töne und Musik fehlen | 0 |
-| Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 893 |
-| Mehr Abwechslung: Umgebung ohne Bild | 11 |
+| Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 942 |
+| Mehr Abwechslung: Umgebung ohne Bild | 0 |
 | Mehr Abwechslung: nur KI-Ersatzkachel | 7 |
 
 **Formate:** Bilder als PNG mit durchsichtigem Hintergrund, 16×16 oder 32×32 Pixel. Töne als kurze mp3.
@@ -17,7 +17,6 @@ Anleitungen zum Hochladen: `grafik/LIESMICH.md` und `ton/LIESMICH.md`.
 
 | Was | Datei |
 |---|---|
-| Der Funktionator | `grafik/boss/funktionator.png` |
 | Plus | `grafik/gegner/plus.png` |
 | Geteilt | `grafik/gegner/geteilt.png` |
 | Leuchtender Kern | `grafik/gegner/leuchtkern.png` |
@@ -31,19 +30,7 @@ Alles da – danke!
 
 Wanddeko deckt die Wandkachel(n) oben: 32×32 oder 64×32. Randdeko steht auf dem Boden: 32×32.
 
-| Was | Datei | Größe |
-|---|---|---|
-| Schnuller (Easy Mode) | `grafik/randdeko/schnuller.png` | 32×32 |
-| Babyflasche (Easy Mode) | `grafik/randdeko/babyflasche.png` | 32×32 |
-| Rassel (Easy Mode) | `grafik/randdeko/rassel.png` | 32×32 |
-| Bauklötze (Easy Mode) | `grafik/randdeko/bauklotz.png` | 32×32 |
-| Teddy (Easy Mode) | `grafik/randdeko/teddy.png` | 32×32 |
-| Kinderwagen (Easy Mode) | `grafik/randdeko/kinderwagen.png` | 32×32 |
-| Windelpaket (Easy Mode) | `grafik/randdeko/windelpaket.png` | 32×32 |
-| Quietscheentchen (Easy Mode) | `grafik/randdeko/quietscheente.png` | 32×32 |
-| Mobile (Easy Mode) | `grafik/wanddeko/mobile.png` | 32×32 |
-| Lätzchen am Haken (Easy Mode) | `grafik/wanddeko/laetzchen.png` | 32×32 |
-| Spieluhr (Easy Mode) | `grafik/wanddeko/spieluhr.png` | 32×32 |
+Alles da – danke!
 
 ## 4. Mehr Abwechslung (optional): bisher nur KI-Ersatzkachel
 
@@ -60,7 +47,7 @@ Wanddeko deckt die Wandkachel(n) oben: 32×32 oder 64×32. Randdeko steht auf de
 ## 5. Noch KI-Bilder (optional selbst zeichnen)
 
 Selbst gezeichnete Bilder unter `grafik/` ersetzen die Platzhalter automatisch.
-Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38 · hud 3 · items 127 · kacheln 39 · kampf 126 · raum 25 · treppen 194
+Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 38 · hud 5 · items 133 · kacheln 39 · kampf 143 · raum 35 · treppen 194
 
 | Was | Datei |
 |---|---|
@@ -100,6 +87,15 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | ballmaschine-unten-rechts | `grafik/boss/ballmaschine-unten-rechts.png` |
 | ballmaschine-unten | `grafik/boss/ballmaschine-unten.png` |
 | ballmaschine | `grafik/boss/ballmaschine.png` |
+| funktionator-links | `grafik/boss/funktionator-links.png` |
+| funktionator-oben-links | `grafik/boss/funktionator-oben-links.png` |
+| funktionator-oben-rechts | `grafik/boss/funktionator-oben-rechts.png` |
+| funktionator-oben | `grafik/boss/funktionator-oben.png` |
+| funktionator-rechts | `grafik/boss/funktionator-rechts.png` |
+| funktionator-unten-links | `grafik/boss/funktionator-unten-links.png` |
+| funktionator-unten-rechts | `grafik/boss/funktionator-unten-rechts.png` |
+| funktionator-unten | `grafik/boss/funktionator-unten.png` |
+| funktionator | `grafik/boss/funktionator.png` |
 | schulglocke-alarm-links | `grafik/boss/schulglocke-alarm-links.png` |
 | schulglocke-alarm-oben-links | `grafik/boss/schulglocke-alarm-oben-links.png` |
 | schulglocke-alarm-oben-rechts | `grafik/boss/schulglocke-alarm-oben-rechts.png` |
@@ -167,13 +163,18 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | funkeln-0 | `grafik/effekt/funkeln-0.png` |
 | funkeln-1 | `grafik/effekt/funkeln-1.png` |
 | funkeln-2 | `grafik/effekt/funkeln-2.png` |
+| klecks-0 | `grafik/effekt/klecks-0.png` |
+| klecks-1 | `grafik/effekt/klecks-1.png` |
+| klecks-2 | `grafik/effekt/klecks-2.png` |
 | krone | `grafik/effekt/krone.png` |
+| notfallring | `grafik/effekt/notfallring.png` |
 | schlag | `grafik/effekt/schlag.png` |
 | schockwelle-0 | `grafik/effekt/schockwelle-0.png` |
 | schockwelle-1 | `grafik/effekt/schockwelle-1.png` |
 | schockwelle-2 | `grafik/effekt/schockwelle-2.png` |
 | schockwelle-3 | `grafik/effekt/schockwelle-3.png` |
 | schockwelle-4 | `grafik/effekt/schockwelle-4.png` |
+| schutzhuelle | `grafik/effekt/schutzhuelle.png` |
 | geist | `grafik/figuren/geist.png` |
 | spieler-1-links-0 | `grafik/figuren/spieler-1-links-0.png` |
 | spieler-1-links-1 | `grafik/figuren/spieler-1-links-1.png` |
@@ -443,11 +444,11 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | zahnrad-2 | `grafik/gegner/zahnrad-2.png` |
 | zahnrad-3 | `grafik/gegner/zahnrad-3.png` |
 | zahnrad | `grafik/gegner/zahnrad.png` |
+| herz-halb | `grafik/hud/herz-halb.png` |
 | herz-leer | `grafik/hud/herz-leer.png` |
 | preisschild | `grafik/hud/preisschild.png` |
 | rueckstoss-bereit | `grafik/hud/rueckstoss-bereit.png` |
-| ding-gummischleuder | `grafik/items/abprall.png` |
-| ding-flummi | `grafik/items/abprall.png` |
+| hud-schnuller | `grafik/hud/schnuller.png` |
 | ding-aktenordner | `grafik/items/aktenordner.png` |
 | ding-alarmfolie | `grafik/items/alarmfolie.png` |
 | syn-alarmwelle | `grafik/items/alarmwelle.png` |
@@ -455,6 +456,7 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | ding-aufladewurf | `grafik/items/aufladewurf.png` |
 | ding-ausdauer | `grafik/items/ausdauer.png` |
 | ding-banknachbar | `grafik/items/banknachbar.png` |
+| syn-billard | `grafik/items/billard.png` |
 | syn-blendstrahl | `grafik/items/blendstrahl.png` |
 | ding-brotdose | `grafik/items/brotdose.png` |
 | ding-bueroklammerSchwarm | `grafik/items/bueroklammerSchwarm.png` |
@@ -465,23 +467,27 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | doppelwurf | `grafik/items/doppelwurf.png` |
 | ding-dreifachlocher | `grafik/items/dreifachlocher.png` |
 | ding-durchsage | `grafik/items/durchsage.png` |
-| ding-kreide | `grafik/items/durchschlag.png` |
+| syn-echoNavi | `grafik/items/echoNavi.png` |
 | syn-eisfarbe | `grafik/items/eisfarbe.png` |
 | ding-energydrink | `grafik/items/energydrink.png` |
 | ding-entschuldigung | `grafik/items/entschuldigung.png` |
 | ding-extraaufgabe | `grafik/items/extraaufgabe.png` |
 | syn-farbenfleck | `grafik/items/farbenfleck.png` |
+| syn-farbfaecher | `grafik/items/farbfaecher.png` |
 | ding-federmaeppchen | `grafik/items/federmaeppchen.png` |
 | ding-fernlenkung | `grafik/items/fernlenkung.png` |
 | ding-feueralarm | `grafik/items/feueralarm.png` |
 | ding-fleisskaertchen | `grafik/items/fleisskaertchen.png` |
+| ding-flummi | `grafik/items/flummi.png` |
 | ding-flurrennen | `grafik/items/flurrennen.png` |
 | ding-fundbuero | `grafik/items/fundbuero.png` |
 | ding-gleitsocken | `grafik/items/gleitsocken.png` |
 | ding-gluecksfeder | `grafik/items/gluecksfeder.png` |
 | ding-gong | `grafik/items/gong.png` |
 | ding-gummiband | `grafik/items/gummiband.png` |
+| ding-gummischleuder | `grafik/items/gummischleuder.png` |
 | ding-hausmeisterschluessel | `grafik/items/hausmeisterschluessel.png` |
+| ding-heftumschlag | `grafik/items/heftumschlag.png` |
 | syn-helferFaecher | `grafik/items/helferFaecher.png` |
 | herz | `grafik/items/herz.png` |
 | ding-hitzefrei | `grafik/items/hitzefrei.png` |
@@ -494,18 +500,21 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | ding-klassenmaskottchen | `grafik/items/klassenmaskottchen.png` |
 | ding-klassensprecher | `grafik/items/klassensprecher.png` |
 | syn-klebepfuetze | `grafik/items/klebepfuetze.png` |
+| syn-klebewand | `grafik/items/klebewand.png` |
 | ding-klecksFlieger | `grafik/items/klecksFlieger.png` |
 | ding-knappeSache | `grafik/items/knappeSache.png` |
 | ding-knetmine | `grafik/items/knetmine.png` |
 | syn-konfettiFoto | `grafik/items/konfettiFoto.png` |
 | ding-konfettiRing | `grafik/items/konfettiRing.png` |
 | ding-kraftschlag | `grafik/items/kraftschlag.png` |
+| ding-kreide | `grafik/items/kreide.png` |
 | ding-kreidestaub | `grafik/items/kreidestaub.png` |
 | ding-kreiselFlieger | `grafik/items/kreiselFlieger.png` |
 | ding-kuehlakku | `grafik/items/kuehlakku.png` |
 | lineal | `grafik/items/lineal.png` |
 | ding-linealParade | `grafik/items/linealParade.png` |
 | ding-lostrommel | `grafik/items/lostrommel.png` |
+| ding-magnet | `grafik/items/magnet.png` |
 | syn-magnetKreis | `grafik/items/magnetKreis.png` |
 | ding-metronom | `grafik/items/metronom.png` |
 | muenze-0 | `grafik/items/muenze-0.png` |
@@ -514,7 +523,7 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | muenze-3 | `grafik/items/muenze-3.png` |
 | ding-nachsitzenZettel | `grafik/items/nachsitzenZettel.png` |
 | ding-nahwurf | `grafik/items/nahwurf.png` |
-| ding-navi | `grafik/items/navi-flieger.png` |
+| ding-navi | `grafik/items/navi.png` |
 | ding-notenpolster | `grafik/items/notenpolster.png` |
 | ding-notfallPausenbrot | `grafik/items/notfallPausenbrot.png` |
 | ding-notfallknopf | `grafik/items/notfallknopf.png` |
@@ -533,12 +542,12 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | syn-sammelschlag | `grafik/items/sammelschlag.png` |
 | ding-scharfwurf | `grafik/items/scharfwurf.png` |
 | schild | `grafik/items/schild.png` |
+| syn-schlaueKreide | `grafik/items/schlaueKreide.png` |
 | ding-schleichweg | `grafik/items/schleichweg.png` |
 | ding-schnellwurf | `grafik/items/schnellwurf.png` |
 | ding-schulplan | `grafik/items/schulplan.png` |
 | ding-schulranzen | `grafik/items/schulranzen.png` |
 | ding-schutzumschlag | `grafik/items/schutzumschlag.png` |
-| ding-heftumschlag | `grafik/items/schutzzeit.png` |
 | ding-schwebeFlieger | `grafik/items/schwebeFlieger.png` |
 | ding-siegerpose | `grafik/items/siegerpose.png` |
 | ding-snackautomat | `grafik/items/snackautomat.png` |
@@ -561,13 +570,13 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | ding-tischtennis | `grafik/items/tischtennis.png` |
 | ding-trillerpfeife | `grafik/items/trillerpfeife.png` |
 | ding-trinkpaeckchen | `grafik/items/trinkpaeckchen.png` |
+| syn-turboNavi | `grafik/items/turboNavi.png` |
 | turnschuh | `grafik/items/turnschuh.png` |
 | ding-versteckspiel | `grafik/items/versteckspiel.png` |
 | ding-wasserbombe | `grafik/items/wasserbombe.png` |
 | ding-wasserspritze | `grafik/items/wasserspritze.png` |
 | syn-wirbelSchwamm | `grafik/items/wirbelSchwamm.png` |
 | ding-wundertuete | `grafik/items/wundertuete.png` |
-| ding-magnet | `grafik/items/xp-magnet.png` |
 | xp | `grafik/items/xp.png` |
 | ding-zettelpost | `grafik/items/zettelpost.png` |
 | ding-zeugnis | `grafik/items/zeugnis.png` |
@@ -612,12 +621,21 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | Wand Werkstatt 2 | `grafik/kacheln/wand-werkstatt-1.png` |
 | Wand Werkstatt 3 | `grafik/kacheln/wand-werkstatt-2.png` |
 | wand | `grafik/kacheln/wand.png` |
+| abgelenkt | `grafik/kampf/abgelenkt.png` |
+| wurf-bumerang | `grafik/kampf/bumerang.png` |
 | farblache-0 | `grafik/kampf/farblache-0.png` |
 | farblache-1 | `grafik/kampf/farblache-1.png` |
+| flamme-0 | `grafik/kampf/flamme-0.png` |
+| flamme-1 | `grafik/kampf/flamme-1.png` |
+| flamme-2 | `grafik/kampf/flamme-2.png` |
+| flamme-3 | `grafik/kampf/flamme-3.png` |
+| wurf-knetmine-0 | `grafik/kampf/knetmine-0.png` |
+| wurf-knetmine-1 | `grafik/kampf/knetmine-1.png` |
 | linealschwung-0 | `grafik/kampf/linealschwung-0.png` |
 | linealschwung-1 | `grafik/kampf/linealschwung-1.png` |
 | linealschwung-2 | `grafik/kampf/linealschwung-2.png` |
 | linealschwung-3 | `grafik/kampf/linealschwung-3.png` |
+| note | `grafik/kampf/note.png` |
 | papierflieger | `grafik/kampf/papierflieger.png` |
 | papierkugel-blau-0 | `grafik/kampf/papierkugel-blau-0.png` |
 | papierkugel-blau-1 | `grafik/kampf/papierkugel-blau-1.png` |
@@ -701,6 +719,8 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | papierkugel-weiss-7 | `grafik/kampf/papierkugel-weiss-7.png` |
 | papierkugel-weiss | `grafik/kampf/papierkugel-weiss.png` |
 | papierkugel | `grafik/kampf/papierkugel.png` |
+| pfuetze-0 | `grafik/kampf/pfuetze-0.png` |
+| pfuetze-1 | `grafik/kampf/pfuetze-1.png` |
 | tennisball-aufschlag-0 | `grafik/kampf/tennisball-aufschlag-0.png` |
 | tennisball-aufschlag-1 | `grafik/kampf/tennisball-aufschlag-1.png` |
 | tennisball-aufschlag-2 | `grafik/kampf/tennisball-aufschlag-2.png` |
@@ -737,12 +757,27 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | treffer-0 | `grafik/kampf/treffer-0.png` |
 | treffer-1 | `grafik/kampf/treffer-1.png` |
 | treffer-2 | `grafik/kampf/treffer-2.png` |
+| tropfen | `grafik/kampf/tropfen.png` |
 | warnung | `grafik/kampf/warnung.png` |
+| wurf-wasserbombe | `grafik/kampf/wasserbombe.png` |
+| zielmarke | `grafik/kampf/zielmarke.png` |
+| zone-kleber | `grafik/kampf/zone-kleber.png` |
+| zone-kreide | `grafik/kampf/zone-kreide.png` |
+| zone-zirkel | `grafik/kampf/zone-zirkel.png` |
+| ausgang-auf | `grafik/raum/ausgang-auf.png` |
+| ausgang-zu | `grafik/raum/ausgang-zu.png` |
 | Getränkeautomat | `grafik/raum/automat.png` |
+| bossteppich | `grafik/raum/bossteppich.png` |
+| bosstuer-auf | `grafik/raum/bosstuer-auf.png` |
+| bosstuer-zu | `grafik/raum/bosstuer-zu.png` |
 | Wasserspender | `grafik/raum/brunnen.png` |
 | Erste-Hilfe-Kasten | `grafik/raum/erste-hilfe.png` |
 | Tisch mit Essen | `grafik/raum/essen.png` |
 | Feuerlöscher | `grafik/raum/feuerloescher.png` |
+| feuerschale-0 | `grafik/raum/feuerschale-0.png` |
+| feuerschale-1 | `grafik/raum/feuerschale-1.png` |
+| feuerschale-2 | `grafik/raum/feuerschale-2.png` |
+| feuerschale-3 | `grafik/raum/feuerschale-3.png` |
 | Kiosk-Theke | `grafik/raum/kiosk.png` |
 | Liege | `grafik/raum/liege.png` |
 | Planetenmodell | `grafik/raum/planetarium.png` |
@@ -760,6 +795,7 @@ Je Ordner: boss 95 · deko 5 · effekt 10 · figuren 205 · flur 26 · gegner 38
 | treppe | `grafik/raum/treppe.png` |
 | tuer-auf | `grafik/raum/tuer-auf.png` |
 | tuer-zu | `grafik/raum/tuer-zu.png` |
+| warenplatz | `grafik/raum/warenplatz.png` |
 | Wegweiser zum EG | `grafik/raum/wegweiser.png` |
 | Werkbank | `grafik/raum/werkbank.png` |
 | Werkzeugkasten | `grafik/raum/werkzeugkasten.png` |
