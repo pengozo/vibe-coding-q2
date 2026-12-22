@@ -79,10 +79,17 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 53 | #67 + #70 | Werte-Übersicht: 21 Synergien mit je zwei Zeilen hätten die Schrift im Koop auf etwa 8 px geschrumpft | Merge-Agent (Opus) | am Beamer |
 | 54 | #44 + #67 | Entstehen zwei Synergien zugleich (Kaugummi mit Tintenfleck: Klebewand und Klebepfütze), nannte die Meldung nur die erste | Browser-Test (Firefox) | beim Spielen |
 | 55 | #80 Entfernen | Nach dem Entfernen des Löschpapier-Fliegers blieb ein Text-Test rot: er verlangte mindestens 18 Level-up-Karten, es sind nur noch 17 (das Spiel selbst lief) | Tests (ganze Suite) | beim nächsten Push, Ursache erst zu suchen |
-| 56 | #85 Funktionator | Die Prüfung „sicherer Weg“ brach die Abstandssuche zu früh ab: jede Funktion galt als harmlos und wurde verworfen, der Boss schoss immer nur die zwei Ersatz-Gleichungen | Test (TDD: „mehr als 60 verschiedene Gleichungen“) | erst nach vielen Kämpfen („immer dieselbe Linie“) |
-| 57 | #85 | Polstellen: geplant war „trennen, wenn der Sprung größer als der Bildbereich ist“ – das kann zwischen zwei Punkten im Bild nie passieren; 0,1/x wäre über die Polstelle hinweg verbunden worden | Test (TDD, beim Schreiben des 1/x-Tests) | erst in Phase 2 (1/x), als senkrechter Laser durch den Raum |
-| 58 | #85 | Beim Phasenwechsel kam kein Ton: der neue Boss fehlte in der Liste der Endgegner für Töne | Test | beim Spielen, unauffällig |
-| 59 | #85 | Der Boss lief zu weit oben: sein Taschenrechner-Kopf verschwand unter dem Lebensbalken, die Gleichung stand über ihm | Browser-Test (Screenshot) | sichtbar, aber erst am Beamer |
+| 56 | #81 Raumformen | Große Wandblöcke sahen in Sport und Informatik aus wie ein Schachbrett: jede Wandkachel nahm ihre eigene Variante (Mauer-Ersatzbild neben der normalen Wand) | Browser-Test (Bildschirmfoto) | beim Spielen in Schule 2 |
+| 57 | #81 | Mit den neuen Räumen knallten im Gleichlauf-Lauf „Flächen, Knetmine“ nur noch 2 Minen: der Koop-Test hätte die Minen kaum noch geprüft | Tests (ganze Suite, Kennzahlen) | unbemerkte Lücke im Gleichlauf-Test |
+| 58 | #81 + PR #86 | Mit den neuen Wandbildern hatten Wandblöcke und Seitenwände dunkle Streifen: Beim Verlängern der Blöcke wurde die blaue Oberkante der Bilder mitkopiert | Sichtprüfung im Browser nach dem Zusammenführen | gestreifte Wände in allen Räumen |
+| 59 | #82 Große Räume | Gegner im großen Raum standen nur außer Sicht der *ersten* Tür zum Start hin; bei Schleifen im Stockwerk betrat man den Raum oft durch eine andere Tür und hatte die Gegner sofort im Bild | Tests (TDD, alle Eingänge geprüft) | beim Spielen, selten |
+| 60 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
+| 61 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
+| 62 | #84 Koop auf der Lernplattform | Beitreten mit Code ging im Rahmen der Plattform nicht: das Menü wartete auf das Absenden des Formulars, und im Sandbox-iframe (ohne allow-forms) schickt der Browser dieses Ereignis gar nicht. Lobby erstellen ging, also sah alles fertig aus | Browser-Test (zwei Firefox, Nachbildung der Plattform-Einbettung) | erst im Unterricht auf der Selbstlernseite |
+| 90 | #85 Funktionator | Die Prüfung „sicherer Weg“ brach die Abstandssuche zu früh ab: jede Funktion galt als harmlos und wurde verworfen, der Boss schoss immer nur die zwei Ersatz-Gleichungen | Test (TDD: „mehr als 60 verschiedene Gleichungen“) | erst nach vielen Kämpfen („immer dieselbe Linie“) |
+| 91 | #85 | Polstellen: geplant war „trennen, wenn der Sprung größer als der Bildbereich ist“ – das kann zwischen zwei Punkten im Bild nie passieren; 0,1/x wäre über die Polstelle hinweg verbunden worden | Test (TDD, beim Schreiben des 1/x-Tests) | erst in Phase 2 (1/x), als senkrechter Laser durch den Raum |
+| 92 | #85 | Beim Phasenwechsel kam kein Ton: der neue Boss fehlte in der Liste der Endgegner für Töne | Test | beim Spielen, unauffällig |
+| 93 | #85 | Der Boss lief zu weit oben: sein Taschenrechner-Kopf verschwand unter dem Lebensbalken, die Gleichung stand über ihm | Browser-Test (Screenshot) | sichtbar, aber erst am Beamer |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -130,3 +137,5 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 18.12. spätabends | 71 von 75 | 1344 | 47 + 7 beim Spielen | > 190 |
 | 18.12. Synergien | 73 von 75 | 1412 | 54 + 7 beim Spielen | > 200 |
 | 22.12. Vollbild (#79), Abfangflieger und Löschpapier-Flieger raus (#80) | 75 von 77 | 1415 | 55 + 7 beim Spielen | > 200 |
+| 22.12. Bosstür (#87), 15 Raumformen (#81), 666 Bilder (PR #86) | 77 von 84 | 1432 | 58 + 7 beim Spielen | > 200 |
+| 22.12. Große Räume (#82), Koop auf der Selbstlernseite (#84) | 79 von 84 | 1456 | 62 + 7 beim Spielen | > 200 |

@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { baue, dist } from "./build.mjs";
 import { createDB } from "./sqlite.mjs";
 import { lobby } from "./lobby.mjs";
+import { corsKoepfe, vorabfrage } from "./cors.mjs";
 
 const types = {
   ".png": "image/png",
@@ -35,7 +36,13 @@ export function erstelleServer(env = {}) {
       const url = new URL(req.url, "http://localhost");
       res.setHeader("Cache-Control", "no-store");
       if (url.pathname === "/api/lobby") {
-        if (req.method !== "POST") return res.writeHead(405, { Allow: "POST" }).end();
+        // CORS (#84): Vorabfrage und Freigabe nur für die Einzeldatei im Sandbox-iframe der Lernplattform (Origin: null), siehe cors.mjs
+        if (req.method === "OPTIONS") {
+          const v = vorabfrage(req.headers.origin);
+          return res.writeHead(v.status, v.koepfe).end();
+        }
+        for (const [k, v] of Object.entries(corsKoepfe(req.headers.origin))) res.setHeader(k, v);
+        if (req.method !== "POST") return res.writeHead(405, { Allow: "POST, OPTIONS" }).end();
         const parts = [];
         let size = 0;
         for await (const chunk of req) {

@@ -28,7 +28,7 @@ test("jede Datei js/*.js ist eingebunden", () => {
 test("Fehler.fehlendes erkennt veraltete Dateien", () => {
   const Fehler = require("../js/fehler.js");
   const ok = { Kern: { tick() {}, neuesSpiel() {}, zuSpeichern() {} }, Gleichschritt: {}, Eingabe: { starten() {} },
-    Speicher: { laden() {}, speichern() {}, loeschen() {} }, Bilder: { holen() {} }, Zeichnen: { zeichne() {}, anpassen() {} } };
+    Speicher: { laden() {}, speichern() {}, loeschen() {} }, Bilder: { holen() {} }, Zeichnen: { zeichne() {}, anpassen() {} }, Kamera: { ziel() {}, zuWelt() {} } };
   assert.deepStrictEqual(Fehler.fehlendes(ok), []);
   assert.deepStrictEqual(Fehler.fehlendes({ ...ok, Kern: { tick() {}, neuesSpiel() {} } }), ["Kern.zuSpeichern"]);
   assert.deepStrictEqual(Fehler.fehlendes({ ...ok, Gleichschritt: undefined }), ["Gleichschritt"]);

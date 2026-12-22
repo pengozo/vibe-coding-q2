@@ -8,6 +8,9 @@ const Zeichnen = {
   WAND_H: 16,     // so weit ragt ein 64×64-Bild von Wand/Tisch über die Grundfläche hinaus
   SOCKEL_OBEN: 12,  // unterste Randwand: Höhe der Oberseite in px (niedrig, damit die Figur sichtbar bleibt)
   SOCKEL_VORN: 20,  // unterste Randwand: Höhe der Vorderseite in px
+  // Wandbild (32×32): ab Bildzeile WAND_VORN beginnt die Vorderseite, die Bildzeilen WAND_FLAECHE sind reine Oberseite ohne Kante (#81, Wandblöcke).
+  WAND_VORN: 20,
+  WAND_FLAECHE: [10, 19],
 
   // Maße der Figur in px (vom Fußpunkt aus nach oben)
   KOERPER_OBEN: 32,   // Oberkante des Körpers
@@ -37,12 +40,43 @@ const Zeichnen = {
     koerper: "#3b6fc4", koerperRand: "#24457f", kopf: "#f0c9a0", kopfRand: "#a97b4f",
   },
 
-  // Benötigte Canvas-Größe für einen Raum.
-  // Die unterste Reihe ist nur ein niedriger Sockel (siehe `block`), nicht eine volle Kachel hoch.
+  // Sichtfeld (#82): so viele Kacheln zeigt der Bildschirm (wie Kern.SICHT); größere Räume scrollen mit der Kamera (js/kamera.js).
+  SICHT: { breite: 20, hoehe: 12 },
+  kamera: { x: 0, y: 0 }, // Kamera des zuletzt gezeichneten Bildes in Kacheln (linke obere Ecke des Ausschnitts); die Eingabe rechnet damit Bildschirm -> Raum
+
+  // Benötigte Canvas-Größe für einen Raum: das Sichtfeld (#82), bei kleineren Räumen der Raum selbst.
   groesse(raum) {
+    return this.weltGroesse({ breite: Math.min(raum.breite, this.SICHT.breite), hoehe: Math.min(raum.hoehe, this.SICHT.hoehe) });
+  },
+  // Größe des ganzen Raums in px. Die unterste Reihe ist nur ein niedriger Sockel (siehe `block`), nicht eine volle Kachel hoch.
+  weltGroesse(raum) {
     const sockel = this.SOCKEL_OBEN + this.SOCKEL_VORN;
     return { breite: raum.breite * this.KACHEL_B, hoehe: (raum.hoehe - 1) * this.KACHEL_H + this.WAND_H + sockel };
   },
+
+  // Kamera für dieses Bild (#82, nur Anzeige): folgt weich der eigenen Figur (huelle.meineFigur, online) oder der Mitte aller Figuren (ein Bildschirm).
+  // In einem neuen Raum (oder nach einem Sprung) steht sie sofort am Ziel. Liefert die Kamera in Kacheln.
+  kameraSchritt(zustand, huelle) {
+    if (typeof Kamera === "undefined") return { x: 0, y: 0 };
+    const raum = zustand.raum, spieler = zustand.spieler || [];
+    const eigene = huelle && huelle.meineFigur !== undefined && spieler[huelle.meineFigur];
+    const ziel = Kamera.ziel(eigene ? [eigene] : spieler, raum, this.SICHT);
+    const st = zustand.stockwerk;
+    const schluessel = [zustand.schule, zustand.ebene, st && st.aktuell, raum.breite, raum.hoehe].join("|");
+    const alt = this.kameraStand && this.kameraStand.schluessel === schluessel ? this.kameraStand.k : null;
+    const k = Kamera.folgen(alt && Math.abs(alt.x - ziel.x) + Math.abs(alt.y - ziel.y) < 8 ? alt : null, ziel);
+    this.kameraStand = { schluessel, k };
+    return k;
+  },
+
+  // Bildschirmpunkt (px) eines Raumpunkts: wie `bildschirm`, aber ohne den Kameraversatz (für Anzeigen, die fest am Bildschirm stehen).
+  aufSchirm(x, y) {
+    const p = this.bildschirm(x, y), v = this.versatz || { x: 0, y: 0 };
+    return { x: p.x - v.x, y: p.y - v.y };
+  },
+  // Zeichnen im Raum (mit Kameraversatz) oder fest am Bildschirm (HUD)
+  inWelt(ctx) { const d = this.dpr || 1, v = this.versatz || { x: 0, y: 0 }; ctx.setTransform(d, 0, 0, d, -v.x * d, -v.y * d); },
+  amSchirm(ctx) { const d = this.dpr || 1; ctx.setTransform(d, 0, 0, d, 0, 0); },
 
   // Stellt Canvas-Größe passend zum Raum ein; scharf auch auf hochauflösenden Bildschirmen.
   // faktor (#79): wird die Leinwand größer angezeigt (Vollbild), so viel mehr Pixel zeichnen; die CSS-Größe bleibt die Spielgröße.
@@ -62,12 +96,20 @@ const Zeichnen = {
     const geschosse = zustand.geschosse || [];
     const gegenstaende = zustand.gegenstaende || [];
     const gegner = zustand.gegner || [];
-    const g = this.groesse(raum);
+    const g = this.groesse(raum); // Bildschirm (Sichtfeld)
     ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
     this.dpr = dpr || 1;
     ctx.imageSmoothingEnabled = false; // Pixel-Art scharf lassen
     ctx.fillStyle = "#14161c";
     ctx.fillRect(0, 0, g.breite, g.hoehe);
+    // Kamera (#82): die Spielwelt wird um den Versatz verschoben gezeichnet (auf ganze Bildschirmpixel gerundet), das HUD nicht.
+    // Sichtbare Kacheln: nur sie werden gezeichnet (mit einer Kachel Rand); in Räumen bis 20 × 12 ist das der ganze Raum.
+    const k = this.kameraSchritt(zustand, huelle), d = this.dpr;
+    this.versatz = { x: Math.round(k.x * this.KACHEL_B * d) / d, y: Math.round(k.y * this.KACHEL_H * d) / d };
+    this.kamera = { x: this.versatz.x / this.KACHEL_B, y: this.versatz.y / this.KACHEL_H };
+    const sicht = { i0: Math.max(0, Math.floor(this.kamera.x) - 1), i1: Math.min(raum.breite - 1, Math.ceil(this.kamera.x + this.SICHT.breite) + 1),
+                    j0: Math.max(0, Math.floor(this.kamera.y) - 1), j1: Math.min(raum.hoehe - 1, Math.ceil(this.kamera.y + this.SICHT.hoehe) + 1) };
+    this.inWelt(ctx);
     this.thema = this.themaVon(zustand); // Farben des Stockwerk-Themas für Boden und Wände (oder null)
     this.umg = this.umgebungVon(zustand); // Varianten und Deko des Raums (#71, nur Optik) oder null
     this.jetzt = zustand.tick || 0; // für Pulsieren und Blinken (die Zeichen-Schicht hat keine eigene Uhr)
@@ -77,14 +119,18 @@ const Zeichnen = {
     this.ballmaschine = gegner.find((e) => e.typ === "ballmaschine") || null; // bestimmt Farbe und Zeichnung der Tennisbälle
 
     // 1. Boden aller Kacheln (liegt unter allem anderen)
-    this.bodenZeichnen(ctx, raum, g, dpr || 1); // reiner Boden aus der Zwischen-Leinwand (#73), sonst Kachel für Kachel
-    for (let j = 0; j < raum.hoehe; j++) {
-      for (let i = 0; i < raum.breite; i++) {
+    this.bodenZeichnen(ctx, raum, this.weltGroesse(raum), dpr || 1, g); // reiner Boden aus der Zwischen-Leinwand (#73), sonst Kachel für Kachel
+    for (let j = sicht.j0; j <= sicht.j1; j++) {
+      for (let i = sicht.i0; i <= sicht.i1; i++) {
         if (raum.kacheln[j][i] === "t") this.treppe(ctx, i, j, zustand); // Treppe liegt wie Boden unter den Figuren
         if (raum.kacheln[j][i] === "P") this.podest(ctx, i, j); // Podest im Schatzraum (#43)
         if (raum.kacheln[j][i] === "W") this.regal(ctx, i, j); // Warenplatz im Schulkiosk (#45)
       }
     }
+
+    // 1a. Teppich und roter Schein vor der Bosstür (#87), unter allen Gefahrenzeichen
+    const bossTueren = this.bossTueren(zustand);
+    for (const t of bossTueren) this.bossTeppich(ctx, t, raum.tuerenZu);
 
     // 1b. Zielstreifen der Ansturm-Gegner liegen auf dem Boden, unter allen Figuren (Trefferblitz und Bild verdecken sie nicht)
     for (const e of gegner) {
@@ -122,16 +168,17 @@ const Zeichnen = {
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
     for (let j = 0; j < raum.hoehe; j++) {
-      for (let i = 0; i < raum.breite; i++) {
+      for (let i = sicht.i0; i <= sicht.i1 && j >= sicht.j0 && j <= sicht.j1; i++) {
         const zeichen = raum.kacheln[j][i];
         const unterste = j === raum.hoehe - 1;
-        if (zeichen === "#") this.block(ctx, i, j, "wand", unterste);
+        if (zeichen === "#") this.block(ctx, i, j, "wand", unterste, this.wandNaht(raum, i, j));
         else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
         else if (zeichen === "q") this.gekipptesPult(ctx, i, j); // #62
         else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
         else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste);
       }
       if (this.umg) { if (j === 0) this.wandDeko(ctx); this.randDeko(ctx, j); } // Deko (#71): Wandteile nach der oberen Wand, Randteile vor den Figuren ihrer Zeile
+      for (const t of bossTueren) if (t.j === j) this.bossTuer(ctx, t, raum.tuerenZu); // Bosstür (#87): nach Wänden und Deko ihrer Zeile, ihre Säulen ragen über die Nachbarkacheln
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
         sortiert[naechster++].zeichne();
       }
@@ -140,9 +187,15 @@ const Zeichnen = {
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
-    this.infoBoxen(ctx, zustand); // Name und Wirkung nah liegender Gegenstände und Waren
-    this.aktivWirkung(ctx, zustand); // Schockwelle, Lichtkegel, Zeitlupe (#42)
+    this.amSchirm(ctx);
+    this.infoBoxen(ctx, zustand); // Name und Wirkung nah liegender Gegenstände und Waren (fest am Bildschirm, damit sie im Bild bleiben)
+    this.inWelt(ctx);
+    this.aktivWirkung(ctx, zustand); // Schockwelle, Lichtkegel (#42)
     this.notfallWirkung(ctx, zustand); // Blitz und Ring des Notfallknopfs (#58)
+    // Ab hier fest am Bildschirm (HUD)
+    this.amSchirm(ctx);
+    this.zeitlupeRand(ctx, zustand); // Zeitlupe (#42): blauer Rand
+    this.randHinweise(ctx, zustand, huelle); // #82: Pfeile zu Figuren und Hinweise auf schießende Gegner außerhalb des Bildes
     this.phasenAnsage(ctx, zustand);
     this.endgegnerBalken(ctx, zustand);
     const meine = this.meineFigur(huelle);
@@ -155,6 +208,7 @@ const Zeichnen = {
     this.schutzLeiste(ctx, spieler[meine] || spieler[0], g, zustand.schule); // Notfallknopf, Umschlag, Alarmfolie (#58)
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
+    this.partnerHerzen(ctx, zustand, meine); // Koop: Herzen der Mitspieler, klein (#92)
     this.gegenstandsMeldung(ctx, zustand);
     this.zeichneMeldung(ctx, zustand, huelle); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
     this.wahlkarten(ctx, zustand, meine); // Stufenaufstieg: drei Karten zur Wahl
@@ -285,12 +339,13 @@ const Zeichnen = {
 
   // Zeichnet (einen Ausschnitt des) Bild(es) ganzzahlig vergrößert. Gibt false zurück, wenn das Bild fehlt.
   // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
-  bild(ctx, name, x, y, von, bis) {
+  bild(ctx, name, x, y, von, bis, naht) {
     let b = Bilder.holen(name);
     if (this.bildLog && !this.bildLog.some((e) => e[1] === name && e[3] === 0)) this.bildLog.push([(n) => Bilder.holen(n), name, b, 0]);
     if (!b) return false;
     const ton = this.themaFarbe(name);
     if (ton) b = this.getoent(name, b, ton);
+    if (naht) return this.wandStuecke(ctx, b, x, y, naht);
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -300,7 +355,8 @@ const Zeichnen = {
 
   // Boden-Zwischenspeicher (#73): der reine Boden (ohne Treppe, Podest, Regal) wird je Raum einmal in eine Zwischen-Leinwand gezeichnet und dann kopiert.
   // Neu gebaut bei anderem Raum/Thema/Maß/dpr oder wenn sich ein benutztes Bild ändert (nachgeladen). Ohne `document` (Node) wird direkt gezeichnet.
-  bodenZeichnen(ctx, raum, g, dpr) {
+  // g: Größe des ganzen Raums (px); schirm: Größe des Bildschirms; kopiert wird nur der Ausschnitt der Kamera (#82).
+  bodenZeichnen(ctx, raum, g, dpr, schirm) {
     const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); };
     if (typeof document === "undefined" || !document.createElement) return direkt();
     const schluessel = [this.umg ? this.umg.thema + "|" + this.umg.id : "-",
@@ -326,7 +382,10 @@ const Zeichnen = {
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(c.leinwand, 0, 0);
+    const v = this.versatz || { x: 0, y: 0 }, s = schirm || g;
+    const sx = Math.round(v.x * dpr), sy = Math.round(v.y * dpr);
+    const sb = Math.min(c.leinwand.width - sx, Math.round(s.breite * dpr)), sh = Math.min(c.leinwand.height - sy, Math.round(s.hoehe * dpr));
+    if (sb > 0 && sh > 0) ctx.drawImage(c.leinwand, sx, sy, sb, sh, 0, 0, sb, sh);
     ctx.restore();
   },
 
@@ -357,11 +416,12 @@ const Zeichnen = {
     return (this.umgCache = { kacheln: raum.kacheln, thema, id, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln), rand });
   },
   // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
-  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton) {
+  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton, naht) {
     let b = Bilder.holenUmgebung(pfad, ersatz);
     if (this.bildLog && !this.bildLog.some((e) => e[1] === pfad && e[3] === 1)) this.bildLog.push([(n) => Bilder.holenUmgebung(n, ersatz), pfad, b, 1]);
     if (!b) return false;
     if (ton && Bilder.istErsatz(pfad, ersatz)) b = this.getoent("umg:" + pfad, b, ton); // KI-Ersatzkachel (#72): in der Themenfarbe wie das Parkett
+    if (naht) return this.wandStuecke(ctx, b, x, y, naht);
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -373,11 +433,12 @@ const Zeichnen = {
     const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j);
     return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG, 0, v.ersatz, this.thema && this.thema.farben.boden);
   },
-  umgWand(ctx, i, j, niedrig) {
+  umgWand(ctx, i, j, niedrig, naht) {
     if (!this.umg) return false;
-    const v = Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
+    // In Wandblöcken (#81) immer die Grundvariante: verschiedene Varianten nebeneinander sähen auf der durchgehenden Oberseite wie ein Schachbrett aus
+    const v = naht ? Bilder.UMGEBUNG[this.umg.thema].wand[0] : Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
     const ton = this.thema && this.thema.farben.wand;
-    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton);
+    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton, naht);
   },
   // Wandteile (Tafel, Uhr, Fenster …): ein 32×32- oder 64×32-Bild deckt die Wandkachel(n) der oberen Reihe, wie das Wandbild selbst.
   wandDeko(ctx) {
@@ -394,16 +455,41 @@ const Zeichnen = {
     }
   },
 
+  // Wandblock (#81): Liegt über bzw. unter einer Wandkachel wieder Wand, gehören beide zu einem Block (die niedrige unterste Reihe selbst bleibt, wie sie ist).
+  // Dann fällt die Oberkante (oben) bzw. die Vorderseite (unten) weg, sonst sähen Innenwände aus mehreren Kacheln gestreift aus wie Bankreihen. Null = Einzelkachel.
+  wandNaht(raum, i, j) {
+    const oben = j > 0 && raum.kacheln[j - 1][i] === "#";
+    const unten = j < raum.hoehe - 1 && raum.kacheln[j + 1][i] === "#"; // auch über der untersten Randwand: dort beginnt deren Sockel
+    return oben || unten ? { oben, unten } : null;
+  },
+  // Wandbild in zwei Stücken (obere Hälfte bis WAND_VORN, Vorderseite darunter); wo der Block weitergeht, kommt statt Kante bzw. Vorderseite reine Oberseite.
+  wandStuecke(ctx, b, x, y, naht) {
+    const s = this.SKALIERUNG, w = b.width * s, v = this.WAND_VORN, f = this.WAND_FLAECHE, X = Math.round(x), Y = Math.round(y);
+    if (naht.oben) ctx.drawImage(b, 0, f[0], b.width, f[1] - f[0], X, Y, w, v * s);
+    else ctx.drawImage(b, 0, 0, b.width, v, X, Y, w, v * s);
+    if (naht.unten) ctx.drawImage(b, 0, f[0], b.width, f[1] - f[0], X, Y + v * s, w, (b.height - v) * s);
+    else ctx.drawImage(b, 0, v, b.width, b.height - v, X, Y + v * s, w, (b.height - v) * s);
+    return true;
+  },
+
   // Quader auf einer Kachel: Oberseite (um WAND_H nach oben versetzt) + Vorderseite.
   // `niedrig` (unterste Randwand): nur ein schmaler Sockel ohne Versatz, sonst verdeckt er die Figur davor.
-  block(ctx, i, j, art, niedrig) {
-    if (art === "wand" && this.umgWand(ctx, i, j, niedrig)) return;
+  // `naht` (nur Wände, siehe wandNaht): Block geht oben und/oder unten weiter.
+  block(ctx, i, j, art, niedrig, naht) {
+    naht = art === "wand" && !niedrig ? naht || null : null;
+    if (art === "wand" && this.umgWand(ctx, i, j, niedrig, naht)) return;
     const f = art === "wand" && this.thema ? { oben: this.thema.farben.wand, vorn: this.thema.farben.wand, kante: "rgba(0,0,0,0.35)" } : this.farben[art];
     const p = this.bildschirm(i, j);
     // Bild (64×64): unten bündig mit der Grundfläche; die niedrige Randwand zeigt nur die unteren 16 Bildzeilen.
     if (niedrig) {
       if (this.bild(ctx, art, p.x, p.y, 16, 32)) return;
-    } else if (this.bild(ctx, art, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG)) return;
+    } else if (this.bild(ctx, art, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, naht)) return;
+    if (naht) { // Ersatzform ohne Bild: durchgehende Oberseite, Vorderseite nur am unteren Ende des Blocks
+      ctx.fillStyle = f.oben;
+      ctx.fillRect(p.x, p.y - this.WAND_H, this.KACHEL_B, this.KACHEL_H + (naht.unten ? this.WAND_H : 0));
+      if (!naht.unten) { ctx.fillStyle = f.vorn; ctx.fillRect(p.x, p.y + this.KACHEL_H - this.WAND_H, this.KACHEL_B, this.WAND_H); }
+      return;
+    }
     const hoeheOben = niedrig ? this.SOCKEL_OBEN : this.KACHEL_H;
     const hoeheVorn = niedrig ? this.SOCKEL_VORN : this.WAND_H;
     const yOben = niedrig ? p.y : p.y - this.WAND_H;
@@ -825,7 +911,7 @@ const Zeichnen = {
       ctx.save();
       ctx.globalAlpha = 0.5 * (1 - fort);
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, g.breite, g.hoehe);
+      ctx.fillRect((this.versatz || { x: 0 }).x, (this.versatz || { y: 0 }).y, g.breite, g.hoehe); // der ganze Bildschirm (#82: mit Kameraversatz)
       ctx.globalAlpha = 1 - fort;
       ctx.strokeStyle = "#e0403c";
       ctx.lineWidth = 8 * (1 - fort) + 2;
@@ -1005,6 +1091,21 @@ const Zeichnen = {
   // Welche Figur ist meine? Aus der Hülle (später aus der Verbindung, #19); ohne Angabe Figur 0.
   meineFigur(huelle) {
     return (huelle && huelle.meineFigur) || 0;
+  },
+
+  // Klicksperre (#93): Erscheinen neue Karten, zählen Klick, Tippen und Tasten erst nach KARTEN_SPERRE ms (sonst wählt man mitten im Werfen aus Versehen).
+  // Nur Hülle (js/eingabe.js fragt hier nach), der Kern weiß nichts davon. Liefert den Rest der Sperre: 1 = gerade erschienen, 0 = frei.
+  // Der Merker hängt an Karten und Stufe, nicht am Zustand: Online entsteht der Zustand beim Nachrechnen immer wieder neu.
+  KARTEN_SPERRE: 700,
+  kartenMerker: { karten: "", seit: 0 },
+  uhr: () => performance.now(),
+  kartenSperre(zustand, meine) {
+    const liste = zustand && zustand.phase === "levelup" ? this.eigeneAuswahl(zustand, meine) : null;
+    if (!liste) return 0;
+    const nr = zustand.gewaehlt ? meine || 0 : zustand.wahlSpieler || 0;
+    const karten = liste.join() + "|" + zustand.spieler[nr].stufe, jetzt = this.uhr();
+    if (this.kartenMerker.karten !== karten) this.kartenMerker = { karten, seit: jetzt };
+    return Math.max(0, 1 - (jetzt - this.kartenMerker.seit) / this.KARTEN_SPERRE);
   },
 
   // Die Karten zur Wahl, die diese Figur sieht: im Einzelspiel die Liste, im Koop (auswahl je Figur) ihre eigene – oder null, wenn sie schon gewählt hat.
@@ -2004,6 +2105,143 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  // Bosstür (#87), nur Anzeige: Türkacheln, hinter denen der Endgegner wartet: [{ i, j, seite }].
+  bossTueren(zustand) {
+    const raum = zustand.raum, aus = [];
+    if (!zustand.stockwerk) return aus;
+    for (const seite of Kern.bossSeiten(zustand.stockwerk)) {
+      for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) {
+        if (raum.kacheln[j][i] !== "T") continue;
+        if (seite === "N" ? j === 0 : seite === "S" ? j === raum.hoehe - 1 : seite === "W" ? i === 0 : i === raum.breite - 1) aus.push({ i, j, seite });
+      }
+    }
+    return aus;
+  },
+
+  // Roter Teppich mit Goldkante von der Bosstür in den Raum, dazu ein roter Schein auf dem Boden (pulsiert, wenn die Tür offen ist).
+  bossTeppich(ctx, t, zu) {
+    const p = this.bildschirm(t.i, t.j), B = this.KACHEL_B, H = this.KACHEL_H;
+    const quer = t.seite === "W" || t.seite === "O", lang = quer ? 2 * B : 2 * H, breit = quer ? 36 : 48;
+    const mx = p.x + B / 2, my = p.y + H / 2;
+    const r = quer ? { x: t.seite === "W" ? p.x + B : p.x - lang, y: my - breit / 2, b: lang, h: breit }
+      : { x: mx - breit / 2, y: t.seite === "N" ? p.y + H : p.y - lang, b: breit, h: lang };
+    ctx.save();
+    ctx.fillStyle = "#6e1423";
+    ctx.fillRect(r.x, r.y, r.b, r.h);
+    ctx.fillStyle = "#9c1f32";
+    ctx.fillRect(r.x + (quer ? 0 : 8), r.y + (quer ? 8 : 0), r.b - (quer ? 0 : 16), r.h - (quer ? 16 : 0));
+    ctx.fillStyle = "#e0a93a"; // Goldkanten an den langen Seiten, Fransen am Ende
+    if (quer) {
+      ctx.fillRect(r.x, r.y + 4, r.b, 2); ctx.fillRect(r.x, r.y + r.h - 6, r.b, 2);
+      for (let k = 2; k < r.h; k += 6) ctx.fillRect(t.seite === "W" ? r.x + r.b : r.x - 4, r.y + k, 4, 2);
+    } else {
+      ctx.fillRect(r.x + 4, r.y, 2, r.h); ctx.fillRect(r.x + r.b - 6, r.y, 2, r.h);
+      for (let k = 2; k < r.b; k += 6) ctx.fillRect(r.x + k, t.seite === "N" ? r.y + r.h : r.y - 4, 2, 4);
+    }
+    const puls = zu ? 0.16 : 0.34 + 0.12 * Math.sin(this.jetzt / 14);
+    const sx = quer ? (t.seite === "W" ? p.x + B : p.x) : mx, sy = quer ? my : (t.seite === "N" ? p.y + H : p.y);
+    const g = ctx.createRadialGradient(sx, sy, 6, sx, sy, 130);
+    g.addColorStop(0, "rgba(255,60,40," + puls + ")");
+    g.addColorStop(1, "rgba(255,60,40,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); // Halbkreis, nur in den Raum hinein
+    if (t.seite === "N") ctx.rect(sx - 130, sy, 260, 130);
+    else if (t.seite === "S") ctx.rect(sx - 130, sy - 130, 260, 130);
+    else ctx.rect(t.seite === "W" ? sx : sx - 130, sy - 130, 130, 260);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  // Totenkopf mit Hörnern, Mitte (x, y), Breite etwa 2 * r. augen: Farbe der Augen.
+  bossSchaedel(ctx, x, y, r, augen) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(r / 10, r / 10);
+    ctx.fillStyle = "#e0a93a"; // Hörner
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 6, -7); ctx.quadraticCurveTo(s * 15, -7, s * 14, -17); ctx.quadraticCurveTo(s * 9, -13, s * 2, -10);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "#f2ead6";
+    ctx.beginPath(); ctx.arc(0, -2, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-5, 4, 10, 7);
+    ctx.fillStyle = "#1a0d14"; // Augenhöhlen, Nase, Zähne
+    ctx.beginPath(); ctx.arc(-3.8, -1, 3, 0, Math.PI * 2); ctx.arc(3.8, -1, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-1, 3, 2, 2.5);
+    ctx.fillRect(-2.4, 7, 1, 4); ctx.fillRect(1.4, 7, 1, 4);
+    ctx.fillStyle = augen;
+    ctx.beginPath(); ctx.arc(-3.8, -1, 1.6, 0, Math.PI * 2); ctx.arc(3.8, -1, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
+
+  // Die Bosstür: dunkles Eisenportal mit Goldrahmen, Totenkopf und Schild "BOSS" zwischen zwei Säulen mit Feuerschalen.
+  // zu: Flügel mit Nieten und Riegel, Augen glimmen; offen: rot glühender Durchgang, Augen leuchten. In der niedrigen unteren Randwand die flache Fassung.
+  bossTuer(ctx, t, zu) {
+    const p = this.bildschirm(t.i, t.j), B = this.KACHEL_B, unten = t.seite === "S", quer = t.seite === "W" || t.seite === "O";
+    const y0 = unten ? p.y : p.y - this.WAND_H, h = unten ? this.SOCKEL_OBEN + this.SOCKEL_VORN : this.KACHEL_H + this.WAND_H;
+    const mx = p.x + B / 2, puls = 0.5 + 0.5 * Math.sin(this.jetzt / 14);
+    const augen = zu ? "#8f2a1e" : puls > 0.5 ? "#ffd640" : "#ff5a30";
+    ctx.save();
+    ctx.fillStyle = "#e0a93a"; // Goldrahmen
+    ctx.fillRect(p.x, y0, B, h);
+    ctx.fillStyle = "#1a0d14";
+    ctx.fillRect(p.x + 3, y0 + 3, B - 6, h - (unten ? 6 : 3));
+    const ix = p.x + 6, iy = y0 + (unten ? 5 : 6), ib = B - 12, ih = h - (unten ? 10 : 6);
+    if (zu) { // zwei Eisenflügel mit Nieten, quer der Riegel
+      ctx.fillStyle = "#3b3546";
+      ctx.fillRect(ix, iy, ib / 2 - 1, ih); ctx.fillRect(ix + ib / 2 + 1, iy, ib / 2 - 1, ih);
+      ctx.fillStyle = "#6a6278";
+      for (const nx of [ix + 3, ix + ib - 6]) for (let ny = iy + 3; ny < iy + ih - 3; ny += 11) ctx.fillRect(nx, ny, 3, 3);
+      if (!unten) {
+        ctx.fillStyle = "#8a6a2a"; ctx.fillRect(ix - 2, iy + ih - 13, ib + 4, 7);
+        ctx.fillStyle = "#e0a93a"; ctx.fillRect(mx - 5, iy + ih - 16, 10, 12);
+        ctx.fillStyle = "#1a0d14"; ctx.fillRect(mx - 1, iy + ih - 12, 2, 5);
+      }
+    } else { // Glut hinter dem offenen Tor
+      const g = ctx.createLinearGradient(0, iy, 0, iy + ih);
+      g.addColorStop(0, "#2a0710"); g.addColorStop(0.55, "#7d1420"); g.addColorStop(1, puls > 0.5 ? "#ff6a30" : "#ec5428");
+      ctx.fillStyle = g;
+      ctx.fillRect(ix, iy, ib, ih);
+    }
+    if (unten) { // niedrige Randwand: kleiner Kopf, Schrift daneben
+      this.bossSchaedel(ctx, p.x + 16, y0 + h / 2 + 2, 7, augen);
+      this.bossSchrift(ctx, p.x + 42, y0 + h / 2 + 1, 12);
+    } else {
+      this.bossSchaedel(ctx, mx, y0 + 34, 11, augen);
+      ctx.fillStyle = "#9c1f32"; ctx.fillRect(mx - 22, y0 + 1, 44, 14);
+      ctx.strokeStyle = "#e0a93a"; ctx.lineWidth = 2; ctx.strokeRect(mx - 22, y0 + 1, 44, 14);
+      this.bossSchrift(ctx, mx, y0 + 8.5, 12);
+    }
+    // Säulen mit Feuerschale links und rechts; in den Seitenwänden liegt daneben schon der Raum, dort bleibt es beim Portal
+    if (!quer) for (const x of [p.x - 18, p.x + B + 2]) this.bossSaeule(ctx, x, y0, h, zu);
+    ctx.restore();
+  },
+
+  bossSchrift(ctx, x, y, px) {
+    ctx.font = "bold " + px + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff2c8";
+    ctx.fillText("BOSS", x, y);
+  },
+
+  // Säule (16 px breit) mit Feuerschale; die Flamme flackert mit dem Tick, bei verschlossener Tür brennt sie kleiner.
+  bossSaeule(ctx, x, y, h, zu) {
+    const oben = y + 16;
+    ctx.fillStyle = "#241a2c"; ctx.fillRect(x, oben, 16, h - 16);
+    ctx.fillStyle = "#4a3f58"; ctx.fillRect(x + 3, oben + 4, 4, h - 24); ctx.fillRect(x + 9, oben + 4, 3, h - 24);
+    ctx.fillStyle = "#e0a93a"; ctx.fillRect(x - 1, oben, 18, 4); ctx.fillRect(x - 1, y + h - 5, 18, 5);
+    const w = Math.sin(this.jetzt / 5 + x), f = (zu ? 8 : 13) + 2 * w;
+    for (const [farbe, k] of [["#e0401c", 1], ["#ff9a2a", 0.68], ["#ffe680", 0.36]]) {
+      ctx.fillStyle = farbe;
+      ctx.beginPath();
+      ctx.moveTo(x + 8 - 7 * k, oben); ctx.quadraticCurveTo(x + 8 - 7 * k, oben - f * k * 0.6, x + 8 + w * 1.5, oben - f * k);
+      ctx.quadraticCurveTo(x + 8 + 7 * k, oben - f * k * 0.6, x + 8 + 7 * k, oben);
+      ctx.closePath(); ctx.fill();
+    }
+  },
+
   // Lebensbalken des Endgegners: in der untersten Randwand (dem niedrigen Sockel unter dem Spielfeld), also über keiner Bodenkachel:
   // Figur, Glocke und Geschosse bleiben sichtbar, und oben bleiben Tür, Meldung, Herzen und Mini-Karte frei. Eine Zeile:
   // links Name und Phase, rechts der Balken. Name, Farbe und Grenzen der Phasen stehen im Datensatz der Glocke (Kern.GEGNERTYPEN.*.phasen),
@@ -2095,7 +2333,7 @@ const Zeichnen = {
       const gross = 44 + (anzeige.puls ? 8 * Math.abs(Math.sin(this.jetzt / 4)) : 0);
       // Die Ansage steht oben oder unten, dort, wo weder eine Figur noch die Glocke steht (sonst verdeckt sie die Figur)
       const feld = gr.hoehe - this.SOCKEL_OBEN - this.SOCKEL_VORN;
-      const stehen = (zustand.spieler || []).filter((s) => s.herzen > 0).concat([g]).map((e) => this.bildschirm(e.x, e.y).y);
+      const stehen = (zustand.spieler || []).filter((s) => s.herzen > 0).concat([g]).map((e) => this.aufSchirm(e.x, e.y).y);
       const frei = (y) => Math.min(...stehen.map((v) => Math.abs(v - y)));
       const yOben = feld * 0.2, yUnten = feld * 0.8;
       const y = frei(yOben) >= frei(yUnten) ? yOben : yUnten;
@@ -2547,7 +2785,7 @@ const Zeichnen = {
       const info = Textpassen.gegenstandInfo(Kern, d.typ);
       const preis = d.preis === undefined ? undefined : Kern.kioskPreisAnzeige(d.preis, zustand.spieler);
       const box = Textpassen.infoBox(info, preis, messen);
-      const p = this.bildschirm(d.x, d.y);
+      const p = this.aufSchirm(d.x, d.y);
       const pl = Textpassen.infoPlatz(box, p.x, p.y, feld);
       const I = Textpassen.INFO;
       ctx.save();
@@ -2657,7 +2895,7 @@ const Zeichnen = {
   // Steht eine Figur oder ein Gegner (Bildschirmposition, mit Spielraum für Körper und Kopf) unter dem Feld (x0, y0, b, h)?
   figurUnter(zustand, x0, y0, b, h) {
     return [...zustand.spieler, ...(zustand.gegner || [])].some((e) => {
-      const p = this.bildschirm(e.x, e.y);
+      const p = this.aufSchirm(e.x, e.y);
       return p.x > x0 - 30 && p.x < x0 + b + 30 && p.y > y0 - 10 && p.y < y0 + h + 60;
     });
   },
@@ -2740,12 +2978,16 @@ const Zeichnen = {
         ctx.textBaseline = "middle";
         ctx.fillText("\u20AC", p.x + B / 2, p.y + H / 2 + 1);
       }
-      if ((r.besucht || plan) && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
+      if (r.typ === "ausgang") { // Endgegner: Totenkopf (#87), sobald sein Raum auf der Karte steht (die Bosstür verrät ihn ohnehin)
+        if (nr !== st.aktuell) { ctx.fillStyle = "#7a1424"; ctx.fillRect(p.x + 1.5, p.y + 1.5, B - 3, H - 3); }
+        this.bossSchaedel(ctx, p.x + B / 2, p.y + H / 2 + 1.5, 6.5, "#ff5a30");
+      }
+      if ((r.besucht || plan) && r.typ === "treppe") { // Treppenraum "▼" (erst, wenn besucht)
         ctx.fillStyle = "#1a5c8a";
         ctx.font = "bold 22px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(r.typ === "treppe" ? "\u25BC" : "A", p.x + B / 2, p.y + H / 2 + 1);
+        ctx.fillText("\u25BC", p.x + B / 2, p.y + H / 2 + 1);
       }
     }
     ctx.restore();
@@ -2816,6 +3058,43 @@ const Zeichnen = {
       ctx.fill();
       ctx.stroke();
     }
+  },
+
+  // Koop (#92): die Mitspieler für die kleine Anzeige: alle außer mir. Mehr als PARTNER_REIHE Herzen stehen als Zahl da statt als lange Reihe.
+  PARTNER_REIHE: 8,
+  partnerListe(zustand, meine) {
+    return zustand.spieler.map((s, nr) => ({ nr, herzen: s.herzen, herzenMax: s.herzenMax, amBoden: s.herzen <= 0, alsZahl: s.herzenMax > this.PARTNER_REIHE })).filter((p) => p.nr !== meine);
+  },
+  // Kleine Herzreihe je Mitspieler links unter der Ortsanzeige, Schild "P2" in der Farbe der Figur (wie die Pfeile am Bildrand).
+  partnerHerzen(ctx, zustand, meine) {
+    if (zustand.phase === "titel") return;
+    const x = 6, y0 = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 30;
+    this.partnerListe(zustand, meine).forEach((p, k) => {
+      const y = y0 + k * 26, farbe = this.FIGUR_FARBEN[p.nr] || "#ffffff";
+      const breite = 38 + (p.amBoden ? 78 : p.alsZahl ? 74 : p.herzenMax * 18 + 2);
+      ctx.save();
+      ctx.globalAlpha = this.figurUnter(zustand, x, y, breite, 24) ? 0.3 : 1; // wie Ortsanzeige und Mini-Karte: steht jemand darunter, wird sie blass
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(x, y, breite, 24);
+      ctx.fillStyle = farbe;
+      ctx.fillRect(x, y, 4, 24);
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("P" + (p.nr + 1), x + 10, y + 13);
+      const herz = (hx, voll) => { // voll: 0 bis 1 (halbe Herzen werden halb gefüllt)
+        for (const [name, anteil, ersatz] of [["herz-leer", 1, "#4a3a52"], ["herz", voll, "#d9344a"]]) {
+          if (anteil <= 0) continue;
+          const b = Bilder.holen(name);
+          if (b) ctx.drawImage(b, 0, 0, b.width * anteil, b.height, hx, y + 4, 16 * anteil, 16);
+          else { ctx.fillStyle = ersatz; ctx.fillRect(hx + 1, y + 6, 13 * anteil, 12); }
+        }
+      };
+      if (p.amBoden) { ctx.fillStyle = "#ff9aa6"; ctx.fillText("am Boden", x + 38, y + 13); }
+      else if (p.alsZahl) { herz(x + 36, 1); ctx.fillStyle = "#ffffff"; ctx.fillText(p.herzen + "/" + p.herzenMax, x + 56, y + 13); }
+      else for (let n = 0; n < p.herzenMax; n++) herz(x + 36 + n * 18, Math.max(0, Math.min(1, p.herzen - n)));
+      ctx.restore();
+    });
   },
 
   // Stufe und Erfahrungsbalken unter den Herzen: der Balken füllt sich bis zur Schwelle der nächsten Stufe.
@@ -2899,7 +3178,6 @@ const Zeichnen = {
   // Wirkung der aktiven Fähigkeiten (#42), nur Darstellung, Zeit aus dem Zustand: Schockwelle (wachsender Ring), Lichtkegel des Projektors,
   // Blitz für Foto und Schlüssel, geblendete Gegner (gelber Ring) und ein blauer Rand, solange die Stoppuhr läuft.
   aktivWirkung(ctx, zustand) {
-    const g = this.groesse(zustand.raum);
     for (const s of zustand.spieler) {
       const z = s.zeigen, d = z && Kern.AKTIVE[z.typ];
       if (!d) continue;
@@ -3007,13 +3285,67 @@ const Zeichnen = {
       ctx.stroke();
       ctx.restore();
     }
-    if ((zustand.zeitlupe || 0) > 0) { // Stoppuhr läuft: blauer Rand
+  },
+
+  // Stoppuhr läuft (#42): blauer Rand um den Bildschirm
+  zeitlupeRand(ctx, zustand) {
+    if (!((zustand.zeitlupe || 0) > 0)) return;
+    const g = this.groesse(zustand.raum);
+    ctx.save();
+    ctx.strokeStyle = "rgba(90, 192, 168, 0.7)";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, g.breite - 10, g.hoehe - 10);
+    ctx.restore();
+  },
+
+  // Randhinweise (#82): Liegt eine Figur außerhalb des Bildes (ein Bildschirm: jede Figur; online: der Mitspieler), zeigt ein Pfeil in ihrer Farbe
+  // am Bildrand, wo sie ist; ein schießender Gegner außerhalb des Bildes bekommt einen kleinen roten Keil. In Räumen bis 20 × 12 gibt es beides nie.
+  FIGUR_FARBEN: ["#ffd866", "#7fd4ff"],
+  randHinweise(ctx, zustand, huelle) {
+    if (typeof Kamera === "undefined" || (zustand.raum.breite <= this.SICHT.breite && zustand.raum.hoehe <= this.SICHT.hoehe)) return;
+    if (zustand.phase === "titel") return;
+    const keil = (p, groesse, fuellung, rand) => {
       ctx.save();
-      ctx.strokeStyle = "rgba(90, 192, 168, 0.7)";
-      ctx.lineWidth = 10;
-      ctx.strokeRect(5, 5, g.breite - 10, g.hoehe - 10);
+      ctx.translate(p.x * this.KACHEL_B, p.y * this.KACHEL_H + this.WAND_H);
+      ctx.rotate(Math.atan2(Math.sin(p.winkel) * this.KACHEL_H, Math.cos(p.winkel) * this.KACHEL_B));
+      ctx.beginPath();
+      ctx.moveTo(groesse, 0);
+      ctx.lineTo(-groesse * 0.7, -groesse * 0.75);
+      ctx.lineTo(-groesse * 0.35, 0);
+      ctx.lineTo(-groesse * 0.7, groesse * 0.75);
+      ctx.closePath();
+      ctx.fillStyle = fuellung;
+      ctx.strokeStyle = rand;
+      ctx.lineWidth = 3;
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
+    };
+    for (const e of zustand.gegner || []) {
+      const typ = Kern.GEGNERTYPEN[e.typ];
+      if (!typ || !(typ.geschossTempo || typ.muster === "strahler") || e.team > 0) continue;
+      const p = Kamera.randPfeil(e, this.kamera, this.SICHT);
+      if (p) keil(p, 11, "rgba(232, 64, 60, 0.9)", "#3a0d0d");
     }
+    const meine = huelle && huelle.meineFigur !== undefined ? huelle.meineFigur : null;
+    zustand.spieler.forEach((s, nr) => {
+      if (nr === meine) return;
+      const p = Kamera.randPfeil(s, this.kamera, this.SICHT);
+      if (!p) return;
+      ctx.save();
+      ctx.globalAlpha = s.herzen > 0 ? 1 : 0.55; // am Boden: blasser
+      keil(p, 20, this.FIGUR_FARBEN[nr] || "#ffffff", "#101018");
+      ctx.font = "bold 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#101018";
+      const m = { x: p.x * this.KACHEL_B - Math.cos(p.winkel) * 30, y: p.y * this.KACHEL_H + this.WAND_H - Math.sin(p.winkel) * 30 };
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.beginPath(); ctx.arc(m.x, m.y, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = this.FIGUR_FARBEN[nr] || "#ffffff";
+      ctx.fillText("P" + (nr + 1), m.x, m.y + 1);
+      ctx.restore();
+    });
   },
 
   // Die Karten der Wahlphase (px auf der Leinwand): n Rechtecke { x, y, b, h } nebeneinander, mittig.
@@ -3078,6 +3410,13 @@ const Zeichnen = {
     ctx.font = "24px sans-serif";
     const rest = Kern.wahlRest(zustand); // nur im Koop (Zeitlimit)
     ctx.fillText((touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick") + (rest !== null ? "  \u2013  noch " + rest + " s" : ""), g.breite / 2, karten[0].y - 28);
+    const sperre = this.kartenSperre(zustand, meine); // Klicksperre (#93): Karten blass, darunter füllt sich ein Balken
+    if (sperre > 0) {
+      const l = karten[0], r = karten[karten.length - 1], b = r.x + r.b - l.x;
+      ctx.fillStyle = "#2b3040"; ctx.fillRect(l.x, l.y + l.h + 14, b, 8);
+      ctx.fillStyle = "#ffd866"; ctx.fillRect(l.x, l.y + l.h + 14, b * (1 - sperre), 8);
+      ctx.globalAlpha = 0.45;
+    }
     karte.forEach((typ, k) => {
       const d = Kern.FAEHIGKEITEN[typ];
       const r = karten[k];
@@ -3413,3 +3752,5 @@ const Zeichnen = {
     ctx.fillText(hinweis, g.breite / 2, y + 16);
   },
 };
+
+if (typeof module !== "undefined") module.exports = Zeichnen;

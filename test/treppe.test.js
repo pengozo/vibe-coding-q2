@@ -267,7 +267,11 @@ test("Wenn im Erdgeschoss ein Stockwerk erzeugt wird, dann hat kein Raum mehr al
   let hoechstens = 0;
   for (const seed of SEEDS) {
     const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 });
-    for (const r of z.stockwerk.raeume) hoechstens = Math.max(hoechstens, [...r.kacheln.join("")].filter((c) => "vkwa".includes(c)).length);
+    for (const r of z.stockwerk.raeume) {
+      const n = [...r.kacheln.join("")].filter((c) => "vkwa".includes(c)).length;
+      if (r.kacheln[0].length === 20 && r.kacheln.length === 12) hoechstens = Math.max(hoechstens, n);
+      else assert.ok(n <= Math.round(9 * 1.5), "großer Raum (#82): höchstens das 1,5-Fache: " + n);
+    }
   }
   assert.equal(hoechstens, 8);
 });

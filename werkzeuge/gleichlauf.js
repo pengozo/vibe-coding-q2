@@ -42,6 +42,13 @@ var Gleichlauf = (function () {
   var GLASRAUM = ["####################", "#..................#", "#...r..........r...#", "#..................#", "#.......oo.........#", "#..S...............#", "#..................#", "#...r..........r...#", "#..................#", "#..........oo......#", "#..................#", "####################"];
   var STAPELRAUM = ["####################", "#..................#", "#...b..........b...#", "#..................#", "#.......oo.........#", "#..S...............#", "#..................#", "#...b..........b...#", "#..................#", "#..................#", "#..................#", "####################"];
 
+  // Große Räume (#82): Start im breiten Raum (40 × 12), rechts daneben ein normaler Raum, darunter ein hoher (20 × 24); Gegner auch jenseits von x = 20 und y = 12
+  var GROSSSTOCKWERK = [
+    { gitter: { x: 0, y: 0 }, kacheln: ["########################################", "#......................................#", "#..............................v.......#", "#...........o..............o...........#", "#...................................w..#", "#................................o.....#", "#................S...............o.....T", "#......................................#", "#...........o............a.o...........#", "#.............................k....v...#", "#......................................#", "####################T###################"] },
+    { gitter: { x: 1, y: 0 }, kacheln: ["####################", "#..................#", "#..................#", "#.............k....#", "#..................#", "#........oo........#", "T..................#", "#..................#", "#..............v...#", "#.......w..........#", "#..................#", "####################"] },
+    { gitter: { x: 0, y: 1 }, kacheln: ["##########T#########", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#....o........o....#", "#..................#", "#..................#", "#..................#", "#..................#", "#...k..............#", "#..................#", "#...........v......#", "#....o........o....#", "#..................#", "#..............v...#", "#..................#", "#.........w........#", "#.....a............#", "#..................#", "####################"] }
+  ];
+
   // Läufe (aktiv: Gegenstand je Figur, Ladung voll): { name, seed, ticks, spieler, raum, figur (Figur je Spieler, #48), stockwerk (eigene Räume statt Erzeugung), selten (Liste seltener Fundstücke, die der Lauf nacheinander unter Figur 0 legt), ebene, schule (Nummer, 0 = Schule 1), glockeLeben (Anteil der Leben des Endgegners, um eine spätere Phase früh zu zeigen), herzen (viele, damit die Figuren durchhalten), felder (Werte, die beide Figuren zusätzlich haben, z. B. neue Upgrades) }
   var LAEUFE = [
     { name: "Etage 1", seed: 1, ticks: 4000, spieler: 2 },
@@ -108,7 +115,7 @@ var Gleichlauf = (function () {
     { name: "Wurfart mit Werte-Items", seed: 55, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { wurfart: "bumerang", aufladen: 1, waelzer: 1, rueck: 1, nah: 1, kreisel: 1 } }, // #55 + #56: Bumerang nach hinten, geladener großer Wälzer-Flieger, Nahwurf auf dem Rückweg
     { name: "Flächen, Wasserbombe", seed: 57, ticks: 3000, spieler: 2, herzen: 99, felder: { wurfart: "wasserbombe", faecher: 1 } }, // #57: Bogen, Flächenschaden am Aufprall (auch gefächert)
     { name: "Flächen, Spritze, Kabelsalat und Klecks", seed: 58, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { wurfart: "wasserspritze", kabel: 1, klecks: 1, faecher: 1 } }, // #57: kurze Spritzer in hoher Rate, Blitz zum nächsten Gegner, Fläche um den Treffer
-    { name: "Flächen, Knetmine", seed: 59, ticks: 3000, spieler: 2, herzen: 99, felder: { wurfart: "knetmine", doppelwurf: 3000 } }, // #57: Minen bleiben liegen und lösen bei Annäherung aus
+    { name: "Flächen, Knetmine", seed: 159, ticks: 3000, spieler: 2, herzen: 99, felder: { wurfart: "knetmine", doppelwurf: 3000 } }, // #57: Minen bleiben liegen und lösen bei Annäherung aus (Seed 159 seit den Raumformen #81: im neuen Startraum von Seed 59 knallten nur 2 Minen)
     { name: "Flächen im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "wasserbombe", kreisel: 1, rueck: 1 } }, // #57: Flächenschaden gegen den Endgegner, auch aus dem Kreisel und nach hinten
     { name: "Wirtschaft, Kiosk", seed: 66, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 12, herzen: 2, muenzPlus: 1, rabatt: 20, sparschwein: 1 } }, // #66: Kioskgutschein (Preise gesenkt), Sparschwein (verliert beim ersten Kauf die Herzen), Klassenkasse
     { name: "Wirtschaft, Etage", seed: 67, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { muenzPlus: 1, glueck: 1, plan: 1 } }, // #66: doppelte Münzen, Glücksfeder (seltene Drops häufiger), Schulplan (nur Anzeige)
@@ -128,7 +135,7 @@ var Gleichlauf = (function () {
     { name: "Abwehr, Parade im Bossraum", seed: 61, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { parade: 1, faecher: 1 } }, // #58: der Schlag dreht Geschosse der Glocke um (Abfangflieger und Löschpapier-Flieger entfernt, #80)
     { name: "Koop, vereinte Freischaltungen", seed: 16, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 99, vereint: [["zirkel", "unbekannt"], ["taschenrechner", "zirkel", "radiergummi"]] }, // #19: Freischaltungen von Host und Gast vereint; die Waren im Kiosk kommen aus dem gemeinsamen Pool (der Radiergummi des Gasts liegt aus; im Kiosk hängt das nur an Seed und Warenliste, nicht an jedem Kampf)
     { name: "Begleiter, Nachbar und Maskottchen", seed: 63, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, felder: { banknachbar: 1, maskottchen: 2 } }, // #63: folgt mit Verzögerung (Puffer), wirft mit, fängt Geschosse ab
-    { name: "Begleiter, Radiergummi-Kreis", seed: 67, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { radierkreis: 1 } }, // #63: kreist (Winkel aus dem Tick), blockt Geschosse, schadet je Umlauf einmal
+    { name: "Begleiter, Radiergummi-Kreis", seed: 81, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { radierkreis: 1 } }, // #63: kreist (Winkel aus dem Tick), blockt Geschosse, schadet je Umlauf einmal (Seed 81 seit #81 und #82: mit den neuen Räumen traf der Kreis bei Seed 68 nie, bei 81 fünfmal)
     { name: "Begleiter im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { banknachbar: 1, maskottchen: 2, radierkreis: 1 } }, // #63: alle drei gegen den Endgegner (er wird getroffen, seine Geschosse gefangen)
     { name: "Rettung, Etage", seed: 65, ticks: 4000, spieler: 2, schule: 1, herzen: 3, felder: { schutz: 3, notfall: 1, entschuldigung: 1, fluch: 1 } }, // #65: Schutzpunkte (Geschosse weg), Notfall-Pausenbrot, Entschuldigungsschreiben, Nachsitzen-Zettel
     { name: "Rettung, Bossraum", seed: 66, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 2, felder: { schutz: 2, notfall: 1, entschuldigung: 1 } }, // #65: alles wirkt auch im Endgegner-Raum
@@ -141,7 +148,8 @@ var Gleichlauf = (function () {
     { name: "Schule 3, Bücherstapel", seed: 77, ticks: 3000, spieler: 2, raum: STAPELRAUM, schule: 2, herzen: 99 }, // #75: Schatten, kippen, aufstehen
     { name: "Schule 3, Bibliothek", seed: 78, ticks: 4000, spieler: 2, schule: 2, herzen: 99 }, // #75: erzeugtes Stockwerk der Schule 3 (Bibliothek, oberstes Stockwerk) mit verstärkten Gegnern
     { name: "Schule 3, Chemie", seed: 79, ticks: 4000, spieler: 2, schule: 2, ebene: 1, herzen: 99 },
-    { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 }
+    { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 },
+    { name: "Große Räume", seed: 82, ticks: 5000, spieler: 2, stockwerk: GROSSSTOCKWERK, herzen: 99 } // #82: Raumwechsel in große Räume, Kämpfe, Geschosse und Gegner im ganzen Raum
   ];
 
   // Ein Bot-Lauf. Eingaben nur aus Zustand und eigenem Zufall. Liefert Code (Hash über den Zustand alle 100 Ticks) und Kennzahlen.
@@ -173,6 +181,7 @@ var Gleichlauf = (function () {
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
     kenn.puffer = 0; kenn.nachbar = 0; kenn.gefangen = 0; kenn.radiert = 0; // #63
+    kenn.gross = 0; kenn.grossFigur = 0; kenn.grossWeit = 0; // #82: Ticks in einem großen Raum; Ticks mit Figur jenseits von x = 20 oder y = 12; Ticks mit Gegner und Geschoss dort
     kenn.fnWarn = 0; kenn.fnLaser = 0; kenn.fnPhase2 = 0; kenn.fnSchutz = 0; // #85: Funktionator (Ticks mit Warnlinie, mit Laser, in Phase 2, unverwundbar)
     kenn.uhrZeiger = 0; kenn.uhrZwei = 0; kenn.uhrGlocke = 0; kenn.uhrSchlag = 0; kenn.uhrRad = 0; kenn.uhrOffen = 0; // #76: Turmuhr (Ticks mit Strahl, mit zwei Zeigern, mit Schatten, mit schlagender Glocke, mit Zahnrad, mit offener Klappe)
     for (var t = 0; t < def.ticks; t++) {
@@ -191,7 +200,7 @@ var Gleichlauf = (function () {
           }
         }
         var g = zustand.gegner[Math.floor(z() * zustand.gegner.length)];
-        var ziel = g && z() < 0.8 ? { x: Math.round(g.x * 256) / 256, y: Math.round(g.y * 256) / 256 } : { x: Math.floor(z() * 20 * 256) / 256, y: Math.floor(z() * 12 * 256) / 256 };
+        var ziel = g && z() < 0.8 ? { x: Math.round(g.x * 256) / 256, y: Math.round(g.y * 256) / 256 } : { x: Math.floor(z() * Math.max(20, zustand.raum.breite) * 256) / 256, y: Math.floor(z() * Math.max(12, zustand.raum.hoehe) * 256) / 256 }; // #82: im großen Raum der ganze Raum
         var e = { oben: richtung[p].oben, unten: richtung[p].unten, links: richtung[p].links, rechts: richtung[p].rechts, ziel: ziel, werfen: z() < 0.7, schlagen: z() < 0.2, bestaetigen: z() < 0.02, aktiv: z() < 0.03, rolle: !!def.rolle && (Math.imul(t + 31 * p + def.seed, 2654435761) >>> 24) < 8, notfall: !!def.notfall && (Math.imul(t + 17 * p + def.seed, 2246822519) >>> 24) < 6 }; // #53: nur in den Läufen mit rolle: true, etwa jeder 32. Tick (ohne den Zufallsstrom der Bots zu verschieben)
         if (zustand.phase === "levelup" && z() < 0.2) e.wahl = Math.floor(z() * 3);
         ein.push(e);
@@ -319,6 +328,12 @@ var Gleichlauf = (function () {
       if (zustand.gegner.some(function (g) { return g.radiert && vorher.gegner.some(function (a) { return a.id === g.id && !(a.radiert && JSON.stringify(a.radiert) === JSON.stringify(g.radiert)); }); })) kenn.radiert++; // der Radiergummi-Kreis traf einen Gegner (#63)
       if (zustand.gegner.some(function (g) { return g.team > 0; })) kenn.team++; // Ticks mit verbündetem Gegner (Klassensprecher, #69)
       if (zustand.spieler.some(function (s) { return s.konfetti > 0 && s.zeigen && s.zeigen.rest === Kern.ZEIGEN_DAUER; })) kenn.konfetti++; // ein Auslösen mit Konfetti-Ring (#69)
+      if (zustand.raum.breite > 20 || zustand.raum.hoehe > 12) { // #82
+        kenn.gross++;
+        var weit = function (e) { return e.x > 20 || e.y > 12; };
+        if (zustand.spieler.some(weit)) kenn.grossFigur++;
+        if (zustand.gegner.some(weit) && zustand.geschosse.some(weit)) kenn.grossWeit++;
+      }
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

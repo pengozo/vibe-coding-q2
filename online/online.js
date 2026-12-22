@@ -2,6 +2,34 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   $("home").inert = false;
+  // Einzeldatei für die Lernplattform (#84, build/schulschluss-online.html): Bilder und Töne stehen in window.EINGEBETTET,
+  // die Lobby-Adresse ist absolut (window.LOBBY_ADRESSE). Im Ordner-Build (online/dist/) ist sie relativ wie bisher.
+  const EINZELDATEI = !!window.EINGEBETTET;
+  const LOBBY = window.LOBBY_ADRESSE || "api/lobby";
+  // Bild unter grafik/: in der Einzeldatei die data:-Adresse (eigenes Bild vor KI-Platzhalter), sonst der Pfad.
+  const bild = (pfad) => {
+    if (!EINZELDATEI) return "grafik/" + pfad;
+    const e = window.EINGEBETTET, eigen = e["grafik/" + pfad];
+    return eigen && eigen !== "data:," ? eigen : e["grafik/ki-platzhalter/" + pfad] || "data:,";
+  };
+  // Speicher-Rückfall (#84): Im Sandbox-iframe der Plattform gibt es kein localStorage (Speicher.laden liefert dann [],
+  // speichern false). Was in dieser Sitzung erspielt wird, gilt trotzdem, bis die Seite neu lädt.
+  const sitzung = [];
+  const frei = {
+    laden: () => Speicher.laden().concat(sitzung).filter((t, k, a) => a.indexOf(t) === k),
+    speichern(liste) {
+      for (const t of liste) if (!sitzung.includes(t)) sitzung.push(t);
+      return Speicher.speichern(liste);
+    },
+  };
+  // Adresszeile und Neuladen (#84): Im Sandbox-iframe (opaker Ursprung) kann replaceState scheitern, in der Offline-Datei
+  // der Plattform (srcdoc) gibt es keinen Pfad zum Neuladen.
+  const adresseOhneParameter = () => {
+    try {
+      history.replaceState(null, "", location.pathname);
+    } catch {}
+  };
+  const neuLaden = (parameter = "") => (location.protocol === "about:" ? location.reload() : location.replace(location.pathname + parameter));
   // Figuren (#48): Namen, Anzahl und Werte kommen aus Kern.CHARAKTERE. Die Lobby überträgt nur die Nummer der Figur (1 bis 6).
   const names = Kern.CHARAKTERE.map((c) => c.name);
   // Fehlt das Bild einer Figur (z. B. der Nerd, #78, bis es gezeichnet ist), zeigt das Bild ein Ersatzporträt aus Formen statt einer leeren Stelle.
@@ -29,7 +57,7 @@
     const portrait = document.createElement("span");
     portrait.className = "portrait";
     const img = ersatzPortrait(document.createElement("img"));
-    img.src = "grafik/figuren/spieler-" + (i + 1) + ".png";
+    img.src = bild("figuren/spieler-" + (i + 1) + ".png");
     img.alt = "";
     const check = document.createElement("span");
     check.className = "check";
@@ -40,7 +68,7 @@
     btn.append(portrait, label);
     $("roster").append(btn);
     // Gesperrte Figur (#78, Nerd): nicht wählbar, bis ihre Freischaltung in diesem Browser erspielt ist
-    if (c.freischaltung && !Kern.figurFrei(i + 1, Speicher.laden())) {
+    if (c.freischaltung && !Kern.figurFrei(i + 1, frei.laden())) {
       btn.disabled = true;
       btn.title = "Gesperrt: " + Kern.bedingungText(c.freischaltung);
       label.textContent = c.name + " \u{1F512}";
@@ -59,7 +87,7 @@
     return ("00000000" + (h >>> 0).toString(16)).slice(-8).toUpperCase();
   }
   const BUILD = buildKennung();
-  const meineFrei = () => Kern.vereinigt(Speicher.laden(), []).slice(0, 40);
+  const meineFrei = () => Kern.vereinigt(frei.laden(), []).slice(0, 40);
   const fremdeFrei = (t) => (typeof t === "string" && t ? t.split(",") : []);
   const versionPasst = (r) => !r.second || r.hostVer === r.guestVer;
   let skin = 1,
@@ -129,13 +157,20 @@
   $("joinOpen").onclick = () => joinMode(true);
   $("cancel").onclick = () => {
     joinMode(false);
-    history.replaceState(null, "", location.pathname);
+    adresseOhneParameter();
   };
   $("create").onclick = () => enter(false);
-  $("joinForm").onsubmit = (e) => {
+  // Beitreten über Knopf und Eingabetaste, nicht über das Absenden des Formulars: Im Sandbox-iframe der Plattform (ohne
+  // allow-forms) schickt der Browser kein submit-Ereignis (#84).
+  const beitreten = (e) => {
     e.preventDefault();
     enter(true);
   };
+  $("join").onclick = beitreten;
+  $("code").onkeydown = (e) => {
+    if (e.key === "Enter") beitreten(e);
+  };
+  $("joinForm").onsubmit = (e) => e.preventDefault();
   $("solo").onclick = () => begin(null);
   $("leave").onclick = () => leave();
   $("exit").onclick = () => leave();
@@ -156,9 +191,10 @@
     }
   }
   $("invite").onclick = () => copy(location.origin + location.pathname + "?lobby=" + room.code);
+  if (EINZELDATEI) $("invite").remove(); // Einladungslink im iframe der Plattform sinnlos: dort nur den Code weitergeben
   $("copyCode").onclick = () => copy(room.code);
   async function api(action, data, leaving = false) {
-    const r = await fetch("api/lobby", {
+    const r = await fetch(LOBBY, {
       method: "POST",
       headers: { "content-type": "application/json" },
       cache: "no-store",
@@ -188,22 +224,22 @@
   function leave(reason = "") {
     disconnect();
     if (playing) {
-      location.replace(location.pathname + (reason ? "?ende=1" : ""));
+      neuLaden(reason ? "?ende=1" : "");
       return;
     }
     $("waiting").hidden = true;
     $("select").hidden = false;
     joinMode(false);
     msg(reason);
-    history.replaceState(null, "", location.pathname);
+    adresseOhneParameter();
   }
   if (new URLSearchParams(location.search).has("ende")) {
     msg("Verbindung beendet. Erstelle eine neue Lobby oder tritt erneut bei.");
-    history.replaceState(null, "", location.pathname);
+    adresseOhneParameter();
   }
   window.addEventListener("pagehide", () => disconnect());
   window.addEventListener("pageshow", (e) => {
-    if (e.persisted) location.replace(location.pathname);
+    if (e.persisted) neuLaden();
   });
   async function enter(join) {
     if (requesting || room || playing) return;
@@ -231,8 +267,8 @@
   function renderRoom() {
     const r = room;
     $("copyCode").textContent = r.code;
-    ersatzPortrait($("p1")).src = "grafik/figuren/spieler-" + r.first + ".png";
-    (r.second ? ersatzPortrait($("p2")) : $("p2")).src = r.second ? "grafik/figuren/spieler-" + r.second + ".png" : "grafik/figuren/geist.png";
+    ersatzPortrait($("p1")).src = bild("figuren/spieler-" + r.first + ".png");
+    (r.second ? ersatzPortrait($("p2")) : $("p2")).src = bild(r.second ? "figuren/spieler-" + r.second + ".png" : "figuren/geist.png");
     $("p2").style.opacity = r.second ? "1" : ".45";
     $("name1").textContent = names[r.first - 1] + (!r.role ? " · Du" : " · Host");
     $("name2").textContent = r.second ? names[r.second - 1] + (r.role ? " · Du" : "") : "Frei";
@@ -243,8 +279,11 @@
       ? "Du bist dabei. Der Host startet das Spiel."
       : r.second
         ? "Ihr seid zu zweit. Bereit?"
-        : "Teile den Link oder den Code mit einer zweiten Person.";
-    $("start").hidden = $("invite").hidden = !!r.role;
+        : EINZELDATEI
+          ? "Gib den Code an eine zweite Person weiter."
+          : "Teile den Link oder den Code mit einer zweiten Person.";
+    $("start").hidden = !!r.role;
+    if (!EINZELDATEI) $("invite").hidden = !!r.role;
     $("start").disabled = !r.second || !!r.startWanted || !passt;
   }
   // Die Lobby vermittelt eine WebRTC-Verbindung ohne externe STUN- oder TURN-Dienste.
@@ -430,7 +469,7 @@
       phase: "spiel",
       figur,
       spielerAnzahl: figur.length,
-      freigeschaltet: figur.length === 1 ? Speicher.laden() : freigeschaltetKoop,
+      freigeschaltet: figur.length === 1 ? frei.laden() : freigeschaltetKoop,
     });
   }
   // Ende des Runs mit klarer Meldung statt Einfrieren (#21): Prüfsummen weichen ab oder der Mitspieler ist nicht mehr zu erreichen.
@@ -538,7 +577,7 @@
     }
     let last = 0,
       acc = 0,
-      own = Speicher.laden(),
+      own = frei.laden(),
       prevNew = 0,
       gehoert = z,
       lief = performance.now(),
@@ -578,7 +617,7 @@
       const stable = sim ? sim.stable : z;
       if (stable.neuFreigeschaltet.length > prevNew) {
         own = Kern.zuSpeichern(own, stable);
-        Speicher.speichern(own);
+        frei.speichern(own);
       }
       prevNew = stable.neuFreigeschaltet.length;
       if (ton && gehoert !== z) ton.abspielen(Ton.ereignisse(gehoert, z)); // Töne aus dem Vergleich alt/neu (angezeigter Stand: sofort hörbar)
