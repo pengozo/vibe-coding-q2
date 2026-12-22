@@ -160,3 +160,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Partner-Herzen (#92), Klicksperre (#93) | 81 von 91 | 1460 | 62 + 7 beim Spielen | > 200 |
 | 22.12. Turmuhr schwerer (#88), vorhandene Bilder eingebaut (#89) | 83 von 92 | 1499 | 72 + 7 beim Spielen | > 200 |
 | 22.12. Debug-Modus mit Levelauswahl (#94) | 84 von 92 | 1524 | 77 + 7 beim Spielen | > 200 |
+| 22.12. Koop-Regeln (#90, #95), Easy Mode (#83) | 87 von 92 | 1572 | 84 + 7 beim Spielen | > 200 |
