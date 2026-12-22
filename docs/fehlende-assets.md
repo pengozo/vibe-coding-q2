@@ -4,23 +4,18 @@ Stand: 2026-12-22 (erzeugt mit `node werkzeuge/fehlende_assets.js`)
 
 | Bereich | Anzahl |
 |---|---|
-| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 4 |
+| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 0 |
 | Töne und Musik fehlen | 0 |
-| Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 946 |
+| Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 950 |
 | Mehr Abwechslung: Umgebung ohne Bild | 0 |
-| Mehr Abwechslung: nur KI-Ersatzkachel | 7 |
+| Mehr Abwechslung: nur KI-Ersatzkachel | 0 |
 
 **Formate:** Bilder als PNG mit durchsichtigem Hintergrund, 16×16 oder 32×32 Pixel. Töne als kurze mp3.
 Anleitungen zum Hochladen: `grafik/LIESMICH.md` und `ton/LIESMICH.md`.
 
 ## 1. Bilder, die ganz fehlen
 
-| Was | Datei |
-|---|---|
-| Plus | `grafik/gegner/plus.png` |
-| Geteilt | `grafik/gegner/geteilt.png` |
-| Leuchtender Kern | `grafik/gegner/leuchtkern.png` |
-| Grafikrechner | `grafik/items/grafikrechner.png` |
+Alles da – danke!
 
 ## 2. Töne und Musik, die fehlen
 
@@ -34,20 +29,12 @@ Alles da – danke!
 
 ## 4. Mehr Abwechslung (optional): bisher nur KI-Ersatzkachel
 
-| Was | Datei | Größe |
-|---|---|---|
-| Boden Funktionen 1 | `grafik/kacheln/boden-funktionen-0.png` | 32×32 |
-| Boden Funktionen 2 | `grafik/kacheln/boden-funktionen-1.png` | 32×32 |
-| Boden Funktionen 3 (Fleck) | `grafik/kacheln/boden-funktionen-2.png` | 32×32 |
-| Boden Funktionen 4 (Riss) | `grafik/kacheln/boden-funktionen-3.png` | 32×32 |
-| Wand Funktionen 1 | `grafik/kacheln/wand-funktionen-0.png` | 32×32 |
-| Wand Funktionen 2 | `grafik/kacheln/wand-funktionen-1.png` | 32×32 |
-| Wand Funktionen 3 (Fleck) | `grafik/kacheln/wand-funktionen-2.png` | 32×32 |
+Alles da – danke!
 
 ## 5. Noch KI-Bilder (optional selbst zeichnen)
 
 Selbst gezeichnete Bilder unter `grafik/` ersetzen die Platzhalter automatisch.
-Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 38 · hud 5 · items 133 · kacheln 39 · kampf 143 · raum 39 · treppen 194
+Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 41 · hud 5 · items 134 · kacheln 39 · kampf 143 · raum 39 · treppen 194
 
 | Was | Datei |
 |---|---|
@@ -420,15 +407,18 @@ Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 3
 | farbtopf-klecks | `grafik/gegner/farbtopf-klecks.png` |
 | farbtopf-schritt | `grafik/gegner/farbtopf-schritt.png` |
 | farbtopf | `grafik/gegner/farbtopf.png` |
+| geteilt | `grafik/gegner/geteilt.png` |
 | kolben-schritt | `grafik/gegner/kolben-blase.png` |
 | kolben | `grafik/gegner/kolben.png` |
 | kopierer-schuss | `grafik/gegner/kopierer-schuss.png` |
 | kopierer | `grafik/gegner/kopierer.png` |
+| leuchtkern | `grafik/gegner/leuchtkern.png` |
 | notenblatt-0 | `grafik/gegner/notenblatt-0.png` |
 | notenblatt-1 | `grafik/gegner/notenblatt-1.png` |
 | notenblatt-2 | `grafik/gegner/notenblatt-2.png` |
 | notenblatt-3 | `grafik/gegner/notenblatt-3.png` |
 | notenblatt | `grafik/gegner/notenblatt.png` |
+| plus | `grafik/gegner/plus.png` |
 | reagenzglas-0 | `grafik/gegner/reagenzglas-0.png` |
 | reagenzglas-1 | `grafik/gegner/reagenzglas-1.png` |
 | reagenzglas-2 | `grafik/gegner/reagenzglas-2.png` |
@@ -484,6 +474,7 @@ Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 3
 | ding-gleitsocken | `grafik/items/gleitsocken.png` |
 | ding-gluecksfeder | `grafik/items/gluecksfeder.png` |
 | ding-gong | `grafik/items/gong.png` |
+| ding-grafikrechner | `grafik/items/grafikrechner.png` |
 | ding-gummiband | `grafik/items/gummiband.png` |
 | ding-gummischleuder | `grafik/items/gummischleuder.png` |
 | ding-hausmeisterschluessel | `grafik/items/hausmeisterschluessel.png` |

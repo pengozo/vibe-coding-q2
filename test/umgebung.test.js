@@ -156,7 +156,7 @@ test("Wenn eine Variante einen KI-Ersatz hat, dann liegt die Kachel in ki-platzh
   const fs = require("node:fs");
   const mitErsatz = [];
   Object.values(Bilder.UMGEBUNG).forEach((u) => ["boden", "wand"].forEach((a) => u[a].forEach((e) => { if (e.ersatz) mitErsatz.push(e); })));
-  assert.equal(mitErsatz.length, 14); // 7 + 7 für das Mathe-Finale (#97)
+  assert.equal(mitErsatz.length, 7); // das Mathe-Finale (#97) hat eigene Kacheln
   const alle = Bilder.umgebungEintraege(Bilder.UMGEBUNG);
   const pfade = Bilder.umgebungPfade();
   mitErsatz.forEach((e) => {

@@ -51,6 +51,7 @@ const Bilder = (function () {
     notenblatt: "gegner/notenblatt.png", // Schule 3 (#75)
     reagenzglas: "gegner/reagenzglas.png",
     buecherstapel: "gegner/buecherstapel.png",
+    plus: "gegner/plus.png", geteilt: "gegner/geteilt.png", leuchtkern: "gegner/leuchtkern.png", // Helfer und Kern im Mathe-Finale (#97)
     tennisball: "kampf/tennisball.png", // Rückfall der Bälle der Ballmaschine
     papierflieger: "kampf/papierflieger.png", // Geschoss der Gegner
     warnung: "kampf/warnung.png", // "!" beim Anlauf
@@ -72,7 +73,7 @@ const Bilder = (function () {
    "schleichweg extraaufgabe lostrommel wundertuete gong pausenbrotTeilen energydrink tintenfleck bunsenbrenner zirkelfalle flurrennen kreidestaub tintenstrahl tafelmagnet kuehlakku strafarbeit versteckspiel " +
    "taschengeld snackautomat fundbuero zettelpost klassensprecher durchsage stinkbombe pappaufsteller aktenordner tischtennis bueroklammerSchwarm zeugnis " +
    "entschuldigung tafelschwamm stundenplan trinkpaeckchen dickerWaelzer streberSet nahwurf bumerang aufladewurf kreiselFlieger fernlenkung schwebeFlieger wasserbombe wasserspritze knetmine kabelsalat " +
-   "klecksFlieger radiergummikreis rempelRolle gleitsocken pultKippen notfallknopf schutzumschlag").split(" ").forEach((ding) => { DING_BILDER[ding] = ding; });
+   "klecksFlieger radiergummikreis rempelRolle gleitsocken pultKippen notfallknopf schutzumschlag grafikrechner").split(" ").forEach((ding) => { DING_BILDER[ding] = ding; });
   // Synergien mit eigenem Bild (Meldung und Werte-Übersicht): "syn-<schlüssel>"
   "schlaueKreide echoNavi billard farbfaecher klebewand turboNavi doppelterUmschlag magnetKreis farbenfleck helferFaecher rueckbahn klebepfuetze paradeNavi alarmwelle konfettiFoto wirbelSchwamm sammelschlag eisfarbe blendstrahl".split(" ").forEach((id) => { TABELLE["syn-" + id] = "items/" + id + ".png"; });
   for (const ding in DING_BILDER) TABELLE["ding-" + ding] = "items/" + DING_BILDER[ding] + ".png";
@@ -259,10 +260,6 @@ const Bilder = (function () {
     "kacheln/boden-sport-1": "kacheln/boden-sport", "kacheln/boden-kunst-1": "kacheln/boden-kunst", "kacheln/boden-informatik-2": "kacheln/boden-informatik",
     "kacheln/boden-naturwissenschaften-2": "kacheln/labor", "kacheln/boden-mathe-1": "kacheln/fliesen",
     "kacheln/wand-sport-1": "kacheln/mauer", "kacheln/wand-informatik-1": "kacheln/mauer",
-    // Mathe-Finale (#97): bis eigene Kacheln da sind, die Mathe-Kacheln in Tafelgrün
-    "kacheln/boden-funktionen-0": "kacheln/boden-mathe-0", "kacheln/boden-funktionen-1": "kacheln/boden-mathe-1", "kacheln/boden-funktionen-2": "kacheln/boden-mathe-2",
-    "kacheln/boden-funktionen-3": "kacheln/boden-mathe-3", "kacheln/wand-funktionen-0": "kacheln/wand-mathe-0", "kacheln/wand-funktionen-1": "kacheln/wand-mathe-1",
-    "kacheln/wand-funktionen-2": "kacheln/wand-mathe-2",
   };
   const mitErsatz = (e) => (KI_ERSATZ[e.pfad] ? { ...e, ersatz: KI_ERSATZ[e.pfad] } : e);
   const UMGEBUNG = {};
