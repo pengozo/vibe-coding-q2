@@ -293,13 +293,13 @@ test("Wenn viele Funktionen gezogen werden, dann gibt es von jeder freien Kachel
   assert.deepEqual(prueft(F.ersatz.parabel, raum).schlecht, [], "die Ersatz-Parabel ist sicher");
 });
 
-test("Wenn eine Figur bei jeder Warnung zur nächsten sicheren Kachel läuft, dann trifft sie kein Laser (viele Seeds, auch in Phase 2 und 3)", () => {
+test("Wenn eine Figur bei jeder Warnung zur nächsten sicheren Kachel läuft, dann trifft sie in Phase 1 kein Laser (viele Seeds; Phase 2 und 3: siehe Teil 2)", () => {
   const raum = Kern.neuesSpiel(1, { raum: RAUM }).raum;
   let angriffe = 0;
   for (const seed of SEEDS.slice(0, 24)) {
     let z = kampf(seed);
-    const phase = NAMEN[seed % 3];
-    z = mitBoss(z, { phase, leben: Math.round(F.hp * [0.9, 0.5, 0.2][seed % 3]) });
+    const phase = NAMEN[0];
+    z = mitBoss(z, { phase, leben: Math.round(F.hp * 0.9) });
     // Start unterhalb der Bahn des Bosses (aus dem Seed, ohne Math.random)
     const unten = FREI.filter((p) => p.y > F.bahnY + T.radius + 1);
     const start = unten[(seed * 31) % unten.length];

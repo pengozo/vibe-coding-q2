@@ -4,7 +4,7 @@ Stand: 2026-12-22 (erzeugt mit `node werkzeuge/fehlende_assets.js`)
 
 | Bereich | Anzahl |
 |---|---|
-| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 1 |
+| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 7 |
 | Töne und Musik fehlen | 0 |
 | Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 468 |
 | Mehr Abwechslung: Umgebung ohne Bild | 0 |
@@ -18,6 +18,12 @@ Anleitungen zum Hochladen: `grafik/LIESMICH.md` und `ton/LIESMICH.md`.
 | Was | Datei |
 |---|---|
 | funktionator | `grafik/boss/funktionator.png` |
+| funktionator-2 | `grafik/boss/funktionator-2.png` |
+| funktionator-3 | `grafik/boss/funktionator-3.png` |
+| plus | `grafik/gegner/plus.png` |
+| geteilt | `grafik/gegner/geteilt.png` |
+| leuchtkern | `grafik/gegner/leuchtkern.png` |
+| ding-grafikrechner | `grafik/items/grafikrechner.png` |
 
 ## 2. Töne und Musik, die fehlen
 

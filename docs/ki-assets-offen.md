@@ -40,3 +40,9 @@ Stand: 22.12.2026. Diese Dinge malt bisher der Code. Format: PNG, durchsichtiger
 | Mathe-Boss Funktionator | `boss/funktionator.png` | 96×96 |
 | Easy Mode, Boden: Schnuller, Babyflasche, Rassel, Bauklotz, Teddy, Kinderwagen, Windelpaket, Quietscheente | `randdeko/schnuller.png`, `babyflasche`, `rassel`, `bauklotz`, `teddy`, `kinderwagen`, `windelpaket`, `quietscheente` | 32×32 |
 | Easy Mode, Wand: Mobile, Lätzchen, Spieluhr | `wanddeko/mobile.png`, `laetzchen`, `spieluhr` | 32×32 |
+| Funktionator Phase 2 (Teleport, gelber Rahmen) | `boss/funktionator-2.png` | 96×96 |
+| Funktionator Phase 3 (Endspurt, roter Rahmen) | `boss/funktionator-3.png` | 96×96 |
+| Helfer „Plus“ (grünes Pluszeichen mit Augen) | `gegner/plus.png` | 32×32 |
+| Helfer „Geteilt“ (blaues ÷ mit Augen) | `gegner/geteilt.png` | 32×32 |
+| Leuchtender Kern (gelber Lichtball) | `gegner/leuchtkern.png` | 32×32 |
+| Grafikrechner (Beute des Funktionators) | `items/grafikrechner.png` | 16×16 |

@@ -36,6 +36,11 @@ const Bilder = (function () {
     ballmaschine: "boss/ballmaschine.png", // Endgegner von Schule 2
     turmuhr: "boss/turmuhr.png", // Endgegner von Schule 3 (#76), bis es das Bild gibt aus Code-Formen gezeichnet
     funktionator: "boss/funktionator.png", // Endgegner „Der Funktionator“ (#85), bis es das Bild gibt aus Code-Formen gezeichnet
+    "funktionator-2": "boss/funktionator-2.png", // #97: Phase 2 (Teleport), bis dahin Code-Formen in Gelb
+    "funktionator-3": "boss/funktionator-3.png", // #97: Phase 3 (Endspurt), bis dahin Code-Formen in Rot
+    plus: "gegner/plus.png", // Helfer des Funktionators (#97), bis dahin ein gezeichnetes Pluszeichen
+    geteilt: "gegner/geteilt.png", // Helfer des Funktionators (#97), bis dahin ein gezeichnetes Geteiltzeichen
+    leuchtkern: "gegner/leuchtkern.png", // leuchtender Kern beim Ableiten (#97), bis dahin ein gezeichneter Lichtball
     zahnrad: "gegner/zahnrad.png", // Helfer der Turmuhr (#76), bis dahin ein gezeichnetes Zahnrad
     "schulglocke-alarm": "boss/schulglocke-alarm.png", // Endgegner, Phase Lückenringe (ohne Blickrichtung)
     basketball: "gegner/basketball.png", // Schule 2 (#34)
@@ -66,6 +71,7 @@ const Bilder = (function () {
     pausenbrot: "pausenbrot", radiergummi: "radiergummi", schulranzen: "schulranzen", // Gegenstände am Boden
   };
   for (const ding in DING_BILDER) TABELLE["ding-" + ding] = "items/" + DING_BILDER[ding] + ".png";
+  TABELLE["ding-grafikrechner"] = "items/grafikrechner.png"; // Beute des Funktionators (#97): noch ohne Platzhalter-Datei (daher nicht in DING_BILDER), siehe docs/ki-assets-offen.md
   for (let k = 0; k < 4; k++) TABELLE["muenze-" + k] = "items/muenze-" + k + ".png"; // Münze am Boden (#45), vier Bilder einer Drehung
   TABELLE.podest = "raum/podest.png"; // Podest im Schatzraum (#43)
 

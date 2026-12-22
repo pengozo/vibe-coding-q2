@@ -89,13 +89,13 @@ const Kern = (function () {
     "####################",
   ];
 
-  // === Endgegner „Der Funktionator“ (#85, Mathe), Teil 1: Lebensbalken, Phasenwechsel, Phase 1 ===
-  // Alle Werte stehen hier (Zeiten in Ticks, 60 = 1 s; Längen in Kacheln). Die Rechnung steht bei der Funktion funktionator (Muster) und funktionatorGrenzen.
+  // === Endgegner „Der Funktionator“ (#85 Teil 1: Lebensbalken, Phasenwechsel, Phase 1; #97 Teil 2: Phase 2, Phase 3, Grafikrechner) ===
+  // Alle Werte stehen hier (Zeiten in Ticks, 60 = 1 s; Längen in Kacheln). Die Rechnung steht bei der Funktion funktionator (Muster), funktionatorKette und funktionatorGrenzen.
   // Koordinatensystem der Funktionen: Ursprung in der Raummitte, 1 Einheit = einheit Kacheln, y zeigt nach oben (im Spiel nach unten, darum y_spiel = Mitte − y).
   // Sicherer Weg: eine Funktion kommt nur, wenn funktionPruefung sie annimmt (von jeder freien Kachel liegt eine sichere Kachel höchstens reichweite Kacheln entfernt);
   // sonst wird neu gezogen (höchstens versuche Mal), danach kommt die Ersatzfunktion. Der Kern rechnet dabei nur mit + − × ÷ (Gleichlauf).
   const FUNKTIONATOR = {
-    hp: 450, // Leben (im Koop mal koopFaktor; in einer Schule zusätzlich mal endgegnerLeben der Schule)
+    hp: 460, // Leben (im Koop mal koopFaktor; in einer Schule zusätzlich mal endgegnerLeben der Schule)
     koopFaktor: 1.75,
     phasenGrenzen: [0.66, 0.33], // Phasenwechsel bei 66 % und 33 % der Leben: die Leben stoppen genau dort (gerundet auf ganze Leben)
     unverwundbarTicks: 120, // 2 s unverwundbar nach dem Phasenwechsel
@@ -115,12 +115,38 @@ const Kern = (function () {
     sicherRand: 0.2, // Kachelmitte gilt als sicher ab laserBreite + Figurradius + sicherRand Abstand zum Graphen (und unterhalb der Bahn des Bosses)
     reichweite: 3.2, // Luftlinie (Kacheln) bis zur nächsten sicheren Kachelmitte; die langsamste Figur (Tempo 0,076) schafft in warnTicks 4,5 Kacheln
     sicherAnteil: 0.4, // mindestens dieser Anteil der freien Kacheln ist sicher
-    mindestGefahr: 10, // der Laser bedroht mindestens so viele Kacheln (sonst wäre der Angriff kaum zu sehen)
+    mindestGefahr: 16, // der Laser bedroht mindestens so viele Kacheln (sonst wäre der Angriff kaum zu sehen)
     versuche: 20,
     geraden: { m: [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2], b: [-3, -2, -1, 0, 1, 2, 3] }, // y = mx + b
     parabeln: { a: [-1, -0.5, -0.25, 0.25, 0.5, 1], h: [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5], k: [-4, -3, -2, -1, 0, 1, 2, 3, 4] }, // y = a(x − h)² + k
     ersatz: { gerade: { art: "gerade", m: 0, b: -2 }, parabel: { art: "parabel", a: 0.25, h: 0, k: -4 } }, // sicher in jedem leeren Raum dieser Größe (Test)
+    zielVersuche: 14, // Stehenbleiben wird bestraft: so viele der Versuche nimmt er nur Funktionen, die gerade eine Figur treffen würden (dann irgendeine faire)
+    wiederholTicks: 20, // findet er keinen fairen Angriff (Phase 2 und 3), wartet er so lange und versucht es neu (kein Angriff ist immer sicher)
+    // Phase 2 (Teleport): Zielort teleportVorlauf Ticks vorher sichtbar (mindestens 0,7 s), mindestens teleportAbstand von jeder Figur; steht beim Sprung eine Figur
+    // näher als teleportMin am Ziel, fällt der Sprung aus. teleportRand: Abstand der Bossmitte zur Wand; kernAbstand: Abstand zur Raummitte (dort sitzt der Kern).
+    teleportVorlauf: 48, teleportAbstand: 4.5, teleportMin: 2.5, teleportRand: 3.5, kernAbstand: 3,
+    sinus: { a: [1, 1.5, 2, 2.5], b: [0.5, 0.75, 1, 1.5], d: [-3, -2, -1, 0, 1, 2, 3] }, // y = a·sin(bx) + d
+    hyperbel: { a: [-4, -2, -1, 1, 2, 4], h: [-4, -3, -2, -1, 0, 1, 2, 3, 4], k: [-3, -2, -1, 0, 1, 2, 3] }, // y = a/(x − h) + k (Polstelle bei x = h)
+    // Ableiten (x³ mit leuchtendem Kern): jeder Treffer auf den Kern leitet ab (höchstens einmal je kernSperre Ticks); die Kette im eigenen Maßstab ketteEinheit
+    // (sonst läge y = 6 außerhalb des Raums). Bei 0 verliert der Boss kernAbzug seiner Höchstleben (an der Phasengrenze gestoppt). Nach kernDauer Ticks verlischt der Kern.
+    kette: [{ art: "potenz", a: 1, n: 3 }, { art: "potenz", a: 3, n: 2 }, { art: "potenz", a: 6, n: 1 }, { art: "potenz", a: 6, n: 0 }, { art: "potenz", a: 0, n: 0 }],
+    ketteEinheit: 0.75, kernDauer: 720, kernSperre: 20, kernAbzug: 0.05, kernRadius: 0.45,
+    // Helfer (nur Phase 2): jeden helferTakt-ten Angriff einer, abwechselnd Plus und Geteilt, höchstens helferMax + (Figuren − 1) gleichzeitig (der Kern zählt mit).
+    // Feste Leben (ohne Schulfaktor); Geteilt spaltet sich beim Tod einmal in zwei mit je geteiltHaelfte Leben. Keine Erfahrung, keine Münzen, keine Funde.
+    helferTakt: 2, helferMax: 3, plusLeben: 6, plusTempo: 0.045, geteiltLeben: 8, geteiltHaelfte: 3, geteiltTempo: 0.03,
+    // Phase 3 (Endspurt): der Boss schwebt mit mitteTempo in die Raummitte (dabei ohne Berührung) und bleibt dort. Zahlen kreisen um ihn (zahlen Stück, Abstand
+    // ringRadius, Radius zahlRadius, ringTempo Bogenmaß je Tick); das Koordinatensystem dreht sich in den Pausen um drehTempo je Tick (beim Angriff steht es still).
+    // Zwei Funktionen zugleich; jeder explosionJede-te Angriff lässt die Fläche zwischen der ersten Funktion und der x-Achse explodieren (in der Warnzeit schraffiert,
+    // beim Laserbeginn explosionTicks lang Schaden). Danach nimmt der Boss doppeltTicks lang doppeltFaktor-fachen Schaden. pause3 + warnTicks + laserTicks = 200 Ticks,
+    // also explodiert die Fläche genau alle 10 s.
+    mitteTempo: 0.1, zahlen: 6, zahlWerte: [1, 2, 3, 4, 5, 6], ringRadius: 2.4, zahlRadius: 0.3, ringTempo: 0.012,
+    drehTempo: 0.003, pause3: 50, explosionJede: 3, explosionTicks: 24, doppeltTicks: 180, doppeltFaktor: 2, flaecheSchritt: 0.05,
+    // Arten der zwei Funktionen reihum (runde); bei jeder explosionJede-ten (Stelle 2 und 5) explodiert die Fläche der ersten: dafür nur Sinus und Gerade
+    // (die Fläche einer Parabel ist fast nie fair). explosionVersuche: so oft zieht er für einen Angriff mit Explosion (sonst versuche).
+    paare: [["gerade", "parabel"], ["parabel", "hyperbel"], ["sinus", "gerade"], ["gerade", "parabel"], ["sinus", "hyperbel"], ["gerade", "sinus"]], explosionVersuche: 40,
   };
+  // Welle des Grafikrechners (#97, Beute des Funktionators): eigene Flieger schwingen quer zur Flugrichtung, Auslenkung amplitude Kacheln, frequenz Bogenmaß je Tick.
+  const WELLE = { amplitude: 0.45, frequenz: 0.25 };
   // Testraum (index.html#funktionator): der Funktionator 'F' oben, die Figur unten, Ausgang rechts (aus Schule 1 führt er wie jeder Ausgang in Schule 2)
   const FUNKTIONATOR_RAUM = [
     "####################",
@@ -365,16 +391,30 @@ const Kern = (function () {
     // zieht dabei mit hoehenAnteil mal Tempo zur Höhe der nächsten Figur.
     zahnrad: { name: "Zahnrad", muster: "zahnrad", nurHelfer: true, leben: 4, tempo: 0.05, hoehenAnteil: 0.3, radius: 0.4,
                schaden: 1, farbe: "#9aa3b2", bild: "gegner/zahnrad", bildGroesse: 32, erfahrung: 1, platzhalter: { form: "zahnrad", buchstabe: "" } },
-    // Endgegner „Der Funktionator“ (#85): Werte in FUNKTIONATOR (oben), Muster "funktionator". Phasen mit "unter" wie bei den anderen Endgegnern; "abschnitt" ist die Farbe
-    // des Lebensbalkens (grün, gelb, rot), "folge" die Funktionsarten reihum. Phase 2 und 3 sind noch Platzhalter (platzhalter: true): bis sie gebaut sind, greift der Boss wie in Phase 1 an.
-    funktionator: { name: "Der Funktionator", muster: "funktionator", endgegner: true, leben: FUNKTIONATOR.hp, koopFaktor: FUNKTIONATOR.koopFaktor, tempo: FUNKTIONATOR.tempo,
+    // Endgegner „Der Funktionator“ (#85, #97): Werte in FUNKTIONATOR (oben), Muster "funktionator". Phasen mit "unter" wie bei den anderen Endgegnern; "abschnitt" ist die Farbe
+    // des Lebensbalkens (grün, gelb, rot), "folge" die Funktionsarten reihum ("ableitung": x³ mit leuchtendem Kern). bahn: oben hin und her (Phase 1); teleport und helfer (Phase 2);
+    // mitte, ring und dreht (Phase 3, Angriffe als Paare aus FUNKTIONATOR.paare). bild: eigenes Bild je Phase (fehlt es, zeichnet der Code).
+    // Leben: 460 mal endgegnerLeben der Schule (Mathe-Finale: 2) = 920. Voll ausgebaut (33,5 Schaden pro Sekunde): Phase 1 und 2 (67 %) 18,4 s, Phase 3 (33 %) mit 3 s doppeltem
+    // Schaden je 10 s 7,0 s, das Ableiten spart 5 % (1,4 s): 24 Sekunden reiner Schaden (mindestSekunden: 24), dazu 2 × 2 s Schutz. Ein Test rechnet es nach.
+    funktionator: { name: "Der Funktionator", muster: "funktionator", endgegner: true, leben: FUNKTIONATOR.hp, mindestSekunden: 24, koopFaktor: FUNKTIONATOR.koopFaktor, tempo: FUNKTIONATOR.tempo,
                     radius: FUNKTIONATOR.radius, schaden: FUNKTIONATOR.schaden, farbe: "#2f8f5b", bild: "boss/funktionator", bildGroesse: 96, erfahrung: 20,
-                    schutzDauer: FUNKTIONATOR.unverwundbarTicks, balkenOben: true,
+                    schutzDauer: FUNKTIONATOR.unverwundbarTicks, balkenOben: true, beute: "grafikrechner",
                     phasen: {
-                      geraden: { name: "Geraden und Parabeln", farbe: "#3fbf5a", abschnitt: "gruen", folge: ["gerade", "parabel"] },
-                      teleport: { name: "Phase 2 (folgt)", unter: FUNKTIONATOR.phasenGrenzen[0], farbe: "#f2c230", abschnitt: "gelb", folge: ["gerade", "parabel"], platzhalter: true },
-                      endspurt: { name: "Phase 3 (folgt)", unter: FUNKTIONATOR.phasenGrenzen[1], farbe: "#e5484d", abschnitt: "rot", folge: ["gerade", "parabel"], platzhalter: true, puls: true },
+                      geraden: { name: "Geraden und Parabeln", farbe: "#3fbf5a", abschnitt: "gruen", folge: ["gerade", "parabel"], bahn: true, bild: "boss/funktionator" },
+                      teleport: { name: "Teleport: sin, 1/x, x\u00b3", unter: FUNKTIONATOR.phasenGrenzen[0], farbe: "#f2c230", abschnitt: "gelb", folge: ["sinus", "hyperbel", "ableitung"],
+                                  teleport: true, helfer: ["plus", "geteilt"], bild: "boss/funktionator-2" },
+                      endspurt: { name: "Endspurt: zwei Funktionen", unter: FUNKTIONATOR.phasenGrenzen[1], farbe: "#e5484d", abschnitt: "rot", folge: ["paar"], mitte: true, ring: true, dreht: true,
+                                  puls: true, bild: "boss/funktionator-3" },
                     } },
+    // Helfer des Funktionators (#97, nur Phase 2, "nurHelfer": in keinem Thema; "ohneBeute": keine Erfahrung, keine Münzen, keine Funde, zählen nicht für Serien und Rausch).
+    // Plus verfolgt die nächste Figur; Geteilt verfolgt langsam und spaltet sich beim Tod einmal in zwei ("teiltSich", die Hälften sind "klein" und teilen sich nicht mehr).
+    // Der leuchtende Kern steht still, berührt nicht und zählt jeden Treffer als einen ("zaehltTreffer"): 4 Treffer leiten x³ bis 0 ab (siehe funktionatorKette).
+    plus: { name: "Plus", muster: "verfolger", nurHelfer: true, ohneBeute: true, leben: FUNKTIONATOR.plusLeben, tempo: FUNKTIONATOR.plusTempo, radius: 0.35,
+            schaden: 1, farbe: "#3fbf5a", bild: "gegner/plus", bildGroesse: 32, erfahrung: 1 /* zählt nicht: ohneBeute */, platzhalter: { form: "plus", buchstabe: "+" } },
+    geteilt: { name: "Geteilt", muster: "verfolger", nurHelfer: true, ohneBeute: true, teiltSich: 2, leben: FUNKTIONATOR.geteiltLeben, tempo: FUNKTIONATOR.geteiltTempo, radius: 0.38,
+               schaden: 1, farbe: "#4f8fe0", bild: "gegner/geteilt", bildGroesse: 32, erfahrung: 1 /* zählt nicht: ohneBeute */, platzhalter: { form: "geteilt", buchstabe: "\u00f7" } },
+    leuchtkern: { name: "Leuchtender Kern", muster: "leuchtkern", nurHelfer: true, ohneBeute: true, ohneBeruehrung: true, zaehltTreffer: true, leben: FUNKTIONATOR.kette.length - 1,
+                  tempo: 0, radius: FUNKTIONATOR.kernRadius, schaden: 0, farbe: "#ffe15a", bild: "gegner/leuchtkern", bildGroesse: 32, erfahrung: 1 /* zählt nicht: ohneBeute */, platzhalter: { form: "kern", buchstabe: "" } },
   };
   // Welches Zeichen im Raum setzt welchen Gegner?
   // 'B' = Endgegner, kommt nur im Ausgangsraum vor (der Generator setzt keine zufälligen 'B').
@@ -458,6 +498,10 @@ const Kern = (function () {
                          bild: "items/notfallPausenbrot", farbe: "#e0a04c", freischaltung: null, gewicht: 0 },
     nachsitzenZettel: { name: "Nachsitzen-Zettel", beschreibung: "Gegner haben mehr Leben, lassen dafür öfter Münzen und Funde fallen", wirkung: { fluch: 1 }, maxStufe: 1,
                         bild: "items/nachsitzenZettel", farbe: "#c8b88a", freischaltung: null, gewicht: 1 },
+    // Beute des Funktionators (#97; "Taschenrechner" heißt schon die Karte für mehr Wurfschaden): Flieger fliegen auf einer Sinuswelle (Werte in WELLE). Neues Feld der Figur: welle.
+    // Fällt nie zufällig (gewicht 0), nur beim Sieg über den Funktionator (Feld "beute"), eins je lebender Figur.
+    grafikrechner: { name: "Grafikrechner", beschreibung: "Flieger fliegen als Sinuswelle und streifen so mehr Gegner", wirkung: { welle: 1 }, maxStufe: 1,
+                     bild: "items/grafikrechner", farbe: "#3a9d6c", freischaltung: null, gewicht: 0 },
   };
   // Serien (#64): Sternchenheft (je `je` Treffer in Folge +`plus` Wurfschaden, höchstens `max`), Metronom (je `je` Kills in Folge ohne Treffer +`plus` Schaden auf Wurf und Schlag,
   // höchstens `max`), Siegerpose (`dauer` Ticks unverwundbar nach jedem besiegten Gegner), Fleißkärtchen (`muenzen` Bonus, wenn ein Raum ohne Treffer geräumt wird).
@@ -1379,6 +1423,24 @@ const Kern = (function () {
   const nahTuer = (raum, i, j) => [-1, 0, 1].some((dj) => [-1, 0, 1].some((di) => "TX".includes((raum.kacheln[j + dj] && raum.kacheln[j + dj][i + di]) || " ")));
 
   // Beute des besiegten Endgegners `g` (#52): neue Gegenstände [{ typ, x, y }] ohne id, auf freien Bodenkacheln um ihn herum. Nichts wird verändert.
+  // Feste Beute eines Endgegners (#97, Feld "beute", z. B. der Grafikrechner des Funktionators): ein Stück je lebender Figur (mindestens eins), auf den freien Kacheln
+  // am nächsten am Boss (feste Reihenfolge: Ring um Ring, darin zeilenweise; nicht vor einer Tür, nicht auf einem anderen Gegenstand). Liefert [{ typ, x, y }].
+  function beuteFuerAlle(raum, g, spieler, belegt) {
+    const typ = GEGNERTYPEN[g.typ].beute;
+    if (!typ) return [];
+    const n = Math.max(1, (spieler || []).filter(lebt).length), gi = Math.floor(g.x), gj = Math.floor(g.y), orte = [];
+    for (let r = 0; r <= 4 && orte.length < n; r++) {
+      for (let j = gj - r; j <= gj + r; j++) {
+        for (let i = gi - r; i <= gi + r; i++) {
+          if (Math.max(Math.abs(i - gi), Math.abs(j - gj)) !== r || orte.length >= n) continue;
+          const zeichen = raum.kacheln[j] && raum.kacheln[j][i];
+          if (!zeichen || istFest(raum, i, j) || "TXt".includes(zeichen) || nahTuer(raum, i, j) || belegt.some((b) => Math.floor(b.x) === i && Math.floor(b.y) === j)) continue;
+          orte.push({ typ, x: i + 0.5, y: j + 0.5 });
+        }
+      }
+    }
+    return orte;
+  }
   function endgegnerBeute(raum, g, stand, spieler, frei, belegt) {
     const B = ENDGEGNER_BEUTE;
     const lebende = (spieler || []).filter(lebt);
@@ -2072,7 +2134,7 @@ const Kern = (function () {
     const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
     // Schätze (#43): Navi lenkt, Textmarker markiert, Kaugummi klebt (je ein Merkmal am Flieger), der Dreifachlocher fächert jeden Wurf auf drei Flieger auf
     // (die äußeren weichen um 0,2 ab, jeder macht ein Drittel des Schadens: der Gesamtschaden bleibt, nur die Streuung ändert sich)
-    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
+    const merkmale = { ...(s.welle > 0 ? { welle: 0 } : {}), ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     // Reihenfolge der Wurfarten (#56): erst Doppelwurf, dann Fächer, dann die Flugbahn jedes einzelnen Fliegers (Bumerang, Kreisel, Schwebe, Fernlenkung).
@@ -2260,9 +2322,10 @@ const Kern = (function () {
   // `figur`: Nummer der treffenden Figur (merkt sich, wer zuletzt getroffen hat: wer ihn besiegt, bekommt den Rausch-Zähler, #36).
   function treffe(g, schaden, figur) {
     if (g.schutz > 0 || g.team > 0) return g; // #69: ein Verbündeter (Klassensprecher) ist unverwundbar
+    if (GEGNERTYPEN[g.typ].zaehltTreffer) return g.sperre > 0 ? g : { ...g, leben: g.leben - 1, sperre: FUNKTIONATOR.kernSperre, blinken: GEGNER_BLINKEN, ...(figur === undefined ? {} : { letzter: figur }) }; // #97: der leuchtende Kern zählt Treffer
     const sichtweite = GEGNERTYPEN[g.typ].sichtweite !== undefined; // wer getroffen wird, bemerkt die Figur (#46)
     const bemerkt = sichtweite ? { aufmerksam: GEGNERTYPEN[g.typ].vergessen, ...(g.aufmerksam > 0 ? {} : { bemerktTicks: STREIFEN.bemerkt }) } : {};
-    return { ...g, leben: g.leben - schaden * (g.gefroren > 0 ? g.frost || 1 : 1), blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
+    return { ...g, leben: g.leben - schaden * (g.gefroren > 0 ? g.frost || 1 : 1) * (g.doppelt > 0 ? FUNKTIONATOR.doppeltFaktor : 1), blinken: GEGNER_BLINKEN, ...bemerkt, ...(figur === undefined ? {} : { letzter: figur }) };
   }
 
   // Ein Treffer auf die Figur (#58): Der Schutzumschlag fängt den ersten je Raum ab (kein Schaden, aber dieselbe Unverwundbarkeit danach), sonst verliert sie schaden Herzen.
@@ -2335,12 +2398,26 @@ const Kern = (function () {
       let bombe = g.bombe; // #57: Wasserbombe / Knetmine (typ, art, rest, scharf, frist)
       let frist = g.frist; // #57: Wasserspritze: Ticks, die der Spritzer noch lebt
       let knall = false; // #57: löst in diesem Tick am Ort (x, y) aus
+      let welle = g.welle; // #97: Grafikrechner: Ticks auf der Sinuswelle
       if (g.lenkt && g.von !== "gegner" && !(bumerang && bumerang.rueck) && (vx !== 0 || vy !== 0)) ({ vx, vy } = lenke(g, vx, vy, gegner)); // #43: Navi-Flieger (auf dem Rückweg des Bumerangs nicht)
       let weg = false;
-      for (let n = 0; n < schritte && !weg; n++) {
+      // Grafikrechner (#97): quer zur Flugrichtung um WELLE.amplitude · (sin(frequenz · (t + 1)) − sin(frequenz · t)) versetzt (eigener Sinus des Kerns). Die Richtung
+      // (vx, vy) bleibt, darum passen Zielsuche, Bumerang, Abprall und Durchschlag dazu; ein ruhender Flieger (Kreisel, Schwebe) wellt nicht, Wasserbombe und Knetmine nie
+      // (ihr Bogen und ihr Liegenbleiben schließen die Welle aus).
+      let wx = 0, wy = 0;
+      // Mit Zielsuche (Navi) ruht die Welle, solange ein Ziel in Lenkweite ist: dann fliegt er gerade darauf zu (sonst schwänge er am Ziel vorbei).
+      const zielt = g.lenkt && gegner.some((e) => e.leben > 0 && laengeXY(e.x - g.x, e.y - g.y) < LENK_WEITE && !(getroffen && getroffen.includes(e.id)));
+      if (welle !== undefined && g.von !== "gegner" && !bombe && !zielt && (vx !== 0 || vy !== 0)) {
+        const l = laengeXY(vx, vy), d = WELLE.amplitude * (sinus(WELLE.frequenz * (welle + 1)) - sinus(WELLE.frequenz * welle));
+        wx = (-vy / l) * d;
+        wy = (vx / l) * d;
+        welle += 1;
+      }
+      const schritteW = wx === 0 && wy === 0 ? schritte : Math.max(1, Math.ceil(Math.max(Math.abs(vx + wx), Math.abs(vy + wy)) / g.radius));
+      for (let n = 0; n < schritteW && !weg; n++) {
         const xAlt = x, yAlt = y; // die Stelle vor diesem Schritt
-        x += vx / schritte;
-        y += vy / schritte;
+        x += (vx + wx) / schritteW;
+        y += (vy + wy) / schritteW;
         weg = stoesstAn(raum, x, y, g.radius, g.von !== "gegner"); // #62: eigene Flieger fliegen über ein gekipptes Pult
         if (weg && prall > 0) { // Abprall: zurück auf die Stelle davor; die Richtung dreht sich in der Achse, in der er anstößt (in der Ecke in beiden)
           const ueber = g.von !== "gegner", inX = stoesstAn(raum, x, yAlt, g.radius, ueber), inY = stoesstAn(raum, xAlt, y, g.radius, ueber); // #62: Pult wie oben
@@ -2449,7 +2526,7 @@ const Kern = (function () {
         knalle.push({ art: "knall", x, y, radius: F.radius });
         weg = true;
       }
-      if (!weg) uebrig.push({ ...g, x, y, ...(frist === undefined ? {} : { frist }), ...(bombe ? { bombe } : {}), ...(prall === undefined && !g.lenkt && !bumerang && !bombe ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }), ...(bumerang ? { bumerang } : {}) });
+      if (!weg) uebrig.push({ ...g, x, y, ...(frist === undefined ? {} : { frist }), ...(bombe ? { bombe } : {}), ...(prall === undefined && !g.lenkt && !bumerang && !bombe ? {} : { vx, vy, ...(prall === undefined ? {} : { prall }) }), ...(getroffen === undefined ? {} : { durchschlag: durch, getroffen }), ...(bumerang ? { bumerang } : {}), ...(welle === undefined ? {} : { welle }) });
     }
     return { geschosse: uebrig, gegner, spieler, knalle };
   }
@@ -2574,6 +2651,7 @@ const Kern = (function () {
       const art = istFest(raum, Math.floor(g.x), Math.floor(g.y)) ? null : fallenArt(g, wurf.wert, stand, zustand.spieler);
       if (art) gegenstaende = gegenstaende.concat([{ id: id++, ...art, x: g.x, y: g.y }]);
       if (GEGNERTYPEN[g.typ].endgegner) { // #52: Beute zusätzlich zu den Münzen (eigenes Salz, der Zufallsstand läuft nicht weiter)
+        for (const b of beuteFuerAlle(raum, g, zustand.spieler, gegenstaende)) gegenstaende = gegenstaende.concat([{ id: id++, ...b }]); // #97: feste Beute (Grafikrechner)
         for (const b of endgegnerBeute(raum, g, stand, zustand.spieler, zustand.freigeschaltet, gegenstaende)) gegenstaende = gegenstaende.concat([{ id: id++, ...b }]);
       }
     }
@@ -2853,9 +2931,9 @@ const Kern = (function () {
       if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
       // Ein Gegner, der am Rand der Figur steht (Abstand = Summe der Radien), berührt sie noch
-      const gegenspieler = gegner.find((g) => !GEGNERTYPEN[g.typ].ohneBeruehrung && laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
+      const gegenspieler = gegner.find((g) => !GEGNERTYPEN[g.typ].ohneBeruehrung && !g.schwebt && laengeXY(s.x - g.x, s.y - g.y) <= s.radius + GEGNERTYPEN[g.typ].radius + 1e-6)
         || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)) // Strahl, Lache, kippender Stapel, Zeiger oder Glockenschlag der Turmuhr
-        || (raum && gegner.find((g) => funktionatorLaser(raum, g, s))); // Laser des Funktionators (#85)
+        || (raum && gegner.find((g) => funktionatorTrifft(raum, g, s))); // Laser und Explosion des Funktionators (#85, #97; die Zahlen im Kreis stehen in gefahrZonen)
       const pfuetze = gegenspieler ? null : pfuetzen.find((p) => p.vor <= 0 && laengeXY(s.x - p.x, s.y - p.y) <= s.radius + p.radius);
       if (unverwundbar > 0 || !(gegenspieler || pfuetze) || s.rolle > 0) return { ...s, unverwundbar };
       return nimmTreffer(s, gegenspieler ? GEGNERTYPEN[gegenspieler.typ].schaden : GEGNERTYPEN.reagenzglas.schaden);
@@ -3266,6 +3344,7 @@ const Kern = (function () {
     if (g.phase === "kippen" && g.linien) for (const linie of g.linien) for (const k of linienKreise(linie)) zonen.push({ x: k.x, y: k.y, radius: typ.kippRadius });
     if (g.phase === "strahl" && g.zone) zonen.push({ x: g.zone.x, y: g.zone.y, radius: typ.zoneRadius });
     for (const l of g.lachen || []) if (l.vor <= 0) zonen.push({ x: l.x, y: l.y, radius: typ.lachenRadius });
+    for (const z of funktionatorZahlen(g)) zonen.push(z); // Funktionator, Phase 3 (#97): die Zahlen im Kreis
     if (typ.statisch) { // Turmuhr (#76): schlagende Glocken und Zeiger-Strahlen (Kreise im Abstand zeigerAbstand entlang des Strahls)
       for (const b of g.glocken || []) if (b.vor <= 0) zonen.push({ x: b.x, y: b.y, radius: typ.glockenRadius });
       for (const h of (g.angriff && g.angriff.haende) || []) {
@@ -3609,12 +3688,16 @@ const Kern = (function () {
     return { x: q.x, y: q.y, richtung: gebremst ? { x: -r.x, y: 0 } : r };
   }
 
-  // === Der Funktionator (#85): Graphen, sicherer Weg, Muster, Phasengrenzen ===
-  // Wert der Funktion f an der Stelle x (Einheiten des Koordinatensystems). Arten: "gerade" { m, b }: y = mx + b; "parabel" { a, h, k }: y = a(x − h)² + k.
-  // Später (Phase 2) kommen hier weitere Arten dazu (z. B. 1/x: NaN oder ±Infinity an der Polstelle trennt die Punkteliste, siehe graphPunkte).
+  // === Der Funktionator (#85, #97): Graphen, sicherer Weg, Muster, Ableiten, Phasengrenzen ===
+  // Wert der Funktion f an der Stelle x (Einheiten des Koordinatensystems). Arten: "gerade" { m, b }: y = mx + b; "parabel" { a, h, k }: y = a(x − h)² + k;
+  // "sinus" { a, b, d }: y = a·sin(bx) + d (eigener Sinus des Kerns); "hyperbel" { a, h, k }: y = a/(x − h) + k (an der Polstelle ±Infinity: graphPunkte trennt dort);
+  // "potenz" { a, n }: y = a·xⁿ (nur Multiplikation; die Kette des Ableitens).
   function funktionWert(f, x) {
     if (f.art === "gerade") return f.m * x + f.b;
     if (f.art === "parabel") return f.a * (x - f.h) * (x - f.h) + f.k;
+    if (f.art === "sinus") return f.a * sinus(f.b * x) + f.d;
+    if (f.art === "hyperbel") return f.a / (x - f.h) + f.k;
+    if (f.art === "potenz") { let y = f.a; for (let k = 0; k < f.n; k++) y *= x; return y; }
     return NaN;
   }
   // Zahl als Text: Komma statt Punkt (die Werte kommen aus kurzen Listen in FUNKTIONATOR, z. B. 0,25)
@@ -3624,7 +3707,8 @@ const Kern = (function () {
   const plusText = (v) => (v === 0 ? "" : (v > 0 ? " + " : " " + MINUS + " ") + zahlText(Math.abs(v)));
   // Faktor vor einem Term: 1 → "", −1 → "−", sonst die Zahl mit Vorzeichen
   const faktorText = (v) => (v < 0 ? MINUS : "") + (Math.abs(v) === 1 ? "" : zahlText(Math.abs(v)));
-  // Die Gleichung als Text, z. B. "y = 2x − 3" oder "y = −0,5(x − 2)² + 4" (echtes Minuszeichen, Komma als Dezimalzeichen)
+  const HOCH = ["", "", "\u00b2", "\u00b3"];
+  // Die Gleichung als Text, z. B. "y = 2x − 3", "y = −0,5(x − 2)² + 4", "y = 2 sin(0,5x) + 1", "y = −2/(x − 1)", "y = 3x²" (echtes Minuszeichen, Komma als Dezimalzeichen)
   function funktionText(f) {
     if (f.art === "gerade") {
       if (f.m === 0) return "y = " + (f.b < 0 ? MINUS : "") + zahlText(Math.abs(f.b));
@@ -3634,6 +3718,12 @@ const Kern = (function () {
       const quadrat = f.h === 0 ? "x\u00b2" : "(x" + plusText(-f.h) + ")\u00b2";
       return "y = " + faktorText(f.a) + quadrat + plusText(f.k);
     }
+    if (f.art === "sinus") {
+      const a = faktorText(f.a);
+      return "y = " + a + (a && a !== MINUS ? " " : "") + "sin(" + faktorText(f.b) + "x)" + plusText(f.d);
+    }
+    if (f.art === "hyperbel") return "y = " + (f.a < 0 ? MINUS : "") + zahlText(Math.abs(f.a)) + "/" + (f.h === 0 ? "x" : "(x" + plusText(-f.h) + ")") + plusText(f.k);
+    if (f.art === "potenz") return "y = " + (f.a === 0 ? "0" : f.n === 0 ? zahlText(f.a) : faktorText(f.a) + "x" + HOCH[f.n]);
     return "y = ?";
   }
 
@@ -3677,13 +3767,24 @@ const Kern = (function () {
     return zuege;
   }
 
+
   // Ursprung des Koordinatensystems im Raum (Spielkoordinaten): die Raummitte
   const funktionUrsprung = (raum) => ({ x: raum.breite / 2, y: raum.hoehe / 2 });
-  // Die Laserbahn der Funktion f im Raum: Streckenzüge in Spielkoordinaten, nur im Innenraum (ohne die Randwand)
-  function funktionKurven(f, raum) {
-    const o = funktionUrsprung(raum), E = FUNKTIONATOR.einheit;
-    const zuege = graphPunkte((x) => funktionWert(f, x), (1 - o.x) / E, (raum.breite - 1 - o.x) / E, FUNKTIONATOR.abtastSchritt, (o.y - (raum.hoehe - 1)) / E, (o.y - 1) / E);
-    return zuege.map((zug) => zug.map((p) => ({ x: o.x + p.x * E, y: o.y - p.y * E })));
+  // Achsen des Koordinatensystems im Raum (Phase 3 dreht es um winkel): ein Punkt (u, v) der Funktion liegt im Raum bei Ursprung + E·(u·c + v·s, u·s − v·c)
+  // (c, s: Kosinus und Sinus des Winkels aus dem eigenen Sinus; bei 0 also x = Mitte + u, y = Mitte − v: y zeigt nach oben). Die Abbildung ist ihre eigene Umkehrung.
+  const funktionAchsen = (f, winkel) => ({ E: (f && f.einheit) || FUNKTIONATOR.einheit, c: winkel ? kosinus(winkel) : 1, s: winkel ? sinus(winkel) : 0 });
+  // Die Laserbahn der Funktion f im Raum: Streckenzüge in Spielkoordinaten. Ohne Drehung nur im Innenraum (ohne die Randwand); gedreht über die halbe Diagonale
+  // des Innenraums in jede Richtung (was dann in der Wand liegt, trifft niemanden). f.einheit: eigener Maßstab (die Kette des Ableitens), sonst FUNKTIONATOR.einheit.
+  function funktionKurven(f, raum, winkel) {
+    const o = funktionUrsprung(raum), { E, c, s } = funktionAchsen(f, winkel);
+    const fn = (x) => funktionWert(f, x);
+    if (!winkel) {
+      const zuege = graphPunkte(fn, (1 - o.x) / E, (raum.breite - 1 - o.x) / E, FUNKTIONATOR.abtastSchritt, (o.y - (raum.hoehe - 1)) / E, (o.y - 1) / E);
+      return zuege.map((zug) => zug.map((p) => ({ x: o.x + p.x * E, y: o.y - p.y * E })));
+    }
+    const R = laengeXY(raum.breite - 2, raum.hoehe - 2) / 2 / E;
+    const zuege = graphPunkte(fn, -R, R, FUNKTIONATOR.abtastSchritt, -R, R);
+    return zuege.map((zug) => zug.map((p) => ({ x: o.x + E * (p.x * c + p.y * s), y: o.y + E * (p.x * s - p.y * c) })));
   }
   // Kleinster Abstand des Punkts p zu den Streckenzügen (Infinity ohne Strecke); bis kleiner als "genug" reicht es (dann wird nicht weiter gesucht)
   function abstandZuKurven(p, kurven, genug) {
@@ -3698,76 +3799,289 @@ const Kern = (function () {
     }
     return best;
   }
-  // Ist die Funktion f im Raum fair? Sicher ist eine freie Kachel (kein Wand, Tisch, Tür), deren Mitte weit genug vom Graphen liegt und unterhalb der Bahn des Bosses.
-  // ok: es gibt genug sichere Kacheln, von jeder freien Kachel ist eine höchstens reichweite entfernt, und der Laser bedroht mindestens mindestGefahr Kacheln.
-  function funktionPruefung(raum, f) {
-    const P = FUNKTIONATOR, kurven = funktionKurven(f, raum);
+  // Abstand des Punkts p zur Fläche zwischen dem Graphen von f und der x-Achse (Phase 3, Explosion), gesucht nur bis "bis" Kacheln: liegt sie weiter weg, kommt Infinity.
+  // Gerechnet im Koordinatensystem der Funktion (auch gedreht): senkrechte Streifen im Abstand flaecheSchritt von min(0, f(u)) bis max(0, f(u)).
+  function flaecheAbstand(f, raum, winkel, p, bis) {
+    const o = funktionUrsprung(raum), { E, c, s } = funktionAchsen(f, winkel);
+    const dx = (p.x - o.x) / E, dy = (p.y - o.y) / E, u = dx * c + dy * s, v = dx * s - dy * c, m = bis / E;
+    const n = Math.max(1, Math.ceil((2 * m) / FUNKTIONATOR.flaecheSchritt));
+    let best = Infinity;
+    for (let k = 0; k <= n; k++) {
+      const us = u - m + (2 * m * k) / n, fy = funktionWert(f, us);
+      if (!Number.isFinite(fy)) continue;
+      const tief = Math.max(0, Math.min(0, fy) - v, v - Math.max(0, fy));
+      const d = laengeXY(us - u, tief) * E;
+      if (d < best) best = d;
+    }
+    return best <= bis ? best : Infinity;
+  }
+  // Abstand des Punkts p zur Strecke a–b
+  function streckenAbstand(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    return laengeXY(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+  // Lage des Bosses für die Prüfung: bahn (Phase 1: sicher nur unterhalb seiner Bahn), sonst boss (seine Stelle: dort und dicht daneben ist es nicht sicher),
+  // ring (Phase 3: Mitte des Zahlenkreises, solange er da ist)
+  function funktionLage(raum, g) {
+    const typ = GEGNERTYPEN.funktionator, p = typ.phasen[g.phase] || typ.phasen[Object.keys(typ.phasen)[0]];
+    return { bahn: !!p.bahn, boss: { x: g.x, y: g.y }, ring: p.ring && g.ringWinkel !== undefined ? { x: g.x, y: g.y } : null };
+  }
+  // Ist der Angriff fair? angriff: { f, f2 (zweite Funktion, Phase 3), flaeche (true: die Fläche von f explodiert), winkel } oder einfach eine Funktion; lage: siehe funktionLage
+  // (ohne Angabe: Phase 1). Frei ist eine Kachel ohne Wand, Tisch und Tür (nicht im Boss und nicht im Zahlenkreis: dort steht man auf eigenes Risiko, er ist immer zu sehen).
+  // Sicher ist eine freie Kachel, deren Mitte weit genug von beiden Graphen, der Explosionsfläche, dem Boss (Phase 1: unterhalb seiner Bahn) und dem Zahlenkreis liegt.
+  // ok: genug sichere Kacheln, von jeder freien Kachel ist eine höchstens reichweite entfernt (auf gerader Linie, die weder den Boss noch den Zahlenkreis berührt),
+  // und der Angriff bedroht mindestens mindestGefahr Kacheln (nicht nötig für die feste Kette des Ableitens, "kette": steht der Boss auf dem Graphen, bedroht er weniger).
+  function funktionPruefung(raum, angriff, lage) {
+    if (angriff.art) angriff = { f: angriff };
+    lage = lage || { bahn: true };
+    const P = FUNKTIONATOR, w = angriff.winkel || 0;
+    const kurven = [angriff.f, angriff.f2].filter(Boolean).flatMap((f) => funktionKurven(f, raum, w));
     const treffer = P.laserBreite + SPIELER_RADIUS, abstand = treffer + P.sicherRand;
+    const koerper = P.radius + SPIELER_RADIUS, kreis = P.ringRadius + P.zahlRadius + SPIELER_RADIUS;
+    const imBoss = (m) => !lage.bahn && lage.boss && laengeXY(m.x - lage.boss.x, m.y - lage.boss.y) < koerper;
+    const imKreis = (m) => lage.ring && laengeXY(m.x - lage.ring.x, m.y - lage.ring.y) < kreis;
     const frei = [], sichere = [];
     let gefaehrdet = 0;
     for (let j = 0; j < raum.hoehe; j++) {
       for (let i = 0; i < raum.breite; i++) {
         if (istFest(raum, i, j) || "TX".includes(raum.kacheln[j][i])) continue;
         const m = { x: i + 0.5, y: j + 0.5 };
+        if (imBoss(m) || imKreis(m)) continue;
         frei.push(m);
         const d = abstandZuKurven(m, kurven, treffer); // genau, solange nicht getroffen (darunter reicht: gefährdet)
-        if (d < treffer) gefaehrdet++;
-        if (d >= abstand && m.y - SPIELER_RADIUS > P.bahnY + P.radius) sichere.push(m);
+        const dF = angriff.flaeche ? flaecheAbstand(angriff.f, raum, w, m, SPIELER_RADIUS + P.sicherRand) : Infinity;
+        if (d < treffer || dF < SPIELER_RADIUS) gefaehrdet++;
+        let ok = d >= abstand && dF >= SPIELER_RADIUS + P.sicherRand;
+        if (lage.bahn) ok = ok && m.y - SPIELER_RADIUS > P.bahnY + P.radius;
+        else if (lage.boss) ok = ok && laengeXY(m.x - lage.boss.x, m.y - lage.boss.y) >= koerper + P.sicherRand;
+        if (lage.ring) ok = ok && laengeXY(m.x - lage.ring.x, m.y - lage.ring.y) >= kreis + P.sicherRand;
+        if (ok) sichere.push(m);
       }
     }
     const r2 = P.reichweite * P.reichweite;
-    const erreichbar = frei.every((m) => sichere.some((q) => (q.x - m.x) * (q.x - m.x) + (q.y - m.y) * (q.y - m.y) <= r2));
-    return { ok: erreichbar && sichere.length >= frei.length * P.sicherAnteil && gefaehrdet >= P.mindestGefahr, sichere: sichere.length, gefaehrdet, frei: frei.length };
+    const weg = (m, q) => (lage.bahn || !lage.boss || streckenAbstand(lage.boss, m, q) >= koerper) && (!lage.ring || streckenAbstand(lage.ring, m, q) >= kreis);
+    const erreichbar = frei.every((m) => sichere.some((q) => (q.x - m.x) * (q.x - m.x) + (q.y - m.y) * (q.y - m.y) <= r2 && weg(m, q)));
+    return { ok: erreichbar && sichere.length >= frei.length * P.sicherAnteil && (angriff.kette || gefaehrdet >= P.mindestGefahr), sichere: sichere.length, gefaehrdet, frei: frei.length };
   }
-  // Zieht eine faire Funktion der Art art ("gerade" oder "parabel") aus dem Kern-Zufall (Stand stand). Liefert { f, stand }.
-  function funktionWahl(raum, stand, art) {
+  // Würde der Angriff gerade eine der Figuren treffen? (Stehenbleiben wird bestraft: die Angriffe zielen, siehe zielVersuche)
+  function funktionZielt(raum, angriff, ziele) {
+    const w = angriff.winkel || 0, kurven = [angriff.f, angriff.f2].filter(Boolean).flatMap((f) => funktionKurven(f, raum, w));
+    const grenze = FUNKTIONATOR.laserBreite + SPIELER_RADIUS;
+    return ziele.some((s) => abstandZuKurven(s, kurven, grenze) < grenze || (angriff.flaeche && flaecheAbstand(angriff.f, raum, w, s, SPIELER_RADIUS) < SPIELER_RADIUS));
+  }
+  // Eine Funktion der Art art aus den Listen in FUNKTIONATOR ziehen (Kern-Zufall ab Stand stand). Liefert { f, stand }.
+  // ziel (eine Figur, Stehenbleiben wird bestraft): die Verschiebung nach oben oder unten (b, k oder d) wird nicht gezogen, sondern so gewählt, dass der Graph möglichst
+  // durch die Figur geht (der nächste Wert der Liste; gerechnet im Koordinatensystem des Raums, gedreht um winkel). Der Zufall läuft genauso weiter.
+  function funktionZiehen(art, stand, ziel, raum, winkel) {
     const P = FUNKTIONATOR;
     const aus = (liste) => { const z = zufallszahl(stand); stand = z.stand; return liste[Math.floor(z.wert * liste.length)]; };
-    for (let n = 0; n < P.versuche; n++) {
-      const f = art === "parabel" ? { art, a: aus(P.parabeln.a), h: aus(P.parabeln.h), k: aus(P.parabeln.k) } : { art: "gerade", m: aus(P.geraden.m), b: aus(P.geraden.b) };
-      if (funktionPruefung(raum, f).ok) return { f, stand };
+    let f, liste, feld;
+    if (art === "parabel") { f = { art, a: aus(P.parabeln.a), h: aus(P.parabeln.h), k: aus(P.parabeln.k) }; liste = P.parabeln.k; feld = "k"; }
+    else if (art === "sinus") { f = { art, a: aus(P.sinus.a), b: aus(P.sinus.b), d: aus(P.sinus.d) }; liste = P.sinus.d; feld = "d"; }
+    else if (art === "hyperbel") { f = { art, a: aus(P.hyperbel.a), h: aus(P.hyperbel.h), k: aus(P.hyperbel.k) }; liste = P.hyperbel.k; feld = "k"; }
+    else { f = { art: "gerade", m: aus(P.geraden.m), b: aus(P.geraden.b) }; liste = P.geraden.b; feld = "b"; }
+    if (ziel) {
+      const o = funktionUrsprung(raum), { E, c, s } = funktionAchsen(f, winkel);
+      const dx = (ziel.x - o.x) / E, dy = (ziel.y - o.y) / E, u = dx * c + dy * s, v = dx * s - dy * c;
+      const soll = v - (funktionWert({ ...f, [feld]: 0 }, u)); // so viel fehlt bis zur Figur
+      if (Number.isFinite(soll)) f = { ...f, [feld]: liste.reduce((best, w) => (Math.abs(w - soll) < Math.abs(best - soll) ? w : best), liste[0]) };
     }
+    return { f, stand };
+  }
+  // Zieht eine faire Funktion der Art art aus dem Kern-Zufall (Stand stand). Liefert { f, stand }. lage: siehe funktionLage (ohne Angabe: Phase 1);
+  // ziele: Figuren, auf die er zielt (die ersten zielVersuche Versuche reihum auf eine von ihnen, siehe funktionZiehen, und sie zählen nur, wenn die Funktion sie trifft).
+  // Findet er nichts: in Phase 1 die Ersatzfunktion (sicher in jedem leeren Raum), sonst f = null (dann greift er nicht an: das ist immer sicher).
+  function funktionWahl(raum, stand, art, lage, ziele) {
+    const P = FUNKTIONATOR;
+    for (let n = 0; n < P.versuche; n++) {
+      const ziel = ziele && ziele.length > 0 && n < P.zielVersuche ? ziele[n % ziele.length] : null;
+      const z = funktionZiehen(art, stand, ziel, raum, 0);
+      stand = z.stand;
+      if (ziel && !funktionZielt(raum, { f: z.f }, [ziel])) continue;
+      if (funktionPruefung(raum, z.f, lage).ok) return { f: z.f, stand };
+    }
+    if (lage && !lage.bahn) return { f: null, stand };
     return { f: P.ersatz[art === "parabel" ? "parabel" : "gerade"], stand };
   }
+  // Phase 3: zwei faire Funktionen zugleich (Arten arten[0], arten[1]) im gedrehten System (winkel); mit explosion explodiert die Fläche der ersten. Die erste zielt reihum
+  // auf eine Figur, die zweite auf die nächste (allein: dieselbe). Liefert { angriff, stand } (angriff = null: nichts Faires gefunden).
+  function funktionPaar(raum, stand, arten, lage, ziele, winkel, explosion) {
+    const P = FUNKTIONATOR;
+    for (let n = 0; n < (explosion ? P.explosionVersuche : P.versuche); n++) {
+      const zielt = ziele && ziele.length > 0 && n < P.zielVersuche;
+      const z1 = funktionZiehen(arten[0], stand, zielt ? ziele[n % ziele.length] : null, raum, winkel);
+      const z2 = funktionZiehen(arten[1], z1.stand, zielt ? ziele[(n + 1) % ziele.length] : null, raum, winkel);
+      stand = z2.stand;
+      const angriff = { f: z1.f, f2: z2.f, winkel, ...(explosion ? { flaeche: true } : {}) };
+      if (zielt && !funktionZielt(raum, angriff, ziele)) continue;
+      if (funktionPruefung(raum, angriff, lage).ok) return { angriff, stand };
+    }
+    return { angriff: null, stand };
+  }
+  // Phase 2: ein Zielort für den Teleport (Kachelmitte, nicht an der Wand, nicht nahe der Raummitte mit dem Kern, nicht dicht am alten Platz und mindestens teleportAbstand
+  // von jeder lebenden Figur). Liefert { ziel (oder null), stand }.
+  function teleportZiel(raum, g, spieler, stand) {
+    const P = FUNKTIONATOR, o = funktionUrsprung(raum), r = GEGNERTYPEN.funktionator.radius;
+    const lebende = spieler.filter(lebt), orte = [];
+    for (let j = 0; j < raum.hoehe; j++) {
+      for (let i = 0; i < raum.breite; i++) {
+        const c = { x: i + 0.5, y: j + 0.5 };
+        if (c.x < P.teleportRand || c.x > raum.breite - P.teleportRand || c.y < P.teleportRand || c.y > raum.hoehe - P.teleportRand) continue;
+        if (stoesstAn(raum, c.x, c.y, r) || laengeXY(c.x - o.x, c.y - o.y) < P.kernAbstand || laengeXY(c.x - g.x, c.y - g.y) < P.kernAbstand) continue;
+        if (lebende.some((s) => laengeXY(s.x - c.x, s.y - c.y) < P.teleportAbstand)) continue;
+        orte.push(c);
+      }
+    }
+    if (orte.length === 0) return { ziel: null, stand };
+    const z = zufallszahl(stand);
+    return { ziel: orte[Math.floor(z.wert * orte.length)], stand: z.stand };
+  }
+  // Platz für einen gerufenen Helfer neben dem Boss (feste Reihenfolge, nicht in der Wand, mindestens teleportMin von jeder Figur), sonst null
+  function helferOrt(raum, pos, spieler) {
+    const r = GEGNERTYPEN.geteilt.radius;
+    for (const [dx, dy] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6], [1.2, 1.2], [-1.2, 1.2]]) {
+      const x = pos.x + dx, y = pos.y + dy;
+      if (!stoesstAn(raum, x, y, r) && spieler.every((s) => !lebt(s) || laengeXY(s.x - x, s.y - y) >= FUNKTIONATOR.teleportMin)) return { x, y };
+    }
+    return null;
+  }
+  // Phase 3: die Zahlen im Kreis um den Boss ([{ x, y, radius, wert }]); leer, solange der Kreis nicht da ist (Feld ringWinkel)
+  function funktionatorZahlen(g) {
+    const P = FUNKTIONATOR;
+    if (g.typ !== "funktionator" || g.ringWinkel === undefined) return [];
+    return P.zahlWerte.map((wert, k) => {
+      const a = g.ringWinkel + (ZWEI_PI * k) / P.zahlen;
+      return { x: g.x + kosinus(a) * P.ringRadius, y: g.y + sinus(a) * P.ringRadius, radius: P.zahlRadius, wert };
+    });
+  }
 
-  // Muster "funktionator" (#85). Bewegung (Phase 1, vorerst auch 2 und 3): oben auf der Bahn (y = bahnY) hin und her ("pendel": +1 nach rechts, −1 nach links),
-  // Wende vor randX oder einer festen Kachel. Angriff (Feld "angriff": { stufe, ticks, f, nr }): "pause" (am Anfang ersterAngriff Ticks) -> "warnen" (warnTicks:
-  // Gleichung und dünne Warnlinie, kein Schaden) -> "laser" (laserTicks: Schaden, siehe funktionatorLaser) -> "pause" (pauseTicks) -> nächste Funktion. Die Art
-  // kommt reihum aus der "folge" der Phase (Phase 1: Gerade, Parabel). "schutz" zählt die Unverwundbarkeit nach dem Phasenwechsel herunter; solange beginnt kein Angriff.
-  // Den Phasenwechsel selbst macht funktionatorGrenzen (nach den Treffern im Tick).
+  // Muster "funktionator" (#85, #97). Bewegung: Phase 1 oben auf der Bahn (y = bahnY) hin und her ("pendel": +1 nach rechts, −1 nach links), Wende vor randX oder einer festen
+  // Kachel. Phase 2 steht er still und teleportiert sich in jeder Pause ("teleport": { x, y, ticks }: der Zielort ist teleportVorlauf Ticks zu sehen; steht dann eine Figur
+  // näher als teleportMin daran, bleibt er, wo er ist). Phase 3 schwebt er in die Raummitte ("schwebt": ohne Berührung) und bleibt dort; dann kreisen die Zahlen ("ringWinkel"),
+  // und in den Pausen dreht sich das Koordinatensystem ("winkel"). "verankert": nichts schiebt ihn weg (siehe bewegeGegner).
+  // Angriff (Feld "angriff": { stufe, ticks, nr, f, f2, flaeche, winkel, knall }): "pause" (am Anfang ersterAngriff Ticks) -> "warnen" (warnTicks: Gleichung und dünne
+  // Warnlinie, in Phase 3 auch die schraffierte Fläche) -> "laser" (laserTicks: Schaden, siehe funktionatorTrifft; die Fläche explodiert die ersten explosionTicks, "knall")
+  // -> "pause" (pauseTicks, Phase 3 pause3) -> nächster Angriff. Die Art kommt reihum aus der "folge" der Phase; "ableitung" ruft den leuchtenden Kern, dann kommt die Kette
+  // (Feld "kette": Stelle in FUNKTIONATOR.kette; die Treffer auf den Kern wertet funktionatorKette aus), bis der Kern weg ist. Phase 3: Paare aus FUNKTIONATOR.paare ("runde"
+  // zählt sie; jede explosionJede-te mit Explosion). Nach der Explosion nimmt er doppeltTicks lang doppelten Schaden ("doppelt", siehe treffe). In Pausen ruft er in Phase 2
+  // jeden helferTakt-ten Angriff einen Helfer ("helferNr" wählt reihum Plus oder Geteilt). Ist nichts Faires zu finden, wartet er wiederholTicks (kein Angriff ist immer sicher).
+  // "schutz" zählt die Unverwundbarkeit nach dem Phasenwechsel herunter; solange beginnt kein Angriff. Den Phasenwechsel selbst macht funktionatorGrenzen.
   function funktionator(raum, g, typ, spieler, ctx) {
     const P = FUNKTIONATOR;
     const p = typ.phasen[g.phase] || typ.phasen[Object.keys(typ.phasen)[0]];
     let zufall = ctx.zufall;
     const schutz = Math.max(0, (g.schutz || 0) - 1);
+    let doppelt = Math.max(0, (g.doppelt || 0) - 1);
     let pendel = g.pendel || 1;
-    let pos = schiebe(raum, g.x, g.y, typ.radius, 0, P.bahnY - g.y); // zurück auf die Bahn (falls etwas geschoben hat)
-    const x = schiebe(raum, pos.x, pos.y, typ.radius, pendel * P.tempo, 0);
-    if (x.x >= raum.breite - P.randX || x.x <= P.randX || laengeXY(x.x - pos.x, 0) < P.tempo * 0.5) pendel = -pendel;
-    pos = { x: Math.max(P.randX, Math.min(raum.breite - P.randX, x.x)), y: x.y };
+    let pos = { x: g.x, y: g.y };
+    let teleport = g.teleport || null, ringWinkel = g.ringWinkel, winkel = g.winkel || 0;
+    let kette = g.kette === undefined ? null : g.kette, runde = g.runde || 0, helferNr = g.helferNr || 0;
+    let schwebt = false;
+    const neueGegner = [];
+    if (p.bahn) {
+      pos = schiebe(raum, g.x, g.y, typ.radius, 0, P.bahnY - g.y); // zurück auf die Bahn (falls etwas geschoben hat)
+      const x = schiebe(raum, pos.x, pos.y, typ.radius, pendel * P.tempo, 0);
+      if (x.x >= raum.breite - P.randX || x.x <= P.randX || laengeXY(x.x - pos.x, 0) < P.tempo * 0.5) pendel = -pendel;
+      pos = { x: Math.max(P.randX, Math.min(raum.breite - P.randX, x.x)), y: x.y };
+    } else if (p.mitte) {
+      const o = funktionUrsprung(raum), dx = o.x - g.x, dy = o.y - g.y, l = laengeXY(dx, dy);
+      if (l > P.mitteTempo) { pos = { x: g.x + (dx / l) * P.mitteTempo, y: g.y + (dy / l) * P.mitteTempo }; schwebt = true; }
+      else { pos = o; ringWinkel = ringWinkel === undefined ? 0 : (ringWinkel + P.ringTempo) % ZWEI_PI; }
+    } else if (teleport) {
+      if (teleport.ticks > 1) teleport = { ...teleport, ticks: teleport.ticks - 1 };
+      else {
+        if (!spieler.some((s) => lebt(s) && laengeXY(s.x - teleport.x, s.y - teleport.y) < P.teleportMin)) pos = { x: teleport.x, y: teleport.y };
+        teleport = null;
+      }
+    }
+    const lage = () => funktionLage(raum, { ...g, x: pos.x, y: pos.y, ringWinkel });
     let angriff = g.angriff || { stufe: "pause", ticks: P.ersterAngriff + 1, nr: -1 }; // + 1: schon dieser Tick zählt herunter, sichtbar sind ersterAngriff Ticks Pause
     const ticks = angriff.ticks - 1;
     if (ticks > 0) angriff = { ...angriff, ticks };
-    else if (angriff.stufe === "warnen") angriff = { ...angriff, stufe: "laser", ticks: P.laserTicks };
-    else if (angriff.stufe === "laser") angriff = { stufe: "pause", ticks: P.pauseTicks, nr: angriff.nr };
-    else if (schutz > 0) angriff = { ...angriff, ticks: 1 }; // unverwundbar: noch kein neuer Angriff
+    else if (angriff.stufe === "warnen") angriff = { ...angriff, stufe: "laser", ticks: P.laserTicks, ...(angriff.flaeche ? { knall: P.explosionTicks } : {}) };
+    else if (angriff.stufe === "laser") {
+      angriff = { stufe: "pause", ticks: p.mitte ? P.pause3 : P.pauseTicks, nr: angriff.nr };
+      if (p.teleport) {
+        const w = teleportZiel(raum, { ...g, ...pos }, spieler, zufall);
+        zufall = w.stand;
+        if (w.ziel) teleport = { x: w.ziel.x, y: w.ziel.y, ticks: P.teleportVorlauf };
+      }
+      if (p.helfer && (angriff.nr + 1) % P.helferTakt === 0 && ctx.helfer < P.helferMax + spieler.length - 1) {
+        const ort = helferOrt(raum, pos, spieler);
+        if (ort) {
+          const art = p.helfer[helferNr % p.helfer.length];
+          helferNr++;
+          neueGegner.push({ typ: art, x: ort.x, y: ort.y, felder: { leben: art === "plus" ? P.plusLeben : P.geteiltLeben } });
+        }
+      }
+    } else if (schutz > 0 || schwebt || teleport || (p.mitte && ringWinkel === undefined)) angriff = { ...angriff, ticks: 1 }; // noch kein neuer Angriff
     else {
       const nr = angriff.nr + 1;
-      const w = funktionWahl(raum, zufall, p.folge[nr % p.folge.length]);
-      zufall = w.stand;
-      angriff = { stufe: "warnen", ticks: P.warnTicks, f: w.f, nr };
+      const ziele = spieler.filter(lebt);
+      let neu = null;
+      if (p.mitte) {
+        const w = funktionPaar(raum, zufall, P.paare[runde % P.paare.length], lage(), ziele, winkel, runde % P.explosionJede === P.explosionJede - 1);
+        zufall = w.stand;
+        if (w.angriff) { neu = w.angriff; runde++; }
+      } else {
+        const art = kette !== null ? "kette" : p.folge[nr % p.folge.length];
+        if (art === "ableitung" || art === "kette") {
+          if (art === "ableitung") { kette = 0; neueGegner.push({ typ: "leuchtkern", ...funktionUrsprung(raum), felder: { leben: P.kette.length - 1, rest: P.kernDauer, stufe: 0 } }); }
+          const f = { ...P.kette[kette], einheit: P.ketteEinheit };
+          if (funktionPruefung(raum, { f, kette: true }, lage()).ok) neu = { f };
+        } else {
+          const w = funktionWahl(raum, zufall, art, p.bahn ? undefined : lage(), ziele);
+          zufall = w.stand;
+          if (w.f) neu = { f: w.f };
+        }
+      }
+      angriff = neu ? { stufe: "warnen", ticks: P.warnTicks, nr, ...neu } : { stufe: "pause", ticks: P.wiederholTicks, nr };
     }
-    return { ...pos, pendel, schutz, angriff, zufall };
+    if (angriff.stufe === "laser" && angriff.knall > 0) { // die Fläche explodiert; danach doppelter Schaden
+      angriff = { ...angriff, knall: angriff.knall - 1 };
+      if (angriff.knall === 0) doppelt = P.doppeltTicks;
+    }
+    if (p.dreht && angriff.stufe === "pause" && ringWinkel !== undefined) winkel = (winkel + P.drehTempo) % ZWEI_PI;
+    const abgeleitet = Math.max(0, (g.abgeleitet || 0) - 1);
+    return { ...pos, pendel, schutz, angriff, zufall, teleport, ringWinkel, winkel, kette, runde, helferNr, doppelt, schwebt, abgeleitet, verankert: !p.bahn && !schwebt, neueGegner };
   }
-  // Trifft der Laser des Funktionators g die Figur s? Nur in der Stufe "laser", wenn ihr Abstand zum Graphen kleiner ist als laserBreite + ihr Radius.
-  function funktionatorLaser(raum, g, s) {
+  // Muster "leuchtkern" (#97): steht still ("verankert"), zählt "rest" (Ticks bis zum Verlöschen) und "sperre" (nach einem gezählten Treffer) herunter
+  const leuchtkern = (raum, g) => ({ x: g.x, y: g.y, rest: (g.rest || 0) - 1, sperre: Math.max(0, (g.sperre || 0) - 1), verankert: true });
+
+  // Trifft ein Angriff des Funktionators g die Figur s? Nur in der Stufe "laser": Abstand zu einem der Graphen kleiner als laserBreite + ihr Radius, oder (solange "knall")
+  // sie berührt die explodierende Fläche.
+  function funktionatorTrifft(raum, g, s) {
     if (g.typ !== "funktionator" || !g.angriff || g.angriff.stufe !== "laser" || !g.angriff.f) return false;
-    const grenze = FUNKTIONATOR.laserBreite + s.radius;
-    return abstandZuKurven(s, funktionKurven(g.angriff.f, raum), grenze) < grenze;
+    const a = g.angriff, w = a.winkel || 0, grenze = FUNKTIONATOR.laserBreite + s.radius;
+    for (const f of [a.f, a.f2]) if (f && abstandZuKurven(s, funktionKurven(f, raum, w), grenze) < grenze) return true;
+    return !!(a.flaeche && a.knall > 0 && flaecheAbstand(a.f, raum, w, s, s.radius) < s.radius);
+  }
+  // Schritt 6c im Tick, zuerst (#97): Ableiten. Hat der leuchtende Kern Treffer bekommen (jeder zählt als einer, siehe treffe), ist die Funktion so oft abgeleitet:
+  // der Boss warnt sofort mit der neuen Funktion der Kette (wieder warnTicks; ist sie gerade nicht fair, wartet er). Bei 0 verliert er kernAbzug seiner Höchstleben
+  // (funktionatorGrenzen stoppt danach an der Phasengrenze), der Kern ist besiegt. Ist der Kern verloschen ("rest" abgelaufen), verschwindet er ohne Wirkung.
+  function funktionatorKette(raum, gegner) {
+    const b = gegner.find((g) => g.typ === "funktionator");
+    if (!b) return gegner;
+    const kern = gegner.find((g) => g.typ === "leuchtkern");
+    if (!kern) return b.kette === null || b.kette === undefined ? gegner : gegner.map((g) => (g === b ? { ...g, kette: null } : g));
+    if (kern.rest <= 0 && kern.leben > 0) return gegner.filter((g) => g !== kern).map((g) => (g === b ? { ...g, kette: null } : g));
+    const P = FUNKTIONATOR, d = P.kette.length - 1 - Math.max(0, kern.leben);
+    if (d <= (kern.stufe || 0)) return gegner;
+    const nr = b.angriff ? b.angriff.nr : -1;
+    let neu;
+    if (d >= P.kette.length - 1) {
+      const abzug = Math.ceil((b.lebenMax === undefined ? GEGNERTYPEN.funktionator.leben : b.lebenMax) * P.kernAbzug);
+      neu = { ...b, leben: b.leben - abzug, kette: null, blinken: GEGNER_BLINKEN, abgeleitet: P.warnTicks, angriff: { stufe: "pause", ticks: P.pauseTicks, nr } };
+    } else {
+      const f = { ...P.kette[d], einheit: P.ketteEinheit };
+      neu = { ...b, kette: d, angriff: funktionPruefung(raum, { f, kette: true }, funktionLage(raum, b)).ok ? { stufe: "warnen", ticks: P.warnTicks, nr, f } : { stufe: "pause", ticks: P.wiederholTicks, nr } };
+    }
+    return gegner.map((g) => (g === kern ? { ...g, stufe: d } : g === b ? neu : g));
   }
   // Schritt 6c im Tick (#85): Phasengrenzen des Funktionators. Würden die Leben (nach allen Treffern dieses Ticks, vor dem Aufräumen der Besiegten) eine Grenze
   // (phasenGrenzen, Anteil der Höchstleben) erreichen oder unterschreiten, stoppen sie genau dort: nächste Phase, unverwundbarTicks unverwundbar ("schutz"),
-  // der Laser bricht ab (Pause bis zum Ende des Schutzes) und alle gegnerischen Geschosse verschwinden. Liefert { gegner, geschosse }.
+  // der Laser bricht ab (Pause bis zum Ende des Schutzes) und alle gegnerischen Geschosse verschwinden, ebenso der leuchtende Kern (#97). Liefert { gegner, geschosse }.
   function funktionatorGrenzen(gegner, geschosse) {
     if (!gegner.some((g) => g.typ === "funktionator")) return { gegner, geschosse };
     let loeschen = false;
@@ -3779,16 +4093,17 @@ const Kern = (function () {
       const grenze = Math.round((g.lebenMax === undefined ? GEGNERTYPEN.funktionator.leben : g.lebenMax) * FUNKTIONATOR.phasenGrenzen[k]);
       if (g.leben > grenze) return g;
       loeschen = true;
-      return { ...g, leben: grenze, phase: namen[k + 1], schutz: FUNKTIONATOR.unverwundbarTicks, angriff: { stufe: "pause", ticks: FUNKTIONATOR.unverwundbarTicks, nr: g.angriff ? g.angriff.nr : -1 } };
+      return { ...g, leben: grenze, phase: namen[k + 1], schutz: FUNKTIONATOR.unverwundbarTicks, kette: null, teleport: null, runde: 0, doppelt: 0,
+               angriff: { stufe: "pause", ticks: FUNKTIONATOR.unverwundbarTicks, nr: g.angriff ? g.angriff.nr : -1 } };
     });
-    return { gegner: neu, geschosse: loeschen ? loescheGeschosse(geschosse) : geschosse };
+    return { gegner: loeschen ? neu.filter((g) => g.typ !== "leuchtkern") : neu, geschosse: loeschen ? loescheGeschosse(geschosse) : geschosse };
   }
 
   // Muster-Tabelle: Name im Gegnertyp -> Funktion. Spätere Muster kommen hier dazu.
   // Ein Muster bekommt (raum, gegner, typ, spieler, ctx) und liefert die neue Position { x, y }.
   // Es darf zusätzlich liefern: Felder für den Gegner (z. B. abklingzeit), "geschosse" (neue Geschosse)
   // und "zufall" (der weitergedrehte Zufallsstand; ctx.zufall ist der aktuelle).
-  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, flatterer, platzer, kipper, glocke, ballmaschine: glocke, turmuhr, zahnrad, funktionator }; // die Ballmaschine (#33) nutzt dieselbe Phasentechnik wie die Glocke
+  const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, flatterer, platzer, kipper, glocke, ballmaschine: glocke, turmuhr, zahnrad, funktionator, leuchtkern }; // die Ballmaschine (#33) nutzt dieselbe Phasentechnik wie die Glocke
 
   // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
   const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
@@ -3824,6 +4139,7 @@ const Kern = (function () {
   function halteAbstandZurFigur(raum, gegner, spieler) {
     return gegner.map((g) => {
       const r = GEGNERTYPEN[g.typ].radius;
+      if (g.schwebt) return g; // #97: der schwebende Funktionator gleitet durch die Figuren hindurch (ohne Berührung)
       for (const s of spieler.filter(lebt)) {
         const abstand = laengeXY(g.x - s.x, g.y - s.y);
         const soll = r + s.radius;
@@ -3914,6 +4230,7 @@ const Kern = (function () {
     });
     const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene, schule), blinken: 0, gerufen: true, ...(h.felder || {}), ...(GEGNERTYPEN[h.typ].sichtweite === undefined ? {} : { aufmerksam: GEGNERTYPEN[h.typ].vergessen }) }));
     const fest = new Map(gegner.filter((g) => GEGNERTYPEN[g.typ].statisch).map((g) => [g.id, g])); // die Turmuhr (#76) steht immer an ihrem Platz, was auch schiebt
+    for (const g of bewegt) if (g.verankert) fest.set(g.id, g); // #97: der Funktionator (Phase 2 und 3) und sein Kern bleiben, wo ihr Muster sie hinstellt
     const uebrig = geplatzt.size > 0 ? bewegt.filter((g) => !geplatzt.has(g.id)) : bewegt; // geplatzte Reagenzgläser sind weg (nur ihre Pfützen bleiben)
     const geordnet = halteAbstandZurFigur(raum, stosseAb(raum, uebrig), spieler).map((g) => (fest.has(g.id) ? { ...g, x: fest.get(g.id).x, y: fest.get(g.id).y } : g));
     return { gegner: geordnet.concat(dazu), geschosse: neu, pfuetzen, zufall, naechsteId: naechsteId + dazu.length };
@@ -3985,13 +4302,14 @@ const Kern = (function () {
   function teilung(raum, besiegte, naechsteId) {
     const neu = [];
     for (const g of besiegte) {
-      const d = g.elite && GEGNERTYPEN[g.typ].elite;
-      if (!d || !d.teilt) continue;
-      const r = GEGNERTYPEN[g.typ].radius;
-      const plaetze = TEILUNG_PLAETZE.find((paar) => paar.slice(0, d.teilt).every(([dx, dy]) => !stoesstAn(raum, g.x + dx, g.y + dy, r))) || [];
-      for (let k = 0; k < d.teilt; k++) {
+      const typ = GEGNERTYPEN[g.typ], d = g.elite && typ.elite;
+      const teilt = d && d.teilt ? d.teilt : typ.teiltSich && !g.klein ? typ.teiltSich : 0; // #97: Geteilt spaltet sich einmal (die Hälften sind klein)
+      if (!teilt) continue;
+      const r = typ.radius;
+      const plaetze = TEILUNG_PLAETZE.find((paar) => paar.slice(0, teilt).every(([dx, dy]) => !stoesstAn(raum, g.x + dx, g.y + dy, r))) || [];
+      for (let k = 0; k < teilt; k++) {
         const [dx, dy] = plaetze[k] || [0, 0];
-        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: 1, blinken: 0, klein: true, aufmerksam: GEGNERTYPEN[g.typ].vergessen });
+        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: d && d.teilt ? 1 : FUNKTIONATOR.geteiltHaelfte, blinken: 0, klein: true, aufmerksam: typ.vergessen });
       }
     }
     return neu;
@@ -5067,6 +5385,7 @@ const Kern = (function () {
     MUSTERRAUM, // zweiter Raum: neuesSpiel(seed, { raum: Kern.MUSTERRAUM })
     FUNKTIONATOR, FUNKTIONATOR_RAUM, // Endgegner „Der Funktionator“ (#85): alle Werte; Testraum (index.html#funktionator)
     funktionWert, funktionText, graphPunkte, funktionKurven, funktionPruefung, funktionWahl, // Graphen des Funktionators (fürs Zeichnen und Testen)
+    funktionLage, funktionPaar, funktionZielt, flaecheAbstand, teleportZiel, funktionatorTrifft, funktionatorZahlen, WELLE, // #97: Phase 2 und 3, Grafikrechner
     SCHLAG_DAUER, // fürs Ausblenden beim Zeichnen
     SCHLAG_ABKLINGZEIT, // Ticks zwischen zwei Schlägen (Balance-Tests)
     ROLLE, // Ausweichrolle (#53): { weite, ticks, abklingzeit }
@@ -5210,8 +5529,8 @@ const Kern = (function () {
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, kreisSchritt(zustand.tick, flug.spieler, flug.gegner)); // 5b: Radiergummi-Kreis (#63) schadet bei Berührung
       // 6b. Lineal-Parade (#58): der Schlag dreht gegnerische Geschosse um
       flug.geschosse = paradeSchritt(nahkampf.spieler, flug.geschosse);
-      // 6c. Der Funktionator (#85): Leben stoppen an der Phasengrenze; beim Wechsel verschwinden die gegnerischen Geschosse
-      const grenzen = funktionatorGrenzen(nahkampf.gegner, flug.geschosse);
+      // 6c. Der Funktionator (#85, #97): Treffer auf den leuchtenden Kern leiten ab; Leben stoppen an der Phasengrenze, beim Wechsel verschwinden die gegnerischen Geschosse
+      const grenzen = funktionatorGrenzen(funktionatorKette(zustand.raum, nahkampf.gegner), flug.geschosse); // #97: erst das Ableiten (5 % Abzug), dann die Grenze
       nahkampf.gegner = grenzen.gegner;
       flug.geschosse = grenzen.geschosse;
       // 7. Besiegte verschwinden
@@ -5219,6 +5538,7 @@ const Kern = (function () {
       const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
       let lebende = nahkampf.gegner.filter((g) => g.leben > 0 && !(endgegnerTot && !GEGNERTYPEN[g.typ].endgegner));
       const besiegte = nahkampf.gegner.filter((g) => g.leben <= 0);
+      const beute = besiegte.filter((g) => !GEGNERTYPEN[g.typ].ohneBeute); // #97: Helfer des Funktionators bringen nichts (keine Erfahrung, Münzen, Funde, Serien, Rausch, Statistik)
       // 7a. Verstärkte Hefte teilen sich: die kleinen kommen zu den Lebenden (ohne Endgegner: dann verschwinden alle Helfer)
       const kleine = endgegnerTot ? [] : teilung(zustand.raum, besiegte, gegnerSchritt.naechsteId);
       lebende.push(...kleine);
@@ -5226,7 +5546,7 @@ const Kern = (function () {
       const kleineIds = kleine.map((k) => k.id);
       if (kleineIds.length > 0) nahkampf.spieler = nahkampf.spieler.map((s) => (s.schlag ? { ...s, schlag: { ...s.schlag, getroffen: s.schlag.getroffen.concat(kleineIds) } } : s));
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
-      const fallen = drops(zustand.raum, besiegte, { ...zustand, zufall: gegnerSchritt.zufall });
+      const fallen = drops(zustand.raum, beute, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
       const gesammelt = aufheben(nahkampf.spieler, magnetZiehen(zustand.raum, nahkampf.spieler, fallen.gegenstaende), meldungWeiter(zustand.meldung), fallen.naechsteGegenstandId);
       // 7c1. Seltene Fundstücke (#40) wirken sofort auf Figuren, Gegner und Geschosse
@@ -5237,15 +5557,15 @@ const Kern = (function () {
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum); // #69: Verbündete (Klassensprecher) berühren nicht
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, beute), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum); // #69: Verbündete (Klassensprecher) berühren nicht
       const bruch = bruchSchritt(spieler, fund.geschosse); // #65: kaputter Schutzpunkt: alle gegnerischen Geschosse weg
       spieler = bruch.spieler;
       // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus (nach dem Federmäppchen: hat das die Geschosse schon gelöscht, bleibt die Ladung)
       const alarm = alarmSchritt(zustand.spieler, spieler, bruch.geschosse, zustand.schule);
       spieler = alarm.spieler;
-      const rausch = rauschWeiter(zustand.spieler, spieler, besiegte);
-      const glas = rausch.spieler.map((s, nr) => (s.aktiv && AKTIVE[s.aktiv].schwarm && lebt(s) ? { ...s, ladung: Math.min(AKTIVE[s.aktiv].ladung, (s.ladung || 0) + besiegte.filter((g) => g.letzter === nr).length) } : s)); // #68: Büroklammer-Schwarm: Kills füllen das Glas
-      spieler = serienWeiter(zustand.spieler, glas, gegner, nahkampf.gegner, besiegte, zustand.gegner.length > 0 && lebende.length === 0);
+      const rausch = rauschWeiter(zustand.spieler, spieler, beute);
+      const glas = rausch.spieler.map((s, nr) => (s.aktiv && AKTIVE[s.aktiv].schwarm && lebt(s) ? { ...s, ladung: Math.min(AKTIVE[s.aktiv].ladung, (s.ladung || 0) + beute.filter((g) => g.letzter === nr).length) } : s)); // #68: Büroklammer-Schwarm: Kills füllen das Glas
+      spieler = serienWeiter(zustand.spieler, glas, gegner, nahkampf.gegner, beute, zustand.gegner.length > 0 && lebende.length === 0);
       const synergie = synergienMelden(spieler, gesammelt.meldung); // #44
       spieler = synergie.spieler;
       const vorbei = spieler.every((s) => !lebt(s));
@@ -5256,7 +5576,7 @@ const Kern = (function () {
       // 9. Türen: offen, sobald kein Gegner mehr lebt
       const zu = lebende.length > 0 && !zustand.raum.schluessel; // mit dem Hausmeisterschlüssel (#42) bleiben die Türen dieses Raums offen
       const raum = zustand.raum.tuerenZu === zu ? zustand.raum : { ...zustand.raum, tuerenZu: zu };
-      const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + besiegte.length };
+      const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + beute.length };
       const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: alarm.ausgeloest ? loescheGeschosse(bruch.geschosse) : bruch.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
                     pfuetzen, zonen: boden.zonen, objekte: obj.objekte, knalle: knalleWeiter(zustand.knalle, flug.knalle.concat(obj.knalle)), strahlen: boden.strahlen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,

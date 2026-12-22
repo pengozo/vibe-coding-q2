@@ -90,6 +90,12 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 91 | #85 | Polstellen: geplant war „trennen, wenn der Sprung größer als der Bildbereich ist“ – das kann zwischen zwei Punkten im Bild nie passieren; 0,1/x wäre über die Polstelle hinweg verbunden worden | Test (TDD, beim Schreiben des 1/x-Tests) | erst in Phase 2 (1/x), als senkrechter Laser durch den Raum |
 | 92 | #85 | Beim Phasenwechsel kam kein Ton: der neue Boss fehlte in der Liste der Endgegner für Töne | Test | beim Spielen, unauffällig |
 | 93 | #85 | Der Boss lief zu weit oben: sein Taschenrechner-Kopf verschwand unter dem Lebensbalken, die Gleichung stand über ihm | Browser-Test (Screenshot) | sichtbar, aber erst am Beamer |
+| 94 | #97 Funktionator Teil 2 | Die Ableitungs-Kette (x³ → 3x² → …) war an manchen Teleport-Orten unfair: in Raumecken blieb kein erreichbarer sicherer Platz | Test (Fairness an allen Teleport-Orten) | erst beim Spielen, als „unausweichlicher“ Treffer |
+| 95 | #97 | Die Explosion der Fläche unter einer Parabel ließ in zwei von drei Fällen keinen sicheren Weg; jetzt explodieren nur geprüfte Paare | Test (Messung über 300 Angriffe) | Treffer ohne Chance in Phase 3 |
+| 96 | #97 | Stehenbleiben wurde in Phase 1 kaum bestraft: die Gleichungen waren zufällig und trafen oft daneben; jetzt zielt der Boss durch eine Figur | Bot-Messung („steht still“) | Boss wirkt harmlos („viel zu leicht“) |
+| 97 | #97 | Grafikrechner + Zielsuche: die Welle ließ den Flieger am Ziel vorbeischwingen | Test (Verträglichkeit mit anderen Gegenständen) | „Navi geht nicht mehr“ |
+| 98 | #97 | Der schwebende Boss wurde beim Gleiten in die Mitte von der Abstandsregel zur Figur weggeschoben und kam nie an | Test (TDD) | Phase 3 begänne an falscher Stelle |
+| 99 | #97 | In Phase 3 verdeckte die Gleichungs-Blase den Boss und den Zahlenkreis; die Explosionsfläche war auch in der Pause noch sichtbar | Browser-Test (Screenshot) | sichtbar, aber verwirrend |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
