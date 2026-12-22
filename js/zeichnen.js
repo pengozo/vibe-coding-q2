@@ -1005,6 +1005,7 @@ const Zeichnen = {
       ctx.restore();
       return;
     }
+    if (g.welle > 0 && (g.vx || g.vy)) this.wellenSpur(ctx, g); // #97: Grafikrechner: kurze Sinusspur hinter dem Flieger
     const farbe = Bilder.kugelFarbe(g, (this.figurenJetzt || [])[g.figur], !!this.ballmaschine); // farbige Papierkugel (#89): rund und dunkel umrandet; Gegner werfen Flieger, Noten oder Tennisbälle
     const bunt = Bilder.holen(Bilder.kugelBildName(farbe, this.jetzt)) || Bilder.holen("papierkugel-" + farbe);
     if (bunt) {
@@ -1030,6 +1031,25 @@ const Zeichnen = {
     ctx.moveTo(p.x - r * 0.5, p.y - this.GESCHOSS_HOEHE - r * 0.2);
     ctx.lineTo(p.x + r * 0.2, p.y - this.GESCHOSS_HOEHE + r * 0.5);
     ctx.stroke();
+  },
+
+  // Spur des Grafikrechners (#97): die letzten Ticks der Sinuswelle zurückgerechnet (Ort − k·Richtung − Querversatz), grün gepunktet
+  wellenSpur(ctx, g) {
+    const W = Kern.WELLE, l = Math.hypot(g.vx, g.vy), nx = -g.vy / l, ny = g.vx / l;
+    ctx.save();
+    ctx.fillStyle = "#1fbf6a";
+    ctx.strokeStyle = "#0c4a2a";
+    ctx.lineWidth = 1;
+    for (let k = 2; k <= 18; k += 2) {
+      const d = W.amplitude * (Math.sin(W.frequenz * g.welle) - Math.sin(W.frequenz * (g.welle - k)));
+      const q = this.bildschirm(g.x - k * g.vx - nx * d, g.y - k * g.vy - ny * d);
+      ctx.globalAlpha = 1 - k / 22;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y - this.GESCHOSS_HOEHE, 4.5 - k / 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   },
 
   // Richtung und Laufbild der Figur aus der Bewegung seit dem letzten Zeichnen ableiten (Merker liegt hier, nicht im Kern).
@@ -1411,6 +1431,7 @@ const Zeichnen = {
   gegner(ctx, e) {
     const typ = Kern.GEGNERTYPEN[e.typ];
     if (typ.statisch) { this.turmuhr(ctx, e, typ); return; } // Turmuhr (#76, #88): eigene Zeichnung mit Klappe
+    if (e.typ === "funktionator") { this.funktionator(ctx, e, typ); return; } // Funktionator (#85): ganz aus Code-Formen
     const m = this.merkerGegner[e.id] || (this.merkerGegner[e.id] = { x: e.x, y: e.y, weg: 0 });
     m.weg += Math.hypot(e.x - m.x, e.y - m.y);
     m.x = e.x;
@@ -1612,6 +1633,49 @@ const Zeichnen = {
         ctx.fillRect(p.x - rx * (1.2 - k * 0.1) + k * 3, mitte + 8 - k * 11, rx * 2.4 - k * 6, 10);
         ctx.strokeRect(p.x - rx * (1.2 - k * 0.1) + k * 3, mitte + 8 - k * 11, rx * 2.4 - k * 6, 10);
       }
+    } else if (form === "plus" || form === "geteilt") { // Helfer des Funktionators (#97): großes Rechenzeichen mit Augen, wackelt beim Laufen
+      const w = Math.sin(this.jetzt / 5) * 0.12, R = rx * 1.25;
+      ctx.translate(p.x, mitte);
+      ctx.rotate(w);
+      ctx.fillStyle = typ.farbe;
+      ctx.lineWidth = 3;
+      if (form === "plus") {
+        ctx.beginPath();
+        ctx.rect(-R, -R * 0.33, 2 * R, R * 0.66);
+        ctx.rect(-R * 0.33, -R, R * 0.66, 2 * R);
+        ctx.fill("nonzero");
+        ctx.beginPath();
+        ctx.moveTo(-R * 0.33, -R); ctx.lineTo(R * 0.33, -R); ctx.lineTo(R * 0.33, -R * 0.33); ctx.lineTo(R, -R * 0.33); ctx.lineTo(R, R * 0.33); ctx.lineTo(R * 0.33, R * 0.33);
+        ctx.lineTo(R * 0.33, R); ctx.lineTo(-R * 0.33, R); ctx.lineTo(-R * 0.33, R * 0.33); ctx.lineTo(-R, R * 0.33); ctx.lineTo(-R, -R * 0.33); ctx.lineTo(-R * 0.33, -R * 0.33); ctx.closePath();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(-R, -R * 0.2, 2 * R, R * 0.4);
+        ctx.strokeRect(-R, -R * 0.2, 2 * R, R * 0.4);
+        for (const dy of [-R * 0.72, R * 0.72]) { ctx.beginPath(); ctx.arc(0, dy, R * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      }
+      for (const dx of [-R * 0.38, R * 0.38]) { // Augen auf dem Querbalken
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(dx, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#101018";
+        ctx.beginPath(); ctx.arc(dx + 1, 0.5, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (form === "kern") { // leuchtender Kern (#97): pulsierender Lichtball mit Strahlen; nach einem gezählten Treffer kurz weiß
+      const puls = 1 + 0.18 * Math.sin(this.jetzt / 4), R = rx * 1.2 * puls;
+      const glanz = ctx.createRadialGradient(p.x, mitte, 2, p.x, mitte, R * 2.4);
+      glanz.addColorStop(0, "rgba(255,255,220,0.95)");
+      glanz.addColorStop(0.35, "rgba(255,225,90,0.7)");
+      glanz.addColorStop(1, "rgba(255,200,40,0)");
+      ctx.fillStyle = glanz;
+      ctx.beginPath(); ctx.arc(p.x, mitte, R * 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,240,150,0.9)";
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 8; k++) {
+        const a = this.jetzt / 20 + (k * Math.PI) / 4;
+        ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * R * 1.2, mitte + Math.sin(a) * R * 1.2); ctx.lineTo(p.x + Math.cos(a) * R * 2, mitte + Math.sin(a) * R * 2); ctx.stroke();
+      }
+      ctx.fillStyle = "#fff6c0";
+      ctx.strokeStyle = "#b08a10";
+      ctx.beginPath(); ctx.arc(p.x, mitte, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else { // kasten
       ctx.fillRect(p.x - rx * 1.3, mitte - 14, rx * 2.6, 30);
       ctx.strokeRect(p.x - rx * 1.3, mitte - 14, rx * 2.6, 30);
@@ -1625,7 +1689,7 @@ const Zeichnen = {
     ctx.font = "bold 18px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(typ.platzhalter.buchstabe, p.x - (form === "kasten" ? rx * 0.5 : 0), mitte + (form === "topf" ? 6 : 1));
+    if (form !== "plus" && form !== "geteilt") ctx.fillText(typ.platzhalter.buchstabe, p.x - (form === "kasten" ? rx * 0.5 : 0), mitte + (form === "topf" ? 6 : 1));
     ctx.restore();
   },
 
@@ -1636,6 +1700,7 @@ const Zeichnen = {
   gefahrflaechen(ctx, e) {
     const typ = Kern.GEGNERTYPEN[e.typ];
     if (typ.statisch) this.turmuhrBoden(ctx, e, typ);
+    if (e.typ === "funktionator") this.funktionatorBoden(ctx, e); // #85: Koordinatensystem, Warnlinie, Laser
     if (e.typ === "beamer" && e.zone && (e.phase === "zielen" || e.phase === "strahl")) {
       const strahl = e.phase === "strahl";
       const fuell = strahl ? 1 : 1 - Math.min(1, (e.phaseTicks || 0) / typ.vorlauf); // Kegel füllt sich bis zum Strahl
@@ -2110,6 +2175,452 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  // === Der Funktionator (#85, #97): Endgegner aus Code-Formen (Bild je Phase: boss/funktionator.png, -2, -3; fehlt es, bleibt es bei dieser Zeichnung) ===
+  // Taschenrechner-Kopf mit zwei Augen im Display, Körper als Schultafel („f(x)“, Phase 2 „f′(x)“, Phase 3 „∫f dx“); Rahmen und Display in der Farbe der Phase.
+  // Nach dem Phasenwechsel (e.schutz > 0) blinkt er, am Anfang der Schutzzeit läuft ein Ring nach außen (FUNKTIONATOR.animationTicks). Schwebt er (Phase 3, auf dem Weg
+  // in die Mitte), ist er halb durchsichtig ohne Schatten. Doppelter Schaden: goldenes Leuchten und „×2“. Phase 3: die Zahlen im Kreis.
+  funktionator(ctx, e, typ) {
+    const F = Kern.FUNKTIONATOR;
+    const p = this.bildschirm(e.x, e.y);
+    const phase = typ.phasen[e.phase] || typ.phasen[Object.keys(typ.phasen)[0]];
+    const nr = Math.max(0, Object.keys(typ.phasen).indexOf(e.phase));
+    const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
+    const geschuetzt = e.schutz > 0;
+    const schweben = Math.sin(this.jetzt / 14) * 3;
+    this.funktionatorZahlen(ctx, e);
+    ctx.save();
+    if (e.doppelt > 0) { // doppelter Schaden (#97): goldener Schein hinter dem Boss
+      const puls = 0.6 + 0.4 * Math.abs(Math.sin(this.jetzt / 5));
+      const glanz = ctx.createRadialGradient(p.x, p.y - 40, 10, p.x, p.y - 40, 110);
+      glanz.addColorStop(0, "rgba(255,230,80," + (0.75 * puls).toFixed(2) + ")");
+      glanz.addColorStop(1, "rgba(255,200,40,0)");
+      ctx.fillStyle = glanz;
+      ctx.beginPath(); ctx.arc(p.x, p.y - 40, 110, 0, Math.PI * 2); ctx.fill();
+    }
+    if (e.schwebt) ctx.globalAlpha = 0.55;
+    else {
+      ctx.fillStyle = "rgba(0,0,0,0.4)"; // Schatten
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 4, 46, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const bild = Bilder.holen(["funktionator", "funktionator-2", "funktionator-3"][nr]);
+    if (bild) { // eigenes Bild der Phase (96 × 96), Füße auf dem Boden
+      const gr = (typ.bildGroesse || 96) * this.SKALIERUNG * 0.8;
+      if (geschuetzt && Math.floor(this.jetzt / 4) % 2 === 0) ctx.globalAlpha *= 0.45;
+      ctx.drawImage(bild, p.x - gr / 2, p.y - gr + 6, gr, gr);
+      ctx.restore();
+      this.funktionatorDoppelt(ctx, e, p);
+      return;
+    }
+    ctx.translate(p.x, p.y); // etwas kleiner zeichnen (Maße unten für Faktor 1): der Kopf bleibt unter dem Lebensbalken
+    ctx.scale(0.8, 0.8);
+    ctx.translate(-p.x, -p.y);
+    if (geschuetzt && Math.floor(this.jetzt / 4) % 2 === 0) ctx.globalAlpha = 0.45; // blinkt, solange er unverwundbar ist
+    const y0 = p.y - 8 + schweben; // Unterkante der Tafel
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#101018";
+    // Beine
+    ctx.fillStyle = "#3a2a1a";
+    ctx.fillRect(p.x - 26, y0 - 4, 8, 12);
+    ctx.fillRect(p.x + 18, y0 - 4, 8, 12);
+    // Körper: Tafel mit Holzrahmen in der Phasenfarbe
+    const tb = 96, th = 58, tx = p.x - tb / 2, ty = y0 - th;
+    ctx.fillStyle = phase.farbe;
+    ctx.fillRect(tx - 6, ty - 6, tb + 12, th + 12);
+    ctx.strokeRect(tx - 6, ty - 6, tb + 12, th + 12);
+    ctx.fillStyle = blinkt ? "#ffffff" : "#1f5a3c";
+    ctx.fillRect(tx, ty, tb, th);
+    ctx.strokeRect(tx, ty, tb, th);
+    ctx.fillStyle = blinkt ? "#1f5a3c" : "#f4f1e4";
+    ctx.font = "italic bold 26px serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(["f(x)", "f\u2032(x)", "\u222bf dx"][nr], p.x, ty + th / 2 + 1);
+    ctx.fillStyle = "rgba(255,255,255,0.25)"; // Kreidespuren
+    ctx.fillRect(tx + 8, ty + th - 10, 30, 3);
+    ctx.fillRect(tx + tb - 34, ty + 8, 24, 2);
+    // Arme: links ein Stück Kreide, rechts ein Zeigestock
+    ctx.strokeStyle = "#101018";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(tx - 6, ty + 18); ctx.lineTo(tx - 22, ty + 34); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx + tb + 6, ty + 18); ctx.lineTo(tx + tb + 22, ty + 4); ctx.stroke();
+    ctx.strokeStyle = "#c99a62";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(tx + tb + 22, ty + 4); ctx.lineTo(tx + tb + 34, ty - 20); ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(tx - 27, ty + 32, 8, 5);
+    // Kopf: Taschenrechner
+    const kb = 62, kh = 60, kx = p.x - kb / 2, ky = ty - 6 - kh + 4;
+    ctx.fillStyle = blinkt ? "#ffffff" : "#4a5160";
+    ctx.strokeStyle = "#101018";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(kx, ky, kb, kh, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ["#b9e3a0", "#f3e27a", "#ff9a8a"][nr]; // Display mit Augen (Farbe der Phase)
+    ctx.fillRect(kx + 7, ky + 7, kb - 14, 24);
+    ctx.strokeRect(kx + 7, ky + 7, kb - 14, 24);
+    const ziel = this.naechsteFigurFuer(e);
+    const blick = ziel ? { x: Math.max(-1, Math.min(1, (ziel.x - e.x) / 4)), y: Math.max(-1, Math.min(1, (ziel.y - e.y) / 4)) } : { x: 0, y: 0 };
+    for (const dx of [-11, 11]) {
+      ctx.fillStyle = "#f8fff0";
+      ctx.beginPath(); ctx.arc(p.x + dx, ky + 19, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#101018";
+      ctx.beginPath(); ctx.arc(p.x + dx + blick.x * 3, ky + 19 + blick.y * 3, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = "#101018"; // böse Brauen
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.x - 18, ky + 10); ctx.lineTo(p.x - 5, ky + 13); ctx.moveTo(p.x + 18, ky + 10); ctx.lineTo(p.x + 5, ky + 13); ctx.stroke();
+    const tasten = ["7", "8", "9", "÷", "4", "5", "6", "×"];
+    ctx.font = "bold 9px sans-serif";
+    tasten.forEach((t, k) => {
+      const bx = kx + 7 + (k % 4) * 12.5, by = ky + 35 + Math.floor(k / 4) * 11;
+      ctx.fillStyle = k % 4 === 3 ? "#f08a2e" : "#d7dbe3";
+      ctx.fillRect(bx, by, 10, 9);
+      ctx.fillStyle = "#101018";
+      ctx.fillText(t, bx + 5, by + 5);
+    });
+    ctx.globalAlpha = 1;
+    // Wechsel-Animation: Ring nach außen in der Farbe der neuen Phase
+    const seit = F.unverwundbarTicks - (e.schutz || 0);
+    if (geschuetzt && seit < F.animationTicks) {
+      const q = seit / F.animationTicks;
+      for (const [r0, breite] of [[40, 10], [10, 5]]) {
+        ctx.strokeStyle = phase.farbe;
+        ctx.globalAlpha = (1 - q) * 0.9;
+        ctx.lineWidth = breite;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y - 30, r0 + q * 320, (r0 + q * 320) * 0.75, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    this.funktionatorDoppelt(ctx, e, p);
+  },
+  // Über dem Boss: „×2“ bei doppeltem Schaden, „y = 0 · −5 %“ nach dem Ableiten bis 0
+  funktionatorDoppelt(ctx, e, p) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#101018";
+    if (e.doppelt > 0) {
+      const gross = 30 + 4 * Math.abs(Math.sin(this.jetzt / 5));
+      ctx.font = "bold " + gross.toFixed(0) + "px sans-serif";
+      ctx.fillStyle = "#ffd84a";
+      ctx.strokeText("\u00d72", p.x + 58, p.y - 88);
+      ctx.fillText("\u00d72", p.x + 58, p.y - 88);
+    }
+    if (e.abgeleitet > 0) {
+      const t = 1 - e.abgeleitet / Kern.FUNKTIONATOR.warnTicks;
+      ctx.globalAlpha = Math.min(1, 2 - 2 * t);
+      ctx.font = "bold 26px serif";
+      ctx.fillStyle = "#ffe15a";
+      ctx.strokeText("y = 0  \u2192  \u22125 %", p.x, p.y - 100 - 30 * t);
+      ctx.fillText("y = 0  \u2192  \u22125 %", p.x, p.y - 100 - 30 * t);
+    }
+    ctx.restore();
+  },
+  // Phase 3: die Zahlen im Kreis (Kern.funktionatorZahlen), leuchtende Kreise mit der Ziffer; so groß, wie sie treffen
+  funktionatorZahlen(ctx, e) {
+    const zahlen = Kern.funktionatorZahlen(e);
+    if (zahlen.length === 0) return;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 22px serif";
+    for (const z of zahlen) {
+      const q = this.bildschirm(z.x, z.y), rx = z.radius * this.KACHEL_B, ry = z.radius * this.KACHEL_H;
+      ctx.fillStyle = "rgba(229,72,77,0.35)";
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, rx * 1.6, ry * 1.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff4e0";
+      ctx.strokeStyle = "#e5484d";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#8a1020";
+      ctx.fillText(String(z.wert), q.x, q.y + 1);
+    }
+    ctx.restore();
+  },
+
+  // Boden im Kampf mit dem Funktionator (#85, #97): schwaches Koordinatensystem (Ursprung Raummitte, Striche je Einheit; Phase 3 gedreht um e.winkel), dazu die Gefahr
+  // des laufenden Angriffs: in der Warnzeit dünne, blinkende Linien (werden kräftiger) und, wenn die Fläche explodieren wird, die Fläche zwischen Graph und x-Achse
+  // schraffiert; in der Laserzeit breite, leuchtende Strahlen (so breit, wie sie treffen: 2 × laserBreite) und beim Knall die Fläche hell. Phase 2: Zielort des Teleports.
+  funktionatorBoden(ctx, e) {
+    const F = Kern.FUNKTIONATOR, raum = this.raumJetzt;
+    if (!raum) return;
+    const o = { x: raum.breite / 2, y: raum.hoehe / 2 };
+    const winkel = e.winkel || 0, c = Math.cos(winkel), sn = Math.sin(winkel);
+    const s = (x, y) => this.bildschirm(x, y);
+    const imRaum = (u, v, E = F.einheit) => s(o.x + E * (u * c + v * sn), o.y + E * (u * sn - v * c)); // Punkt (u, v) des Systems auf dem Bildschirm
+    ctx.save();
+    // Achsen (ungedreht: nur im Innenraum; gedreht: über die halbe Diagonale, an der Wand abgeschnitten)
+    ctx.beginPath();
+    const a0 = s(1, 1), a1 = s(raum.breite - 1, raum.hoehe - 1);
+    ctx.rect(a0.x, a0.y, a1.x - a0.x, a1.y - a0.y);
+    ctx.clip();
+    const R = winkel ? Math.hypot(raum.breite - 2, raum.hoehe - 2) / 2 : null;
+    const xs = R ? [-R, R] : [1 - o.x, raum.breite - 1 - o.x], ys = R ? [-R, R] : [o.y - (raum.hoehe - 1), o.y - 1];
+    ctx.strokeStyle = e.phase === "endspurt" ? "rgba(255,190,190,0.34)" : "rgba(255,255,255,0.28)";
+    ctx.fillStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let p = imRaum(xs[0], 0), q = imRaum(xs[1], 0);
+    ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+    p = imRaum(0, ys[0]); q = imRaum(0, ys[1]);
+    ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+    ctx.stroke();
+    ctx.font = "bold 12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 1.5;
+    for (let x = Math.ceil(xs[0]); x <= xs[1]; x++) {
+      if (x === 0) continue;
+      const m = imRaum(x, 0), m1 = imRaum(x, 0.12), m2 = imRaum(x, -0.12);
+      ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.lineTo(m2.x, m2.y); ctx.stroke();
+      if (x % 2 === 0) { const t = imRaum(x, -0.38); ctx.fillText(String(x).replace("-", "\u2212"), t.x, t.y); }
+    }
+    for (let y = Math.ceil(ys[0]); y <= ys[1]; y++) {
+      if (y === 0) continue;
+      const m1 = imRaum(0.12, y), m2 = imRaum(-0.12, y);
+      ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.lineTo(m2.x, m2.y); ctx.stroke();
+      if (y % 2 === 0) { const t = imRaum(-0.42, y); ctx.fillText(String(y).replace("-", "\u2212"), t.x, t.y); }
+    }
+    ctx.font = "italic bold 16px serif";
+    p = imRaum(Math.min(xs[1], raum.breite / 2 - 1.3), 0.45);
+    ctx.fillText("x", p.x, p.y);
+    p = imRaum(0.4, Math.min(ys[1], raum.hoehe / 2 - 1.3));
+    ctx.fillText("y", p.x, p.y);
+    const an = e.angriff;
+    if (an && an.f && (an.stufe === "warnen" || an.stufe === "laser")) {
+      const w = an.winkel || 0;
+      // Fläche zwischen Graph und x-Achse (Phase 3): in der Warnzeit schraffiert, beim Knall hell und flackernd
+      if (an.flaeche && (an.stufe === "warnen" || an.knall > 0)) this.funktionFlaeche(ctx, an, raum, an.stufe === "laser");
+      for (const f of [an.f, an.f2].filter(Boolean)) {
+        const kurven = Kern.funktionKurven(f, raum, w);
+        const pfad = () => { ctx.beginPath(); for (const zug of kurven) zug.forEach((pt, k) => { const r = s(pt.x, pt.y); if (k === 0) ctx.moveTo(r.x, r.y); else ctx.lineTo(r.x, r.y); }); };
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        if (an.stufe === "warnen") {
+          const anteil = 1 - an.ticks / F.warnTicks; // 0 bis 1
+          const rot = Math.floor(an.ticks / 5) % 2 === 0;
+          pfad();
+          ctx.setLineDash([10, 8]);
+          ctx.lineDashOffset = -this.jetzt;
+          ctx.lineWidth = 2 + 2 * anteil;
+          ctx.strokeStyle = rot ? "rgba(255,70,90,0.95)" : "rgba(255,220,90,0.9)";
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          const breit = 2 * F.laserBreite * this.KACHEL_H;
+          const flackern = 0.85 + 0.15 * Math.sin(this.jetzt / 2);
+          pfad();
+          ctx.strokeStyle = "rgba(255,40,90," + (0.35 * flackern).toFixed(2) + ")";
+          ctx.lineWidth = breit + 14;
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(255,90,130,0.9)";
+          ctx.lineWidth = breit;
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(255,255,255,0.95)";
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+    if (e.teleport) { // Zielort des Teleports: Kreis, der sich bis zum Sprung zusammenzieht, dazu ein Fadenkreuz
+      const t = this.bildschirm(e.teleport.x, e.teleport.y), rest = e.teleport.ticks / F.teleportVorlauf;
+      const rx = (F.radius + 0.25 + rest * 1.2) * this.KACHEL_B, ry = (F.radius + 0.25 + rest * 1.2) * this.KACHEL_H;
+      ctx.save();
+      ctx.fillStyle = "rgba(242,194,48," + (0.18 + 0.25 * (1 - rest)).toFixed(2) + ")";
+      ctx.strokeStyle = Math.floor(e.teleport.ticks / 4) % 2 === 0 ? "rgba(255,80,80,0.95)" : "rgba(255,230,120,0.95)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.ellipse(t.x, t.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(t.x - rx * 0.5, t.y); ctx.lineTo(t.x + rx * 0.5, t.y); ctx.moveTo(t.x, t.y - ry * 0.5); ctx.lineTo(t.x, t.y + ry * 0.5); ctx.stroke();
+      ctx.restore();
+    }
+  },
+  // Fläche zwischen dem Graphen von an.f und der x-Achse (gedreht um an.winkel) als Polygon je zusammenhängendem Stück; schraffiert (Warnung) oder hell (Knall)
+  funktionFlaeche(ctx, an, raum, knall) {
+    const F = Kern.FUNKTIONATOR, o = { x: raum.breite / 2, y: raum.hoehe / 2 }, w = an.winkel || 0, c = Math.cos(w), sn = Math.sin(w);
+    const E = an.f.einheit || F.einheit, R = Math.hypot(raum.breite - 2, raum.hoehe - 2) / 2 / E;
+    const pkt = (u, v) => this.bildschirm(o.x + E * (u * c + v * sn), o.y + E * (u * sn - v * c));
+    ctx.save();
+    if (!this.schraffur) {
+      const k = document.createElement("canvas");
+      k.width = 14; k.height = 14;
+      const g = k.getContext("2d");
+      g.strokeStyle = "rgba(255,120,40,0.9)";
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(-2, 16); g.lineTo(16, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(12, 16); g.lineTo(16, 12); g.stroke();
+      this.schraffur = ctx.createPattern(k, "repeat");
+    }
+    ctx.fillStyle = knall ? "rgba(255," + (180 + Math.floor(60 * Math.sin(this.jetzt))) + ",80,0.75)" : this.schraffur;
+    ctx.strokeStyle = knall ? "rgba(255,255,255,0.9)" : "rgba(255,120,40,0.9)";
+    ctx.lineWidth = 2;
+    let stueck = [];
+    const zeichne = () => {
+      if (stueck.length < 2) { stueck = []; return; }
+      ctx.beginPath();
+      stueck.forEach((pt, k) => { const r = pkt(pt.u, pt.v); if (k === 0) ctx.moveTo(r.x, r.y); else ctx.lineTo(r.x, r.y); });
+      for (let k = stueck.length - 1; k >= 0; k--) { const r = pkt(stueck[k].u, 0); ctx.lineTo(r.x, r.y); }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      stueck = [];
+    };
+    for (let u = -R; u <= R + 1e-9; u += 0.05) {
+      const v = Kern.funktionWert(an.f, u);
+      if (!Number.isFinite(v)) { zeichne(); continue; }
+      stueck.push({ u, v: Math.max(-R, Math.min(R, v)) });
+    }
+    zeichne();
+    ctx.restore();
+  },
+
+  // Lebensbalken des Funktionators oben in der Mitte (links Herzen, rechts die Mini-Karte bleiben frei): Name und Phase, darunter der Balken mit drei Abschnitten
+  // (grün über 66 %, gelb bis 33 %, rot darunter; Grenzen aus FUNKTIONATOR.phasenGrenzen) und Marken an den Grenzen. Unverwundbar: goldener, pulsierender Rahmen.
+  // Darunter steht während des Angriffs die Gleichung (in der Warnzeit groß). Beim Phasenwechsel blitzt das Spielfeld kurz hell auf.
+  funktionatorBalken(ctx, zustand, g, typ) {
+    const F = Kern.FUNKTIONATOR;
+    const gr = this.groesse(zustand.raum);
+    const phase = this.phasenAnzeige(typ, g.phase);
+    const anteil = Math.max(0, Math.min(1, g.leben / (g.lebenMax || typ.leben)));
+    const breite = Math.min(520, gr.breite - 2 * 330), hoehe = 40;
+    const x0 = (gr.breite - breite) / 2, y0 = 4;
+    const geschuetzt = g.schutz > 0;
+    const seit = F.unverwundbarTicks - (g.schutz || 0);
+    ctx.save();
+    if (geschuetzt && seit < F.animationTicks) { // Blitz beim Phasenwechsel
+      ctx.fillStyle = "rgba(255,255,255," + (0.55 * (1 - seit / F.animationTicks)).toFixed(2) + ")";
+      ctx.fillRect(0, 0, gr.breite, gr.hoehe);
+    }
+    ctx.fillStyle = "rgba(0,0,0,0.78)";
+    ctx.beginPath();
+    ctx.roundRect(x0 - 10, y0, breite + 20, hoehe, 8);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 16px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(typ.name, x0, y0 + 11);
+    ctx.font = "bold 13px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillStyle = phase.farbe;
+    ctx.fillText(phase.name + (geschuetzt ? " · geschützt" : ""), x0 + breite, y0 + 11);
+    const by = y0 + 21, bh = 13;
+    const grenzen = [1].concat(F.phasenGrenzen, [0]); // 1, 0.66, 0.33, 0
+    const namen = Object.keys(typ.phasen);
+    ctx.fillStyle = "#24161a";
+    ctx.fillRect(x0, by, breite, bh);
+    namen.forEach((n, k) => { // Abschnitt k reicht von grenzen[k + 1] bis grenzen[k]
+      const von = grenzen[k + 1], bis = grenzen[k], farbe = typ.phasen[n].farbe;
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = farbe;
+      ctx.fillRect(x0 + breite * von, by, breite * (bis - von), bh);
+      ctx.globalAlpha = 1;
+      const voll = Math.max(0, Math.min(bis, anteil) - von);
+      if (voll > 0) {
+        ctx.fillStyle = farbe;
+        ctx.fillRect(x0 + breite * von, by, breite * voll, bh);
+        ctx.fillStyle = "rgba(255,255,255,0.3)";
+        ctx.fillRect(x0 + breite * von, by, breite * voll, 4);
+      }
+    });
+    const puls = 0.5 + 0.5 * Math.abs(Math.sin(this.jetzt / 5));
+    ctx.strokeStyle = geschuetzt ? "rgba(255,216,74," + (0.5 + 0.5 * puls).toFixed(2) + ")" : "#ffffff";
+    ctx.lineWidth = geschuetzt ? 3 : 2;
+    ctx.strokeRect(x0, by, breite, bh);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    for (const grz of F.phasenGrenzen) { // Marken bei 66 % und 33 %
+      const x = x0 + breite * grz;
+      ctx.beginPath(); ctx.moveTo(x, by - 3); ctx.lineTo(x, by + bh + 3); ctx.stroke();
+    }
+    if (g.doppelt > 0) { // #97: doppelter Schaden, unter dem Balken
+      const puls = 0.5 + 0.5 * Math.abs(Math.sin(this.jetzt / 5));
+      ctx.fillStyle = "rgba(255,216,74," + (0.75 + 0.25 * puls).toFixed(2) + ")";
+      ctx.beginPath();
+      ctx.roundRect(x0 + breite / 2 - 120, y0 + hoehe + 4, 240, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = "#101018";
+      ctx.font = "bold 16px sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.fillText("\u00d72 SCHADEN  " + Math.ceil(g.doppelt / 60) + " s", x0 + breite / 2, y0 + hoehe + 16);
+    }
+    const kern = (zustand.gegner || []).find((h) => h.typ === "leuchtkern");
+    if (kern) { // #97: Kette des Ableitens unter dem Balken, die aktuelle Stufe hell
+      const kette = F.kette.map((f) => Kern.funktionText(f).replace("y = ", ""));
+      const stufe = kette.length - 1 - Math.max(0, kern.leben);
+      ctx.font = "bold 17px serif";
+      ctx.textBaseline = "middle";
+      const teile = kette.map((t, k) => ({ t, w: ctx.measureText(t).width, k }));
+      const pfeil = 22, gesamt = teile.reduce((n, t) => n + t.w, 0) + pfeil * (teile.length - 1) + 74;
+      let x = x0 + breite / 2 - gesamt / 2;
+      const y = y0 + hoehe + (g.doppelt > 0 ? 42 : 16);
+      ctx.fillStyle = "rgba(0,0,0,0.72)";
+      ctx.beginPath(); ctx.roundRect(x - 8, y - 12, gesamt + 16, 24, 6); ctx.fill();
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#ffe15a";
+      ctx.fillText("Kern:", x, y);
+      x += 58;
+      for (const t of teile) {
+        ctx.fillStyle = t.k === stufe ? "#ffe15a" : t.k < stufe ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.8)";
+        ctx.fillText(t.t, x, y);
+        x += t.w;
+        if (t.k < teile.length - 1) { ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.fillText("\u2192", x + 4, y); x += pfeil; }
+      }
+      ctx.textAlign = "center";
+    }
+    // Gleichungen des laufenden Angriffs: Sprechblase neben dem Boss, zur Raummitte hin (in der Warnzeit groß und blinkend umrandet); Phase 3 zwei übereinander
+    const an = g.angriff;
+    if (an && an.f && (an.stufe === "warnen" || an.stufe === "laser")) {
+      const texte = [an.f, an.f2].filter(Boolean).map((f) => Kern.funktionText(f));
+      if (an.flaeche && (an.stufe === "warnen" || an.knall > 0)) texte[0] += "  \u2192 Fl\u00e4che!";
+      const warnen = an.stufe === "warnen";
+      const gross = (warnen ? 38 : 26) * (texte.length > 1 ? 0.8 : 1);
+      ctx.font = "bold " + gross.toFixed(0) + "px serif";
+      const tb = Math.max(...texte.map((t) => ctx.measureText(t).width)) + 28, zeile = gross + 6, th = zeile * texte.length + 12;
+      const p = this.aufSchirm(g.x, g.y);
+      const rechts = g.x < zustand.raum.breite / 2;
+      const oben = y0 + hoehe + 6 + (kern ? 30 : 0) + (g.doppelt > 0 ? 28 : 0);
+      const mitte = !!(typ.phasen[g.phase] && typ.phasen[g.phase].mitte); // Phase 3: die Blase steht oben unter dem Balken (der Boss in der Mitte ist von Zahlen und Graphen umgeben)
+      const bx = mitte ? (gr.breite - tb) / 2 : Math.max(4, Math.min(gr.breite - tb - 4, rechts ? p.x + 62 : p.x - 62 - tb));
+      const byy = mitte ? oben : Math.max(oben, Math.min(gr.hoehe - th - 4, p.y - 60 - th / 2));
+      ctx.fillStyle = "rgba(255,255,250,0.94)";
+      ctx.strokeStyle = warnen && Math.floor(an.ticks / 5) % 2 === 0 ? "#e0203f" : "#101018";
+      ctx.lineWidth = warnen ? 4 : 3;
+      ctx.beginPath();
+      ctx.roundRect(bx, byy, tb, th, 10);
+      ctx.fill();
+      ctx.stroke();
+      const spitze = rechts ? bx : bx + tb; // Spitze der Blase zeigt auf den Boss
+      if (!mitte) {
+        ctx.beginPath();
+        ctx.moveTo(spitze, byy + th * 0.35);
+        ctx.lineTo(rechts ? p.x + 34 : p.x - 34, p.y - 50);
+        ctx.lineTo(spitze, byy + th * 0.7);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      texte.forEach((t, k) => {
+        ctx.fillStyle = warnen ? (k === 0 && an.flaeche ? "#c04a00" : "#b0102a") : "#101018";
+        ctx.fillText(t, bx + tb / 2, byy + 6 + zeile * k + zeile / 2 + 1);
+      });
+    }
+    ctx.restore();
+  },
+
   // Kündigt der Gegner einen Ansturm an (Spitzer: phase "zielen"; Endgegner: stoss "zielen")? Dann { ticks, laenge } (Länge in Kacheln), sonst null.
   anlaufVon(e) {
     const typ = Kern.GEGNERTYPEN[e.typ];
@@ -2291,6 +2802,7 @@ const Zeichnen = {
     const g = (zustand.gegner || []).find((e) => Kern.GEGNERTYPEN[e.typ].endgegner);
     if (!g) return;
     const typ = Kern.GEGNERTYPEN[g.typ];
+    if (typ.balkenOben) { this.funktionatorBalken(ctx, zustand, g, typ); return; } // #85: Lebensbalken oben mit drei Farbabschnitten
     const namen = Object.keys(typ.phasen);
     const gr = this.groesse(zustand.raum);
     const sockel = this.SOCKEL_OBEN + this.SOCKEL_VORN;

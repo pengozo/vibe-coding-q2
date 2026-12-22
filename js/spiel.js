@@ -30,7 +30,7 @@
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
-  const optionen = (freigeschaltet, aussehen, modus) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet, aussehen, modus, // #83: Easy Mode
+  const optionen = (freigeschaltet, aussehen, modus) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : location.hash === "#funktionator" ? Kern.FUNKTIONATOR_RAUM : undefined, /* #85: Testraum mit dem Funktionator */ freigeschaltet, aussehen, modus, // #83: Easy Mode
     figur: [0, 1].map((k) => aussehen[k] || k + 1) }); // #48: die gewählte Figur (gespeichert als Aussehen) bringt auch ihre Startwerte mit; ohne Eintrag Figur 1 und im Koop 2 // index.html#muster: Raum mit allen Gegnermustern
   let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
   let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen(), Speicher.ladenModus())); // zuletzt gewählte Figur (#35) und Modus (#83)

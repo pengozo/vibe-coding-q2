@@ -206,7 +206,7 @@ const Bilder = (function () {
   // Alles hier ist ein Datensatz: Zeichnen liest ihn zum Malen, Meldung zum Auflisten der noch fehlenden Bilder (neue Einträge erscheinen automatisch).
   // Pfade stehen unter grafik/ (eigen) bzw. grafik/ki-platzhalter/. Größen in Bildpixeln: Boden und Wand 32×32, Wanddeko 32×32 oder 64×32
   // (zwei Wandkacheln breit), Randdeko 32×32. Fehlt ein Bild, bleibt Boden/Wand wie vorher und die Deko fällt weg.
-  const THEMA_NAMEN = { sprachen: "Sprachen", naturwissenschaften: "Naturwissenschaften", mathe: "Mathe", sport: "Sport", kunst: "Kunst", informatik: "Informatik", musik: "Musik", chemie: "Chemie", bibliothek: "Bibliothek" };
+  const THEMA_NAMEN = { sprachen: "Sprachen", naturwissenschaften: "Naturwissenschaften", mathe: "Mathe", sport: "Sport", kunst: "Kunst", informatik: "Informatik", musik: "Musik", chemie: "Chemie", bibliothek: "Bibliothek", funktionen: "Funktionen" };
   const WANDDEKO = { // Schlüssel -> { name, w (Bildbreite 32 oder 64) }
     tafel: { name: "Tafel", w: 64 }, whiteboard: { name: "Whiteboard", w: 64 }, weltkarte: { name: "Weltkarte", w: 64 },
     "poster-woerter": { name: "Poster mit Vokabeln", w: 32 }, uhr: { name: "Wanduhr", w: 32 }, fenster: { name: "Fenster", w: 32 },
@@ -238,6 +238,7 @@ const Bilder = (function () {
     musik: { wand: ["notenblatt", "instrumentenwand", "poster-komponist", "uhr"], rand: ["klavier", "notenstaender", "trommel", "blumentopf"] },
     chemie: { wand: ["periodensystem", "poster-molekuel", "sicherheitsschild", "tafel-labor", "reaktions-tafel", "fenster"], rand: ["chemikalienschrank", "abzug", "laborwagen", "reagenzglasstaender"] },
     bibliothek: { wand: ["buecherwand", "leseplakat", "ruhe-schild", "fenster", "uhr"], rand: ["buecherregal", "lesetisch", "buecherstapel", "globus"] },
+    funktionen: { wand: ["formeln-tafel", "tafel", "geodreieck-poster", "uhr"], rand: ["modellkoerper", "schrank", "globus", "muelleimer"] }, // Mathe-Finale (#97)
   };
   // Je Thema: boden (grafik/kacheln/boden-<thema>-0..3: 0 und 1 häufig, 2 Fleck und 3 Riss selten, zusammen 1 von 15 Kacheln),
   // wand (kacheln/wand-<thema>-0..2: 2 selten, 1 von 15), wanddeko (wanddeko/<name>.png), randdeko (randdeko/<name>.png).
@@ -248,6 +249,10 @@ const Bilder = (function () {
     "kacheln/boden-sport-1": "kacheln/boden-sport", "kacheln/boden-kunst-1": "kacheln/boden-kunst", "kacheln/boden-informatik-2": "kacheln/boden-informatik",
     "kacheln/boden-naturwissenschaften-2": "kacheln/labor", "kacheln/boden-mathe-1": "kacheln/fliesen",
     "kacheln/wand-sport-1": "kacheln/mauer", "kacheln/wand-informatik-1": "kacheln/mauer",
+    // Mathe-Finale (#97): bis eigene Kacheln da sind, die Mathe-Kacheln in Tafelgrün
+    "kacheln/boden-funktionen-0": "kacheln/boden-mathe-0", "kacheln/boden-funktionen-1": "kacheln/boden-mathe-1", "kacheln/boden-funktionen-2": "kacheln/boden-mathe-2",
+    "kacheln/boden-funktionen-3": "kacheln/boden-mathe-3", "kacheln/wand-funktionen-0": "kacheln/wand-mathe-0", "kacheln/wand-funktionen-1": "kacheln/wand-mathe-1",
+    "kacheln/wand-funktionen-2": "kacheln/wand-mathe-2",
   };
   const mitErsatz = (e) => (KI_ERSATZ[e.pfad] ? { ...e, ersatz: KI_ERSATZ[e.pfad] } : e);
   const UMGEBUNG = {};
@@ -499,11 +504,14 @@ const Bilder = (function () {
   // rand: 2 bis 4 Babysachen auf Randfeldern (wie randDekoPlan), mindestens zwei Felder von jeder anderen Deko entfernt (normale Randdeko: rand);
   // wand: 1 oder 2 Wandteile an der oberen Wand, nie über Türen und nie über oder direkt neben der normalen Wanddeko (wand).
   // Nie in den linken Ecken (i < BABY_FREI_LINKS, oben und unten je vier Reihen): dort liegen Herzen, Ort und Münzen, im Koop auch die der Mitspieler (#92) darüber.
-  const BABY_FREI_LINKS = 5;
+  // Im Raum des Funktionators ('F', Mathe-Finale #97) bleibt die obere Hälfte frei: dort laufen Boss und Gleichungs-Blase unter dem Lebensbalken (keine Wandteile,
+  // keine Babysachen bis zur Reihe BABY_FREI_OBEN).
+  const BABY_FREI_LINKS = 5, BABY_FREI_OBEN = 5;
   function babyDekoPlan(raumId, kacheln, rand, wand) {
     if (!kacheln || kacheln.length < 2) return { rand: [], wand: [] };
     const andere = (rand || []).slice(), plan = { rand: [], wand: [] };
-    const orte = randOrte(kacheln).filter((o) => !(o.i < BABY_FREI_LINKS && (o.j <= 4 || o.j >= kacheln.length - 5)));
+    const funktionator = kacheln.some((z) => z.includes("F"));
+    const orte = randOrte(kacheln).filter((o) => !(o.i < BABY_FREI_LINKS && (o.j <= 4 || o.j >= kacheln.length - 5)) && !(funktionator && o.j <= BABY_FREI_OBEN));
     const anzahl = 2 + hash(raumId, 9) % 3;
     for (let k = 0; k < anzahl; k++) {
       const frei = BABYDEKO.randdeko.filter((e) => !plan.rand.some((p) => p.eintrag === e));
@@ -514,7 +522,7 @@ const Bilder = (function () {
     }
     const oben = kacheln[0], unten = kacheln[1], belegt = {};
     (wand || []).forEach((p) => { for (let d = 0; d < p.eintrag.w / 32; d++) belegt[p.i + d] = true; });
-    const wandAnzahl = 1 + hash(raumId, 12) % 2;
+    const wandAnzahl = funktionator ? 0 : 1 + hash(raumId, 12) % 2;
     for (let k = 0; k < wandAnzahl; k++) {
       const frei = BABYDEKO.wanddeko.filter((e) => !plan.wand.some((p) => p.eintrag === e));
       const stellen = [];

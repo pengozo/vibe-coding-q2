@@ -4,18 +4,24 @@ Stand: 2026-12-22 (erzeugt mit `node werkzeuge/fehlende_assets.js`)
 
 | Bereich | Anzahl |
 |---|---|
-| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 0 |
+| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 5 |
 | Töne und Musik fehlen | 0 |
 | Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 893 |
 | Mehr Abwechslung: Umgebung ohne Bild | 11 |
-| Mehr Abwechslung: nur KI-Ersatzkachel | 0 |
+| Mehr Abwechslung: nur KI-Ersatzkachel | 7 |
 
 **Formate:** Bilder als PNG mit durchsichtigem Hintergrund, 16×16 oder 32×32 Pixel. Töne als kurze mp3.
 Anleitungen zum Hochladen: `grafik/LIESMICH.md` und `ton/LIESMICH.md`.
 
 ## 1. Bilder, die ganz fehlen
 
-Alles da – danke!
+| Was | Datei |
+|---|---|
+| Der Funktionator | `grafik/boss/funktionator.png` |
+| Plus | `grafik/gegner/plus.png` |
+| Geteilt | `grafik/gegner/geteilt.png` |
+| Leuchtender Kern | `grafik/gegner/leuchtkern.png` |
+| Grafikrechner | `grafik/items/grafikrechner.png` |
 
 ## 2. Töne und Musik, die fehlen
 
@@ -41,7 +47,15 @@ Wanddeko deckt die Wandkachel(n) oben: 32×32 oder 64×32. Randdeko steht auf de
 
 ## 4. Mehr Abwechslung (optional): bisher nur KI-Ersatzkachel
 
-Alles da – danke!
+| Was | Datei | Größe |
+|---|---|---|
+| Boden Funktionen 1 | `grafik/kacheln/boden-funktionen-0.png` | 32×32 |
+| Boden Funktionen 2 | `grafik/kacheln/boden-funktionen-1.png` | 32×32 |
+| Boden Funktionen 3 (Fleck) | `grafik/kacheln/boden-funktionen-2.png` | 32×32 |
+| Boden Funktionen 4 (Riss) | `grafik/kacheln/boden-funktionen-3.png` | 32×32 |
+| Wand Funktionen 1 | `grafik/kacheln/wand-funktionen-0.png` | 32×32 |
+| Wand Funktionen 2 | `grafik/kacheln/wand-funktionen-1.png` | 32×32 |
+| Wand Funktionen 3 (Fleck) | `grafik/kacheln/wand-funktionen-2.png` | 32×32 |
 
 ## 5. Noch KI-Bilder (optional selbst zeichnen)
 

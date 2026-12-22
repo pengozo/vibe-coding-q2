@@ -108,6 +108,20 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 85 | #83 Easy Mode | Babysachen (Spieluhr, Schnuller, Entchen) standen in den linken Raumecken genau unter Herzen, Ortsanzeige und Münzen und waren kaum zu sehen | Browser-Test (Firefox, Bildschirmfoto) | beim Spielen, „wo ist denn die Deko?“ |
 | 86 | #83 Easy Mode | Die Figurenkarten auf dem Titel zeigten im Easy Mode weiter 3 Herzen, obwohl der Run mit 5 beginnt | Browser-Test (Firefox, Bildschirmfoto) | Verwirrung am Beamer |
 | 87 | #89 + #90 + #92 | Nach dem Zusammenführen lag der Teppich der Sternwarte im Koop zwischen den Podesten statt darunter, und ein Podest stand unter den Herzen der Mitspieler | Durchsicht des Codes und Browser-Test (Bildschirmfoto) | beim ersten Schatzraum zu viert |
+| 90 | #85 Funktionator | Die Prüfung „sicherer Weg“ brach die Abstandssuche zu früh ab: jede Funktion galt als harmlos und wurde verworfen, der Boss schoss immer nur die zwei Ersatz-Gleichungen | Test (TDD: „mehr als 60 verschiedene Gleichungen“) | erst nach vielen Kämpfen („immer dieselbe Linie“) |
+| 91 | #85 | Polstellen: geplant war „trennen, wenn der Sprung größer als der Bildbereich ist“ – das kann zwischen zwei Punkten im Bild nie passieren; 0,1/x wäre über die Polstelle hinweg verbunden worden | Test (TDD, beim Schreiben des 1/x-Tests) | erst in Phase 2 (1/x), als senkrechter Laser durch den Raum |
+| 92 | #85 | Beim Phasenwechsel kam kein Ton: der neue Boss fehlte in der Liste der Endgegner für Töne | Test | beim Spielen, unauffällig |
+| 93 | #85 | Der Boss lief zu weit oben: sein Taschenrechner-Kopf verschwand unter dem Lebensbalken, die Gleichung stand über ihm | Browser-Test (Screenshot) | sichtbar, aber erst am Beamer |
+| 94 | #97 Funktionator Teil 2 | Die Ableitungs-Kette (x³ → 3x² → …) war an manchen Teleport-Orten unfair: in Raumecken blieb kein erreichbarer sicherer Platz | Test (Fairness an allen Teleport-Orten) | erst beim Spielen, als „unausweichlicher“ Treffer |
+| 95 | #97 | Die Explosion der Fläche unter einer Parabel ließ in zwei von drei Fällen keinen sicheren Weg; jetzt explodieren nur geprüfte Paare | Test (Messung über 300 Angriffe) | Treffer ohne Chance in Phase 3 |
+| 96 | #97 | Stehenbleiben wurde in Phase 1 kaum bestraft: die Gleichungen waren zufällig und trafen oft daneben; jetzt zielt der Boss durch eine Figur | Bot-Messung („steht still“) | Boss wirkt harmlos („viel zu leicht“) |
+| 97 | #97 | Grafikrechner + Zielsuche: die Welle ließ den Flieger am Ziel vorbeischwingen | Test (Verträglichkeit mit anderen Gegenständen) | „Navi geht nicht mehr“ |
+| 98 | #97 | Der schwebende Boss wurde beim Gleiten in die Mitte von der Abstandsregel zur Figur weggeschoben und kam nie an | Test (TDD) | Phase 3 begänne an falscher Stelle |
+| 99 | #97 | In Phase 3 verdeckte die Gleichungs-Blase den Boss und den Zahlenkreis; die Explosionsfläche war auch in der Pause noch sichtbar | Browser-Test (Screenshot) | sichtbar, aber verwirrend |
+| 120 | #97 Mathe-Finale + #94 | Nach dem Zusammenführen hätte der Debug-Modus für das Mathe-Finale drei Stockwerke (Level 10 bis 12) angeboten, die es im Spiel nicht gibt; der Endgegner hätte als „Level 12“ gegolten | Test (Level aus SCHULEN) | beim ersten Debug-Start im Finale |
+| 121 | #97 + #95 | Die Bot-Messung „4 Figuren“ kopierte die zweite Figur erst nach dem Start: der Boss hatte nur die Leben für zwei Figuren, die Koop-Zahlen waren geschönt | Durchsicht beim Zusammenführen | falsche Balance, „im Koop zu leicht“ |
+| 122 | #97 + #89 | Die neuen Bilder des Funktionators standen im Bilder-Mapping, obwohl es die Dateien noch nicht gibt (Regel aus #89: nur vorhandene Bilder) | Test (bilder-einbau) | Liste der fehlenden Bilder falsch |
+| 123 | #97 + #83 | Im Easy Mode rief der Funktionator so viele Helfer wie im normalen Spiel, und Babysachen hätten oben im Bossraum unter Boss und Gleichung gelegen | Prüfauftrag nach dem Zusammenführen, dann Test | Easy Mode im Finale zu voll |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

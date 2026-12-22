@@ -16,8 +16,8 @@ const durchsTor = (z) => { let n = z; for (let t = 0; t < 400 && n.phase === "sp
 const ausgebaut = (s) => ({ ...s, stufe: 5, erfahrung: 7, herzen: 2, herzenMax: 6, wurfSchaden: 3, schlagSchaden: 4, tempo: 0.05, gesammelt: { turnschuh: 2, ausdauer: 1 } });
 
 // ===== Datensatz =====
-test("Wenn die Schulen beschrieben werden, dann gibt es drei, mit je drei bekannten Themen (eines je Ebene), Faktoren und einem Endgegner", () => {
-  assert.equal(Kern.SCHULEN.length, 3);
+test("Wenn die Schulen beschrieben werden, dann gibt es drei und das Mathe-Finale (#97), mit je drei bekannten Themen (eines je Ebene), Faktoren und einem Endgegner", () => {
+  assert.equal(Kern.SCHULEN.length, 4);
   for (const s of Kern.SCHULEN) {
     assert.ok(s.name.length > 0);
     assert.equal(s.themen.length, 3);
@@ -152,11 +152,11 @@ test("Wenn der Endgegner einer Schule steht, dann hat er den Schul-Faktor (Koop 
 });
 
 // ===== Ende des Runs =====
-test("Wenn die Figur das EG der letzten Schule (3) verlässt, dann ist die Phase sieg und die Statistik zählt beide Schulen", () => {
-  const start = { ...amAusgang(2), statistik: { ticks: 9000, besiegt: 50 } };
+test("Wenn die Figur das EG der letzten Schule (Mathe-Finale, #97) verlässt, dann ist die Phase sieg und die Statistik zählt alle Schulen", () => {
+  const start = { ...amAusgang(3), statistik: { ticks: 9000, besiegt: 50 } };
   const z = bisEnde(start);
   assert.equal(z.phase, "sieg");
-  assert.equal(z.schule, 2);
+  assert.equal(z.schule, 3);
   assert.ok(z.statistik.ticks > 9000);
 });
 function bisEnde(z) { let n = z; for (let t = 0; t < 400 && n.phase === "spiel"; t++) n = Kern.tick(n, RECHTS); return n; }

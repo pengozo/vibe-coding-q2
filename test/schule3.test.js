@@ -13,9 +13,10 @@ const AUSGANGSRAUM = (() => {
 const amAusgang = (schule) => ({ ...Kern.neuesSpiel(1, { phase: "spiel", ebene: 0, schule, raum: AUSGANGSRAUM }), ruhe: 0 });
 const geh = (z) => { let n = z; for (let t = 0; t < 400 && n.phase === "spiel" && n.schule === z.schule; t++) n = Kern.tick(n, RECHTS); return n; };
 
-test("Wenn die Schulen beschrieben werden, dann ist Schule 3 die letzte, schwerer als Schule 2, mit Musik, Chemie, Bibliothek", () => {
+test("Wenn die Schulen beschrieben werden, dann ist Schule 3 die letzte Schule vor dem Mathe-Finale (#97), schwerer als Schule 2, mit Musik, Chemie, Bibliothek", () => {
   const [, s2, s3] = Kern.SCHULEN;
-  assert.equal(Kern.SCHULEN.length, 3);
+  assert.equal(Kern.SCHULEN.length, 4);
+  assert.equal(Kern.SCHULEN[3].name, "Mathe-Finale");
   assert.equal(s3.name, "Schule 3");
   assert.deepStrictEqual(s3.themen, NEUE);
   for (const k of ["leben", "tempo", "gegnerPlus", "endgegnerLeben"]) assert.ok(s3.faktoren[k] > s2.faktoren[k], k);
@@ -51,20 +52,25 @@ test("Wenn die Themen der Schule 3 gezeichnet werden, dann haben sie eigene Name
   }
 });
 
-test("Wenn die Figur das EG von Schule 3 verlässt, dann ist die Phase sieg (Schulschluss!), wenn der Endgegner besiegt ist", () => {
-  let z = bossBesiegt();
-  assert.equal(z.schule, 2);
+test("Wenn die Figur das EG von Schule 3 verlässt, dann beginnt das Mathe-Finale (#97); erst dessen Ausgang ist der Sieg (Schulschluss!)", () => {
+  let z = { ...bossBesiegt(), schule: 2 };
+  for (let t = 0; t < 400 && z.phase === "spiel" && z.schule === 2; t++) z = Kern.tick(z, RECHTS);
+  assert.equal(z.phase, "spiel");
+  assert.equal(z.schule, 3);
+  z = bossBesiegt();
+  assert.equal(z.schule, 3);
   for (let t = 0; t < 400 && z.phase === "spiel"; t++) z = Kern.tick(z, RECHTS);
   assert.equal(z.phase, "sieg");
 });
 
-test("Wenn Schule 3 erreicht ist, dann gilt \"Schaffe Schule 2\" (nicht erst beim Sieg), und \"Schaffe Schule 3\" erst beim Sieg", () => {
+test("Wenn Schule 3 erreicht ist, dann gilt \"Schaffe Schule 2\" (nicht erst beim Sieg), und \"Schaffe Schule 3\" erst im Mathe-Finale (#97) oder beim Sieg", () => {
   const sieg = { ...amAusgang(2), phase: "sieg" };
   const b = Kern.BEDINGUNGEN;
   assert.ok(!b.schule2.erfuellt(amAusgang(1)));
   assert.ok(b.schule2.erfuellt(amAusgang(2)));
   assert.ok(b.schule2.erfuellt(sieg), "ältere Siege gelten weiter");
   assert.ok(!b.schule3.erfuellt(amAusgang(2)));
+  assert.ok(b.schule3.erfuellt(amAusgang(3)));
   assert.ok(b.schule3.erfuellt(sieg));
   assert.equal(b.schule3.text(), "Schaffe Schule 3");
   assert.ok(geh(amAusgang(1)).neuFreigeschaltet.includes("schulranzen"), "Schulranzen beim Erreichen von Schule 3");

@@ -16,7 +16,7 @@ const Ton = (function () {
     rassel: 300 }; // Easy Mode (#83): leises Baby-Rasseln beim Umschalten auf dem Titel
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
-  const BOSSE = ["schulglocke", "ballmaschine", "turmuhr"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
+  const BOSSE = ["schulglocke", "ballmaschine", "turmuhr", "funktionator"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
   const BALL_MUSTER = ["ball", "netz", "netzquer"];
 
   const zaehle = (liste, wo) => liste.filter(wo).length;
@@ -84,6 +84,13 @@ const Ton = (function () {
         const v = vorher.gegner.find((h) => h.id === g.id);
         if (!v) continue;
         if (g.typ === "buecherstapel" && g.phase === "kippen" && v.phase !== "kippen") da.add("buecher_kippen");
+        if (g.typ === "funktionator" && g.angriff && g.angriff.stufe === "laser" && !(v.angriff && v.angriff.stufe === "laser")) da.add("uhr_strahl"); // #85: der Laser beginnt (Ton des Zeiger-Strahls)
+        if (g.typ === "funktionator") { // #97: Teleport (Sprung), Explosion der Fläche, Abzug beim Ableiten bis 0 (vorhandene Töne)
+          if (Math.abs(g.x - v.x) + Math.abs(g.y - v.y) > 1) da.add("rueckbahn");
+          if (g.angriff && g.angriff.flaeche && g.angriff.knall > 0 && !(v.angriff && v.angriff.knall > 0)) da.add("alarmwelle");
+          if (g.abgeleitet > 0 && !(v.abgeleitet > 0)) da.add("klappe");
+        }
+        if (g.typ === "leuchtkern" && g.leben < v.leben) da.add("note"); // #97: ein Treffer leitet ab
         if (g.typ !== "turmuhr") continue;
         const strahl = (u) => ((u.angriff && u.angriff.haende) || []).some((h) => h.vor <= 0);
         if (strahl(g) && !strahl(v)) da.add("uhr_strahl");

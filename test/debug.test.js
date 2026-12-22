@@ -15,22 +15,25 @@ const ausruestung = (l, seed) => (merk[l.nr + "|" + l.boss + "|" + seed] ??= Ker
 const mittel = (liste, f) => liste.reduce((n, x) => n + f(x), 0) / liste.length;
 
 // ---- Level aus den Daten ----
-test("Wenn die Level gezählt werden, dann sind es je Schule drei Stockwerke (oben zuerst) und ein Endgegner; Level 4 ist Schule 2, oberstes Stockwerk", () => {
+test("Wenn die Level gezählt werden, dann sind es je Schule drei Stockwerke (oben zuerst) und ein Endgegner, das Mathe-Finale (#97) ist Level 10 mit einem Stockwerk; Level 4 ist Schule 2, oberstes Stockwerk", () => {
   const l = alleLevel();
-  assert.deepEqual(l.filter((x) => !x.boss).map((x) => [x.nr, x.schule, x.ebene]), [[1, 0, 2], [2, 0, 1], [3, 0, 0], [4, 1, 2], [5, 1, 1], [6, 1, 0], [7, 2, 2], [8, 2, 1], [9, 2, 0]]);
-  assert.deepEqual(l.filter((x) => x.boss).map((x) => [x.nr, x.schule, x.ebene]), [[3, 0, 0], [6, 1, 0], [9, 2, 0]]);
+  assert.deepEqual(l.filter((x) => !x.boss).map((x) => [x.nr, x.schule, x.ebene]), [[1, 0, 2], [2, 0, 1], [3, 0, 0], [4, 1, 2], [5, 1, 1], [6, 1, 0], [7, 2, 2], [8, 2, 1], [9, 2, 0], [10, 3, 0]]);
+  assert.deepEqual(l.filter((x) => x.boss).map((x) => [x.nr, x.schule, x.ebene]), [[3, 0, 0], [6, 1, 0], [9, 2, 0], [10, 3, 0]]);
+  assert.match(levelNr(10).name, /Level 10.*Mathe-Finale.*EG.*Funktionen/);
+  assert.match(l[l.length - 1].name, /Endgegner.*Funktionator/);
   assert.match(levelNr(4).name, /Level 4.*Schule 2.*2\. OG/);
   assert.match(l.find((x) => x.boss).name, /Schulglocke/);
 });
 
 test("Wenn eine Schule im Datensatz dazukommt, dann hat die Auswahl drei Level und einen Endgegner mehr, und sie lassen sich starten", () => {
-  Kern.SCHULEN.push({ ...Kern.SCHULEN[2], name: "Schule 4" });
+  const vorher = alleLevel().length;
+  Kern.SCHULEN.push({ ...Kern.SCHULEN[2], name: "Schule 5" });
   try {
-    assert.equal(alleLevel().length, 16);
-    const z = start(12);
-    assert.deepEqual([z.schule, z.ebene], [3, 0]);
-    assert.equal(zahl(z.spieler[0], Kern.SCHAETZE), 11);
-    assert.equal(Debug.rechtecke(alleLevel()).length, 16);
+    assert.equal(alleLevel().length, vorher + 4);
+    const z = start(13);
+    assert.deepEqual([z.schule, z.ebene], [4, 0]);
+    assert.equal(zahl(z.spieler[0], Kern.SCHAETZE), 12);
+    assert.equal(Debug.rechtecke(alleLevel()).length, vorher + 4);
   } finally { Kern.SCHULEN.pop(); }
 });
 
@@ -233,8 +236,11 @@ test("Wenn im Debug-Modus eine Ziffer oder ↑/↓ gedrückt wird, dann ist das 
   assert.deepEqual([z.phase, z.schule, z.ebene, z.spieler[0].figur], ["spiel", 1, 2, 2]);
   assert.equal(zahl(z.spieler[0], Kern.SCHAETZE), 3);
   const c = buehne("#debug");
-  c.taste("ArrowUp"); // vom ersten rückwärts zum letzten
-  assert.deepEqual([c.d.auswahl.nr, c.d.auswahl.boss], [9, true]);
+  c.taste("ArrowUp"); // vom ersten rückwärts zum letzten: Endgegner des Mathe-Finales (#97)
+  assert.deepEqual([c.d.auswahl.nr, c.d.auswahl.boss], [10, true]);
+  c.taste("ArrowUp"); // davor Level 10 (es gibt keine Ziffer dafür)
+  assert.deepEqual([c.d.auswahl.nr, c.d.auswahl.boss], [10, false]);
+  c.taste("ArrowDown");
   c.taste("ArrowDown"); c.taste("ArrowDown");
   assert.deepEqual([c.d.auswahl.nr, !!c.d.auswahl.boss], [2, false]);
 });
@@ -283,4 +289,27 @@ test("Wenn ein Debug-Run vorbei ist, dann startet dasselbe Level mit neuer Ausr�
 test("Wenn das Online-Spiel gebaut wird, dann gehört der Debug-Modus nicht dazu", () => {
   const fs = require("node:fs"), path = require("node:path");
   for (const datei of ["online/build.mjs", "online/online.js", "online/client/index.html"]) assert.ok(!/debug\.js|Debug\.|debugLevel/.test(fs.readFileSync(path.join(__dirname, "..", datei), "utf8")), datei);
+});
+
+test("Wenn im Debug-Modus die Turmuhr besiegt ist und die Figur durch den Ausgang geht, dann beginnt das Mathe-Finale (#97) mit ihrer Ausrüstung", () => {
+  const l = alleLevel().find((x) => x.boss && x.nr === 9);
+  let z = start(l, 3);
+  const s0 = z.spieler[0];
+  const kacheln = z.raum.kacheln, j = kacheln.findIndex((r) => r.includes("X")), i = kacheln[j].indexOf("X");
+  z = { ...z, gegner: [], ruhe: 0, raum: { ...z.raum, tuerenZu: false }, spieler: [{ ...s0, x: i + 0.5 + (i === 0 ? 0.6 : i === kacheln[0].length - 1 ? -0.6 : 0), y: j + 0.5 + (j === 0 ? 0.6 : j === kacheln.length - 1 ? -0.6 : 0) }] };
+  const richtung = i === 0 ? { links: true } : i === kacheln[0].length - 1 ? { rechts: true } : j === 0 ? { oben: true } : { unten: true };
+  for (let t = 0; t < 120 && z.schule === 2; t++) z = Kern.tick(z, [richtung]);
+  assert.deepEqual([z.phase, z.schule, z.ebene, z.stockwerk.thema], ["spiel", 3, 0, "funktionen"]);
+  assert.deepEqual(z.spieler[0].gesammelt, s0.gesammelt);
+});
+
+test("Wenn „Endgegner Funktionator“ gewählt wird, dann ist die Ausrüstung die von Level 10 mit geschafftem EG (ein Schatz mehr), und Level 10 startet im Finale", () => {
+  const boss = alleLevel().find((x) => x.boss && x.nr === 10);
+  for (const seed of SEEDS.slice(0, 5)) {
+    const z = start(boss, seed);
+    assert.equal(z.gegner.filter((g) => g.typ === "funktionator").length, 1);
+    assert.equal(zahl(z.spieler[0], Kern.SCHAETZE), 10);
+    assert.ok(z.spieler[0].stufe > ausruestung(levelNr(9), seed).stufe);
+  }
+  assert.deepEqual([start(10).schule, start(10).ebene, start(10).stockwerk.thema], [3, 0, "funktionen"]);
 });

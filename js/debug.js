@@ -5,7 +5,7 @@ const Debug = (function () {
   const K = typeof Kern !== "undefined" ? Kern : require("./kern.js");
   const WORT = ["KeyD", "KeyE", "KeyB", "KeyU", "KeyG"];
   const TIPP_PAUSE = 2000; // ms, die zwischen zwei Buchstaben höchstens vergehen dürfen
-  const BREITE = 1280, RAND = 26, LUECKE = 10, GRUPPE = 26; // px (Spielbild)
+  const BREITE = 1280, RAND = 12, LUECKE = 6, GRUPPE = 16; // px (Spielbild); schmal genug für 14 Knöpfe (mit dem Mathe-Finale, #97), jeder mindestens 80 px breit
 
   // Knöpfe der Levelauswahl (Rechtecke in px, Reihenfolge wie Kern.debugLevel): eine Reihe unter den Figurkarten, zwischen zwei Schulen etwas mehr Abstand.
   function rechtecke(liste) {
@@ -103,7 +103,7 @@ const Debug = (function () {
       ctx.fillRect(0, 491, BREITE, 3);
       ctx.textAlign = "center";
       ctx.font = "bold 17px sans-serif";
-      ctx.fillText("DEBUG – Level anklicken oder 1–9 / ↑ ↓ und Enter. Ausrüstung kommt dazu, es wird nichts gespeichert. „debug“ tippen: aus", BREITE / 2, 410);
+      ctx.fillText("DEBUG – Level anklicken oder 1–9 / ↑ ↓ (Level 10) und Enter. Ausrüstung kommt dazu, es wird nichts gespeichert. „debug“ tippen: aus", BREITE / 2, 410);
       rechtecke(liste).forEach((r, k) => {
         const l = liste[k], an = k === nr, mx = r.x + r.b / 2;
         ctx.fillStyle = an ? "#ff9d2e" : l.boss ? "#5a1f24" : "#3a4150";
@@ -114,10 +114,11 @@ const Debug = (function () {
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = an ? "#14161c" : "#ffffff";
-        ctx.font = "bold " + (l.boss ? 17 : 22) + "px sans-serif";
+        ctx.font = "bold " + (l.boss ? 16 : 20) + "px sans-serif";
         ctx.fillText(l.boss ? "Endgegner" : "Level " + l.nr, mx, r.y + 22, r.b - 8);
-        ctx.font = "15px sans-serif";
-        ctx.fillText(l.boss ? K.GEGNERTYPEN[K.SCHULEN[l.schule].endgegner].name : "S" + (l.schule + 1) + " · " + (l.ebene > 0 ? l.ebene + ". OG" : "EG"), mx, r.y + 45, r.b - 8);
+        ctx.font = "14px sans-serif";
+        const schule = K.SCHULEN[l.schule], kurz = schule.ersteEbene !== undefined ? "Finale" : "S" + (l.schule + 1); // #97: das Mathe-Finale heißt kurz „Finale“
+        ctx.fillText(l.boss ? K.GEGNERTYPEN[schule.endgegner].name.replace(/^(Der|Die|Das) /, "") : kurz + " · " + (l.ebene > 0 ? l.ebene + ". OG" : "EG"), mx, r.y + 45, r.b - 8);
       });
     }
 

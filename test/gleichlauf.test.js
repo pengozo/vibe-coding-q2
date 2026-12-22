@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "F4D3B9B6";
+const FESTER_CODE = "8EF8925E";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -165,7 +165,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Glocke, Finale").kenn.alarm > 100, "Glocke im Finale");
   assert.ok(laeufe.some((l) => l.maxGeschosse > 20), "die Glocke wirft Geschosse");
   assert.ok(summe("freischaltung") >= 1, "eine Freischaltung");
-  assert.ok(lauf("Glocke, Sieg").kenn.sieg >= 1, "ein Sieg (am Ausgang der Schule 3)");
+  assert.ok(lauf("Glocke, Sieg").kenn.sieg >= 1, "ein Sieg (am Ausgang des Mathe-Finales, #97)");
+  assert.ok(lauf("Schulwechsel 3 zum Finale").kenn.schulwechsel >= 1 && lauf("Schulwechsel 3 zum Finale").kenn.sieg === 0, "von Schule 3 ins Mathe-Finale, kein Sieg (#97)");
+  assert.ok(lauf("Mathe-Finale, EG").raumwechsel >= 1, "Räume im Mathe-Finale (#97)");
   assert.ok(lauf("Schulwechsel").kenn.schulwechsel >= 1 && lauf("Schulwechsel").kenn.sieg === 0, "der Wechsel von Schule 1 in Schule 2, kein Sieg");
   assert.ok(lauf("Schulwechsel").raumwechsel >= 1 && /Ebene 2/.test(lauf("Schulwechsel").ende), "danach geht der Lauf in Schule 2 weiter (Räume, 2. OG)");
   assert.equal(lauf("Glocke, Sieg").kenn.schulwechsel, 0, "der Neustart nach dem Sieg zählt nicht als Wechsel");
@@ -186,6 +188,12 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(uhr1.uhrZeiger > 100 && uhr1.uhrOffen > 100, "Turmuhr mit einer Figur");
   assert.ok(lauf("Turmuhr, Doppelzeiger").kenn.uhrZwei > 100, "zwei Zeiger unter 50 %");
   assert.ok(lauf("Turmuhr, Mitternacht").kenn.uhrSchlag > 50 && lauf("Turmuhr, Mitternacht").kenn.uhrZwei > 100, "Dauer-Glockenschläge und zwei Zeiger unter 20 %");
+  const fn = lauf("Funktionator").kenn, fnW = lauf("Funktionator, Phasenwechsel").kenn;
+  assert.ok(fn.fnWarn > 300 && fn.fnLaser > 500, "Funktionator (#85): Warnlinie und Laser: " + JSON.stringify([fn.fnWarn, fn.fnLaser]));
+  assert.ok(fnW.fnPhase2 > 1000 && fnW.fnSchutz >= Kern.FUNKTIONATOR.unverwundbarTicks && fnW.fnSchutz % Kern.FUNKTIONATOR.unverwundbarTicks === 0, "Funktionator (#85): Phasenwechsel mit je 2 s Schutz: " + JSON.stringify([fnW.fnPhase2, fnW.fnSchutz]));
+  const fnT = lauf("Funktionator, Teleport").kenn, fnE = lauf("Funktionator, Endspurt").kenn;
+  assert.ok(fnT.fnTeleport > 150 && fnT.fnSprung >= 3 && fnT.fnKern > 100 && fnT.fnHelfer > 200, "Funktionator (#97), Phase 2: " + JSON.stringify([fnT.fnTeleport, fnT.fnSprung, fnT.fnKern, fnT.fnHelfer]));
+  assert.ok(fnE.fnRing > 1000 && fnE.fnPaar > 600 && fnE.fnKnall >= 2 * Kern.FUNKTIONATOR.explosionTicks - 2 && fnE.fnDoppelt > 300 && fnE.fnWelle > 300, "Funktionator (#97), Phase 3: " + JSON.stringify([fnE.fnRing, fnE.fnPaar, fnE.fnKnall, fnE.fnDoppelt, fnE.fnWelle]));
   assert.ok(summe("rausch") >= 300, "Ticks im Power-Rausch (#36): " + summe("rausch"));
   assert.ok(summe("rolle") >= 50, "Ausweichrollen der Bots (#53): " + summe("rolle"));
   assert.ok(summe("rueckflieger") > 100 && summe("nahflieger") > 100 && summe("waelzerflieger") > 100, "Werte-Items (#55): Flieger nach hinten, Nahwurf, großer Flieger: " + summe("rueckflieger") + "/" + summe("nahflieger") + "/" + summe("waelzerflieger"));
