@@ -85,6 +85,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 59 | #82 Große Räume | Gegner im großen Raum standen nur außer Sicht der *ersten* Tür zum Start hin; bei Schleifen im Stockwerk betrat man den Raum oft durch eine andere Tür und hatte die Gegner sofort im Bild | Tests (TDD, alle Eingänge geprüft) | beim Spielen, selten |
 | 60 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
 | 61 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
+| 62 | #84 Koop auf der Lernplattform | Beitreten mit Code ging im Rahmen der Plattform nicht: das Menü wartete auf das Absenden des Formulars, und im Sandbox-iframe (ohne allow-forms) schickt der Browser dieses Ereignis gar nicht. Lobby erstellen ging, also sah alles fertig aus | Browser-Test (zwei Firefox, Nachbildung der Plattform-Einbettung) | erst im Unterricht auf der Selbstlernseite |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

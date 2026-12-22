@@ -34,6 +34,22 @@ GitHub Pages liefert nur Dateien aus. Die Lobby braucht zusätzlich einen Dienst
 - **Eigener Rechner oder Schulserver:** `HOST=0.0.0.0 node online/server.mjs` hinter einem Webserver mit HTTPS. Läuft auch in einem Unterordner (alle Adressen sind relativ).
 - **Cloudflare Worker:** `node online/build.mjs`, eine D1-Datenbank anlegen und `schema.sql` darauf anwenden, `wrangler.example.jsonc` als `wrangler.jsonc` kopieren (Datenbankname und ID eintragen, Binding `DB`), dann `wrangler deploy` aus diesem Ordner.
 
+## Auf der Lernplattform (Einzeldatei, #84)
+
+Der Koop läuft auch auf der Selbstlernseite der Lernplattform, neben dem Offline-Spiel:
+
+```sh
+node online/build.mjs --einzeldatei     # build/schulschluss-online.html (unter 5 MB), auf der Plattform: content/simulationen/sim-schulschluss-online.html
+```
+
+- **Eine Datei:** Menü, Stil und `spiel.js` inline, Bilder und Töne als `data:` in `window.EINGEBETTET` (wie `werkzeuge/einzeldatei.py`), Musik mit ffmpeg verkleinert (`--ohne-musik` lässt sie weg).
+- **Gleiche Build-Kennung:** `spiel.js` steht unverändert drin (Kommentare werden nicht gekürzt), darum passt die Kennung zur Fassung unter `/schulschluss/`. Eine Person auf der Plattform und eine auf `/schulschluss/` können zusammen spielen, wenn beide aus demselben Stand gebaut sind (nach jedem Update also beides erneuern: Server und Plattform-Datei).
+- **Lobby-Adresse:** in der Einzeldatei absolut `https://informatik.elsa-oberhausen.de/schulschluss/api/lobby` (`window.LOBBY_ADRESSE`), im Ordner-Build relativ `api/lobby`. Für Prüfungen: `--lobby http://127.0.0.1:8787/api/lobby`.
+- **Sandbox der Plattform:** iframe ohne `allow-same-origin`, also Ursprung `null`, kein localStorage, kein Formular-Absenden. Freischaltungen gelten nur, bis der Rahmen neu lädt (auch beim Verlassen einer laufenden Partie). Statt Einladungslink nur der Code.
+- **CORS (`cors.mjs`):** Die Lobby beantwortet die Vorabfrage (OPTIONS) und gibt genau den Ursprung `null` frei, ohne Cookies. Nicht `*`: Die Lobby hat keine Anmeldung, CORS schützt hier nichts Geheimes; die enge Freigabe hält nur fremde Webseiten davon ab, die Lobby der Schule mitzubenutzen. `/schulschluss/` und die Plattform liegen auf demselben Server und brauchen keine Freigabe.
+- **Plattform:** Die CSP dieser einen Datei erlaubt zusätzlich `connect-src https://informatik.elsa-oberhausen.de/schulschluss/` (Plattform-Repo, Issue #184). In der Offline-Datei der Seite bleibt das Netz zu; dort geht nur „Alleine spielen“.
+- **Kosten:** Firefox merkt sich die Vorabfrage für den Ursprung `null` nicht. Jede Lobby-Anfrage aus dem Rahmen kommt doppelt (OPTIONS + POST). Bei direkter Verbindung egal (eine Anfrage alle 2 s), beim Ersatzweg über die Lobby etwa 25 statt 13 Anfragen je Sekunde und Person. Das Rate-Limit zählt nur die POST-Anfragen.
+
 ## Betrieb im Kurs: Informatik-Server
 
 Seit dem 18.12.2026 läuft das Online-Koop unter **https://informatik.elsa-oberhausen.de/schulschluss/** (Lobby und Spieldateien vom selben Server).

@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { createDB } from "../online/sqlite.mjs";
 import { lobby, signalGueltig, freiGueltig, GRENZEN } from "../online/lobby.mjs";
 import { erstelleServer } from "../online/server.mjs";
-import { SKRIPTE } from "../online/build.mjs";
+import { SKRIPTE, spielJs, baueEinzeldatei, LOBBY_PLATTFORM } from "../online/build.mjs";
 import Synchron from "../online/synchron.js";
 import Kern from "../js/kern.js";
 import Gleichschritt from "../js/gleichschritt.js";
@@ -282,6 +282,54 @@ test("Wenn der lokale Server läuft, dann beantwortet er die Lobby nur per POST 
   for (const pfad of ["/server.mjs", "/..%2fserver.mjs", "/grafik/../../lobby.mjs", "/.gitignore", "/schema.sql"]) assert.equal((await fetch(basis + pfad)).status, 404, pfad);
 });
 
+// ===== CORS für die Einzeldatei auf der Lernplattform (#84) =====
+
+// Ursprung "null": Sandbox-iframe der Plattform ohne allow-same-origin. Fremde Webseiten bekommen keine Freigabe.
+test("Wenn der Sandbox-Rahmen der Plattform (Origin: null) die Lobby fragt, dann gibt der lokale Server Vorabfrage und POST frei, einen fremden Ursprung nicht", async (t) => {
+  // eigene Uhr: das Rate-Limit zählt je Adresse (hier 127.0.0.1 wie im Test davor), so beginnt ein frisches Zeitfenster
+  const server = erstelleServer({ GRENZEN: { erstellenJeMinute: 2 }, jetzt: () => Date.now() + 864e6 });
+  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
+  t.after(() => new Promise((fertig) => server.close(fertig)));
+  const adresse = "http://127.0.0.1:" + server.address().port + "/api/lobby";
+  const vorab = (origin) => fetch(adresse, { method: "OPTIONS", headers: { origin, "access-control-request-method": "POST", "access-control-request-headers": "content-type" } });
+  const v = await vorab("null");
+  assert.equal(v.status, 204);
+  assert.equal(v.headers.get("access-control-allow-origin"), "null");
+  assert.match(v.headers.get("access-control-allow-methods"), /POST/);
+  assert.match(v.headers.get("access-control-allow-headers"), /content-type/);
+  assert.equal(v.headers.get("access-control-allow-credentials"), null, "keine Cookies");
+  for (const fremd of ["https://example.org", "https://informatik.elsa-oberhausen.de.example.org"]) {
+    const f = await vorab(fremd);
+    assert.equal(f.headers.get("access-control-allow-origin"), null, fremd);
+    assert.equal(f.headers.get("access-control-allow-methods"), null, fremd);
+  }
+  const erstelle = (origin) => fetch(adresse, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ action: "create", skin: 1 }) });
+  const a = await erstelle("null");
+  assert.equal(a.status, 200);
+  assert.equal(a.headers.get("access-control-allow-origin"), "null");
+  assert.match(a.headers.get("vary"), /Origin/);
+  assert.equal((await erstelle("https://example.org")).headers.get("access-control-allow-origin"), null);
+  const gebremst = await erstelle("null");
+  assert.equal(gebremst.status, 429, "das Rate-Limit gilt auch mit CORS");
+  assert.equal(gebremst.headers.get("access-control-allow-origin"), "null", "die Meldung erreicht den Rahmen");
+});
+
+test("Wenn die Lobby als Worker läuft, dann gibt sie dem Sandbox-Rahmen dieselbe Freigabe", async (t) => {
+  const { default: worker } = await import("../online/worker.mjs");
+  const DB = createDB();
+  t.after(() => DB.close());
+  const env = { DB, ASSETS: { fetch: () => new Response("Datei") } };
+  const v = await worker.fetch(new Request("http://localhost/api/lobby", { method: "OPTIONS", headers: { origin: "null" } }), env);
+  assert.equal(v.status, 204);
+  assert.equal(v.headers.get("access-control-allow-origin"), "null");
+  const a = await worker.fetch(new Request("http://localhost/api/lobby", { method: "POST", headers: { origin: "null", "content-type": "application/json", "cf-connecting-ip": "test-worker" }, body: JSON.stringify({ action: "create", skin: 2 }) }), env);
+  assert.equal(a.status, 200);
+  assert.equal(a.headers.get("access-control-allow-origin"), "null");
+  assert.equal((await a.json()).first, 2);
+  const f = await worker.fetch(new Request("http://localhost/api/lobby", { method: "OPTIONS", headers: { origin: "https://example.org" } }), env);
+  assert.equal(f.headers.get("access-control-allow-origin"), null);
+});
+
 // ===== Paket: was hinein gehört =====
 
 test("Wenn das Online-Paket gebaut wird, dann enthält es Kern, Töne und Musik, und alle Skripte gibt es", () => {
@@ -294,6 +342,39 @@ test("Wenn index.html ein Skript aus js/ lädt, dann lädt es auch das Online-Pa
   const html = readFileSync(new URL("index.html", WURZEL), "utf8");
   const offline = [...html.matchAll(/<script\s+src="([^"?]+)/g)].map((m) => m[1]).filter((s) => !["js/fehler.js", "js/meldung.js", "js/spiel.js"].includes(s));
   assert.deepEqual(SKRIPTE.filter((s) => s.startsWith("js/")), offline);
+});
+
+// ===== Einzeldatei für die Lernplattform (#84) =====
+
+let einzeldatei = null; // einmal bauen (mit verkleinerter Musik, wenn ffmpeg da ist), für alle Tests dieses Abschnitts
+const gebaut = () => (einzeldatei ??= baueEinzeldatei());
+const skripteIn = (html) => [...html.matchAll(/<script>\n([\s\S]*?)\n<\/script>/g)].map((m) => m[1]);
+
+test("Wenn die Online-Einzeldatei gebaut ist, dann lädt sie nichts von außen, ist kleiner als 5 MB, und die einzige Adresse nach außen ist die Lobby", () => {
+  const { html, bytes } = gebaut();
+  assert.ok(bytes < 5_000_000, bytes + " Bytes");
+  assert.ok(!/<script\b[^>]*\ssrc\s*=/i.test(html));
+  assert.ok(!/<link\b/i.test(html));
+  assert.ok(!/@import/i.test(html));
+  assert.ok(!/\s(?:src|href)="(?!data:)/.test(html), "Bilder und Stil nur als data:");
+  assert.ok(!/url\("(?!data:)/.test(html));
+  assert.deepEqual([...new Set(html.match(/https?:\/\/[^"'\s)]+/g))], [LOBBY_PLATTFORM]);
+  assert.match(html, /"grafik\/ki-platzhalter\/figuren\/spieler-1\.png":"data:image\/png;base64,/);
+  assert.match(html, /"ton\/schlag\.mp3":"data:audio\/mpeg;base64,/);
+});
+
+test("Wenn Einzeldatei und Ordner-Fassung aus demselben Code gebaut sind, dann steht spiel.js unverändert drin (gleiche Build-Kennung)", () => {
+  const [vorspann, spiel] = skripteIn(gebaut().html);
+  assert.equal(spiel, spielJs(), "Die Build-Kennung entsteht aus dem Quelltext; gekürzte Kommentare ergäben eine andere Kennung");
+  assert.match(vorspann, /^window\.EINGEBETTET = \{/);
+  assert.ok(vorspann.endsWith("window.LOBBY_ADRESSE = " + JSON.stringify(LOBBY_PLATTFORM) + ";"));
+});
+
+test("Wenn die Lobby-Adresse beim Bauen geändert wird, dann gilt sie nur in der Einzeldatei; der Ordner-Build fragt weiter relativ", () => {
+  const lokal = baueEinzeldatei({ lobby: "http://127.0.0.1:8787/api/lobby", musik: false });
+  assert.ok(lokal.html.includes('window.LOBBY_ADRESSE = "http://127.0.0.1:8787/api/lobby";'));
+  assert.ok(!spielJs().includes("LOBBY_ADRESSE = "), "spiel.js setzt keine Adresse");
+  assert.match(readFileSync(new URL("online/online.js", WURZEL), "utf8"), /window\.LOBBY_ADRESSE \|\| "api\/lobby"/);
 });
 
 test("Wenn das Offline-Spiel (index.html, Einzeldatei) geladen wird, dann gehört der Online-Teil nicht dazu", () => {
