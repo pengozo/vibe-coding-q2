@@ -208,6 +208,7 @@ const Zeichnen = {
     this.schutzLeiste(ctx, spieler[meine] || spieler[0], g, zustand.schule); // Notfallknopf, Umschlag, Alarmfolie (#58)
     this.minikarte(ctx, zustand);
     this.ebenenAnzeige(ctx, zustand);
+    this.partnerHerzen(ctx, zustand, meine); // Koop: Herzen der Mitspieler, klein (#92)
     this.gegenstandsMeldung(ctx, zustand);
     this.zeichneMeldung(ctx, zustand, huelle); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
     this.wahlkarten(ctx, zustand, meine); // Stufenaufstieg: drei Karten zur Wahl
@@ -1090,6 +1091,21 @@ const Zeichnen = {
   // Welche Figur ist meine? Aus der Hülle (später aus der Verbindung, #19); ohne Angabe Figur 0.
   meineFigur(huelle) {
     return (huelle && huelle.meineFigur) || 0;
+  },
+
+  // Klicksperre (#93): Erscheinen neue Karten, zählen Klick, Tippen und Tasten erst nach KARTEN_SPERRE ms (sonst wählt man mitten im Werfen aus Versehen).
+  // Nur Hülle (js/eingabe.js fragt hier nach), der Kern weiß nichts davon. Liefert den Rest der Sperre: 1 = gerade erschienen, 0 = frei.
+  // Der Merker hängt an Karten und Stufe, nicht am Zustand: Online entsteht der Zustand beim Nachrechnen immer wieder neu.
+  KARTEN_SPERRE: 700,
+  kartenMerker: { karten: "", seit: 0 },
+  uhr: () => performance.now(),
+  kartenSperre(zustand, meine) {
+    const liste = zustand && zustand.phase === "levelup" ? this.eigeneAuswahl(zustand, meine) : null;
+    if (!liste) return 0;
+    const nr = zustand.gewaehlt ? meine || 0 : zustand.wahlSpieler || 0;
+    const karten = liste.join() + "|" + zustand.spieler[nr].stufe, jetzt = this.uhr();
+    if (this.kartenMerker.karten !== karten) this.kartenMerker = { karten, seit: jetzt };
+    return Math.max(0, 1 - (jetzt - this.kartenMerker.seit) / this.KARTEN_SPERRE);
   },
 
   // Die Karten zur Wahl, die diese Figur sieht: im Einzelspiel die Liste, im Koop (auswahl je Figur) ihre eigene – oder null, wenn sie schon gewählt hat.
@@ -2768,6 +2784,43 @@ const Zeichnen = {
     }
   },
 
+  // Koop (#92): die Mitspieler für die kleine Anzeige: alle außer mir. Mehr als PARTNER_REIHE Herzen stehen als Zahl da statt als lange Reihe.
+  PARTNER_REIHE: 8,
+  partnerListe(zustand, meine) {
+    return zustand.spieler.map((s, nr) => ({ nr, herzen: s.herzen, herzenMax: s.herzenMax, amBoden: s.herzen <= 0, alsZahl: s.herzenMax > this.PARTNER_REIHE })).filter((p) => p.nr !== meine);
+  },
+  // Kleine Herzreihe je Mitspieler links unter der Ortsanzeige, Schild "P2" in der Farbe der Figur (wie die Pfeile am Bildrand).
+  partnerHerzen(ctx, zustand, meine) {
+    if (zustand.phase === "titel") return;
+    const x = 6, y0 = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 30;
+    this.partnerListe(zustand, meine).forEach((p, k) => {
+      const y = y0 + k * 26, farbe = this.FIGUR_FARBEN[p.nr] || "#ffffff";
+      const breite = 38 + (p.amBoden ? 78 : p.alsZahl ? 74 : p.herzenMax * 18 + 2);
+      ctx.save();
+      ctx.globalAlpha = this.figurUnter(zustand, x, y, breite, 24) ? 0.3 : 1; // wie Ortsanzeige und Mini-Karte: steht jemand darunter, wird sie blass
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(x, y, breite, 24);
+      ctx.fillStyle = farbe;
+      ctx.fillRect(x, y, 4, 24);
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("P" + (p.nr + 1), x + 10, y + 13);
+      const herz = (hx, voll) => { // voll: 0 bis 1 (halbe Herzen werden halb gefüllt)
+        for (const [name, anteil, ersatz] of [["herz-leer", 1, "#4a3a52"], ["herz", voll, "#d9344a"]]) {
+          if (anteil <= 0) continue;
+          const b = Bilder.holen(name);
+          if (b) ctx.drawImage(b, 0, 0, b.width * anteil, b.height, hx, y + 4, 16 * anteil, 16);
+          else { ctx.fillStyle = ersatz; ctx.fillRect(hx + 1, y + 6, 13 * anteil, 12); }
+        }
+      };
+      if (p.amBoden) { ctx.fillStyle = "#ff9aa6"; ctx.fillText("am Boden", x + 38, y + 13); }
+      else if (p.alsZahl) { herz(x + 36, 1); ctx.fillStyle = "#ffffff"; ctx.fillText(p.herzen + "/" + p.herzenMax, x + 56, y + 13); }
+      else for (let n = 0; n < p.herzenMax; n++) herz(x + 36 + n * 18, Math.max(0, Math.min(1, p.herzen - n)));
+      ctx.restore();
+    });
+  },
+
   // Stufe und Erfahrungsbalken unter den Herzen: der Balken füllt sich bis zur Schwelle der nächsten Stufe.
   erfahrungsleiste(ctx, s) {
     if (!s || s.stufe === undefined) return;
@@ -3081,6 +3134,13 @@ const Zeichnen = {
     ctx.font = "24px sans-serif";
     const rest = Kern.wahlRest(zustand); // nur im Koop (Zeitlimit)
     ctx.fillText((touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick") + (rest !== null ? "  \u2013  noch " + rest + " s" : ""), g.breite / 2, karten[0].y - 28);
+    const sperre = this.kartenSperre(zustand, meine); // Klicksperre (#93): Karten blass, darunter füllt sich ein Balken
+    if (sperre > 0) {
+      const l = karten[0], r = karten[karten.length - 1], b = r.x + r.b - l.x;
+      ctx.fillStyle = "#2b3040"; ctx.fillRect(l.x, l.y + l.h + 14, b, 8);
+      ctx.fillStyle = "#ffd866"; ctx.fillRect(l.x, l.y + l.h + 14, b * (1 - sperre), 8);
+      ctx.globalAlpha = 0.45;
+    }
     karte.forEach((typ, k) => {
       const d = Kern.FAEHIGKEITEN[typ];
       const r = karten[k];
