@@ -354,13 +354,14 @@ const Meldung = (function () {
       const eintraege = Bilder.umgebungEintraege(Bilder.UMGEBUNG), da = {};
       const abschnitt = el("details");
       abschnitt.id = "fehl-umgebung";
-      abschnitt.appendChild(el("summary", "Mehr Abwechslung gewünscht (" + eintraege.length + " Bilder)"));
+      const abTitel = abschnitt.appendChild(el("summary", "Mehr Abwechslung (wird geprüft …)")); // zählt nur, was wirklich fehlt
       const abInnen = el("div");
       abschnitt.appendChild(abInnen);
       const zeigeAb = () => {
         abInnen.textContent = "";
         const offen = eintraege.filter((e) => da[e.pfad] === undefined).length;
         const fehlend = abwechslung(eintraege, da);
+        if (!offen) abTitel.textContent = fehlend.length ? "Mehr Abwechslung gewünscht (" + fehlend.length + " Bilder)" : "Mehr Abwechslung (alles da)";
         abInnen.appendChild(el("p", "Räume sollen abwechslungsreicher aussehen: Bodenkacheln, Wände und Deko. Alles optional, nichts blockiert."));
         if (offen) abInnen.appendChild(el("p", "Wird geprüft …"));
         else if (!fehlend.length) abInnen.appendChild(el("p", "Alles da – danke!"));
