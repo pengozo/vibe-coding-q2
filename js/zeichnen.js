@@ -3712,10 +3712,15 @@ const Zeichnen = {
   partnerListe(zustand, meine) {
     return zustand.spieler.map((s, nr) => ({ nr, herzen: s.herzen, herzenMax: s.herzenMax, amBoden: s.herzen <= 0, alsZahl: s.herzenMax > this.PARTNER_REIHE })).filter((p) => p.nr !== meine && !zustand.spieler[p.nr].raus);
   },
+  // Obere Kante der Partner-Herzen: unter der Ortsanzeige; hat meine Figur eine Fähigkeit, dann unter deren Feld (aktivLeiste) samt Zeile für die laufende Wirkung.
+  partnerOben(zustand, meine) {
+    const s = zustand.spieler[meine] || zustand.spieler[0], oben = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 30;
+    return s && Kern.AKTIVE[s.aktiv] ? oben + 74 : oben;
+  },
   // Kleine Herzreihe je Mitspieler links unter der Ortsanzeige, Schild "P2" in der Farbe der Figur (wie die Pfeile am Bildrand).
   partnerHerzen(ctx, zustand, meine) {
     if (zustand.phase === "titel") return;
-    const x = 6, y0 = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 30;
+    const x = 6, y0 = this.partnerOben(zustand, meine);
     this.partnerListe(zustand, meine).forEach((p, k) => {
       const y = y0 + k * 26, farbe = this.FIGUR_FARBEN[p.nr] || "#ffffff";
       const breite = 38 + (p.amBoden ? 78 : p.alsZahl ? 74 : p.herzenMax * 18 + 2);

@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const Kern = require("../js/kern.js");
+global.Kern = Kern; // im Browser global, js/zeichnen.js liest es zur Laufzeit
 global.window = { devicePixelRatio: 1 };
 const Zeichnen = (global.Zeichnen = require("../js/zeichnen.js"));
 global.Kamera = require("../js/kamera.js");
@@ -89,4 +90,13 @@ test("Wenn jemand ausgestiegen ist, dann steht er nicht mehr bei den Herzen der 
   let z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 4 });
   z = Kern.tick(z, [{}, { ausgestiegen: true }, {}, {}]);
   assert.deepEqual(Zeichnen.partnerListe(z, 0).map((p) => p.nr), [2, 3]);
+});
+
+test("Wenn meine Figur eine Fähigkeit hat, dann stehen die Partner-Herzen unter deren Feld und verdecken es nicht", () => {
+  const z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 4 });
+  const mit = { ...z, spieler: z.spieler.map((s, nr) => (nr === 0 ? { ...s, aktiv: Object.keys(Kern.AKTIVE)[0] } : s)) };
+  const feldUnten = 8 + 16 * Zeichnen.SKALIERUNG + 10 + 14 + 10 + 26 + 8 + 44; // siehe aktivLeiste
+  assert.ok(Zeichnen.partnerOben(mit, 0) >= feldUnten + 20, "auch die Zeile mit der laufenden Wirkung bleibt frei");
+  assert.ok(Zeichnen.partnerOben(mit, 1) < feldUnten, "wer keine Fähigkeit hat, behält die Herzen oben");
+  assert.ok(Zeichnen.partnerOben(z, 0) < feldUnten);
 });
