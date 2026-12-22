@@ -16,6 +16,9 @@ var Gleichlauf = (function () {
   // Boss-Raum von Schule 3 (#76): die Turmuhr 'U' sitzt oben in der Mitte; die Figuren starten links unten
   var TURMRAUM = ["####################", "#.........U........#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..................#", "#..S...............#", "#..................#", "#..................#", "####################"];
 
+  // Testraum des Funktionators (#85, wie Kern.FUNKTIONATOR_RAUM): 'F' oben, Start unten, Ausgang rechts
+  var FUNKRAUM = ["####################", "#..................#", "#..................#", "#........F.........#", "#..................#", "#..................#", "#..................X", "#..................#", "#..................#", "#........S.........#", "#..................#", "####################"];
+
   // Dasselbe mit Ausgangstür X in der rechten Wand: wer sie nach dem Sieg über die Glocke erreicht, gewinnt den Run
   var SIEGRAUM = BOSSRAUM.map(function (zeile, j) { return j === 5 ? zeile.slice(0, 19) + "X" : zeile; });
 
@@ -65,6 +68,8 @@ var Gleichlauf = (function () {
     { name: "Turmuhr, ein Spieler", seed: 17, ticks: 3500, spieler: 1, raum: TURMRAUM, schule: 2, herzen: 99 },
     { name: "Turmuhr, Doppelzeiger", seed: 18, ticks: 3000, spieler: 2, raum: TURMRAUM, schule: 2, glockeLeben: 0.4, herzen: 99 }, // unter 50 %: zwei Zeiger
     { name: "Turmuhr, Mitternacht", seed: 19, ticks: 3000, spieler: 2, raum: TURMRAUM, schule: 2, glockeLeben: 0.1, herzen: 99 }, // unter 20 %: Dauer-Glockenschläge
+    { name: "Funktionator", seed: 85, ticks: 3000, spieler: 2, raum: FUNKRAUM, herzen: 99 }, // #85: Geraden und Parabeln als Laser (Warnlinie, Laser, Pause), Boss läuft oben hin und her
+    { name: "Funktionator, Phasenwechsel", seed: 86, ticks: 3000, spieler: 2, raum: FUNKRAUM, glockeLeben: 0.7, herzen: 99 }, // #85: knapp über 66 %: die Bots lösen den Wechsel aus (Leben stoppen, 2 s Schutz)
     { name: "Fähigkeit, Pfeife und Stoppuhr", seed: 21, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["trillerpfeife", "stoppuhr"] }, // #42: aktive Gegenstände, Ladung voll; der Bot drückt die Leertaste
     { name: "Fähigkeit, Projektor und Foto", seed: 22, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["overheadprojektor", "klassenfoto"] },
     { name: "Fähigkeit, Schlüssel im Bossraum", seed: 23, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, aktiv: ["hausmeisterschluessel", "stoppuhr"] }, // beide im Raum mit dem Endgegner gesperrt
@@ -168,6 +173,7 @@ var Gleichlauf = (function () {
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
     kenn.puffer = 0; kenn.nachbar = 0; kenn.gefangen = 0; kenn.radiert = 0; // #63
+    kenn.fnWarn = 0; kenn.fnLaser = 0; kenn.fnPhase2 = 0; kenn.fnSchutz = 0; // #85: Funktionator (Ticks mit Warnlinie, mit Laser, in Phase 2, unverwundbar)
     kenn.uhrZeiger = 0; kenn.uhrZwei = 0; kenn.uhrGlocke = 0; kenn.uhrSchlag = 0; kenn.uhrRad = 0; kenn.uhrOffen = 0; // #76: Turmuhr (Ticks mit Strahl, mit zwei Zeigern, mit Schatten, mit schlagender Glocke, mit Zahnrad, mit offener Klappe)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
@@ -217,6 +223,13 @@ var Gleichlauf = (function () {
       if ((zustand.pfuetzen || []).some(function (p) { return p.vor <= 0; })) kenn.pfuetze++;
       if (zustand.gegner.some(function (g) { return g.typ === "buecherstapel" && g.phase === "zielen"; })) kenn.schatten++;
       if (zustand.gegner.some(function (g) { return g.typ === "buecherstapel" && g.phase === "kippen"; })) kenn.kippt++;
+      zustand.gegner.forEach(function (g) { // #85: Funktionator
+        if (g.typ !== "funktionator") return;
+        if (g.angriff && g.angriff.stufe === "warnen") kenn.fnWarn++;
+        if (g.angriff && g.angriff.stufe === "laser") kenn.fnLaser++;
+        if (g.phase !== Object.keys(Kern.GEGNERTYPEN.funktionator.phasen)[0]) kenn.fnPhase2++;
+        if (g.schutz > 0) kenn.fnSchutz++;
+      });
       zustand.gegner.forEach(function (g) { // #76: Turmuhr
         if (g.typ !== "turmuhr") { if (g.typ === "zahnrad") kenn.uhrRad++; return; }
         var h = (g.angriff && g.angriff.haende) || [];

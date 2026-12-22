@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "E6116621";
+const FESTER_CODE = "5723C45E";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -175,6 +175,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(uhr1.uhrZeiger > 100 && uhr1.uhrOffen > 100, "Turmuhr mit einer Figur");
   assert.ok(lauf("Turmuhr, Doppelzeiger").kenn.uhrZwei > 100, "zwei Zeiger unter 50 %");
   assert.ok(lauf("Turmuhr, Mitternacht").kenn.uhrSchlag > 50 && lauf("Turmuhr, Mitternacht").kenn.uhrZwei > 100, "Dauer-Glockenschläge und zwei Zeiger unter 20 %");
+  const fn = lauf("Funktionator").kenn, fnW = lauf("Funktionator, Phasenwechsel").kenn;
+  assert.ok(fn.fnWarn > 300 && fn.fnLaser > 500, "Funktionator (#85): Warnlinie und Laser: " + JSON.stringify([fn.fnWarn, fn.fnLaser]));
+  assert.ok(fnW.fnPhase2 > 1000 && fnW.fnSchutz === Kern.FUNKTIONATOR.unverwundbarTicks, "Funktionator (#85): Phasenwechsel mit 2 s Schutz: " + JSON.stringify([fnW.fnPhase2, fnW.fnSchutz]));
   assert.ok(summe("rausch") >= 300, "Ticks im Power-Rausch (#36): " + summe("rausch"));
   assert.ok(summe("rolle") >= 50, "Ausweichrollen der Bots (#53): " + summe("rolle"));
   assert.ok(summe("rueckflieger") > 100 && summe("nahflieger") > 100 && summe("waelzerflieger") > 100, "Werte-Items (#55): Flieger nach hinten, Nahwurf, großer Flieger: " + summe("rueckflieger") + "/" + summe("nahflieger") + "/" + summe("waelzerflieger"));

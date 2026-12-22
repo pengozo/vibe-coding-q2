@@ -15,7 +15,7 @@ const Ton = (function () {
     wirbelSchwamm: 800, sammelschlag: 800, eisfarbe: 800, blendstrahl: 800 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
-  const BOSSE = ["schulglocke", "ballmaschine", "turmuhr"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
+  const BOSSE = ["schulglocke", "ballmaschine", "turmuhr", "funktionator"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
   const BALL_MUSTER = ["ball", "netz", "netzquer"];
 
   const zaehle = (liste, wo) => liste.filter(wo).length;
@@ -82,6 +82,7 @@ const Ton = (function () {
         const v = vorher.gegner.find((h) => h.id === g.id);
         if (!v) continue;
         if (g.typ === "buecherstapel" && g.phase === "kippen" && v.phase !== "kippen") da.add("buecher_kippen");
+        if (g.typ === "funktionator" && g.angriff && g.angriff.stufe === "laser" && !(v.angriff && v.angriff.stufe === "laser")) da.add("uhr_strahl"); // #85: der Laser beginnt (Ton des Zeiger-Strahls)
         if (g.typ !== "turmuhr") continue;
         const strahl = (u) => ((u.angriff && u.angriff.haende) || []).some((h) => h.vor <= 0);
         if (strahl(g) && !strahl(v)) da.add("uhr_strahl");

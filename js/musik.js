@@ -8,7 +8,7 @@ const Musik = (function () {
   // Der Sieg kommt nur noch nach Schule 3 (#74): dann spielt "sieg_schulschluss" (#77). "sieg" bleibt als Rückfall, falls die neue Datei fehlt.
   const JINGLES = ["sieg_schulschluss", "sieg", "vorbei"]; // spielen einmal, danach Stille
   const STUECKE = SCHLEIFEN.concat(JINGLES);
-  const BOSS_STUECK = { schulglocke: "boss_glocke", ballmaschine: "boss_ballmaschine", turmuhr: "boss_turmuhr" }; // Turmuhr (#76, Musik #77)
+  const BOSS_STUECK = { schulglocke: "boss_glocke", ballmaschine: "boss_ballmaschine", turmuhr: "boss_turmuhr", funktionator: "boss_ballmaschine" }; // Funktionator (#85): bis es ein eigenes Stück gibt, die Bossmusik der Ballmaschine // Turmuhr (#76, Musik #77)
   // Fehlt die Datei eines Stücks (oder ist es in der Einzeldatei nicht eingebettet), spielt dieses vorhandene Stück
   const RUECKFALL = { schule3: "schule2", boss_turmuhr: "boss_glocke", sieg_schulschluss: "sieg" };
   const SCHULE_STUECK = ["schule1", "schule2", "schule3"];

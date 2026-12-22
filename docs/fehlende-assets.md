@@ -4,7 +4,7 @@ Stand: 2026-12-22 (erzeugt mit `node werkzeuge/fehlende_assets.js`)
 
 | Bereich | Anzahl |
 |---|---|
-| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 127 |
+| Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 124 |
 | Töne und Musik fehlen | 0 |
 | Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 345 |
 | Mehr Abwechslung: Umgebung ohne Bild | 108 |
@@ -18,6 +18,7 @@ Anleitungen zum Hochladen: `grafik/LIESMICH.md` und `ton/LIESMICH.md`.
 | Was | Datei |
 |---|---|
 | turmuhr | `grafik/boss/turmuhr.png` |
+| funktionator | `grafik/boss/funktionator.png` |
 | zahnrad | `grafik/gegner/zahnrad.png` |
 | notenblatt | `grafik/gegner/notenblatt.png` |
 | reagenzglas | `grafik/gegner/reagenzglas.png` |
@@ -93,12 +94,10 @@ Anleitungen zum Hochladen: `grafik/LIESMICH.md` und `ton/LIESMICH.md`.
 | Pult kippen | `grafik/items/pultKippen.png` |
 | Notfallknopf | `grafik/items/notfallknopf.png` |
 | Schutzumschlag | `grafik/items/schutzumschlag.png` |
-| Abfangflieger | `grafik/items/abfangflieger.png` |
 | Rückwärts-Wurf | `grafik/items/rueckwaertswurf.png` |
 | Knappe Sache | `grafik/items/knappeSache.png` |
 | Konfetti-Ring | `grafik/items/konfettiRing.png` |
 | Alarmfolie | `grafik/items/alarmfolie.png` |
-| Löschpapier-Flieger | `grafik/items/loeschpapierFlieger.png` |
 | Lineal-Parade | `grafik/items/linealParade.png` |
 | Doppelter Umschlag | `grafik/items/doppelterUmschlag.png` |
 | Magnet-Kreis | `grafik/items/magnetKreis.png` |
@@ -106,10 +105,8 @@ Anleitungen zum Hochladen: `grafik/LIESMICH.md` und `ton/LIESMICH.md`.
 | Helfer-Fächer | `grafik/items/helferFaecher.png` |
 | Rückbahn | `grafik/items/rueckbahn.png` |
 | Klebepfütze | `grafik/items/klebepfuetze.png` |
-| Fang-Navi | `grafik/items/fangNavi.png` |
 | Parade-Navi | `grafik/items/paradeNavi.png` |
 | Alarmwelle | `grafik/items/alarmwelle.png` |
-| Saug-Schwamm | `grafik/items/saugSchwamm.png` |
 | Konfetti-Foto | `grafik/items/konfettiFoto.png` |
 | Wirbel-Schwamm | `grafik/items/wirbelSchwamm.png` |
 | Sammelschlag | `grafik/items/sammelschlag.png` |
