@@ -361,9 +361,9 @@ test("Wenn das Online-Paket gebaut wird, dann enthält es Kern, Töne und Musik,
   assert.ok(SKRIPTE.indexOf("js/ton.js") < SKRIPTE.indexOf("online/online.js"));
 });
 
-test("Wenn index.html ein Skript aus js/ lädt, dann lädt es auch das Online-Paket in derselben Reihenfolge (außer Fehlerbox, Meldung und Spielschleife)", () => {
+test("Wenn index.html ein Skript aus js/ lädt, dann lädt es auch das Online-Paket in derselben Reihenfolge (außer Fehlerbox, Meldung, Debug-Modus und Spielschleife)", () => {
   const html = readFileSync(new URL("index.html", WURZEL), "utf8");
-  const offline = [...html.matchAll(/<script\s+src="([^"?]+)/g)].map((m) => m[1]).filter((s) => !["js/fehler.js", "js/meldung.js", "js/spiel.js"].includes(s));
+  const offline = [...html.matchAll(/<script\s+src="([^"?]+)/g)].map((m) => m[1]).filter((s) => !["js/fehler.js", "js/meldung.js", "js/debug.js", "js/spiel.js"].includes(s));
   assert.deepEqual(SKRIPTE.filter((s) => s.startsWith("js/")), offline);
 });
 

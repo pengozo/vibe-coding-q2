@@ -259,7 +259,10 @@ function raeume() {
   const aus = [];
   for (let seed = 1; seed <= 8; seed++) for (const schule of [0, 1, 2]) for (const ebene of [0, 1, 2]) {
     const z = Kern.neuesSpiel(seed, { schule, ebene });
-    z.stockwerk.raeume.forEach((r, n) => aus.push({ thema: z.stockwerk.thema, kacheln: r.kacheln, id: Bilder.raumKennung({ ...z, stockwerk: { ...z.stockwerk, aktuell: n } }) }));
+    z.stockwerk.raeume.forEach((r, n) => {
+      const da = { ...z, stockwerk: { ...z.stockwerk, aktuell: n }, raum: { ...z.raum, kacheln: r.kacheln } }, bereich = Bilder.bereichVon(da); // besondere Räume (#89): Flur, Mensa, Sternwarte …
+      aus.push({ thema: bereich || z.stockwerk.thema, kacheln: r.kacheln, id: Bilder.raumKennung(da), pflicht: bereich ? Bilder.pflichtDeko(bereich, da) : null });
+    });
   }
   return aus;
 }
@@ -267,12 +270,12 @@ function raeume() {
 test("Wenn die Baby-Deko geplant wird, dann steht sie fest (nur aus Raum), auf freiem Boden am Rand bzw. an ganzer Wand, nie auf der normalen Deko", () => {
   let randZahl = 0, wandZahl = 0;
   for (const r of raeume()) {
-    const rand = Bilder.randDekoPlan(r.thema, r.id, r.kacheln), wand = Bilder.wandDekoPlan(r.thema, r.id, r.kacheln);
+    const rand = Bilder.randDekoPlan(r.thema, r.id, r.kacheln), wand = Bilder.wandDekoPlan(r.thema, r.id, r.kacheln, r.pflicht);
     const plan = Bilder.babyDekoPlan(r.id, r.kacheln, rand, wand);
     assert.deepEqual(plan, Bilder.babyDekoPlan(r.id, r.kacheln, rand, wand));
     for (const d of plan.rand) {
       assert.equal(r.kacheln[d.j][d.i], ".");
-      assert.ok(!(d.i < 5 && (d.j <= 2 || d.j >= r.kacheln.length - 3)), "nicht unter der Anzeige in den linken Ecken");
+      assert.ok(!(d.i < 5 && (d.j <= 4 || d.j >= r.kacheln.length - 5)), "nicht unter der Anzeige in den linken Ecken");
       assert.ok(Bilder.BABYDEKO.randdeko.includes(d.eintrag));
       assert.ok([...rand, ...plan.rand.filter((x) => x !== d)].every((p) => Math.max(Math.abs(p.i - d.i), Math.abs(p.j - d.j)) >= 2), "Abstand zu anderer Deko");
     }

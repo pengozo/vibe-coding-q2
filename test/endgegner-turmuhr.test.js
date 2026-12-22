@@ -149,14 +149,14 @@ test("Wenn die Turmuhr kämpft, dann öffnet sich die Klappe nach jedem Angriffs
 });
 
 // ---- Zeiger-Strahl ----
-const mitHand = (z, hand) => mitUhr(z, { stufe: "angriff", stufeTicks: 0, schutz: 1, angriff: { art: "zeiger", nr: 1000, t: 5, haende: [{ a: Math.PI / 2, da: 0.0001, ende: 3, laenge: T.zeigerLaenge, vor: 0, ...hand }] } });
+const mitHand = (z, hand) => mitUhr(z, { stufe: "angriff", stufeTicks: 0, schutz: 1, angriff: { art: "zeiger", nr: 1000, t: 5, haende: [{ a: Math.PI / 2, da: 0.0001, ende: 3, laenge: 9, anteil: 1, vor: 0, ...hand }] } });
 test("Wenn der Zeiger-Strahl eine Figur trifft, dann nimmt sie Schaden (ein Herz, über nimmTreffer: dann kurz unverwundbar)", () => {
   const z = lauf(mitHand(stelle(kampf(1, 5), 10.5, 6.5), {}), 2);
   assert.equal(z.spieler[0].herzen, 4);
   assert.ok(z.spieler[0].unverwundbar > 0);
   const ausserhalb = lauf(mitHand(stelle(kampf(1, 5), 14.5, 6.5), {}), 3);
   assert.equal(ausserhalb.spieler[0].herzen, 5, "neben dem Strahl: kein Schaden");
-  const zuWeit = lauf(mitHand(stelle(kampf(1, 5), 10.5, 8.5), { laenge: 6 }), 3);
+  const zuWeit = lauf(mitHand(stelle(kampf(1, 5), 10.5, 8.5), { laenge: 5, anteil: 0.5 }), 3); // der kurze Stundenzeiger
   assert.equal(zuWeit.spieler[0].herzen, 5, "hinter der Spitze des Strahls: kein Schaden");
 });
 
@@ -235,7 +235,7 @@ test("Wenn eine Glocke schlägt, dann trifft sie nur Figuren in ihrem Kreis (üb
   assert.equal(hin(6.5 + T.glockenRadius + 0.7, 6.5), 5, "daneben");
 });
 
-test("Wenn die Turmuhr unter 20 % fällt, dann kommen Dauer-Glockenschläge, auch bei offener Klappe; in den Phasen davor nicht", () => {
+test("Wenn die Turmuhr unter 20 % fällt, dann kommen Dauer-Glockenschläge, auch bei offener Klappe; in den Phasen davor fallen bei offener Klappe nur vereinzelte (#88)", () => {
   const zaehle = (phase) => {
     let z = offen(stelle(inPhase(kampf(1), phase), 10.5, 8.5));
     let neu = 0, vorher = new Set();
@@ -246,8 +246,8 @@ test("Wenn die Turmuhr unter 20 % fällt, dann kommen Dauer-Glockenschläge, auc
     }
     return neu;
   };
-  assert.equal(zaehle(0), 0);
-  assert.equal(zaehle(1), 0);
+  assert.ok(zaehle(0) >= 2 && zaehle(0) <= zaehle(1), "Mittag: vereinzelt, " + zaehle(0));
+  assert.ok(zaehle(1) < zaehle(2), "Doppelzeiger: " + zaehle(1));
   assert.ok(zaehle(2) >= 5, "Dauer-Schläge in Phase 3: " + zaehle(2));
 });
 
@@ -257,7 +257,7 @@ test("Wenn die Turmuhr Zahnräder schickt, dann zeigt vorher mindestens 40 Ticks
   z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 10.5, y: 10.5 })) };
   const seiten = [], warnung = {};
   let max = 0;
-  for (let t = 0; t < 4500; t++) {
+  for (let t = 0; t < 9000; t++) { // seit #88 bringt nur jeder vierte Angriff Zahnräder
     const davor = new Set(z.gegner.map((g) => g.id));
     z = Kern.tick(z, [{ rolle: true }]);
     for (const w of uhr(z).tuer) warnung[w.seite] = (warnung[w.seite] || 0) + (w.ticks === T.tuerVorlauf - 1 ? 1 : 0);
@@ -335,51 +335,10 @@ test("Wenn zwei Läufe denselben Seed haben, dann laufen sie gleich (solo und Ko
 });
 
 // ---- besiegbar ----
-// Ausweich-Bot: weicht Glocken und Strahlen aus (Rolle bei nahender Gefahr), wirft auf die offene Uhr, schlägt, wählt im Level-up die erste Karte.
+// Ausweich-Bot: der gute Ausweicher aus werkzeuge/boss_messen.js (#88; der frühere Bot an dieser Stelle kannte Stundenschlag und Umkehr nicht)
 const bot = (seed, herzen) => {
-  const gefahr = (g, x, y, k) => {
-    let n = 0;
-    for (const b of g.glocken || []) { const v = b.vor - k; if (v <= 0 && v > -T.glockenDauer && Math.hypot(b.x - x, b.y - y) < T.glockenRadius + 0.45) n += 5; else if (v > 0 && v < 20 && Math.hypot(b.x - x, b.y - y) < T.glockenRadius + 0.5) n += 1; }
-    for (const h of (g.angriff && g.angriff.haende) || []) {
-      const v = h.vor - k, a = v > 0 ? h.a : h.a - v * h.da;
-      if (v > 12) continue;
-      const dx = x - g.x, dy = y - g.y, proj = dx * Math.cos(a) + dy * Math.sin(a), quer = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
-      if (proj > 0 && proj < h.laenge + 0.5 && quer < T.zeigerRadius + 0.65) n += 4;
-    }
-    return n;
-  };
-  const R = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-  let z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0, schule: SCHULE, raum: BOSS_U, spielerAnzahl: 1 });
-  z = { ...z, ruhe: 0, spieler: z.spieler.map((s) => ({ ...s, ...hoechstwerte(), herzen, herzenMax: herzen })) };
-  for (let t = 0; t < 12000; t++) {
-    const s = z.spieler[0], g = uhr(z);
-    if (!g) return { besiegt: true, t, herzen: s.herzen };
-    if (s.herzen <= 0) return { besiegt: false, t };
-    let beste = null;
-    for (const [dx, dy] of R) {
-      const l = Math.hypot(dx, dy) || 1, x = s.x + dx / l * s.tempo * 12, y = s.y + dy / l * s.tempo * 12;
-      let k = 0;
-      for (const st of [4, 8, 12]) k += gefahr(g, s.x + dx / l * s.tempo * st, s.y + dy / l * s.tempo * st, st);
-      for (const h of z.gegner) if (h.typ === "zahnrad") { const d = Math.hypot(h.x - x, h.y - y); if (d < 2) k += (2 - d) * 2; }
-      const wert = k * 100 + Math.hypot(x - 10.5, y - 5) + (x < 1.2 || x > 18.8 || y < 1.2 || y > 10.8 ? 3 : 0);
-      if (!beste || wert < beste.wert) beste = { wert, dx, dy };
-    }
-    let rolle = false;
-    if (!(s.rolle > 0) && !(s.rolleWarten > 0) && [0, 3, 6, 9].reduce((a, st) => a + gefahr(g, s.x, s.y, st), 0) > 0) {
-      let b2 = null;
-      for (const [dx, dy] of R.slice(1)) {
-        const l = Math.hypot(dx, dy), x = s.x + dx / l * 2.5, y = s.y + dy / l * 2.5;
-        if (x < 1.3 || x > 18.7 || y < 1.3 || y > 10.7) continue;
-        const k = [18, 24, 30].reduce((a, st) => a + gefahr(g, x, y, st), 0);
-        if (!b2 || k < b2.k) b2 = { k, dx, dy };
-      }
-      if (b2) { beste = { ...beste, dx: b2.dx, dy: b2.dy }; rolle = true; }
-    }
-    const rad = z.gegner.find((h) => h.typ === "zahnrad");
-    const ziel = g.schutz > 0 && rad ? rad : g;
-    z = Kern.tick(z, z.phase === "levelup" ? [{ wahl: 0 }] : [{ rolle, links: beste.dx < 0, rechts: beste.dx > 0, oben: beste.dy < 0, unten: beste.dy > 0, werfen: true, schlagen: true, ziel: { x: ziel.x, y: ziel.y } }]);
-  }
-  return { besiegt: false, t: 12000 };
+  const r = require("../werkzeuge/boss_messen.js").kampf(Kern, TYP, "voll", "gut", seed);
+  return { besiegt: r.besiegt && r.treffer < herzen, t: r.ticks, herzen: herzen - r.treffer };
 };
 test("Wenn ein ausweichender Bot (voll ausgebaut, 6 Herzen, mit Rolle) gegen die Turmuhr kämpft, dann besiegt er sie in einer Zeit, die zu mindestSekunden passt, und behält Herzen", () => {
   for (const seed of [1, 2, 3]) {

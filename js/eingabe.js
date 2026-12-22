@@ -160,6 +160,7 @@ const Eingabe = {
         tippZiel = null;
       }
       klick = null;
+      if (karten && Zeichnen.kartenSperre(zustand, ich) > 0) wahl = null; // Klicksperre (#93): frisch erschienene Karten nehmen noch nichts an
       // Titelbildschirm (#48): Pfeiltasten und A/D wechseln die Figur; ein Klick oder Tippen auf eine Karte wählt genau diese und startet nicht.
       // Nach dem Run: Klick oder Tippen auf den Knopf "Figur wählen" geht zurück zur Wahl.
       let wechsel = zustand && zustand.phase === "titel" ? figurWechsel : 0;

@@ -58,6 +58,7 @@ const vonTueren = (ks, p) => Math.min(...zeichen(ks, "T").map((t) => Math.max(Ma
 // ===== Schatzraum =====
 
 test("Wenn 2 bis 4 Figuren den Schatzraum betreten, dann stehen dort so viele Podeste mit verschiedenen neuen Schätzen, erreichbar und mit Abstand; allein eines", () => {
+  let amPlatz = 0, gesamt = 0;
   for (const n of KOPFZAHLEN) jederRaum(n, (r) => r.typ === "schatz", (z, allein, wo) => {
     const podeste = zeichen(z.raum.kacheln, "P");
     assert.equal(podeste.length, n, wo);
@@ -70,6 +71,8 @@ test("Wenn 2 bis 4 Figuren den Schatzraum betreten, dann stehen dort so viele Po
       assert.ok(hin(g), wo + ": erreichbar");
       assert.ok(vonTueren(z.raum.kacheln, g) >= 3, wo + ": Abstand zu Türen");
       assert.ok(g.x > 2 && g.y > 2 && g.x < z.raum.breite - 2 && g.y < z.raum.hoehe - 2, wo + ": nicht direkt an der Wand (dort verdecken Wandbilder und Anzeigen das Podest)");
+      if (!abstand(g, allein.gegenstaende[0]) || !(g.x < 4 && (g.y < 5 || g.y > z.raum.hoehe - 5))) amPlatz++; // nicht unter den Herzen der Mitspieler oder den Münzen
+      gesamt++;
       for (const h of z.gegenstaende.slice(k + 1)) assert.ok(abstand(g, h) >= KOOP.dingAbstand, wo + ": Abstand " + abstand(g, h));
     });
     assert.equal(z.gegner.length, 0, wo);
@@ -77,6 +80,7 @@ test("Wenn 2 bis 4 Figuren den Schatzraum betreten, dann stehen dort so viele Po
     assert.equal(allein.gegenstaende.length, 1);
     assert.equal("podest" in allein.gegenstaende[0], false, "allein ohne Sperre");
   });
+  assert.equal(amPlatz, gesamt, "in den linken Ecken verdecken Anzeigen das Podest");
 });
 
 test("Wenn eine Figur einen Schatz schon hat, dann steht er nicht auf den Podesten; sind alle vergeben, kommen solche, die nicht jede Figur hat", () => {

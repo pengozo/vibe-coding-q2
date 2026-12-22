@@ -88,6 +88,7 @@ const Ton = (function () {
         const strahl = (u) => ((u.angriff && u.angriff.haende) || []).some((h) => h.vor <= 0);
         if (strahl(g) && !strahl(v)) da.add("uhr_strahl");
         if ((g.glocken || []).some((b) => b.vor <= 0 && (v.glocken || []).some((a) => a.x === b.x && a.y === b.y && a.vor > 0))) da.add("glocke_schlag");
+        if ((v.ringe || []).some((r) => r.vor <= 1)) da.add("glocke_schlag"); // Stundenschlag (#88): der angekündigte Ring fliegt los
         if (g.schutz !== undefined && v.schutz !== undefined && g.schutz !== v.schutz) da.add("klappe");
       }
     }

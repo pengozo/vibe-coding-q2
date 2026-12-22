@@ -49,6 +49,8 @@
     window.addEventListener("resize", schaerfeAnpassen);
     schaerfeAnpassen();
   }
+  // Debug-Modus (#94, js/debug.js): Levelauswahl zum Testen, aus bis #debug in der Adresse steht oder auf dem Titel „debug“ getippt wird
+  const debug = typeof Debug === "undefined" ? null : Debug.starten(window, leinwand, { seed: () => Date.now() % 2147483647, eigene: () => eigene });
   Fehler.zustandLiefern(() => zustand); // für den Fehlerkasten und den Fehlerbericht
   if (typeof Meldung !== "undefined") Meldung.starten(window, () => zustand); // Meldekasten neben dem Spiel (#54)
 
@@ -129,6 +131,7 @@
       const ein = eingaben(zustand);
       huelle.zeiger = ein.map((e) => e.zeiger || null); // Blickrichtung zur Maus (#37, nur Anzeige)
       zustand = Kern.tick(zustand, ein);
+      if (debug) zustand = debug.nachTick(vorher, zustand); // #94: ohne Debug-Modus unverändert
       speichereNeues(vorher, zustand);
       if (ton) ton.abspielen(Ton.ereignisse(vorher, zustand)); // Töne aus dem Vergleich alt/neu (der Kern weiß nichts davon)
       if (zustand.phase === "titel" && zustand.spieler.some((s, k) => s.aussehen !== vorher.spieler[k].aussehen)) Speicher.speichernAussehen(zustand.spieler.map((s) => s.aussehen)); // Figurwahl merken (#35, #48: die Figur ist das Aussehen)
@@ -143,6 +146,7 @@
     knopfAnzeigen();
     huelle.eigene = eigene; // meine Freischaltungen (für „neu freigeschaltet“ nur für mich)
     Zeichnen.zeichne(ctx, zustand, dpr, huelle);
+    if (debug) debug.zeichne(ctx, zustand, dpr);
   }
   knopfAnzeigen();
   huelle.eigene = eigene;
