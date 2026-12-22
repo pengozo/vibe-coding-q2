@@ -5604,9 +5604,9 @@ const Kern = (function () {
   // optionen.spielerAnzahl: 1 (Standard) bis KOOP.maxFiguren (Koop, #95): so viele neue Figuren am Start; etwas anderes gilt als 1
   // optionen.figur: [n, ...] Figur je neuer Spieler (1 bis 5, Datensatz CHARAKTERE): Aussehen UND Startwerte (#48); ohne Angabe gelten die Standardwerte (Feld figur 0)
   // optionen.aussehen: [a, ...] Aussehen je neuer Figur (1 bis 5; fehlt es oder ist es ungültig: Figur 1 hat 1, Figur 2 hat 2)
-  // optionen.level: Debug-Modus (#94): Start in diesem Level mit simulierter Ausrüstung (siehe debugSpiel ganz unten)
+  // optionen.level: Debug-Modus (#94): Start in diesem Level mit simulierter Ausrüstung (siehe debugSpiel ganz unten); { bossRush: true } startet den Boss Rush (#96)
   function neuesSpiel(seed, optionen) {
-    if (optionen && optionen.level) return debugSpiel(seed, optionen);
+    if (optionen && optionen.level) return optionen.level.bossRush ? debugBossRush(seed, optionen) : debugSpiel(seed, optionen);
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
     const ebene = optionen && optionen.ebene !== undefined ? optionen.ebene : OBERSTE_EBENE;
@@ -5677,8 +5677,77 @@ const Kern = (function () {
     };
   }
 
+  // === Boss Rush (#96): nach einem gewonnenen Run alle Endgegner hintereinander ===
+  // Beginn: Eingabe wahl: BOSSRUSH.eingabe auf dem Sieg-Bildschirm (Phase "sieg", nach der Sperre), von irgendeiner Figur. Die Eingabe "wahl" gibt es im Kern und auf der Leitung des
+  // Online-Koops schon (Kartenwahl), darum läuft der Start dort von selbst gleich. Gekämpft wird gegen den Endgegner jeder Schule in der Reihenfolge von SCHULEN, jeder in seinem
+  // eigenen Bossraum (aus dem erzeugten EG seiner Schule, Türen und Ausgang zugemauert). Die Figuren behalten alles, was sie haben.
+  // Stand in zustand.bossRush (nur im Boss Rush da): { nr (Kampf, von 0 an), geschafft, ticks (Zeit aller Kämpfe), zeiten: [Ticks je geschafftem Kampf], stufe, rest, fertig }.
+  // stufe: "kampf" -> Endgegner besiegt: "jubel" (BOSSRUSH.jubel Ticks; Heilung, Geister stehen auf) -> Belohnung: jede Figur wählt eine Karte (Phase "levelup") -> "pause"
+  // (BOSSRUSH.pause Ticks) -> nächster "kampf". Nach dem letzten: Phase "sieg" mit fertig: true; sterben alle: Phase "vorbei". Die Uhr läuft nur im Kampf.
+  // Der Endgegner selbst bringt keine Beute und keine Erfahrung (dafür die Belohnung); seine Helfer schon, wie sonst.
+  // leben: Faktor je Kampf auf die Leben des Endgegners (zusätzlich zu Schule, Koop und Easy Mode), damit er mit der Ausrüstung mitwächst. Die Angriffe selbst bleiben, wie sie sind:
+  // alle Ankündigungszeiten gelten weiter. Gewählt mit werkzeuge/bossrush_messen.js: Ohne Faktor fielen Glocke und Ballmaschine dem Anfänger-Bot nach 42 und 48 s (Glocke im Run: 59 s);
+  // die Turmuhr ist schon mit ihren normalen Leben der schwerste Kampf und wächst darum kaum. Ziel: Der Anfänger-Bot schafft im Mittel die Hälfte, der gute Bot fast immer alle vier.
+  const BOSSRUSH = { eingabe: 0, leben: [2, 1.5, 1.1, 1.3], heilung: 2, jubel: 90, pause: 210 };
+
+  // Der Kampf Nummer nr: neuer Zustand mit dem Endgegner der Schule nr in seinem Raum
+  function bossRushKampf(zustand, nr) {
+    const etage = erzeugeStockwerk(naechsterZufall(zustand.zufall), 0, undefined, nr);
+    const da = etage.definition.find((r) => r.typ === "ausgang");
+    const zeilen = da.kacheln.map((zeile) => zeile.replace(/[TX]/g, "#").replace(/g/g, "."));
+    const j = zeilen.findIndex((zeile) => [...zeile].some((c) => ZEICHEN_ZU_GEGNER[c])), i = [...zeilen[j]].findIndex((c) => ZEICHEN_ZU_GEGNER[c]);
+    // Start gegenüber dem Endgegner (an der Raummitte gespiegelt), nicht direkt an einer Wand
+    const k = naechsteBodenkachel(zeilen, { i: Math.max(3, Math.min(zeilen[0].length - 4, zeilen[0].length - 1 - i)), j: Math.max(3, Math.min(zeilen.length - 4, zeilen.length - 1 - j)) });
+    const mitStart = zeilen.map((zeile, n) => (n === k.j ? zeile.slice(0, k.i) + "S" + zeile.slice(k.i + 1) : zeile));
+    const neu = neuesSpiel(naechsterZufall(etage.stand), { phase: "spiel", stockwerk: [{ gitter: { x: 0, y: 0 }, kacheln: mitStart, typ: "ausgang" }], thema: schuleDaten(nr).themen[0], schule: nr, ebene: 0,
+                             spieler: zustand.spieler, statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus });
+    const gegner = neu.gegner.map((g) => ({ ...g, leben: Math.ceil(g.leben * BOSSRUSH.leben[nr]), lebenMax: Math.ceil((g.lebenMax || g.leben) * BOSSRUSH.leben[nr]) }));
+    return { ...neu, gegner, tick: zustand.tick, ruhe: ANKUNFT_RUHE, neuFreigeschaltet: zustand.neuFreigeschaltet || [],
+             stockwerk: { ...neu.stockwerk, zufaellig: true }, // der nächste Run nach dem Boss Rush ist wieder ein erzeugter
+             bossRush: { ...zustand.bossRush, nr, stufe: "kampf", rest: 0 },
+             meldung: { text: "Kampf " + (nr + 1) + " von " + SCHULEN.length + ": " + GEGNERTYPEN[SCHULEN[nr].endgegner].name, ticksRest: MELDUNG_DAUER } };
+  }
+  // Der Beginn: volle Herzen, neue Zählung (die Statistik des Runs ist auf dem Sieg-Bildschirm schon gezeigt)
+  function bossRushStart(zustand) {
+    const spieler = zustand.spieler.map((s) => ({ ...aufstehen(s), herzen: s.herzenMax }));
+    return bossRushKampf({ ...zustand, spieler, statistik: { ticks: 0, besiegt: 0 }, bossRush: { nr: 0, geschafft: 0, ticks: 0, zeiten: [], stufe: "kampf", rest: 0, fertig: false } }, 0);
+  }
+  // Die Belohnung: drei Fähigkeiten für jede Figur (wie beim Stufenaufstieg, aber ohne Stufe). Hat keine Figur mehr etwas zu wählen, geht es ohne Karten weiter.
+  function bossRushBelohnung(z) {
+    let stand = z.zufall;
+    const spieler = z.spieler.map((s) => (s.trommel ? { ...s, trommel: false } : s));
+    const auswahl = z.spieler.map((s) => {
+      const typen = kartenFuer(s, z.freigeschaltet, SCHULEN.length - 1);
+      if (typen.length === 0) return null;
+      const karten = ziehKarten(typen, stand, s.trommel);
+      stand = karten.stand;
+      return karten.auswahl;
+    });
+    const neu = { ...z, bossRush: { ...z.bossRush, stufe: "pause", rest: BOSSRUSH.pause } };
+    if (auswahl.every((a) => a === null)) return neu;
+    return { ...neu, phase: "levelup", spieler, zufall: stand, ...(spieler.length > 1 ? { auswahl, gewaehlt: auswahl.map((a) => a === null), wahlSpieler: null, wahlTicks: 0 } : { auswahl: auswahl[0], wahlSpieler: 0 }) };
+  }
+  // Am Ende jedes Ticks im Boss Rush (statt Raum- und Stockwerkwechsel). z: der fertige Zustand dieses Ticks (Phase "spiel", "levelup" oder "vorbei").
+  function bossRushSchritt(z) {
+    const b = z.bossRush;
+    if (b.stufe === "kampf") {
+      const ticks = b.ticks + 1;
+      if (z.gegner.some((g) => GEGNERTYPEN[g.typ].endgegner)) return { ...z, bossRush: { ...b, ticks } };
+      const neu = { ...b, ticks, geschafft: b.geschafft + 1, zeiten: b.zeiten.concat(ticks - b.zeiten.reduce((n, t) => n + t, 0)) };
+      const ruhig = { ...z, geschosse: loescheGeschosse(z.geschosse), pfuetzen: [] };
+      if (z.phase === "vorbei") return { ...ruhig, bossRush: neu }; // mit dem letzten Herzen besiegt: der Kampf zählt, der Boss Rush ist trotzdem vorbei
+      if (neu.geschafft >= SCHULEN.length) return { ...ruhig, phase: "sieg", sperre: VORBEI_SPERRE, auswahl: null, wahlSpieler: null, ...(z.spieler.length > 1 ? { gewaehlt: null, wahlTicks: 0 } : {}), bossRush: { ...neu, fertig: true } };
+      const spieler = z.spieler.map(aufstehen).map((s) => ({ ...s, herzen: Math.min(s.herzenMax, s.herzen + BOSSRUSH.heilung) }));
+      return { ...ruhig, spieler, bossRush: { ...neu, stufe: "jubel", rest: BOSSRUSH.jubel } };
+    }
+    if (z.phase !== "spiel") return z;
+    if (b.rest > 1) return { ...z, bossRush: { ...b, rest: b.rest - 1 } };
+    return b.stufe === "jubel" ? bossRushBelohnung(z) : bossRushKampf(z, b.nr + 1);
+  }
+
   return {
     TICKS_PRO_SEKUNDE,
+    BOSSRUSH, VORBEI_SPERRE, // Boss Rush (#96): Werte; Sperre des Sieg-Bildschirms (fürs Zeichnen)
     figurFrei, // (#78) Ist Figur n mit dieser Freischaltungsliste wählbar?
     KOOP, // Koop-Regeln (#90, #95): Leben und Obergrenze der Gegner, Erfahrung, Abstände
     EASY, MODI, // Easy Mode (#83): Werte und die beiden Modi ("normal", "easy"); der Modus steht in zustand.modus
@@ -5765,6 +5834,7 @@ const Kern = (function () {
       if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
+        if (zustand.sperre === 0 && zustand.phase === "sieg" && !zustand.bossRush && (eingaben || []).some((e) => e && e.wahl === BOSSRUSH.eingabe)) return bossRushStart(zustand); // #96
         if (zustand.sperre > 0 || !(bestaetigt(eingaben) || (eingaben || []).some((e) => e && e.figurenwahl))) return { ...zustand, sperre };
         // neuer Run: neuer Zufallsstand, sofort im Spiel
         // (ein erzeugtes Stockwerk wird neu erzeugt, ein vorgegebenes bleibt)
@@ -5855,7 +5925,7 @@ const Kern = (function () {
       const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
       let lebende = nahkampf.gegner.filter((g) => g.leben > 0 && !(endgegnerTot && !GEGNERTYPEN[g.typ].endgegner));
       const besiegte = nahkampf.gegner.filter((g) => g.leben <= 0);
-      const beute = besiegte.filter((g) => !GEGNERTYPEN[g.typ].ohneBeute); // #97: Helfer des Funktionators bringen nichts (keine Erfahrung, Münzen, Funde, Serien, Rausch, Statistik)
+      const beute = besiegte.filter((g) => !GEGNERTYPEN[g.typ].ohneBeute && !(zustand.bossRush && GEGNERTYPEN[g.typ].endgegner)); // #96: im Boss Rush gibt es statt der Beute eine Karte; #97: Helfer des Funktionators bringen nichts (keine Erfahrung, Münzen, Funde, Serien, Rausch, Statistik)
       // 7a. Verstärkte Hefte teilen sich: die kleinen kommen zu den Lebenden (ohne Endgegner: dann verschwinden alle Helfer)
       const kleine = endgegnerTot ? [] : teilung(zustand.raum, besiegte, gegnerSchritt.naechsteId);
       lebende.push(...kleine);
@@ -5900,6 +5970,7 @@ const Kern = (function () {
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
+      if (neu.bossRush) return bossRushSchritt(neu); // #96
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
       return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
   }
@@ -6001,6 +6072,14 @@ const Kern = (function () {
     const z = neuesSpiel(naechsterZufall(seed | 0), { ...rest, raum: undefined, stockwerk: undefined, schule: ziel.schule, ebene: ziel.ebene, spieler: [s] });
     const mitText = { ...z, meldung: { text: ziel.name, ticksRest: MELDUNG_DAUER } };
     return ziel.boss ? vorEndgegner(mitText) || mitText : mitText;
+  }
+
+  // Level { bossRush: true } (#96): der Boss Rush, mit der Ausrüstung, die eine Figur vor dem letzten Endgegner hat; auch mit mehreren Figuren.
+  function debugBossRush(seed, optionen) {
+    const { level, ...rest } = optionen;
+    const z = neuesSpiel(naechsterZufall(seed | 0), { ...rest, raum: undefined, stockwerk: undefined, phase: "sieg" });
+    const letzter = debugLevel().filter((l) => l.boss).pop();
+    return bossRushStart({ ...z, spieler: z.spieler.map((s, k) => ({ ...debugAusruestung(letzter, seed + k, s.figur || s.aussehen, rest), x: s.x, y: s.y })) });
   }
 
   // Zum Endgegner: Die Figur geht durch die Tür des Nachbarraums, wie im Spiel (raumWechsel). Liefert den neuen Zustand oder null.

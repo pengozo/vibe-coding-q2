@@ -5,6 +5,7 @@ const Debug = (function () {
   const K = typeof Kern !== "undefined" ? Kern : require("./kern.js");
   const WORT = ["KeyD", "KeyE", "KeyB", "KeyU", "KeyG"];
   const TIPP_PAUSE = 2000; // ms, die zwischen zwei Buchstaben höchstens vergehen dürfen
+  const RUSH_KNOPF = { x: 1096, y: 397, b: 172, h: 26 }; // Boss Rush (#96): kleiner Knopf rechts in der Kopfzeile, dazu Taste 0
   const BREITE = 1280, RAND = 12, LUECKE = 6, GRUPPE = 16; // px (Spielbild); schmal genug für 14 Knöpfe (mit dem Mathe-Finale, #97), jeder mindestens 80 px breit
 
   // Knöpfe der Levelauswahl (Rechtecke in px, Reihenfolge wie Kern.debugLevel): eine Reihe unter den Figurkarten, zwischen zwei Schulen etwas mehr Abstand.
@@ -21,6 +22,7 @@ const Debug = (function () {
   // optionen: seed() -> neuer Seed, eigene() -> meine gespeicherten Freischaltungen (für den normalen Titel nach einem Debug-Run)
   function starten(fenster, leinwand, optionen) {
     const liste = K.debugLevel();
+    let rush = false; // Boss Rush (#96) markiert statt eines Levels
     let nr = 0; // markiertes Level (Stelle in liste)
     let jetzt = null; // Zustand nach dem letzten Tick
     let getippt = 0, zeit = 0; // so viele Buchstaben des Worts sind richtig getippt, wann war der letzte
@@ -31,7 +33,7 @@ const Debug = (function () {
 
     const d = {
       an: inAdresse(),
-      get auswahl() { return liste[nr]; },
+      get auswahl() { return rush ? { bossRush: true } : liste[nr]; },
 
       // Nach jedem Kern.tick: liefert den Zustand, mit dem es weitergeht. Aus: genau der Zustand des Kerns.
       nachTick(vorher, nachher) {
@@ -40,6 +42,7 @@ const Debug = (function () {
           if (nachher.phase === "titel") {
             d.an = !d.an;
             nr = 0;
+            rush = false;
             nachher = vorWort;
           }
         }
@@ -61,11 +64,14 @@ const Debug = (function () {
     function debugSchritt(vorher, nachher) {
       const ende = vorher.phase === "vorbei" || vorher.phase === "sieg";
       const s = nachher.spieler[0];
+      if (nachher.bossRush && (vorher.phase === "sieg" || vorher.bossRush)) return ohneFreischaltung(nachher); // #96: der Boss Rush nach einem gewonnenen Debug-Run läuft weiter
       const wie = { figur: [s.figur], aussehen: [s.aussehen], freigeschaltet: optionen.eigene(), modus: nachher.modus };
-      if (nachher.phase === "spiel" && (vorher.phase === "titel" || ende)) return K.neuesSpiel(optionen.seed(), { ...wie, phase: "spiel", level: liste[nr] }); // nach dem Run: dasselbe Level, neue Ausrüstung
+      if (nachher.phase === "spiel" && (vorher.phase === "titel" || ende)) return K.neuesSpiel(optionen.seed(), { ...wie, phase: "spiel", level: d.auswahl }); // nach dem Run: dasselbe Level, neue Ausrüstung
       if (nachher.phase === "titel" && ende) return K.neuesSpiel(optionen.seed(), wie); // nichts aus dem Debug-Run bleibt übrig
-      return nachher.neuFreigeschaltet && nachher.neuFreigeschaltet.length > 0 ? { ...nachher, neuFreigeschaltet: [] } : nachher; // keine Freischaltungen (die Hülle speichert nur, was hier steht)
+      return ohneFreischaltung(nachher);
     }
+    // keine Freischaltungen (die Hülle speichert nur, was hier steht)
+    function ohneFreischaltung(z) { return z.neuFreigeschaltet && z.neuFreigeschaltet.length > 0 ? { ...z, neuFreigeschaltet: [] } : z; }
 
     fenster.addEventListener("keydown", (e) => {
       if (e.repeat) return;
@@ -79,8 +85,10 @@ const Debug = (function () {
       if (getippt === WORT.length) { getippt = 0; umschalten = true; }
       if (!d.an || !passt) return;
       const ziffer = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-      if (ziffer) { const k = liste.findIndex((l) => l.nr === Number(ziffer[1]) && !l.boss); if (k >= 0) nr = k; }
+      if (ziffer) { const k = liste.findIndex((l) => l.nr === Number(ziffer[1]) && !l.boss); if (k >= 0) { nr = k; rush = false; } }
+      if (e.code === "Digit0" || e.code === "Numpad0") rush = true; // #96
       if (e.code === "ArrowUp" || e.code === "ArrowDown") {
+        rush = false;
         nr = (nr + (e.code === "ArrowDown" ? 1 : liste.length - 1)) % liste.length;
         e.preventDefault(); // die Seite soll nicht scrollen
       }
@@ -92,7 +100,9 @@ const Debug = (function () {
       const rand = leinwand.getBoundingClientRect(), massstab = parseFloat(leinwand.style.width) / rand.width;
       const x = (e.clientX - rand.left) * massstab, y = (e.clientY - rand.top) * massstab;
       const k = rechtecke(liste).findIndex((r) => x >= r.x && x <= r.x + r.b && y >= r.y && y <= r.y + r.h);
-      if (k >= 0) nr = k;
+      if (k >= 0) { nr = k; rush = false; }
+      const r = RUSH_KNOPF;
+      if (x >= r.x && x <= r.x + r.b && y >= r.y && y <= r.y + r.h) rush = true;
     });
 
     function auswahlZeichnen(ctx) {
@@ -103,9 +113,19 @@ const Debug = (function () {
       ctx.fillRect(0, 491, BREITE, 3);
       ctx.textAlign = "center";
       ctx.font = "bold 17px sans-serif";
-      ctx.fillText("DEBUG – Level anklicken oder 1–9 / ↑ ↓ (Level 10) und Enter. Ausrüstung kommt dazu, es wird nichts gespeichert. „debug“ tippen: aus", BREITE / 2, 410);
+      ctx.fillText("DEBUG – Level anklicken oder 1–9 / ↑ ↓ (Level 10) und Enter. Es wird nichts gespeichert. „debug“ tippen: aus", (RUSH_KNOPF.x - RAND) / 2 + 6, 410, RUSH_KNOPF.x - 2 * RAND);
+      const q = RUSH_KNOPF;
+      ctx.fillStyle = rush ? "#ff9d2e" : "#5a1f24";
+      ctx.strokeStyle = rush ? "#ffffff" : "#e0606a";
+      ctx.lineWidth = rush ? 3 : 2;
+      ctx.beginPath();
+      ctx.roundRect(q.x, q.y, q.b, q.h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = rush ? "#14161c" : "#ffffff";
+      ctx.fillText("Boss Rush (Taste 0)", q.x + q.b / 2, q.y + q.h / 2 + 1, q.b - 10);
       rechtecke(liste).forEach((r, k) => {
-        const l = liste[k], an = k === nr, mx = r.x + r.b / 2;
+        const l = liste[k], an = k === nr && !rush, mx = r.x + r.b / 2;
         ctx.fillStyle = an ? "#ff9d2e" : l.boss ? "#5a1f24" : "#3a4150";
         ctx.strokeStyle = an ? "#ffffff" : l.boss ? "#e0606a" : "#cfd3dc";
         ctx.lineWidth = an ? 4 : 2;
@@ -137,7 +157,7 @@ const Debug = (function () {
     return d;
   }
 
-  return { starten, rechtecke };
+  return { starten, rechtecke, RUSH_KNOPF };
 })();
 
 if (typeof module !== "undefined") module.exports = Debug;

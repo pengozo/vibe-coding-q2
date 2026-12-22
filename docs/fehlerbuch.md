@@ -122,6 +122,10 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 121 | #97 + #95 | Die Bot-Messung „4 Figuren“ kopierte die zweite Figur erst nach dem Start: der Boss hatte nur die Leben für zwei Figuren, die Koop-Zahlen waren geschönt | Durchsicht beim Zusammenführen | falsche Balance, „im Koop zu leicht“ |
 | 122 | #97 + #89 | Die neuen Bilder des Funktionators standen im Bilder-Mapping, obwohl es die Dateien noch nicht gibt (Regel aus #89: nur vorhandene Bilder) | Test (bilder-einbau) | Liste der fehlenden Bilder falsch |
 | 123 | #97 + #83 | Im Easy Mode rief der Funktionator so viele Helfer wie im normalen Spiel, und Babysachen hätten oben im Bossraum unter Boss und Gleichung gelegen | Prüfauftrag nach dem Zusammenführen, dann Test | Easy Mode im Finale zu voll |
+| 130 | #96 Boss Rush | Schulglocke und Ballmaschine wären mit der Ausrüstung vom Ende des Runs die kürzesten Kämpfe gewesen: 42 und 48 Sekunden beim Anfänger-Bot (Glocke im Run: 59) | Bot-Messung (werkzeuge/bossrush_messen.js) | „Boss Rush ist zu leicht“ |
+| 131 | #96 | Der Mess-Bot hielt die Wurftaste dauernd fest. Mit „Aufgeladener Wurf“ und Schwebe-Flieger warf er so nie und kam bis zum Zeitlimit nicht durch; die Messung hätte den Endgegner für zu stark gehalten | Einzelne Ausreißer nachgesehen | falsche Balance |
+| 132 | #96, schon vorher da | Die Anzeige „Wurfart“ unten links verdeckte den Namen des Endgegners in seinem Lebensbalken | Browser-Test (Bildschirmfoto) | am Beamer unlesbar |
+| 133 | #96 | Auf dem Sieg-Bildschirm stießen die neuen Knöpfe an die letzte Zeile der Freischaltungen | Browser-Test (Bildschirmfoto) | sichtbar, aber erst nach einem gewonnenen Run |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
