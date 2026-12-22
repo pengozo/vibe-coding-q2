@@ -86,6 +86,11 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 60 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
 | 61 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
 | 62 | #84 Koop auf der Lernplattform | Beitreten mit Code ging im Rahmen der Plattform nicht: das Menü wartete auf das Absenden des Formulars, und im Sandbox-iframe (ohne allow-forms) schickt der Browser dieses Ereignis gar nicht. Lobby erstellen ging, also sah alles fertig aus | Browser-Test (zwei Firefox, Nachbildung der Plattform-Einbettung) | erst im Unterricht auf der Selbstlernseite |
+| 70 | #89 Vorhandene Bilder | Rund 70 Gegenstände hatten längst ein Bild, im Spiel lag trotzdem eine gemalte Form oder Raute: Die Liste der fehlenden Bilder prüfte, ob die Datei da ist, nicht, ob das Spiel sie benutzt | Zählung aller Bilddateien gegen die Tabelle, jetzt als Test | beim Spielen („da sind noch Platzhalter“) |
+| 71 | #89 Vorhandene Bilder | Die Leitlinie im Flur lief von jeder Tür auf einem eigenen Weg zum Ziel, es gab doppelte Linien und Umwege | Bildschirmfoto | sofort, aber nur als „sieht komisch aus“ |
+| 72 | #89 Vorhandene Bilder | Bei der Ballmaschine waren eigene Papierkugeln je nach Wirkung orange oder pink – so wie ihre Tennisbälle in zwei Phasen. Eigene und gefährliche Kugeln waren kaum zu unterscheiden | Bildschirmfoto, Vergleich aller Bälle | im Bosskampf, als unfairer Treffer |
+| 73 | #89 Vorhandene Bilder | Lose Stühle am Rand sahen aus wie kleine Tische, man konnte aber hindurchlaufen | Bildschirmfoto | beim Spielen, als Verwirrung in Deckung |
+| 74 | #89 Vorhandene Bilder | Die neue Leiste „Stoß bereit“ lag undurchsichtig über dem Spielfeld und verdeckte Gegner unten links; das Treppenbild sprang, sobald eine Figur darunter lief | Durchsicht der Bildschirmfotos, dann Test | beim Spielen |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

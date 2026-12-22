@@ -55,7 +55,7 @@ const Bilder = (function () {
   };
   // Eigene Bilder der Gegenstände, Fähigkeiten, Fundstücke und Schätze (Pixelgrafiken aus PR #51, als KI-Platzhalter vorerst akzeptiert):
   // Ding (Schlüssel im Kern) -> Datei in items/. Bildname in dieser Tabelle: "ding-<schlüssel>". Fehlt das PNG, zeichnet `Zeichnen` wie vorher
-  // (Ersatzbild aus dem Code, sonst das geteilte Bild aus dem Datensatz, sonst die Raute). Zeugnis, Tafelschwamm und Stundenplan haben noch kein Bild.
+  // (Ersatzbild aus dem Code, sonst das geteilte Bild aus dem Datensatz, sonst die Raute).
   const DING_BILDER = {
     trillerpfeife: "trillerpfeife", overheadprojektor: "overheadprojektor", hausmeisterschluessel: "hausmeisterschluessel", klassenfoto: "klassenfoto", stoppuhr: "stoppuhr", // aktive Gegenstände (#42)
     feueralarm: "feueralarm", hitzefrei: "hitzefrei", pausenklingel: "pausenklingel", notenpolster: "notenpolster", klassenbuch: "klassenbuch", // seltene Fundstücke (#40)
@@ -64,9 +64,48 @@ const Bilder = (function () {
     gummiband: "gummiband", kreide: "durchschlag", flummi: "abprall", magnet: "xp-magnet", heftumschlag: "schutzzeit",
     pausenbrot: "pausenbrot", radiergummi: "radiergummi", schulranzen: "schulranzen", // Gegenstände am Boden
   };
+  // Dinge, deren Bild so heißt wie sie selbst (#89, Bilder aus PR #86): items/<schlüssel>.png
+  ("klassenkasse kioskgutschein gluecksfeder schulplan sparschwein banknachbar klassenmaskottchen sternchenheft metronom siegerpose fleisskaertchen federmaeppchen notfallPausenbrot nachsitzenZettel " +
+   "rueckwaertswurf knappeSache konfettiRing alarmfolie linealParade " +
+   "schleichweg extraaufgabe lostrommel wundertuete gong pausenbrotTeilen energydrink tintenfleck bunsenbrenner zirkelfalle flurrennen kreidestaub tintenstrahl tafelmagnet kuehlakku strafarbeit versteckspiel " +
+   "taschengeld snackautomat fundbuero zettelpost klassensprecher durchsage stinkbombe pappaufsteller aktenordner tischtennis bueroklammerSchwarm zeugnis " +
+   "entschuldigung tafelschwamm stundenplan trinkpaeckchen dickerWaelzer streberSet nahwurf bumerang aufladewurf kreiselFlieger fernlenkung schwebeFlieger wasserbombe wasserspritze knetmine kabelsalat " +
+   "klecksFlieger radiergummikreis rempelRolle gleitsocken pultKippen notfallknopf schutzumschlag").split(" ").forEach((ding) => { DING_BILDER[ding] = ding; });
+  // Synergien mit eigenem Bild (Meldung und Werte-Übersicht): "syn-<schlüssel>"
+  "doppelterUmschlag magnetKreis farbenfleck helferFaecher rueckbahn klebepfuetze paradeNavi alarmwelle konfettiFoto wirbelSchwamm sammelschlag eisfarbe blendstrahl".split(" ").forEach((id) => { TABELLE["syn-" + id] = "items/" + id + ".png"; });
   for (const ding in DING_BILDER) TABELLE["ding-" + ding] = "items/" + DING_BILDER[ding] + ".png";
   for (let k = 0; k < 4; k++) TABELLE["muenze-" + k] = "items/muenze-" + k + ".png"; // Münze am Boden (#45), vier Bilder einer Drehung
   TABELLE.podest = "raum/podest.png"; // Podest im Schatzraum (#43)
+
+  // Kampf, Effekte und Anzeigen aus PR #86 (#89)
+  const LAUFBILDER = ["buecherstapel", "notenblatt", "reagenzglas", "zahnrad"]; // Gegner mit vier Laufbildern "<gegner>-0..3"
+  for (const g of LAUFBILDER) for (let k = 0; k < 4; k++) TABELLE[g + "-" + k] = "gegner/" + g + "-" + k + ".png";
+  for (const phase of ["alarm", "netzangriff", "matchball"]) TABELLE["ballmaschine-" + phase] = "boss/ballmaschine-" + phase + ".png"; // Phase ohne Blickrichtung (niemand lebt, Richtungsbild fehlt)
+  for (let k = 0; k < 4; k++) TABELLE["linealschwung-" + k] = "kampf/linealschwung-" + k + ".png"; // Schlag: Lineal mit Schweif, zeigt nach rechts
+  for (let k = 0; k < 3; k++) TABELLE["treffer-" + k] = "kampf/treffer-" + k + ".png"; // Blitz auf dem getroffenen Gegner
+  TABELLE["farblache-0"] = "kampf/farblache-0.png"; // Farbtopf: hier entsteht gleich eine Lache
+  TABELLE["farblache-1"] = "kampf/farblache-1.png"; // Lache
+  for (let k = 0; k < 5; k++) TABELLE["schockwelle-" + k] = "effekt/schockwelle-" + k + ".png"; // Ring wächst bis zum Bildrand
+  for (let k = 0; k < 3; k++) TABELLE["funkeln-" + k] = "effekt/funkeln-" + k + ".png"; // seltene Fundstücke
+  TABELLE.krone = "effekt/krone.png"; // verstärkte Gegner
+  TABELLE.preisschild = "hud/preisschild.png"; // Ware im Kiosk
+  TABELLE["rueckstoss-bereit"] = "hud/rueckstoss-bereit.png";
+  TABELLE.geist = "figuren/geist.png"; // Koop: Figur am Boden
+  TABELLE["treppe-gesperrt"] = "raum/treppe-gesperrt.png";
+  TABELLE["treppe-leer"] = "raum/treppe-leer.png"; // ohne Pfeil: der Pfeil der freien Treppe blinkt
+
+  // Bilder, die erst laden, wenn Zeichnen sie zum ersten Mal braucht (#89): Name -> Pfad. So bleibt der Start schnell, obwohl es einige hundert sind.
+  const NACHLADEN = {};
+  const KUGEL_FARBEN = ["blau", "gold", "gruen", "orange", "pink", "rot", "tuerkis", "violett", "weiss"];
+  for (const f of KUGEL_FARBEN) {
+    NACHLADEN["papierkugel-" + f] = "kampf/papierkugel-" + f + ".png";
+    for (let k = 0; k < 8; k++) NACHLADEN["papierkugel-" + f + "-" + k] = "kampf/papierkugel-" + f + "-" + k + ".png"; // acht Drehstellungen
+  }
+  // Stockwerkwechsel: Figur läuft die Treppe hinunter, 16 Bilder; abgang-hinten und -vorne sind dieselbe Treppe ohne Figur (Rückfall)
+  const ABGANG_BILDER = 16;
+  for (const nr of [1, 2, 3, 4, 5, 6]) for (const art of ["", "-power"]) for (let k = 0; k < ABGANG_BILDER; k++) NACHLADEN["treppen-" + nr + art + "-" + k] = "treppen/spieler-" + nr + art + "-" + k + ".png";
+  NACHLADEN["abgang-hinten"] = "treppen/abgang-hinten.png";
+  NACHLADEN["abgang-vorne"] = "treppen/abgang-vorne.png";
 
   // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 6, Richtung oben/unten/links/rechts,
   // Bild 0 bis 3; dazu die Vorschau "spieler-<n>[-power].png"
@@ -137,6 +176,24 @@ const Bilder = (function () {
     return "tennisball-" + BALL_ZUSATZ[phase] + "-" + ((Math.floor(tick / 3) % 8) + 8) % 8;
   }
 
+  // Laufbild "<gegner>-0..3" nach dem gelaufenen Weg (Kacheln), schritt = Weg je Bild; null, wenn der Gegner keine vier Laufbilder hat (#89).
+  function laufBildName(gegner, weg, schritt) {
+    return LAUFBILDER.includes(gegner) ? gegner + "-" + Math.floor(weg / schritt) % 4 : null;
+  }
+  // Farbe der Papierkugel einer Figur (#89): erst Power-Rausch, dann Synergie, dann die Wirkung des Geschosses, sonst die Farbe der Figur. Ohne Figur weiß.
+  // Neben der Ballmaschine immer blau (oder weiß): ihre Tennisbälle sind auch rund, je nach Phase gelbgrün, grün, orange oder pink, und die sind gefährlich.
+  const FIGUR_KUGEL = { 1: "blau", 2: "rot", 3: "gold", 4: "orange", 5: "weiss", 6: "gruen" };
+  function kugelFarbe(g, figur, tennis) {
+    const farbe = !figur ? "weiss" : figur.rausch > 0 ? "orange" : g.syn && g.syn.length ? "violett" : g.klecks ? "blau" : g.klebt ? "pink" : g.spur ? "gold" : g.lenkt || g.kabel ? "tuerkis"
+      : FIGUR_KUGEL[figur.aussehen] || "weiss";
+    return tennis && farbe !== "weiss" ? "blau" : farbe;
+  }
+  function kugelBildName(farbe, tick) { return "papierkugel-" + farbe + "-" + ((Math.floor(tick / 3) % 8) + 8) % 8; }
+  // Bild der Treppen-Animation: alter = 0 (oben) bis 1 (unten verschwunden)
+  function abgangBildName(aussehen, power, alter) {
+    return "treppen-" + aussehen + (power ? "-power" : "") + "-" + Math.max(0, Math.min(ABGANG_BILDER - 1, Math.floor(alter * ABGANG_BILDER)));
+  }
+
   // === Umgebung (#71): Varianten für Boden und Wand und Deko je Raumthema. Reine Optik, ohne Einfluss auf das Spiel. ===
   // Alles hier ist ein Datensatz: Zeichnen liest ihn zum Malen, Meldung zum Auflisten der noch fehlenden Bilder (neue Einträge erscheinen automatisch).
   // Pfade stehen unter grafik/ (eigen) bzw. grafik/ki-platzhalter/. Größen in Bildpixeln: Boden und Wand 32×32, Wanddeko 32×32 oder 64×32
@@ -151,6 +208,8 @@ const Bilder = (function () {
     bildschirmwand: { name: "Bildschirmwand", w: 64 }, "poster-binaer": { name: "Poster Binärzahlen", w: 32 }, netzwerkplan: { name: "Netzwerkplan", w: 64 },
     notenblatt: { name: "Notenblatt", w: 32 }, instrumentenwand: { name: "Instrumentenwand", w: 64 }, "poster-komponist": { name: "Poster Komponist", w: 32 },
     "poster-molekuel": { name: "Poster Molekül", w: 32 }, sicherheitsschild: { name: "Sicherheitsschild", w: 32 }, "reaktions-tafel": { name: "Tafel mit Reaktionen", w: 64 },
+    "tafel-sprachen": { name: "Tafel mit ABC", w: 64, pfad: "tafeln/tafel-sprachen" }, "tafel-mathe": { name: "Tafel mit Satz des Pythagoras", w: 64, pfad: "tafeln/tafel-mathe" },
+    "tafel-labor": { name: "Tafel mit Molekül", w: 64, pfad: "tafeln/tafel-labor" },
     buecherwand: { name: "Bücherwand", w: 64 }, leseplakat: { name: "Leseplakat", w: 32 }, "ruhe-schild": { name: "Schild Ruhe bitte", w: 32 },
   };
   const RANDDEKO = { // Schlüssel -> { name } (32×32)
@@ -162,14 +221,14 @@ const Bilder = (function () {
     buecherregal: { name: "Bücherregal" }, lesetisch: { name: "Lesetisch" }, chemikalienschrank: { name: "Chemikalienschrank" }, abzug: { name: "Abzug" },
   };
   const DEKO_JE_THEMA = { // Thema -> { wand: [Schlüssel], rand: [Schlüssel] }
-    sprachen: { wand: ["tafel", "weltkarte", "poster-woerter", "uhr", "fenster"], rand: ["globus", "kartenstaender", "regal", "blumentopf"] },
-    naturwissenschaften: { wand: ["whiteboard", "periodensystem", "poster-zelle", "uhr", "fenster"], rand: ["laborwagen", "reagenzglasstaender", "muelleimer", "blumentopf"] },
-    mathe: { wand: ["tafel", "formeln-tafel", "geodreieck-poster", "uhr", "fenster"], rand: ["schrank", "modellkoerper", "muelleimer", "blumentopf"] },
+    sprachen: { wand: ["tafel", "tafel-sprachen", "weltkarte", "poster-woerter", "uhr", "fenster"], rand: ["globus", "kartenstaender", "regal", "blumentopf"] },
+    naturwissenschaften: { wand: ["whiteboard", "tafel-labor", "periodensystem", "poster-zelle", "uhr", "fenster"], rand: ["laborwagen", "reagenzglasstaender", "muelleimer", "blumentopf"] },
+    mathe: { wand: ["tafel", "tafel-mathe", "formeln-tafel", "geodreieck-poster", "uhr", "fenster"], rand: ["schrank", "modellkoerper", "muelleimer", "blumentopf"] },
     sport: { wand: ["sprossenwand", "anzeigetafel", "wimpel", "uhr"], rand: ["ballkorb", "turnbank", "muelleimer", "spind"] },
     kunst: { wand: ["gemaelde", "farbkreis", "pinnwand", "fenster", "uhr"], rand: ["staffelei", "farbregal", "blumentopf", "regal"] },
     informatik: { wand: ["whiteboard", "bildschirmwand", "poster-binaer", "netzwerkplan", "uhr"], rand: ["serverschrank", "rechnerwagen", "muelleimer", "blumentopf"] },
     musik: { wand: ["notenblatt", "instrumentenwand", "poster-komponist", "uhr"], rand: ["klavier", "notenstaender", "trommel", "blumentopf"] },
-    chemie: { wand: ["periodensystem", "poster-molekuel", "sicherheitsschild", "reaktions-tafel", "fenster"], rand: ["chemikalienschrank", "abzug", "laborwagen", "reagenzglasstaender"] },
+    chemie: { wand: ["periodensystem", "poster-molekuel", "sicherheitsschild", "tafel-labor", "reaktions-tafel", "fenster"], rand: ["chemikalienschrank", "abzug", "laborwagen", "reagenzglasstaender"] },
     bibliothek: { wand: ["buecherwand", "leseplakat", "ruhe-schild", "fenster", "uhr"], rand: ["buecherregal", "lesetisch", "buecherstapel", "globus"] },
   };
   // Je Thema: boden (grafik/kacheln/boden-<thema>-0..3: 0 und 1 häufig, 2 Fleck und 3 Riss selten, zusammen 1 von 15 Kacheln),
@@ -189,10 +248,113 @@ const Bilder = (function () {
     UMGEBUNG[t] = {
       boden: [["", 14], ["", 14], [" (Fleck)", 1], [" (Riss)", 1]].map((v, k) => ({ name: "Boden " + n + " " + (k + 1) + v[0], pfad: "kacheln/boden-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })).map(mitErsatz),
       wand: [["", 9], ["", 5], [" (Fleck)", 1]].map((v, k) => ({ name: "Wand " + n + " " + (k + 1) + v[0], pfad: "kacheln/wand-" + t + "-" + k, gewicht: v[1], w: 32, h: 32 })).map(mitErsatz),
-      wanddeko: DEKO_JE_THEMA[t].wand.map((k) => ({ name: WANDDEKO[k].name, pfad: "wanddeko/" + k, gewicht: 1, w: WANDDEKO[k].w, h: 32 })),
+      wanddeko: DEKO_JE_THEMA[t].wand.map((k) => ({ name: WANDDEKO[k].name, pfad: WANDDEKO[k].pfad || "wanddeko/" + k, gewicht: 1, w: WANDDEKO[k].w, h: 32 })),
       randdeko: DEKO_JE_THEMA[t].rand.map((k) => ({ name: RANDDEKO[k].name, pfad: "randdeko/" + k, gewicht: 1, w: 32, h: 32 })),
     };
   });
+  // === Besondere Räume (#89): Bereiche mit eigenem Boden, Wand und Möbeln. Reine Optik wie die Umgebung; Kern und Gegnerauswahl wissen nichts davon. ===
+  // wanddeko steht oder hängt in der oberen Wand (dort ist wirklich Wand: niemand läuft hindurch), randdeko steht lose am Rand und blockiert nichts (nur Dinge, die nicht wie ein Tisch aussehen),
+  // hindernis ersetzt den Tisch 'o' (blockiert). anzahl: [mindestens, höchstens] Wandteile. pflicht: hängt immer, möglichst nah an der Mitte.
+  const deko = (name, pfad, w) => ({ name, pfad, gewicht: 1, w: w || 32, h: 32 });
+  const M = {
+    uhr: deko("Uhr", "deko/uhr"), fenster: deko("Fenster", "deko/fenster"), pflanze: deko("Pflanze", "deko/pflanze"), regal: deko("Bücherregal", "deko/regal"), spind: deko("Doppelspind", "deko/spind"),
+    loescher: deko("Feuerlöscher", "raum/feuerloescher"), brunnen: deko("Wasserspender", "raum/brunnen"), automat: deko("Getränkeautomat", "raum/automat"), kiosk: deko("Kiosk-Theke", "raum/kiosk", 64),
+    essen: deko("Tisch mit Essen", "raum/essen"), stuhl: deko("Stuhl", "raum/stuhl"), bank: deko("Sitzbank", "raum/sitzbank"), wegweiser: deko("Wegweiser zum EG", "raum/wegweiser"),
+    hilfe: deko("Erste-Hilfe-Kasten", "raum/erste-hilfe"), liege: deko("Liege", "raum/liege"), planetarium: deko("Planetenmodell", "raum/planetarium"), teleskop: deko("Teleskop", "raum/teleskop"),
+    werkbank: deko("Werkbank", "raum/werkbank"), kasten: deko("Werkzeugkasten", "raum/werkzeugkasten"), heft: deko("Tisch mit Heft", "raum/tisch-heft"),
+  };
+  const SPINDE = ["blau", "gelb", "lila", "mint", "rot"].map((f) => deko("Spind " + f, "flur/spind-" + f));
+  const FLUR_TUEREN = [1, 2, 3, 4, 5].map((n) => deko("Klassentür " + n, "flur/tuer-" + n)); // geschlossene Türen im Flur
+  const GANG = Array.from({ length: 16 }, (_, n) => deko("Leitlinie im Flur " + n, "flur/gang-" + n)); // Bodenkachel mit Linie: Nord 1 + Ost 2 + Süd 4 + West 8
+  const TEPPICHE = { start: { ...deko("Teppich rot", "raum/teppich-rubin", 96), h: 48 }, kiosk: { ...deko("Teppich grün", "raum/teppich-petrol", 96), h: 48 }, schatz: { ...deko("Teppich blau", "raum/teppich-nacht", 96), h: 48 } };
+  const BEREICHE = {
+    flur: { name: "Flur", anzahl: [3, 6], wanddeko: SPINDE.concat([M.uhr, M.loescher, M.brunnen]), randdeko: [M.pflanze], hindernis: [M.bank] },
+    mensa: { name: "Mensa", anzahl: [2, 4], pflicht: [M.kiosk, M.automat], wanddeko: [M.fenster, M.uhr, M.essen, M.brunnen, M.stuhl], randdeko: [M.pflanze], hindernis: [M.essen] },
+    sternwarte: { name: "Sternwarte", anzahl: [1, 3], pflicht: [M.teleskop], wanddeko: [M.fenster, M.uhr, M.regal, M.planetarium], randdeko: [M.teleskop], hindernis: [M.planetarium] },
+    werkstatt: { name: "Werkstatt", anzahl: [2, 4], wanddeko: [M.regal, M.spind, M.loescher, M.uhr, M.fenster, M.stuhl], randdeko: [M.kasten], hindernis: [M.werkbank] },
+    sanitaet: { name: "Sanitätsraum", anzahl: [2, 4], pflicht: [M.hilfe], wanddeko: [M.fenster, M.uhr, M.brunnen, M.regal, M.stuhl], randdeko: [M.pflanze], hindernis: [M.liege] },
+  };
+  for (const b in BEREICHE) {
+    const u = BEREICHE[b];
+    u.boden = [14, 14, 1, 1].map((g, k) => ({ ...deko("Boden " + u.name + " " + (k + 1), "kacheln/boden-" + b + "-" + k), gewicht: g }));
+    u.wand = [9, 5, 1].map((g, k) => ({ ...deko("Wand " + u.name + " " + (k + 1), "kacheln/wand-" + b + "-" + k), gewicht: g }));
+  }
+  const TITEL = {}; // Name in der Tabelle -> lesbarer Name für die Liste im Spiel
+  Object.values(BEREICHE).flatMap((u) => u.boden.concat(u.wand, u.wanddeko, u.randdeko, u.hindernis, u.pflicht || [])).concat(M.wegweiser, M.heft, FLUR_TUEREN, GANG, Object.values(TEPPICHE))
+    .forEach((e) => { NACHLADEN["umg:" + e.pfad] = e.pfad + ".png"; TITEL["umg:" + e.pfad] = e.name; });
+  const umgebungFuer = (schluessel) => UMGEBUNG[schluessel] || BEREICHE[schluessel];
+
+  // Welcher Bereich ist der aktuelle Raum? null = Fachraum im Thema des Stockwerks (auch der Raum des Endgegners).
+  const BEREICH_JE_TYP = { start: "flur", treppe: "flur", kiosk: "mensa", schatz: "sternwarte" };
+  function bereichVon(zustand) {
+    const st = zustand && zustand.stockwerk, raum = st && st.raeume && st.raeume[st.aktuell];
+    if (!raum) return null;
+    if (raum.typ !== "normal" && raum.typ !== "gegenstand") return BEREICH_JE_TYP[raum.typ] || null;
+    return ["werkstatt", "sanitaet"][raumKennung(zustand) % 7] || null; // zwei von sieben Raumkennungen
+  }
+  // Teile, die in der oberen Wand hängen müssen: [{ eintrag, ziel (Spalte), links (nur links davon) }]
+  function pflichtDeko(bereich, zustand) {
+    const kacheln = zustand.raum.kacheln, st = zustand.stockwerk;
+    const liste = ((BEREICHE[bereich] || {}).pflicht || []).map((eintrag) => ({ eintrag, ziel: kacheln[0].length / 2 - eintrag.w / 64 }));
+    const treppe = st.raeume[st.aktuell].typ === "treppe" && zustand.ebene === 1 ? kacheln.find((z) => z.includes("t")) : null; // auf dem Wegweiser steht "EG": nur im 1. OG richtig
+    if (treppe) liste.push({ eintrag: M.wegweiser, ziel: treppe.indexOf("t") - 2, links: true });
+    return liste;
+  }
+  // Bild für einen Tisch 'o' (blockiert): Möbel des Bereichs; im Fachraum an jedem vierten Tisch ein Heft; null = der einfache Tisch.
+  function hindernisBild(bereich, raumId, i, j) {
+    const h = hash(raumId, 9, i, j);
+    if (!BEREICHE[bereich]) return h % 4 === 0 ? M.heft.pfad : null;
+    return BEREICHE[bereich].hindernis[h % BEREICHE[bereich].hindernis.length].pfad;
+  }
+  // Leitlinie im Flur: verbindet jede Tür auf dem kürzesten Weg mit der Treppe (sonst dem Start, sonst der Mitte). { "i,j": 1 bis 15 } (Nummer des Bildes gang-<n>).
+  function gangPlan(kacheln) {
+    const plan = {}, tueren = [], zeichen = (i, j) => (kacheln[j] && kacheln[j][i]) || "#";
+    let ziel = null;
+    for (const art of ["t", "S"]) kacheln.forEach((z, j) => { if (!ziel && z.includes(art)) ziel = { i: z.indexOf(art), j }; });
+    kacheln.forEach((z, j) => [...z].forEach((c, i) => { if (c === "T" || c === "X") tueren.push({ i, j }); }));
+    if (!ziel) { // Start ohne Zeichen: die freie Kachel, die der Mitte am nächsten liegt
+      const mi = kacheln[0].length / 2, mj = kacheln.length / 2;
+      let best = Infinity;
+      kacheln.forEach((z, j) => [...z].forEach((c, i) => { const d = Math.abs(i + 0.5 - mi) + Math.abs(j + 0.5 - mj); if (c === "." && d < best) { best = d; ziel = { i, j }; } }));
+      if (!ziel) return plan;
+    }
+    const RICHTUNG = [[1, 0, -1, 4], [2, 1, 0, 8], [4, 0, 1, 1], [8, -1, 0, 2]]; // Ausgang, di, dj, Ausgang der Nachbarkachel
+    const weite = { [ziel.i + "," + ziel.j]: 0 }; // Breitensuche ab dem Ziel: Schritte bis dorthin
+    for (const reihe = [ziel]; reihe.length;) {
+      const k = reihe.shift();
+      if ("TX".includes(zeichen(k.i, k.j))) continue; // Türen sind Enden, kein Weg
+      for (const [, di, dj] of RICHTUNG) {
+        const i = k.i + di, j = k.j + dj, s = i + "," + j;
+        if (s in weite || "#oq".includes(zeichen(i, j))) continue;
+        weite[s] = weite[k.i + "," + k.j] + 1;
+        reihe.push({ i, j });
+      }
+    }
+    const linie = (i, j, bit) => { if (!"TXt".includes(zeichen(i, j))) plan[i + "," + j] = (plan[i + "," + j] || 0) | bit; };
+    for (const t of tueren) { // von der Tür zum Ziel: lieber auf einer Linie, die schon da ist, sonst geradeaus
+      let k = t, zuletzt = null;
+      while (weite[k.i + "," + k.j] > 0) {
+        const moeglich = RICHTUNG.filter(([, di, dj]) => weite[(k.i + di) + "," + (k.j + dj)] === weite[k.i + "," + k.j] - 1);
+        const r = moeglich.find(([, di, dj]) => plan[(k.i + di) + "," + (k.j + dj)]) || moeglich.find((q) => q === zuletzt) || moeglich[0];
+        linie(k.i, k.j, r[0]);
+        k = { i: k.i + r[1], j: k.j + r[2] };
+        linie(k.i, k.j, r[3]);
+        zuletzt = r;
+      }
+    }
+    return plan;
+  }
+  // Teppich (3 × 2 Kacheln) im Start (unter der Figur), im Kiosk (unter den Waren) und im Schatzraum (unter dem Podest): { pfad, x, y } in Kacheln oder null, wenn kein Platz ist.
+  function teppichPlan(typ, kacheln) {
+    const art = { start: "S", kiosk: "W", schatz: "P" }[typ];
+    if (!art) return null;
+    const j = kacheln.findIndex((z) => z.includes(art));
+    if (j < 0) return null;
+    const i = Math.floor((kacheln[j].indexOf(art) + kacheln[j].lastIndexOf(art)) / 2);
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if ("#oTXt".includes((kacheln[b] && kacheln[b][a]) || "#")) return null;
+    return { pfad: TEPPICHE[typ].pfad, x: i - 1, y: j - 0.5 };
+  }
+
   // Alle Einträge ohne Doppelte (nach Pfad), in der Reihenfolge Randdeko, Wanddeko, Boden, Wand (die geteilte Deko zuerst: ein Bild gilt für mehrere Themen).
   function umgebungEintraege(umgebung) {
     const aus = [], da = {};
@@ -228,20 +390,22 @@ const Bilder = (function () {
   }
   // Variante für Boden- bzw. Wandkachel (i, j) im Raum; art "boden" oder "wand". Null, wenn das Thema keine Varianten hat.
   function variante(thema, art, raumId, i, j) {
-    const u = UMGEBUNG[thema];
+    const u = umgebungFuer(thema);
     return u ? waehleGewichtet(u[art], hash(raumId, art === "boden" ? 1 : 2, i, j)) : null;
   }
   // Wandteile an der oberen Wand: [{ i, eintrag }], 0 bis 3. Nur dort, wo die ganze Breite aus Wand besteht (nie über Türen) und darunter Boden liegt.
-  function wandDekoPlan(thema, raumId, kacheln) {
-    const u = UMGEBUNG[thema];
+  // pflicht (#89, wahlfrei): Teile, die zuerst einen Platz bekommen, möglichst nah an ihrer Zielspalte (siehe pflichtDeko).
+  function wandDekoPlan(thema, raumId, kacheln, pflicht) {
+    const u = umgebungFuer(thema);
     if (!u || !kacheln || kacheln.length < 2) return [];
     const oben = kacheln[0], unten = kacheln[1];
-    const anzahl = hash(raumId, 3) % 4;
-    const plan = [], belegt = {};
-    for (let k = 0; k < anzahl; k++) {
+    const anzahl = u.anzahl ? u.anzahl[0] + hash(raumId, 3) % (u.anzahl[1] - u.anzahl[0] + 1) : hash(raumId, 3) % 4;
+    const plan = [], belegt = {}, fest = pflicht || [];
+    for (let n = 0; n < fest.length + anzahl; n++) {
+      const k = n - fest.length, muss = fest[n];
       const frei = u.wanddeko.filter((e) => !plan.some((p) => p.eintrag === e));
-      if (!frei.length) break;
-      const e = frei[hash(raumId, 4, k) % frei.length];
+      if (!muss && !frei.length) break;
+      const e = muss ? muss.eintrag : frei[hash(raumId, 4, k) % frei.length];
       const breite = e.w / 32;
       const orte = [];
       for (let i = 1; i + breite <= oben.length - 1; i++) {
@@ -250,8 +414,9 @@ const Bilder = (function () {
         for (let d = 0; d < breite && ok; d++) if (oben[i + d] !== "#" || unten[i + d] !== ".") ok = false;
         if (ok) orte.push(i);
       }
-      if (!orte.length) continue;
-      const i = orte[hash(raumId, 5, k) % orte.length];
+      const passend = muss && muss.links ? orte.filter((i) => i <= muss.ziel) : orte;
+      if (!passend.length) continue;
+      const i = muss ? passend.reduce((a, b) => (Math.abs(b - muss.ziel) < Math.abs(a - muss.ziel) ? b : a)) : passend[hash(raumId, 5, k) % passend.length];
       for (let d = 0; d < breite; d++) belegt[i + d] = true;
       plan.push({ i, eintrag: e });
     }
@@ -261,7 +426,7 @@ const Bilder = (function () {
   // nur Boden oder Wand) und nie nah an Türen, Ausgang und Treppe (zwei Felder Abstand). Je zwei Teile mindestens drei Felder auseinander.
   const GANG_MIN = 4; // Randdeko nur, wo waagrecht und senkrecht mindestens so viele Kacheln ohne Wand am Stück liegen (#81)
   function randDekoPlan(thema, raumId, kacheln) {
-    const u = UMGEBUNG[thema];
+    const u = umgebungFuer(thema);
     if (!u || !kacheln) return [];
     const zeichen = (i, j) => (kacheln[j] && kacheln[j][i]) || "#";
     // Kacheln ohne Wand am Stück durch (i, j), waagrecht und senkrecht; die kleinere Zahl (Tische zählen nicht als Wand, alte Räume bleiben also, wie sie waren)
@@ -322,21 +487,25 @@ const Bilder = (function () {
     lade(name, [ORDNER_EIGEN + TABELLE[name], ORDNER_PLATZHALTER + TABELLE[name]]);
   }
 
+  // Nachladen (#89): ein Bild aus NACHLADEN beim ersten Bedarf anfragen, danach nie wieder (auch wenn es fehlt).
+  function nachladen(name) {
+    if (NACHLADEN[name] === undefined || quelle[name] !== undefined) return;
+    anfragen(name, [ORDNER_EIGEN + NACHLADEN[name], ORDNER_PLATZHALTER + NACHLADEN[name]]);
+  }
+  function anfragen(name, versuche) {
+    quelle[name] = null; // angefragt, noch offen
+    const eingebettet = typeof window !== "undefined" && window.EINGEBETTET;
+    const da = typeof Image === "undefined" ? [] : eingebettet ? versuche.filter((v) => eingebettet[v]) : versuche;
+    if (da.length) lade(name, da); else quelle[name] = "fehlt";
+  }
+
   // Bilder der Umgebung (#71) erst laden, wenn Zeichnen sie braucht, und jeden Pfad nur einmal anfragen (auch wenn er fehlt).
   // Einzeldatei (window.EINGEBETTET): was dort nicht eingebettet ist, gibt es nicht und wird nicht angefragt.
   // ersatz (#72, optional): KI-Kachel unter grafik/ki-platzhalter/, wenn weder eigenes Bild noch Platzhalter zum Pfad da sind.
   function holenUmgebung(pfad, ersatz) {
     const name = "umg:" + pfad;
     if (quelle[name] === undefined && !(name in geladen)) {
-      quelle[name] = null; // angefragt, noch offen
-      const eingebettet = typeof window !== "undefined" && window.EINGEBETTET;
-      if (typeof Image === "undefined") quelle[name] = "fehlt";
-      else {
-        const versuche = [ORDNER_EIGEN + pfad + ".png", ORDNER_PLATZHALTER + pfad + ".png"];
-        if (ersatz) versuche.push(ORDNER_PLATZHALTER + ersatz + ".png");
-        const da = eingebettet ? versuche.filter((v) => eingebettet[v]) : versuche;
-        if (da.length) lade(name, da); else quelle[name] = "fehlt";
-      }
+      anfragen(name, [ORDNER_EIGEN + pfad + ".png", ORDNER_PLATZHALTER + pfad + ".png"].concat(ersatz ? [ORDNER_PLATZHALTER + ersatz + ".png"] : []));
     }
     return geladen[name] || null;
   }
@@ -347,14 +516,21 @@ const Bilder = (function () {
 
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
-    holen(name) { return geladen[name] || null; },
+    holen(name) { if (!geladen[name]) nachladen(name); return geladen[name] || null; },
     // Für den Meldekasten (#54): je Bild Name, Pfad unter grafik/ und Herkunft ("eigen", "ki", "fehlt" oder null = noch offen).
-    uebersicht() { return Object.keys(TABELLE).map((name) => ({ name, pfad: TABELLE[name], quelle: quelle[name] || null })); },
+    // Bilder zum Nachladen (#89) bleiben offen, bis das Spiel oder allesAnfragen sie holt.
+    uebersicht() {
+      return [TABELLE, NACHLADEN].flatMap((t) => Object.keys(t).map((name) => ({ name: TITEL[name] || name, pfad: t[name], quelle: quelle[name] || null })));
+    },
+    allesAnfragen() { Object.keys(NACHLADEN).forEach(nachladen); }, // für die Liste der KI-Bilder im Meldekasten
+    laufBildName, kugelFarbe, kugelBildName, abgangBildName, ABGANG_BILDER,
+    BEREICHE, umgebungFuer, bereichVon, pflichtDeko, hindernisBild, gangPlan, teppichPlan, tuerBild: (nr) => FLUR_TUEREN[nr % FLUR_TUEREN.length].pfad, gangBild: (n) => GANG[n].pfad,
     richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
     UMGEBUNG, umgebungEintraege, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung, istErsatz,
-    // Pfade aller Umgebungsbilder (eigen und Platzhalter) für die Einzeldatei: dort werden nur die eingebettet, die es gibt.
+    // Pfade aller Bilder, die erst bei Bedarf laden (Umgebung und NACHLADEN; eigen und Platzhalter), für die Einzeldatei: dort werden nur die eingebettet, die es gibt.
     umgebungPfade() {
-      const a = umgebungEintraege(UMGEBUNG).reduce((l, e) => l.concat([ORDNER_EIGEN + e.pfad, ORDNER_PLATZHALTER + e.pfad], e.ersatz ? [ORDNER_PLATZHALTER + e.ersatz] : []), []);
+      const a = umgebungEintraege(UMGEBUNG).reduce((l, e) => l.concat([ORDNER_EIGEN + e.pfad, ORDNER_PLATZHALTER + e.pfad], e.ersatz ? [ORDNER_PLATZHALTER + e.ersatz] : []), [])
+        .concat(Object.values(NACHLADEN).flatMap((p) => [ORDNER_EIGEN + p, ORDNER_PLATZHALTER + p]));
       return a.filter((x, k) => a.indexOf(x) === k); // ohne Doppelte (zwei Wände teilen sich eine Ersatzkachel)
     },
   };

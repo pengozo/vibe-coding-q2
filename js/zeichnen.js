@@ -172,8 +172,9 @@ const Zeichnen = {
         const zeichen = raum.kacheln[j][i];
         const unterste = j === raum.hoehe - 1;
         if (zeichen === "#") this.block(ctx, i, j, "wand", unterste, this.wandNaht(raum, i, j));
-        else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
+        else if (zeichen === "o") this.hindernis(ctx, i, j);
         else if (zeichen === "q") this.gekipptesPult(ctx, i, j); // #62
+        else if (zeichen === "T" && raum.tuerenZu && this.flurTuer(ctx, i, j, unterste)) { /* Klassentür im Flur (#89) */ }
         else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
         else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste);
       }
@@ -194,6 +195,7 @@ const Zeichnen = {
     this.notfallWirkung(ctx, zustand); // Blitz und Ring des Notfallknopfs (#58)
     // Ab hier fest am Bildschirm (HUD)
     this.amSchirm(ctx);
+    this.treppenAbgang(ctx, zustand); // Stockwerkwechsel (#89): die Figur läuft kurz die Treppe hinunter
     this.zeitlupeRand(ctx, zustand); // Zeitlupe (#42): blauer Rand
     this.randHinweise(ctx, zustand, huelle); // #82: Pfeile zu Figuren und Hinweise auf schießende Gegner außerhalb des Bildes
     this.phasenAnsage(ctx, zustand);
@@ -204,6 +206,7 @@ const Zeichnen = {
     this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
     this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
     this.rolleLeiste(ctx, spieler[meine] || spieler[0], g); // Abklingzeit der Ausweichrolle (#53)
+    this.rueckstossLeiste(ctx, spieler[meine] || spieler[0], g, zustand); // Rückstoß des Schlags bereit? (#89)
     this.wurfartLeiste(ctx, spieler[meine] || spieler[0], g); // Wurfart und Ladebalken des Aufgeladenen Wurfs (#56)
     this.schutzLeiste(ctx, spieler[meine] || spieler[0], g, zustand.schule); // Notfallknopf, Umschlag, Alarmfolie (#58)
     this.minikarte(ctx, zustand);
@@ -356,7 +359,7 @@ const Zeichnen = {
   // Neu gebaut bei anderem Raum/Thema/Maß/dpr oder wenn sich ein benutztes Bild ändert (nachgeladen). Ohne `document` (Node) wird direkt gezeichnet.
   // g: Größe des ganzen Raums (px); schirm: Größe des Bildschirms; kopiert wird nur der Ausschnitt der Kamera (#82).
   bodenZeichnen(ctx, raum, g, dpr, schirm) {
-    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); };
+    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); this.teppich(ctx); };
     if (typeof document === "undefined" || !document.createElement) return direkt();
     const schluessel = [this.umg ? this.umg.thema + "|" + this.umg.id : "-",
       this.thema ? this.thema.farben.boden : "-", g.breite, g.hoehe, dpr].join("|");
@@ -375,6 +378,7 @@ const Zeichnen = {
         this.bildLog = [];
         const bilder = this.bildLog;
         for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(k, i, j);
+        this.teppich(k);
         this.bildLog = null;
         c = this.bodenCache = { kacheln: raum.kacheln, schluessel, leinwand, bilder, baut: ((c && c.baut) || 0) + 1 };
       } catch (fehler) { this.bildLog = null; return direkt(); }
@@ -406,13 +410,36 @@ const Zeichnen = {
   // === Umgebung (#71): Boden- und Wandvarianten, Wand- und Randdeko je Raumthema. Reine Optik: gewählt wird aus Raum und Position (Bilder.variante,
   //     wandDekoPlan, randDekoPlan), nie aus Zufall oder Zustand. Fehlt ein Bild, gilt der alte Boden bzw. die alte Wand; fehlende Deko bleibt weg. ===
   umgebungVon(zustand) {
-    const st = zustand.stockwerk, thema = st && st.thema, raum = zustand.raum;
-    if (!thema || !Bilder.UMGEBUNG || !Bilder.UMGEBUNG[thema] || !raum) return null;
+    const st = zustand.stockwerk, raum = zustand.raum;
+    const bereich = Bilder.bereichVon ? Bilder.bereichVon(zustand) : null; // besonderer Raum (#89): Flur, Mensa, Sternwarte, Werkstatt, Sanitätsraum
+    const thema = bereich || (st && st.thema);
+    if (!thema || !Bilder.umgebungFuer || !Bilder.umgebungFuer(thema) || !raum) return null;
     const id = Bilder.raumKennung(zustand), c = this.umgCache;
     if (c && c.kacheln === raum.kacheln && c.thema === thema && c.id === id) return c;
     const rand = {};
     Bilder.randDekoPlan(thema, id, raum.kacheln).forEach((d) => { (rand[d.j] = rand[d.j] || []).push(d); });
-    return (this.umgCache = { kacheln: raum.kacheln, thema, id, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln), rand });
+    const typ = bereich ? st.raeume[st.aktuell].typ : null;
+    return (this.umgCache = { kacheln: raum.kacheln, thema, id, bereich, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln, bereich ? Bilder.pflichtDeko(bereich, zustand) : null), rand,
+      gang: bereich === "flur" ? Bilder.gangPlan(raum.kacheln) : {}, teppich: Bilder.teppichPlan(typ, raum.kacheln) });
+  },
+  // Teppich (#89) auf dem Boden: 96×48 Bildpixel = 3 × 2 Kacheln, liegt in der Zwischen-Leinwand des Bodens.
+  teppich(ctx) {
+    const t = this.umg && this.umg.teppich;
+    if (!t) return;
+    const p = this.bildschirm(t.x, t.y);
+    this.umgBild(t.pfad, ctx, p.x, p.y);
+  },
+  // Tisch 'o' (blockiert): im besonderen Raum ein passendes Möbel, im Fachraum manchmal ein Tisch mit Heft (#89); fehlt das Bild, der einfache Tisch.
+  hindernis(ctx, i, j) {
+    const pfad = this.umg && Bilder.hindernisBild(this.umg.bereich, this.umg.id, i, j), p = this.bildschirm(i, j);
+    if (pfad && this.umgBild(pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG)) return;
+    this.block(ctx, i, j, "tisch", false);
+  },
+  // Geschlossene Tür im Flur: Klassentür mit Nummer (#89). Offen sieht jede Tür gleich aus (Pfeil), damit man den Weg erkennt. false: kein Flur oder Bild fehlt.
+  flurTuer(ctx, i, j, niedrig) {
+    if (!this.umg || this.umg.bereich !== "flur") return false;
+    const p = this.bildschirm(i, j), pfad = Bilder.tuerBild(this.umg.id + i + 3 * j);
+    return niedrig ? this.umgBild(pfad, ctx, p.x, p.y, 16, 32) : this.umgBild(pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
   },
   // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
   umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton, naht) {
@@ -429,13 +456,14 @@ const Zeichnen = {
   },
   umgBoden(ctx, i, j) {
     if (!this.umg) return false;
-    const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j);
+    const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j), gang = this.umg.gang[i + "," + j];
+    if (gang && this.umgBild(Bilder.gangBild(gang), ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG)) return true; // Leitlinie im Flur (#89)
     return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG, 0, v.ersatz, this.thema && this.thema.farben.boden);
   },
   umgWand(ctx, i, j, niedrig, naht) {
     if (!this.umg) return false;
     // In Wandblöcken (#81) immer die Grundvariante: verschiedene Varianten nebeneinander sähen auf der durchgehenden Oberseite wie ein Schachbrett aus
-    const v = naht ? Bilder.UMGEBUNG[this.umg.thema].wand[0] : Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
+    const v = naht ? Bilder.umgebungFuer(this.umg.thema).wand[0] : Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
     const ton = this.thema && this.thema.farben.wand;
     return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton, naht);
   },
@@ -531,6 +559,17 @@ const Zeichnen = {
     const halb = (70 * Math.PI) / 180;
     const winkel = basis - halb + 2 * halb * fortschritt;
     const px = Math.round(f.x), py = Math.round(f.y - 20); // Hand der Figur
+    const schwung = Bilder.holen("linealschwung-" + Math.min(3, Math.floor(fortschritt * 4))); // vier Bilder mit Schweif, zeigen nach rechts (#89)
+    if (schwung) {
+      const s5 = 5; // so groß wie bisher das Lineal (5-fach); der Griff liegt im Bild bei (13, 16)
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(px, py);
+      ctx.rotate(basis);
+      ctx.drawImage(schwung, -8 * s5, -16 * s5, schwung.width * s5, schwung.height * s5);
+      ctx.restore();
+      return;
+    }
     const radius = 1.5 * this.KACHEL_B;
     ctx.save();
     ctx.lineCap = "round";
@@ -704,10 +743,10 @@ const Zeichnen = {
         ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * (1 - anteil), ry * (1 - anteil), 0, 0, Math.PI * 2); ctx.stroke(); // wächst bis zum Rand: dann schlägt es ein
       } else {
-        const gr = 40, box = a[o.art], leben = o.art === "attrappe" ? o.leben / box.leben : 1;
+        const gr = Bilder.holen("ding-" + o.typ) ? 48 : 40, box = a[o.art], leben = o.art === "attrappe" ? o.leben / box.leben : 1;
         ctx.fillStyle = "rgba(0,0,0,0.3)";
         ctx.beginPath(); ctx.ellipse(p.x, p.y, gr * 0.45, gr * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-        if (!this.ersatzBild(ctx, o.typ, p.x - gr / 2, p.y - gr, gr)) { ctx.fillStyle = a.farbe; ctx.fillRect(p.x - gr / 3, p.y - gr * 0.8, gr * 0.66, gr * 0.8); }
+        if (!this.dingBild(ctx, o.typ, p.x - gr / 2, p.y - gr, gr)) { ctx.fillStyle = a.farbe; ctx.fillRect(p.x - gr / 3, p.y - gr * 0.8, gr * 0.66, gr * 0.8); }
         if (o.art === "attrappe") { ctx.fillStyle = "#333845"; ctx.fillRect(p.x - gr / 3, p.y - gr - 8, gr * 0.66, 5); ctx.fillStyle = "#6bbf6b"; ctx.fillRect(p.x - gr / 3, p.y - gr - 8, gr * 0.66 * Math.max(0, leben), 5); }
       }
       ctx.restore();
@@ -810,6 +849,17 @@ const Zeichnen = {
       ctx.restore();
       return;
     }
+    const wurfBild = g.bombe ? Bilder.holen(g.bombe.art === "mine" ? "ding-knetmine" : "ding-wasserbombe") : g.bumerang ? Bilder.holen("ding-bumerang") : null;
+    if (wurfBild) { // Bild der Wurfart (#89); eine scharfe Mine liegt am Boden und blinkt, der Bumerang dreht sich
+      const scharf = g.bombe && g.bombe.scharf, gr = 16 * this.SKALIERUNG;
+      ctx.save();
+      ctx.translate(Math.round(p.x), Math.round(p.y - (scharf ? 6 : this.GESCHOSS_HOEHE)));
+      if (scharf && Math.floor(this.jetzt / 6) % 2) { ctx.fillStyle = "rgba(255, 70, 70, 0.75)"; ctx.beginPath(); ctx.ellipse(0, 2, gr * 0.62, gr * 0.5, 0, 0, Math.PI * 2); ctx.fill(); }
+      if (g.bumerang) ctx.rotate((this.jetzt || 0) * 0.4);
+      ctx.drawImage(wurfBild, -gr / 2, -gr / 2, gr, gr);
+      ctx.restore();
+      return;
+    }
     if (g.bombe) { // Wasserbombe (blauer Ballon) und Knetmine (rosa Klumpen, blinkt, wenn scharf) (#57; nur Darstellung)
       const mine = g.bombe.art === "mine", h = this.GESCHOSS_HOEHE;
       ctx.fillStyle = mine ? (g.bombe.scharf && Math.floor(this.jetzt / 6) % 2 ? "#ff5a9a" : "#d86ab0") : "#4aa8e8";
@@ -843,6 +893,13 @@ const Zeichnen = {
       ctx.lineTo(r * 2, -r * 1.4);
       ctx.stroke();
       ctx.restore();
+      return;
+    }
+    const farbe = Bilder.kugelFarbe(g, (this.figurenJetzt || [])[g.figur], !!this.ballmaschine); // farbige Papierkugel (#89): rund und dunkel umrandet; Gegner werfen Flieger, Noten oder Tennisbälle
+    const bunt = Bilder.holen(Bilder.kugelBildName(farbe, this.jetzt)) || Bilder.holen("papierkugel-" + farbe);
+    if (bunt) {
+      const gr = Math.round(bunt.width * 1.5 * Math.max(g.gross || 1, g.radius / Kern.GESCHOSS_RADIUS));
+      ctx.drawImage(bunt, Math.round(p.x - gr / 2), Math.round(p.y - this.GESCHOSS_HOEHE - gr / 2), gr, gr);
       return;
     }
     const kugel = Bilder.holen("papierkugel");
@@ -884,6 +941,7 @@ const Zeichnen = {
   figur(ctx, s, nr) {
     ctx.save();
     if (s.unverwundbar > 0 && Math.floor(s.unverwundbar / 4) % 2 === 0) ctx.globalAlpha = 0.35; // blinkt nach einem Treffer
+    if (s.herzen <= 0 && this.geist(ctx, s, nr)) { ctx.restore(); return; }
     if (s.herzen <= 0) this.geistStil(ctx); // Koop: wer am Boden liegt, schaut als Geist zu
     if ((s.rolle || 0) > 0) this.rolleZeichnen(ctx, s, nr);
     else this.figurZeichnen(ctx, s, nr);
@@ -947,7 +1005,7 @@ const Zeichnen = {
       ctx.fillRect(x - 2, y - 2, b + 4, h + 4);
       ctx.fillStyle = "#2b3040";
       ctx.fillRect(x, y, b, h);
-      this.ersatzBild(ctx, t.bild, x + 3, y + 3, 16);
+      this.dingBild(ctx, t.bild, x + 3, y + 3, 16);
       ctx.fillStyle = t.farbe === "#5a5f6e" ? "#9aa0b0" : "#ffffff";
       ctx.fillText(t.text, x + 26, y + h / 2 + 1);
       ctx.fillStyle = t.farbe;
@@ -967,7 +1025,8 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y, 9, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     const hoehe = b.art === "radiergummikreis" ? 12 : 4;
-    if (this.bild(ctx, "ding-" + b.art, p.x - gr / 2, p.y - hoehe - gr / 2)) return;
+    const eigenes = b.art === "radiergummikreis" ? "ding-radiergummi" : "ding-" + b.art; // kreist um die Figur: der Radiergummi selbst, nicht das Zeichen der Karte
+    if (this.bild(ctx, eigenes, p.x - 16, p.y - (b.art === "radiergummikreis" ? hoehe + 16 : 30))) return; // 16×16, vergrößert 32 px: mittig
     if (this.bild(ctx, d.bild.split("/")[1], p.x - gr / 2, p.y - hoehe - gr / 2)) return;
     ctx.save();
     ctx.fillStyle = d.farbe;
@@ -1048,6 +1107,30 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  // Rückstoß des Schlags (#38) über der Rolle: bereit = Bild und Text (#89), sonst die Restzeit. Schläge in dieser Zeit machen Schaden, schieben aber nicht.
+  // Sie liegt über dem Spielfeld: Steht eine Figur oder ein Gegner darunter, wird sie fast durchsichtig.
+  rueckstossLeiste(ctx, s, g, zustand) {
+    if (!s || s.herzen <= 0) return;
+    const rest = s.rueckstossRest || 0, bereit = rest <= 0;
+    const x = 124, h = 22, y = g.hoehe - 2 * h - 16, b = 150;
+    const bild = Bilder.holen("rueckstoss-bereit");
+    ctx.save();
+    ctx.globalAlpha = zustand && this.figurUnter(zustand, x - 2, y - 2, b + 4, h + 4) ? 0.25 : 1;
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(x - 2, y - 2, b + 4, h + 4);
+    ctx.fillStyle = "#2b3040";
+    ctx.fillRect(x, y, b, h);
+    ctx.fillStyle = "#3f6f86";
+    if (!bereit) ctx.fillRect(x, y, b * (1 - rest / Kern.RUECKSTOSS.abklingzeit), h);
+    if (bild && bereit) ctx.drawImage(bild, x + 4, y + 3, 16, 16);
+    ctx.font = "bold 15px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = bereit ? "#8ff0f0" : "#ffffff";
+    ctx.fillText(bereit ? "Stoß bereit" : "Stoß " + Math.ceil(rest / Kern.TICKS_PRO_SEKUNDE * 10) / 10 + " s", x + (bereit ? 26 : 8), y + h / 2 + 1);
+    ctx.restore();
+  },
+
   // Wurfart (#56) unten neben der Rolle: Name der Wurfart mit Bild (oder Raute), bei einem Aufgeladenen Wurf darüber ein Ladebalken (nur Darstellung).
   wurfartLeiste(ctx, s, g) {
     if (!s || s.herzen <= 0) return;
@@ -1079,6 +1162,21 @@ const Zeichnen = {
       ctx.fillText(text, x + 26, y + h / 2 + 1);
     }
     ctx.restore();
+  },
+
+  // Koop (#89): das Geist-Bild schwebt über einem Ring in der Farbe der Figur (so sieht man, wer es ist). false, wenn das Bild fehlt.
+  geist(ctx, s, nr) {
+    const b = Bilder.holen("geist");
+    if (!b) return false;
+    const p = this.bildschirm(s.x, s.y), gr = b.width * this.SKALIERUNG;
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = this.FIGUR_FARBEN[nr] || "#ffffff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 20, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.drawImage(b, Math.round(p.x - gr / 2), Math.round(p.y - gr - 2 + 4 * Math.sin(this.jetzt / 18)), gr, gr);
+    return true;
   },
 
   // Koop (#20): Ein Geist ist halbtransparent und bläulich (nur Darstellung; im Kern kann er weder treffen noch getroffen werden).
@@ -1192,6 +1290,8 @@ const Zeichnen = {
     m.weg += Math.hypot(e.x - m.x, e.y - m.y);
     m.x = e.x;
     m.y = e.y;
+    if ((e.blinken || 0) > (m.blinken || 0) && !(this.jetzt - m.treffer < this.TREFFER_DAUER && this.jetzt >= m.treffer)) m.treffer = this.jetzt; // eben getroffen (#89)
+    m.blinken = e.blinken || 0;
     const basis = typ.bild.split("/")[1];
     // Zustandsbild (Alarm des Endgegners, Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
     const phasenDaten = typ.phasen && typ.phasen[e.phase]; // Endgegner: Daten der aktuellen Phase (Tönung, Pulsieren)
@@ -1211,7 +1311,7 @@ const Zeichnen = {
       const klecks = e.typ === "farbtopf" && (e.lachen || []).some((l) => l.vor > typ.lachenVorlauf - 12); // gerade eine Lache fallen gelassen
       const zustandsBild = spaetePhase ? "-alarm" : e.phase === "zielen" || e.phase === "strahl" ? "-anlauf" : e.phase === "stuermen" ? "-sturm" : e.phase === "wackeln" ? "-wackeln"
         : klecks ? "-klecks" : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
-      bildName = [zustandsBild, laufBild].filter(Boolean).map((z) => basis + z).find((n) => Bilder.holen(n)) || basis;
+      bildName = [zustandsBild && basis + zustandsBild, Bilder.laufBildName(basis, m.weg, this.SCHRITT_LAENGE), laufBild && basis + laufBild].filter(Boolean).find((n) => Bilder.holen(n)) || basis;
     }
     const p = this.bildschirm(e.x, e.y);
     const rx = typ.radius * this.KACHEL_B;
@@ -1261,10 +1361,21 @@ const Zeichnen = {
     if (e.elite) this.krone(ctx, p.x, by + 2 * this.SKALIERUNG);
     ctx.restore();
     if (e.schutz > 0) this.schutzschild(ctx, e, p, typ);
+    this.trefferBlitz(ctx, this.jetzt - m.treffer, p.x + ((m.treffer * 7) % 5 - 2) * gr / 16, p.y - gr * 0.45);
     const a = this.anlaufVon(e);
     if (a) this.warnzeichen(ctx, a.ticks, p, typ);
     else if ((e.phase === "zielen" && (e.zone || e.linien)) || e.phase === "wackeln" || e.phase === "warnen") this.warnzeichen(ctx, e.phaseTicks || 0, p, typ); // Beamer zielt, Basketball wackelt
     else if (e.bemerktTicks > 0) this.warnzeichen(ctx, e.bemerktTicks, p, typ); // hat die Figur eben bemerkt (#46)
+  },
+
+  // Kurzer Blitz auf dem getroffenen Gegner (#89): drei Bilder; alter = Ticks seit dem Treffer.
+  TREFFER_DAUER: 9,
+  trefferBlitz(ctx, alter, x, y) {
+    if (!(alter >= 0 && alter < this.TREFFER_DAUER)) return;
+    const b = Bilder.holen("treffer-" + Math.floor(alter / 3));
+    if (!b) return;
+    const gr = b.width * this.SKALIERUNG;
+    ctx.drawImage(b, Math.round(x - gr / 2), Math.round(y - gr / 2), gr, gr);
   },
 
   // Umriss-Zwischenspeicher (#73): Gegnerbild samt Filter (dunkler Umriss bzw. weiße Fläche) je Bild, Blinken und dpr einmal in eine kleine Leinwand
@@ -1409,8 +1520,17 @@ const Zeichnen = {
     }
     if (e.typ === "farbtopf" && e.lachen) {
       for (const l of e.lachen) {
-        if (l.vor > 0) this.flaeche(ctx, l, typ.lachenRadius, "rgba(255, 90, 160, 0.08)", "rgba(255, 90, 160, 0.9)", true);
-        else this.flaeche(ctx, l, typ.lachenRadius, l.rest < 40 && Math.floor(l.rest / 4) % 2 === 0 ? "rgba(255, 90, 160, 0.3)" : "rgba(255, 90, 160, 0.6)", "rgba(255, 216, 74, 0.9)", false);
+        const q = this.bildschirm(l.x, l.y), gr = 32 * this.SKALIERUNG;
+        if (l.vor > 0) { // Vorlauf: Ausrufezeichen im Kreis (#89), der gestrichelte Rand zeigt die genaue Größe
+          this.flaeche(ctx, l, typ.lachenRadius, "rgba(255, 90, 160, 0.08)", "rgba(255, 90, 160, 0.9)", true);
+          this.bild(ctx, "farblache-0", q.x - gr / 2, q.y - gr / 2);
+        } else if (Bilder.holen("farblache-1")) { // Lache als Bild; der gelbe Rand zeigt, wie weit sie wirkt, am Ende blinkt sie
+          ctx.save();
+          if (l.rest < 40 && Math.floor(l.rest / 4) % 2 === 0) ctx.globalAlpha = 0.45;
+          this.flaeche(ctx, l, typ.lachenRadius, "rgba(168, 90, 190, 0.45)", "rgba(255, 216, 74, 0.9)", false);
+          this.bild(ctx, "farblache-1", q.x - gr / 2, q.y - gr / 2);
+          ctx.restore();
+        } else this.flaeche(ctx, l, typ.lachenRadius, l.rest < 40 && Math.floor(l.rest / 4) % 2 === 0 ? "rgba(255, 90, 160, 0.3)" : "rgba(255, 90, 160, 0.6)", "rgba(255, 216, 74, 0.9)", false);
       }
     }
     if (e.typ === "buecherstapel" && e.linien && (e.phase === "zielen" || e.phase === "kippen")) this.kippLinien(ctx, e, typ);
@@ -1527,6 +1647,7 @@ const Zeichnen = {
   // Kleine goldene Krone mit dunklem Rand über dem Kopf (Mitte x, Oberkante y); aus Rechtecken, 14 mal 8 Bildpunkte
   krone(ctx, x, y) {
     const s = this.SKALIERUNG;
+    if (this.bild(ctx, "krone", x - 8 * s, y - 11 * s)) return; // Bild 16×16 (#89)
     const links = Math.round(x - 7 * s), oben = Math.round(y - 9 * s);
     const flaeche = (farbe, px, py, w, h) => { ctx.fillStyle = farbe; ctx.fillRect(links + px * s, oben + py * s, w * s, h * s); };
     flaeche("#3a2400", -1, 0, 16, 10); // Rand
@@ -2295,6 +2416,14 @@ const Zeichnen = {
     return true;
   },
 
+  // Das eigene Bild eines Gegenstands (ding-<typ>, #89), sonst das Ersatzbild; false, wenn es beides nicht gibt.
+  dingBild(ctx, typ, x, y, gr) {
+    const b = Bilder.holen("ding-" + typ);
+    if (!b) return this.ersatzBild(ctx, typ, x, y, gr);
+    ctx.drawImage(b, Math.round(x), Math.round(y), gr, gr);
+    return true;
+  },
+
   // Schein und Funken um ein seltenes Fundstück (#40); die Zeit kommt aus der Uhr (nur Darstellung, nicht im Kern).
   funkeln(ctx, p, farbe, id) {
     const t = Date.now() / 1000 + id;
@@ -2305,6 +2434,12 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y - 12, 30 + 4 * Math.sin(t * 4), 26 + 3 * Math.sin(t * 4), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+    const funken = Bilder.holen("funkeln-" + Math.floor(t * 6) % 3); // drei Bilder im Wechsel (#89), an drei Stellen um das Fundstück
+    if (funken) {
+      for (const [dx, dy] of [[-30, -34], [6, -44], [2, -8]]) ctx.drawImage(funken, Math.round(p.x + dx), Math.round(p.y + dy), 32, 32);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "#ffffff";
     for (let k = 0; k < 4; k++) {
       const w = t * 1.5 + k * 1.57, r = 22 + 6 * Math.sin(t * 3 + k);
@@ -2404,12 +2539,14 @@ const Zeichnen = {
     ctx.strokeStyle = rot ? "#ffffff" : "#ffd640";
     ctx.lineWidth = 2;
     ctx.strokeRect(p.x - breite / 2, p.y + 14, breite, 28); // Münzzeichen links, Preis rechts
-    ctx.fillStyle = "#ffd640";
-    ctx.beginPath();
-    ctx.arc(p.x - breite / 2 + 17, p.y + 28, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#b8860b";
-    ctx.stroke();
+    if (!this.bild(ctx, "preisschild", p.x - breite / 2 - 2, p.y + 12)) { // Anhänger (#89), sonst eine Münze
+      ctx.fillStyle = "#ffd640";
+      ctx.beginPath();
+      ctx.arc(p.x - breite / 2 + 17, p.y + 28, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#b8860b";
+      ctx.stroke();
+    }
     ctx.fillStyle = rot ? "#ffffff" : "#ffd640";
     ctx.textAlign = "left";
     ctx.fillText(text, p.x - breite / 2 + 32, p.y + 29);
@@ -2530,9 +2667,12 @@ const Zeichnen = {
     const p = this.bildschirm(i, j);
     const gesperrt = !!(zustand && zustand.raum && zustand.raum.tuerenZu);
     const hoehe = 24 * this.SKALIERUNG; // sichtbare Höhe des Bildinhalts
+    this.abgangVorladen(zustand);
+    if (gesperrt && this.bild(ctx, "treppe-gesperrt", p.x, p.y, 4, 28)) return; // Schloss (#89)
     ctx.save();
     if (gesperrt) ctx.globalAlpha = 0.5;
-    if (!this.bild(ctx, "treppe", p.x, p.y, 4, 28)) {
+    const ohnePfeil = !gesperrt && zustand && Math.floor((zustand.tick || 0) / 20) % 3 === 2; // frei: der Pfeil blinkt (#89)
+    if (!(ohnePfeil && this.bild(ctx, "treppe-leer", p.x, p.y, 4, 28)) && !this.bild(ctx, "treppe", p.x, p.y, 4, 28)) {
       ctx.fillStyle = "#3a3f55";
       ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H);
       ctx.fillStyle = "#222634";
@@ -2570,6 +2710,46 @@ const Zeichnen = {
       ctx.strokeRect(p.x + 1.5, p.y + 1.5, this.KACHEL_B - 3, hoehe - 3);
     }
     ctx.restore();
+  },
+
+  // Stockwerkwechsel (#89), reine Anzeige: Ist die Ebene seit dem letzten Bild um eins gesunken, läuft jede Figur in einem kleinen Bild die Treppe hinunter
+  // (ABGANG_DAUER Ticks). Das Spiel läuft dabei weiter. Der neue Startraum hat keine Gegner; stünde doch einer da, bleibt die Animation weg.
+  ABGANG_DAUER: 54,
+  treppenAbgang(ctx, zustand) {
+    const alt = this.abgangStand, tick = zustand.tick || 0;
+    const neu = this.abgangStand = { schule: zustand.schule || 0, ebene: zustand.ebene, seit: alt ? alt.seit : null, y: alt ? alt.y : null };
+    if (!alt || alt.schule !== neu.schule || alt.ebene !== neu.ebene) neu.seit = alt && alt.schule === neu.schule && neu.ebene === alt.ebene - 1 ? tick : null;
+    if (neu.seit === null) return;
+    const alter = (tick - neu.seit) / this.ABGANG_DAUER;
+    if (alter < 0 || alter >= 1 || (zustand.gegner || []).length > 0 || zustand.phase === "titel") { neu.seit = null; return; }
+    const g = this.groesse(zustand.raum), gr = 64 * this.SKALIERUNG, n = zustand.spieler.length;
+    const breite = n * gr + (n - 1) * 16, x0 = g.breite / 2 - breite / 2;
+    if (neu.seit === tick || neu.y == null) neu.y = this.figurUnter(zustand, x0, 84, breite, gr) ? g.hoehe - gr - 90 : 84; // oben unter der Meldung; steht dort eine Figur, dann unten – einmal gewählt, damit das Bild nicht springt
+    const y0 = neu.y;
+    ctx.save();
+    ctx.globalAlpha = Math.min(this.figurUnter(zustand, x0, y0, breite, gr) ? 0.3 : 1, (1 - alter) * 5); // läuft jemand darunter: durchsichtig; am Ende blendet es aus
+    zustand.spieler.forEach((s, k) => this.abgangBild(ctx, s, k, x0 + k * (gr + 16), y0, alter));
+    ctx.restore();
+  },
+  // Eine Figur auf der Treppe (128 × 128 px). Sind ihre Bilder noch nicht geladen: leere Treppe, dazwischen die gewöhnliche Figur, die nach unten verschwindet.
+  abgangBild(ctx, s, nr, x, y, alter) {
+    const aussehen = s.aussehen || (nr % 2 + 1), gr = 64 * this.SKALIERUNG;
+    const fertig = Bilder.holen(Bilder.abgangBildName(aussehen, s.rausch > 0, alter)) || Bilder.holen(Bilder.abgangBildName(aussehen, false, alter));
+    if (fertig) { ctx.drawImage(fertig, Math.round(x), Math.round(y), gr, gr); return; }
+    if (!this.bild(ctx, "abgang-hinten", x, y)) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y - 16, gr, gr * 0.86 + 16);
+    ctx.clip();
+    this.bild(ctx, "spieler-" + aussehen + "-unten-" + Math.floor(alter * 16) % 4, x + gr / 4, y - 10 + alter * gr);
+    ctx.restore();
+    this.bild(ctx, "abgang-vorne", x, y);
+  },
+  // Die Bilder dieser Figuren laden, sobald eine Treppe im Raum ist (dann sind sie beim Wechsel da).
+  abgangVorladen(zustand) {
+    if (!zustand || !zustand.spieler) return;
+    Bilder.holen("abgang-hinten"); Bilder.holen("abgang-vorne");
+    zustand.spieler.forEach((s, nr) => { for (let k = 0; k < Bilder.ABGANG_BILDER; k++) Bilder.holen(Bilder.abgangBildName(s.aussehen || (nr % 2 + 1), s.rausch > 0, k / Bilder.ABGANG_BILDER)); });
   },
 
   // Name der Ebene fürs HUD: 2 = "2. OG", 1 = "1. OG", 0 = "EG".
@@ -2735,6 +2915,14 @@ const Zeichnen = {
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold " + r.px + "px sans-serif";
     r.zeilen.forEach((z, i) => ctx.fillText(z, g.breite / 2, 14 + 7 + i * r.zeilenHoehe + r.zeilenHoehe / 2));
+    if (m.text.startsWith("Synergie")) { // Bild der Synergie links daneben (#89)
+      const id = Object.keys(Kern.SYNERGIEN).find((s) => Kern.SYNERGIEN[s].bild && m.text.includes(Kern.SYNERGIEN[s].name)), b = id && Bilder.holen("syn-" + id);
+      if (b) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(g.breite / 2 - breite / 2 - 44, 14, 44, Math.max(40, hoehe));
+        ctx.drawImage(b, g.breite / 2 - breite / 2 - 38, 14 + Math.round((Math.max(40, hoehe) - 32) / 2), 32, 32);
+      }
+    }
     ctx.restore();
   },
 
@@ -2856,7 +3044,11 @@ const Zeichnen = {
       const p = this.bildschirm(s.x, s.y);
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - fortschritt);
-      if (d.effekt === "schockwelle") {
+      const welle = d.effekt === "schockwelle" && Bilder.holen("schockwelle-" + Math.min(4, Math.floor(fortschritt * 5)));
+      if (welle) { // fünf Bilder (#89): der Ring wächst bis zum Bildrand, der liegt genau in der Weite der Pfeife
+        ctx.globalAlpha = Math.max(0.25, 1 - 0.7 * fortschritt);
+        ctx.drawImage(welle, p.x - d.weite * this.KACHEL_B, p.y - d.weite * this.KACHEL_H, 2 * d.weite * this.KACHEL_B, 2 * d.weite * this.KACHEL_H);
+      } else if (d.effekt === "schockwelle") {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 8 * (1 - fortschritt) + 2;
         ctx.beginPath();

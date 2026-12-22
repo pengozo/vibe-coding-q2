@@ -382,6 +382,14 @@ const Meldung = (function () {
       zeigeAb();
       box.appendChild(abschnitt);
     }
+    // Viele Bilder laden erst bei Bedarf (#89): Wer die Liste der KI-Bilder öffnet, bekommt sie vollständig.
+    let alleGefragt = false;
+    kiBox.addEventListener("toggle", () => {
+      if (!kiBox.open || alleGefragt || typeof Bilder === "undefined" || !Bilder.allesAnfragen) return;
+      alleGefragt = true;
+      Bilder.allesAnfragen();
+      [800, 3000].forEach((ms) => fenster.setTimeout(malen, ms));
+    });
     malen();
     [1500, 5000].forEach((ms) => fenster.setTimeout(malen, ms)); // Bilder und Töne melden sich nach und nach
   }

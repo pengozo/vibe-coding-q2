@@ -74,13 +74,7 @@ test("Wenn ein Ding ein eigenes Bild hat, dann gibt es das Ding im Kern und die 
     assert.ok(dinge[ding], ding + " ist ein Ding im Kern");
     assert.ok(fs.existsSync(path.join(__dirname, "..", "grafik", "ki-platzhalter", "items", Bilder.DING_BILDER[ding] + ".png")), "Datei für " + ding);
   }
-  // neuere Items haben ihr Bild noch nicht: sie stehen in der Liste fehlender Assets (#54) und werden mit Code-Form gezeichnet
-  const nochOhneBild = ["schleichweg", "extraaufgabe", "lostrommel", "wundertuete", "gong", "pausenbrotTeilen", "energydrink", // #59
-                        "tintenfleck", "bunsenbrenner", "zirkelfalle", "kreidestaub",
-                        "tintenstrahl", "tafelmagnet", "kuehlakku", "strafarbeit", "versteckspiel", // #61, #60
-                        "flurrennen", // #62
-                        "taschengeld", "snackautomat", "fundbuero", "zettelpost", "klassensprecher", // #69
-                        "durchsage", "stinkbombe", "pappaufsteller", "aktenordner", "tischtennis", "bueroklammerSchwarm"]; // #68
-  for (const ding of [...Object.keys(Kern.AKTIVE).filter((t) => !nochOhneBild.includes(t)), "feueralarm", "navi", "kreide", "magnet", "heftumschlag"]) assert.ok(Bilder.DING_BILDER[ding], ding + " hat ein eigenes Bild");
+  // seit #89 haben alle aktiven Gegenstände, Fundstücke und Schätze ihr eigenes Bild
+  for (const ding of [...Object.keys(Kern.AKTIVE), ...Object.keys(Kern.SELTENE), ...Object.keys(Kern.SCHAETZE), "feueralarm", "navi", "kreide", "magnet", "heftumschlag"]) assert.ok(Bilder.DING_BILDER[ding], ding + " hat ein eigenes Bild");
   for (const datei of ["items/muenze-0.png", "items/muenze-3.png", "raum/podest.png"]) assert.ok(fs.existsSync(path.join(__dirname, "..", "grafik", "ki-platzhalter", datei)), datei);
 });
