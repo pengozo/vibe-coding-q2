@@ -83,14 +83,15 @@ test("Wenn zwei Spiele mit verschiedenen Seeds starten, dann unterscheiden sich 
   assert.ok(new Set(SEEDS.map(schluessel)).size >= SEEDS.length * 0.95);
 });
 
-test("Wenn ein Stockwerk erzeugt wird, dann sind alle Räume 20 mal 12 Kacheln groß und vom Rand aus Wand umschlossen (außer Türen)", () => {
+test("Wenn ein Stockwerk erzeugt wird, dann sind alle Räume 20 mal 12 Kacheln groß (große Räume, #82: 40 × 12, 20 × 24 oder 30 × 18) und vom Rand aus Wand umschlossen (außer Türen)", () => {
   for (const seed of SEEDS.slice(0, 100)) {
     for (const r of zufallsEtage(seed).stockwerk.raeume) {
-      assert.equal(r.kacheln.length, 12);
+      const b = r.kacheln[0].length, h = r.kacheln.length;
+      assert.ok(["20x12", "40x12", "20x24", "30x18"].includes(b + "x" + h), b + "x" + h);
       r.kacheln.forEach((zeile, j) => {
-        assert.equal(zeile.length, 20);
+        assert.equal(zeile.length, b);
         [...zeile].forEach((c, i) => {
-          if (i === 0 || j === 0 || i === 19 || j === 11) assert.ok(c === "#" || c === "T", `Seed ${seed}: Randkachel ${c}`);
+          if (i === 0 || j === 0 || i === b - 1 || j === h - 1) assert.ok(c === "#" || c === "T", `Seed ${seed}: Randkachel ${c}`);
         });
       });
     }
@@ -110,9 +111,10 @@ test("Wenn ein Raum Türen hat, dann ist jede Tür von jeder anderen Tür des Ra
 test("Wenn ein Stockwerk erzeugt wird, dann liegt die Tür immer in der Mitte des Rands und davor steht kein Tisch", () => {
   for (const seed of SEEDS.slice(0, 100)) {
     for (const r of zufallsEtage(seed).stockwerk.raeume) {
+      const b = r.kacheln[0].length, h = r.kacheln.length; // 20 × 12: N/S bei i = 10, W/O bei j = 6 (große Räume, #82: ebenso die Mitte)
       for (const t of tuerenVon(r.kacheln)) {
-        assert.ok((t.i === 10 && (t.j === 0 || t.j === 11)) || (t.j === 6 && (t.i === 0 || t.i === 19)), `Seed ${seed}: Tür (${t.i}, ${t.j})`);
-        const innen = { i: t.i + (t.i === 0 ? 1 : t.i === 19 ? -1 : 0), j: t.j + (t.j === 0 ? 1 : t.j === 11 ? -1 : 0) };
+        assert.ok((t.i === b / 2 && (t.j === 0 || t.j === h - 1)) || (t.j === h / 2 && (t.i === 0 || t.i === b - 1)), `Seed ${seed}: Tür (${t.i}, ${t.j})`);
+        const innen = { i: t.i + (t.i === 0 ? 1 : t.i === b - 1 ? -1 : 0), j: t.j + (t.j === 0 ? 1 : t.j === h - 1 ? -1 : 0) };
         assert.notEqual(r.kacheln[innen.j][innen.i], "o");
       }
     }
@@ -158,6 +160,7 @@ test("Wenn ein Raum weiter vom Start liegt, dann stehen dort im Schnitt mehr Geg
     const weg = entfernungen(z);
     z.stockwerk.raeume.forEach((r, nr) => {
       if (nr === z.stockwerk.aktuell || r.typ === "schatz" || r.typ === "kiosk") return; // #43, #45: Schatzraum und Kiosk haben keine Gegner
+      if (r.kacheln[0].length !== 20 || r.kacheln.length !== 12) return; // #82: große Räume haben mehr Gegner (test/grosse-raeume.test.js)
       assert.ok(anzahl(r) >= 1 && anzahl(r) <= 5, `Seed ${seed}: ${anzahl(r)} Gegner`);
       for (const c of r.kacheln.join("")) if ("vkwa".includes(c)) typen.add(c);
       const stufe = Math.min(3, weg.get(nr));
@@ -300,7 +303,7 @@ test("Wenn der Spieler durch eine Tür in einen erzeugten Raum kommt, dann steht
     z.stockwerk.raeume.forEach((r, nr) => {
       for (const t of tuerenVon(r.kacheln)) {
         // Die Figur steht in der Tür von Raum nr (Raum nr als aktueller Raum, ohne Gegner, Türen offen); ein Tick führt hindurch.
-        const imRaum = { ...z, raum: { ...z.raum, kacheln: r.kacheln, tuerenZu: false }, gegner: [], stockwerk: { ...z.stockwerk, aktuell: nr },
+        const imRaum = { ...z, raum: { breite: r.kacheln[0].length, hoehe: r.kacheln.length, kacheln: r.kacheln, tuerenZu: false }, gegner: [], stockwerk: { ...z.stockwerk, aktuell: nr },
           spieler: z.spieler.map((s) => ({ ...s, x: t.i + 0.5, y: t.j + 0.5 })) };
         const drin = Kern.tick(imRaum, []);
         assert.notEqual(drin.stockwerk.aktuell, nr, `Seed ${seed}: kein Raumwechsel`);
@@ -346,6 +349,7 @@ test("Wenn 300 Seeds erzeugt werden, dann kommen Räume vor, die waagerecht gesp
   let waagerecht = 0, senkrecht = 0;
   for (const seed of SEEDS) {
     for (const r of Kern.erzeugeStockwerk(seed).definition) {
+      if (r.kacheln[0].length !== 20 || r.kacheln.length !== 12) continue; // #82: große Räume kommen aus Kern.GROSSE_VORLAGEN
       const treffer = [];
       for (const v of varianten) if (passt(r.kacheln, v)) treffer.push(v);
       if (treffer.length === 0) assert.fail("Raum passt zu keiner Vorlage, Seed " + seed);

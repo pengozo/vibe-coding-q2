@@ -79,6 +79,9 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 53 | #67 + #70 | Werte-Übersicht: 21 Synergien mit je zwei Zeilen hätten die Schrift im Koop auf etwa 8 px geschrumpft | Merge-Agent (Opus) | am Beamer |
 | 54 | #44 + #67 | Entstehen zwei Synergien zugleich (Kaugummi mit Tintenfleck: Klebewand und Klebepfütze), nannte die Meldung nur die erste | Browser-Test (Firefox) | beim Spielen |
 | 55 | #80 Entfernen | Nach dem Entfernen des Löschpapier-Fliegers blieb ein Text-Test rot: er verlangte mindestens 18 Level-up-Karten, es sind nur noch 17 (das Spiel selbst lief) | Tests (ganze Suite) | beim nächsten Push, Ursache erst zu suchen |
+| 56 | #82 Große Räume | Gegner im großen Raum standen nur außer Sicht der *ersten* Tür zum Start hin; bei Schleifen im Stockwerk betrat man den Raum oft durch eine andere Tür und hatte die Gegner sofort im Bild | Tests (TDD, alle Eingänge geprüft) | beim Spielen, selten |
+| 57 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
+| 58 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

@@ -5,9 +5,12 @@ const Eingabe = {
   starten(fenster, leinwand, ich = 0) {
     const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
-    let ziel = null; // Mauszeiger in Spielkoordinaten
+    // Ziel, Tippziel und Zeiger sind Punkte auf dem Bildschirm (Spielkoordinaten ohne Kamera); erst beim Abholen kommt der Kameraversatz
+    // des zuletzt gezeichneten Bildes dazu (#82): Zieht die Kamera weiter, während die Maus still steht, zielt die Figur auf den Punkt, der jetzt darunter liegt.
+    let ziel = null; // Mauszeiger
     let tippZiel = null; // angetippter Punkt, gilt nur für einen Tick
     let zeiger = null; // Zielpunkt samt Zeit der letzten Bewegung/des letzten Tippens (#37: nur für die Blickrichtung in der Anzeige)
+    const inWelt = (p) => (p && typeof Kamera !== "undefined" ? Kamera.zuWelt(p, Zeichnen.kamera) : p);
     let blick = { x: 1, y: 0 }; // letzte Laufrichtung (am Anfang: nach rechts)
     let pause = false; // Esc wurde gedrückt und ist noch nicht abgeholt
     let aktiv = false; // Leertaste oder Knopf „Fähigkeit“ (#42): löst die aktive Fähigkeit aus; gilt nur für einen Tick
@@ -44,7 +47,7 @@ const Eingabe = {
     });
     fenster.addEventListener("keyup", (e) => taste(e, false));
 
-    // Maus: Position auf der Leinwand → Spielkoordinaten (auch wenn die Leinwand verkleinert angezeigt wird)
+    // Maus: Position auf der Leinwand → Spielkoordinaten auf dem Bildschirm (auch wenn die Leinwand verkleinert angezeigt wird)
     function auswerten(e) {
       const rand = leinwand.getBoundingClientRect();
       const massstab = parseFloat(leinwand.style.width) / rand.width;
@@ -184,7 +187,7 @@ const Eingabe = {
       if (dx !== 0 || dy !== 0) blick = { x: dx, y: dy };
       const figur = zustand && zustand.spieler && zustand.spieler[ich];
       const blickZiel = figur ? { x: figur.x + blick.x, y: figur.y + blick.y } : null;
-      const e = { ...gedrueckt, ziel: tippZiel || ziel || blickZiel, pause, bestaetigen, aktiv, rolle, notfall, zeiger };
+      const e = { ...gedrueckt, ziel: inWelt(tippZiel || ziel) || blickZiel, pause, bestaetigen, aktiv, rolle, notfall, zeiger: zeiger && { ...inWelt(zeiger), zeit: zeiger.zeit } };
       if (wahl !== null) e.wahl = wahl;
       if (wechsel) e.figur = wechsel;
       if (figurNr > 0) e.figurNr = figurNr;
@@ -202,3 +205,5 @@ const Eingabe = {
     };
   },
 };
+
+if (typeof module !== "undefined") module.exports = Eingabe;
