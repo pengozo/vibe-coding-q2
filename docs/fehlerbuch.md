@@ -137,6 +137,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 137 | #92 Partner-Herzen | Im Koop lagen die Herzen der Mitspieler genau auf dem Feld der eigenen Fähigkeit: Ladebalken und Herzen waren beide unlesbar. Die Bildschirmfotos zu #92 zeigten nur Figuren ohne Fähigkeit | Bildschirmfoto beim Bau des Boss Rush | sobald jemand im Koop eine Fähigkeit findet |
 | 138 | PR #91 Neue Bilder | Beim Einbau standen am Ausgang zwei Schilder übereinander, und der Kopf des Funktionators stieß in Phase 1 an seinen Lebensbalken; alle Tests waren grün | Bildschirmfoto | beim ersten Endkampf |
 | 139 | #94 Debug-Modus | Auf der Lernplattform ließ er sich nicht einschalten: Der Klick, den das Spiel dort für die Tastatur braucht, startet schon den Run, und im Run galt das Wort nicht. Ein Test hatte genau das sogar festgeschrieben | Browser-Test in der nachgebauten Lernplattform, nach einer Frage der Lehrkraft | beim ersten Versuch |
+| 140 | #100 Wände | Seitenwände waren gelbe Flächen ohne Kante, unten stand ein Rest der Vorderseite mit halben Lüftungsgittern, Türen links, rechts und unten sahen aus wie Türen in der oberen Wand (Pfeil nach oben, unten halbiert) | beim Spielen (Lehrkraft) | Mauer von oben mit umlaufender Kante, eigene Türbilder |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -194,3 +195,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Online-Koop für 2 bis 4 Personen (#98) | 90 von 93 | 1668 | 103 + 7 beim Spielen | > 200 |
 | 22.12. Boss Rush (#96), Partner-Herzen verschoben (#92) | 91 von 93 | 1702 | 111 + 7 beim Spielen | > 200 |
 | 22.12. Fähigkeitskarten (PR #99), 70 Bilder (PR #91) | 91 von 93 | 1709 | 112 + 7 beim Spielen | > 200 |
+| 22.12. Debug-Modus im Spiel (#94), Wände von allen Seiten (#100) | 91 von 93 | 1716 | 113 + 8 beim Spielen | > 200 |

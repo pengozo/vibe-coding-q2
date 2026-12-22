@@ -12,6 +12,8 @@ const Bilder = (function () {
     treppe: "raum/treppe.png",
     "tuer-zu": "raum/tuer-zu.png",
     "tuer-auf": "raum/tuer-auf.png",
+    "tuer-seite-zu": "raum/tuer-seite-zu.png", "tuer-seite-auf": "raum/tuer-seite-auf.png", // Tür in der linken Wand, rechts gespiegelt (#100)
+    "tuer-unten-zu": "raum/tuer-unten-zu.png", "tuer-unten-auf": "raum/tuer-unten-auf.png",
     papierkugel: "kampf/papierkugel.png",
     schlag: "effekt/schlag.png",
     herz: "items/herz.png",

@@ -6,7 +6,7 @@ Stand: 2026-12-22 (erzeugt mit `node werkzeuge/fehlende_assets.js`)
 |---|---|
 | Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 4 |
 | Töne und Musik fehlen | 0 |
-| Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 942 |
+| Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 946 |
 | Mehr Abwechslung: Umgebung ohne Bild | 0 |
 | Mehr Abwechslung: nur KI-Ersatzkachel | 7 |
 
@@ -47,7 +47,7 @@ Alles da – danke!
 ## 5. Noch KI-Bilder (optional selbst zeichnen)
 
 Selbst gezeichnete Bilder unter `grafik/` ersetzen die Platzhalter automatisch.
-Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 38 · hud 5 · items 133 · kacheln 39 · kampf 143 · raum 35 · treppen 194
+Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 38 · hud 5 · items 133 · kacheln 39 · kampf 143 · raum 39 · treppen 194
 
 | Was | Datei |
 |---|---|
@@ -794,6 +794,10 @@ Je Ordner: boss 104 · deko 5 · effekt 15 · figuren 205 · flur 26 · gegner 3
 | treppe-leer | `grafik/raum/treppe-leer.png` |
 | treppe | `grafik/raum/treppe.png` |
 | tuer-auf | `grafik/raum/tuer-auf.png` |
+| tuer-seite-auf | `grafik/raum/tuer-seite-auf.png` |
+| tuer-seite-zu | `grafik/raum/tuer-seite-zu.png` |
+| tuer-unten-auf | `grafik/raum/tuer-unten-auf.png` |
+| tuer-unten-zu | `grafik/raum/tuer-unten-zu.png` |
 | tuer-zu | `grafik/raum/tuer-zu.png` |
 | warenplatz | `grafik/raum/warenplatz.png` |
 | Wegweiser zum EG | `grafik/raum/wegweiser.png` |

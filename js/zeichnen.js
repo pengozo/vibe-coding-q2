@@ -8,9 +8,8 @@ const Zeichnen = {
   WAND_H: 16,     // so weit ragt ein 64×64-Bild von Wand/Tisch über die Grundfläche hinaus
   SOCKEL_OBEN: 12,  // unterste Randwand: Höhe der Oberseite in px (niedrig, damit die Figur sichtbar bleibt)
   SOCKEL_VORN: 20,  // unterste Randwand: Höhe der Vorderseite in px
-  // Wandbild (32×32): ab Bildzeile WAND_VORN beginnt die Vorderseite, die Bildzeilen WAND_FLAECHE sind reine Oberseite ohne Kante (#81, Wandblöcke).
-  WAND_VORN: 20,
-  WAND_FLAECHE: [10, 19],
+  // Mauer von oben (#100): dunkle Fläche mit umlaufender heller Kante. Farben wie die oberen acht Zeilen der Wandbilder, damit Kante und Vorderseite nahtlos zusammenpassen.
+  MAUER: { flaeche: "#2b2740", kontur: "#241c32", licht: "#daf1e3", mitte: "#b3d4d5", schatten: "#81a8c0", tief: "#5376a3" },
 
   // Maße der Figur in px (vom Fußpunkt aus nach oben)
   KOERPER_OBEN: 32,   // Oberkante des Körpers
@@ -172,12 +171,13 @@ const Zeichnen = {
       for (let i = sicht.i0; i <= sicht.i1 && j >= sicht.j0 && j <= sicht.j1; i++) {
         const zeichen = raum.kacheln[j][i];
         const unterste = j === raum.hoehe - 1;
-        if (zeichen === "#") this.block(ctx, i, j, "wand", unterste, this.wandNaht(raum, i, j));
+        if (zeichen === "#") this.wand(ctx, raum, i, j);
         else if (zeichen === "o") this.hindernis(ctx, i, j);
         else if (zeichen === "q") this.gekipptesPult(ctx, i, j); // #62
+        else if (zeichen === "T" && this.seitenTuer(ctx, raum, i, j)) { /* Tür links, rechts oder unten: Öffnung von oben gesehen (#100) */ }
         else if (zeichen === "T" && raum.tuerenZu && this.flurTuer(ctx, i, j, unterste)) { /* Klassentür im Flur (#89) */ }
         else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
-        else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste);
+        else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste, raum);
       }
       if (this.umg) { if (j === 0) this.wandDeko(ctx); this.randDeko(ctx, j); } // Deko (#71): Wandteile nach der oberen Wand, Randteile vor den Figuren ihrer Zeile
       for (const t of bossTueren) if (t.j === j) this.bossTuer(ctx, t, raum.tuerenZu); // Bosstür (#87): nach Wänden und Deko ihrer Zeile, ihre Säulen ragen über die Nachbarkacheln
@@ -364,13 +364,12 @@ const Zeichnen = {
 
   // Zeichnet (einen Ausschnitt des) Bild(es) ganzzahlig vergrößert. Gibt false zurück, wenn das Bild fehlt.
   // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
-  bild(ctx, name, x, y, von, bis, naht) {
+  bild(ctx, name, x, y, von, bis) {
     let b = Bilder.holen(name);
     if (this.bildLog && !this.bildLog.some((e) => e[1] === name && e[3] === 0)) this.bildLog.push([(n) => Bilder.holen(n), name, b, 0]);
     if (!b) return false;
     const ton = this.themaFarbe(name);
     if (ton) b = this.getoent(name, b, ton);
-    if (naht) return this.wandStuecke(ctx, b, x, y, naht);
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -382,7 +381,7 @@ const Zeichnen = {
   // Neu gebaut bei anderem Raum/Thema/Maß/dpr oder wenn sich ein benutztes Bild ändert (nachgeladen). Ohne `document` (Node) wird direkt gezeichnet.
   // g: Größe des ganzen Raums (px); schirm: Größe des Bildschirms; kopiert wird nur der Ausschnitt der Kamera (#82).
   bodenZeichnen(ctx, raum, g, dpr, schirm) {
-    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); this.teppich(ctx); };
+    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); this.wandSchatten(ctx, raum); this.teppich(ctx); };
     if (typeof document === "undefined" || !document.createElement) return direkt();
     const schluessel = [this.umg ? this.umg.thema + "|" + this.umg.id : "-",
       this.thema ? this.thema.farben.boden : "-", g.breite, g.hoehe, dpr].join("|");
@@ -401,6 +400,7 @@ const Zeichnen = {
         this.bildLog = [];
         const bilder = this.bildLog;
         for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(k, i, j);
+        this.wandSchatten(k, raum);
         this.teppich(k);
         this.bildLog = null;
         c = this.bodenCache = { kacheln: raum.kacheln, schluessel, leinwand, bilder, baut: ((c && c.baut) || 0) + 1 };
@@ -466,12 +466,11 @@ const Zeichnen = {
     return niedrig ? this.umgBild(pfad, ctx, p.x, p.y, 16, 32) : this.umgBild(pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
   },
   // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
-  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton, naht) {
+  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton) {
     let b = Bilder.holenUmgebung(pfad, ersatz);
     if (this.bildLog && !this.bildLog.some((e) => e[1] === pfad && e[3] === 1)) this.bildLog.push([(n) => Bilder.holenUmgebung(n, ersatz), pfad, b, 1]);
     if (!b) return false;
     if (ton && Bilder.istErsatz(pfad, ersatz)) b = this.getoent("umg:" + pfad, b, ton); // KI-Ersatzkachel (#72): in der Themenfarbe wie das Parkett
-    if (naht) return this.wandStuecke(ctx, b, x, y, naht);
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -484,12 +483,10 @@ const Zeichnen = {
     if (gang && this.umgBild(Bilder.gangBild(gang), ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG)) return true; // Leitlinie im Flur (#89)
     return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG, 0, v.ersatz, this.thema && this.thema.farben.boden);
   },
-  umgWand(ctx, i, j, niedrig, naht) {
+  umgWand(ctx, i, j) {
     if (!this.umg) return false;
-    // In Wandblöcken (#81) immer die Grundvariante: verschiedene Varianten nebeneinander sähen auf der durchgehenden Oberseite wie ein Schachbrett aus
-    const v = naht ? Bilder.umgebungFuer(this.umg.thema).wand[0] : Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
-    const ton = this.thema && this.thema.farben.wand;
-    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton, naht);
+    const v = Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
+    return this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, this.thema && this.thema.farben.wand);
   },
   // Wandteile (Tafel, Uhr, Fenster …): ein 32×32- oder 64×32-Bild deckt die Wandkachel(n) der oberen Reihe, wie das Wandbild selbst.
   wandDeko(ctx) {
@@ -506,20 +503,118 @@ const Zeichnen = {
     }
   },
 
-  // Wandblock (#81): Liegt über bzw. unter einer Wandkachel wieder Wand, gehören beide zu einem Block (die niedrige unterste Reihe selbst bleibt, wie sie ist).
-  // Dann fällt die Oberkante (oben) bzw. die Vorderseite (unten) weg, sonst sähen Innenwände aus mehreren Kacheln gestreift aus wie Bankreihen. Null = Einzelkachel.
-  wandNaht(raum, i, j) {
-    const oben = j > 0 && raum.kacheln[j - 1][i] === "#";
-    const unten = j < raum.hoehe - 1 && raum.kacheln[j + 1][i] === "#"; // auch über der untersten Randwand: dort beginnt deren Sockel
-    return oben || unten ? { oben, unten } : null;
+  // === Wände (#100): Eine Wandkachel zeigt ihre Vorderseite nur, wenn man wirklich darauf schaut (darunter ist Boden). Alle anderen sieht man von oben:
+  //     dunkle Mauerfläche, zum Raum hin eine helle Kante, die an Ecken, Türen und Innenwänden von selbst passend umläuft. ===
+  // Tür in der linken oder rechten Randwand (die Mauer darüber endet dort, statt eine Vorderseite zu zeigen).
+  istSeitentuer: (raum, i, j) => (i === 0 || i === raum.breite - 1) && j > 0 && j < raum.hoehe - 1 && (raum.kacheln[j][i] === "T" || raum.kacheln[j][i] === "X"),
+  wandVorne(raum, i, j) {
+    return raum.kacheln[j][i] === "#" && j < raum.hoehe - 1 && raum.kacheln[j + 1][i] !== "#" && !this.istSeitentuer(raum, i, j + 1);
   },
-  // Wandbild in zwei Stücken (obere Hälfte bis WAND_VORN, Vorderseite darunter); wo der Block weitergeht, kommt statt Kante bzw. Vorderseite reine Oberseite.
-  wandStuecke(ctx, b, x, y, naht) {
-    const s = this.SKALIERUNG, w = b.width * s, v = this.WAND_VORN, f = this.WAND_FLAECHE, X = Math.round(x), Y = Math.round(y);
-    if (naht.oben) ctx.drawImage(b, 0, f[0], b.width, f[1] - f[0], X, Y, w, v * s);
-    else ctx.drawImage(b, 0, 0, b.width, v, X, Y, w, v * s);
-    if (naht.unten) ctx.drawImage(b, 0, f[0], b.width, f[1] - f[0], X, Y + v * s, w, (b.height - v) * s);
-    else ctx.drawImage(b, 0, v, b.width, b.height - v, X, Y + v * s, w, (b.height - v) * s);
+  // Wo ist Maueroberseite? Raster aus Zellen von 8×8 Bildpixeln, je Kachel 4 breit und 3 hoch. Die Oberseite liegt um WAND_H (eine Zelle) höher als die Grundfläche;
+  // bei Vorderseiten ist nur die oberste Zelle Oberseite, die unterste Randwand beginnt erst eine Zelle tiefer (sonst verdeckt sie die Figur davor).
+  mauerZellen(raum) {
+    const breite = raum.breite * 4, hoehe = raum.hoehe * 3, voll = new Uint8Array(breite * hoehe);
+    for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) {
+      if (raum.kacheln[j][i] !== "#") continue;
+      const letzte = j === raum.hoehe - 1;
+      const von = 3 * j + (letzte ? 1 : 0), bis = this.wandVorne(raum, i, j) ? von + 1 : 3 * j + (j === raum.hoehe - 2 ? 4 : 3);
+      for (let y = von; y < bis; y++) for (let x = 4 * i; x < 4 * i + 4; x++) voll[y * breite + x] = 1;
+    }
+    return { breite, hoehe, voll, ist: (x, y) => x < 0 || y < 0 || x >= breite || y >= hoehe || voll[y * breite + x] === 1 }; // außerhalb geht die Mauer weiter
+  },
+  // Farbe eines Bildpixels der Oberseite (Name aus MAUER). Abstand zum nächsten offenen Pixel: 1 und 8 Kontur, dazwischen Kante mit Licht von oben links, ab 9 Fläche.
+  mauerFarbe(zellen, x, y) {
+    const abstand = (X, Y) => {
+      const cx = Math.floor(X / 8), cy = Math.floor(Y / 8), dx = X - cx * 8, dy = Y - cy * 8;
+      if (!zellen.ist(cx, cy)) return 0;
+      let d = 9;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        if ((a || b) && !zellen.ist(cx + a, cy + b)) d = Math.min(d, Math.max(a < 0 ? dx + 1 : a > 0 ? 8 - dx : 0, b < 0 ? dy + 1 : b > 0 ? 8 - dy : 0));
+      }
+      return d;
+    };
+    const kontur = (X, Y) => { const d = abstand(X, Y); return d === 1 || d === 8; };
+    const d = abstand(x, y);
+    if (d === 0) return null;
+    if (d > 8) return "flaeche";
+    if (d === 1 || d === 8) return "kontur";
+    if (kontur(x, y + 1) || kontur(x + 1, y)) return "tief";
+    if (kontur(x, y - 1) || kontur(x - 1, y)) return "licht";
+    return kontur(x, y + 2) || kontur(x + 2, y) ? "schatten" : "mitte";
+  },
+  mauerStuecke: {}, // fertige Zellen (8×8 Bildpunkte RGBA) je Nachbarschaft
+  // Oberseite aller Wände des Raums als Bild (1 Bildpixel = SKALIERUNG px), je Grundriss einmal gerechnet. Ohne `document` (Node) null.
+  mauerBild(raum) {
+    let c = this.mauerCache;
+    if (c && c.kacheln === raum.kacheln) return c.leinwand;
+    if (typeof document === "undefined" || !document.createElement) return null;
+    const plan = Array.from(raum.kacheln, (z) => Array.from(z, (k) => (k === "#" || k === "T" || k === "X" ? k : ".")).join("")).join("/");
+    if (c && c.plan === plan) { c.kacheln = raum.kacheln; return c.leinwand; } // nur ein Tisch o. Ä. hat sich geändert
+    let leinwand = null;
+    try {
+      const zellen = this.mauerZellen(raum), farbe = {};
+      for (const n in this.MAUER) farbe[n] = [1, 3, 5].map((k) => parseInt(this.MAUER[n].slice(k, k + 2), 16));
+      leinwand = document.createElement("canvas");
+      leinwand.width = zellen.breite * 8;
+      leinwand.height = zellen.hoehe * 8;
+      const k = leinwand.getContext("2d"), daten = k.createImageData(leinwand.width, leinwand.height);
+      for (let cy = 0; cy < zellen.hoehe; cy++) for (let cx = 0; cx < zellen.breite; cx++) {
+        if (!zellen.ist(cx, cy)) continue;
+        // Das Aussehen einer Zelle hängt nur von ihren Nachbarn (zwei Zellen weit) ab: gleiche Stücke nur einmal rechnen
+        let art = 0;
+        for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) art = art * 2 + (zellen.ist(cx + a, cy + b) ? 1 : 0);
+        let stueck = this.mauerStuecke[art];
+        if (!stueck) {
+          stueck = this.mauerStuecke[art] = new Uint8ClampedArray(256);
+          for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) stueck.set([...farbe[this.mauerFarbe(zellen, cx * 8 + x, cy * 8 + y)], 255], (y * 8 + x) * 4);
+        }
+        for (let y = 0; y < 8; y++) daten.data.set(stueck.subarray(y * 32, y * 32 + 32), ((cy * 8 + y) * leinwand.width + cx * 8) * 4);
+      }
+      k.putImageData(daten, 0, 0);
+    } catch (fehler) { leinwand = null; }
+    this.mauerCache = { kacheln: raum.kacheln, plan, leinwand };
+    return leinwand;
+  },
+  wand(ctx, raum, i, j) {
+    const s = this.SKALIERUNG, mauer = this.mauerBild(raum), x = i * this.KACHEL_B, y = j * this.KACHEL_H; // y: Oberkante der Oberseite
+    const oberseite = (zx, zy, zb, zh) => { // Zellen relativ zur Kachel
+      const q = [i * 32 + zx * 8, j * 24 + zy * 8, zb * 8, zh * 8];
+      if (mauer) return ctx.drawImage(mauer, ...q, x + zx * 8 * s, y + zy * 8 * s, q[2] * s, q[3] * s);
+      ctx.fillStyle = this.MAUER.flaeche;
+      ctx.fillRect(x + zx * 8 * s, y + zy * 8 * s, q[2] * s, q[3] * s);
+    };
+    if (j === raum.hoehe - 1) return oberseite(0, 1, 4, 2);
+    if (!this.wandVorne(raum, i, j)) return oberseite(0, 0, 4, j === raum.hoehe - 2 ? 4 : 3);
+    if (!this.umgWand(ctx, i, j)) this.block(ctx, i, j, "wand", false);
+    if (mauer) { oberseite(0, 0, 1, 1); oberseite(3, 0, 1, 1); } // nur die Enden: dort treffen Ecken auf die Kante, in der Mitte darf eine Lampe darüber ragen
+    ctx.fillStyle = this.MAUER.kontur; // freies Ende einer Innenwand
+    const frei = (k) => k >= 0 && k < raum.breite && raum.kacheln[j][k] !== "#" && raum.kacheln[j][k] !== "T" && raum.kacheln[j][k] !== "X";
+    if (frei(i - 1)) ctx.fillRect(x, y + 8 * s, s, 24 * s);
+    if (frei(i + 1)) ctx.fillRect(x + this.KACHEL_B - s, y + 8 * s, s, 24 * s);
+  },
+  // Schatten der Wände auf dem Boden (Licht von oben links), einmal in den Boden-Zwischenspeicher gezeichnet.
+  wandSchatten(ctx, raum) {
+    ctx.fillStyle = "rgba(20,14,34,0.22)";
+    for (let j = 1; j < raum.hoehe - 1; j++) for (let i = 1; i < raum.breite - 1; i++) {
+      if (raum.kacheln[j][i] === "#") continue;
+      const p = this.bildschirm(i, j), oben = raum.kacheln[j - 1][i] === "#";
+      if (oben) ctx.fillRect(p.x, p.y, this.KACHEL_B, 6);
+      if (raum.kacheln[j][i - 1] === "#") ctx.fillRect(p.x, p.y + (oben ? 6 : 0), 6, this.KACHEL_H - (oben ? 6 : 0));
+    }
+  },
+  // Tür links, rechts oder unten: von oben gesehene Öffnung mit Pfeil nach draußen, geschlossen mit Türblatt. false: obere Tür oder Bild fehlt.
+  seitenTuer(ctx, raum, i, j) {
+    const unten = j === raum.hoehe - 1;
+    if (!unten && !this.istSeitentuer(raum, i, j)) return false;
+    const b = Bilder.holen("tuer-" + (unten ? "unten" : "seite") + (raum.tuerenZu ? "-zu" : "-auf")), s = this.SKALIERUNG;
+    if (!b) return false;
+    const x = i * this.KACHEL_B, y = j * this.KACHEL_H + (unten ? this.WAND_H : 0);
+    if (unten || i === 0) { ctx.drawImage(b, x, y, b.width * s, b.height * s); return true; }
+    ctx.save(); // rechte Wand: gespiegelt
+    ctx.translate(x + this.KACHEL_B, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(b, 0, 0, b.width * s, b.height * s);
+    ctx.restore();
     return true;
   },
 
@@ -625,22 +720,13 @@ const Zeichnen = {
 
   // Quader auf einer Kachel: Oberseite (um WAND_H nach oben versetzt) + Vorderseite.
   // `niedrig` (unterste Randwand): nur ein schmaler Sockel ohne Versatz, sonst verdeckt er die Figur davor.
-  // `naht` (nur Wände, siehe wandNaht): Block geht oben und/oder unten weiter.
-  block(ctx, i, j, art, niedrig, naht) {
-    naht = art === "wand" && !niedrig ? naht || null : null;
-    if (art === "wand" && this.umgWand(ctx, i, j, niedrig, naht)) return;
+  block(ctx, i, j, art, niedrig) {
     const f = art === "wand" && this.thema ? { oben: this.thema.farben.wand, vorn: this.thema.farben.wand, kante: "rgba(0,0,0,0.35)" } : this.farben[art];
     const p = this.bildschirm(i, j);
     // Bild (64×64): unten bündig mit der Grundfläche; die niedrige Randwand zeigt nur die unteren 16 Bildzeilen.
     if (niedrig) {
       if (this.bild(ctx, art, p.x, p.y, 16, 32)) return;
-    } else if (this.bild(ctx, art, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, naht)) return;
-    if (naht) { // Ersatzform ohne Bild: durchgehende Oberseite, Vorderseite nur am unteren Ende des Blocks
-      ctx.fillStyle = f.oben;
-      ctx.fillRect(p.x, p.y - this.WAND_H, this.KACHEL_B, this.KACHEL_H + (naht.unten ? this.WAND_H : 0));
-      if (!naht.unten) { ctx.fillStyle = f.vorn; ctx.fillRect(p.x, p.y + this.KACHEL_H - this.WAND_H, this.KACHEL_B, this.WAND_H); }
-      return;
-    }
+    } else if (this.bild(ctx, art, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG)) return;
     const hoeheOben = niedrig ? this.SOCKEL_OBEN : this.KACHEL_H;
     const hoeheVorn = niedrig ? this.SOCKEL_VORN : this.WAND_H;
     const yOben = niedrig ? p.y : p.y - this.WAND_H;
@@ -2705,8 +2791,8 @@ const Zeichnen = {
 
   // Ausgangstür 'X' in der Wand: wie eine Tür (zu = braun, offen = dunkler Durchgang), dazu ein grünes Schild
   // "AUSGANG", das offen leuchtet und zu abgedunkelt ist.
-  ausgangstuer(ctx, i, j, zu, unterste) {
-    this.block(ctx, i, j, zu ? "tuer-zu" : "tuer-auf", unterste);
+  ausgangstuer(ctx, i, j, zu, unterste, raum) {
+    if (!(unterste && raum && this.seitenTuer(ctx, raum, i, j))) this.block(ctx, i, j, zu ? "tuer-zu" : "tuer-auf", unterste);
     const p = this.bildschirm(i, j);
     const b = !unterste && Bilder.holen(zu ? "ausgang-zu" : "ausgang-auf"); // PR #91; in der niedrigen unteren Randwand bleibt die flache Fassung
     if (b) ctx.drawImage(b, p.x, p.y - this.WAND_H, 32 * this.SKALIERUNG, 32 * this.SKALIERUNG);
