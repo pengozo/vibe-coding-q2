@@ -190,3 +190,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Koop-Regeln (#90, #95), Easy Mode (#83) | 87 von 92 | 1572 | 84 + 7 beim Spielen | > 200 |
 | 22.12. Funktionator Phase 2 und 3, Mathe-Finale (#85, #97) | 89 von 93 | 1638 | 98 + 7 beim Spielen | > 200 |
 | 22.12. Online-Koop für 2 bis 4 Personen (#98) | 90 von 93 | 1668 | 103 + 7 beim Spielen | > 200 |
+| 22.12. Boss Rush (#96), Partner-Herzen verschoben (#92) | 91 von 93 | 1702 | 111 + 7 beim Spielen | > 200 |
