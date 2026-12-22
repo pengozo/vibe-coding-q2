@@ -5,7 +5,7 @@ const { test, assert, Kern, bossRaum, glocke, mitLeben, ohneRuhe, nurGlocke, hel
 const BOSS = bossRaum([3, 5, "S"], [16, 5, "B"], [19, 5, "X"]);
 const FINALE = PHASEN[PHASEN.length - 1];
 const LUECKEN = PHASEN.find((n) => DATEN.phasen[n].folge.some((f) => f.art === "luecken"));
-const KOOP_MAX = DATEN.leben * DATEN.koopFaktor;
+const KOOP_MAX = DATEN.leben * DATEN.koopFaktor * 2;
 const ZUFAELLE = [1, 2, 3, 4, 5, 6, 7];
 const unverwundbar = (z) => ({ ...z, ruhe: 0, spieler: z.spieler.map((s) => ({ ...s, herzen: 99999, herzenMax: 99999 })) });
 const mitSpielern = (z, orte) => ({ ...z, spieler: z.spieler.map((s, k) => ({ ...s, x: orte[k][0], y: orte[k][1] })) });
@@ -161,10 +161,10 @@ test("Wenn die Glocke Ringe mit Lücke wirft, dann wandert die Lücke von Ring z
 });
 
 // ---- 6. Kampfdauer im Koop ----
-test("Wenn zwei voll ausgebaute Figuren ohne Pause treffen, dann dauert der reine Schaden im Koop etwas kürzer als allein, aber mindestens 85 % von mindestSekunden (Lehrkraft: zu zweit etwas leichter)", () => {
+test("Wenn zwei voll ausgebaute Figuren ohne Pause treffen, dann dauert der reine Schaden im Koop 1,25-mal so lange wie allein (#90: Gesamtfaktor 2,5 für zwei; vorher zu zweit etwas leichter)", () => {
   const dauer = KOOP_MAX / (2 * hoechstwerte().dps);
   const allein = DATEN.leben / hoechstwerte().dps;
-  assert.ok(dauer < allein && dauer >= 0.85 * DATEN.mindestSekunden, "Koop, reiner Schaden: " + dauer.toFixed(1) + " s, allein " + allein.toFixed(1) + " s");
+  assert.ok(Math.abs(dauer / allein - 1.25) < 1e-9 && dauer >= DATEN.mindestSekunden, "Koop, reiner Schaden: " + dauer.toFixed(1) + " s, allein " + allein.toFixed(1) + " s");
 });
 
 // ---- 7. Tempo je Ebene (Kopierer, Spitzer) ----

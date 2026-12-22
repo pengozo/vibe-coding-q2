@@ -15,7 +15,7 @@ test("Wenn der Datensatz gelesen wird, dann hat jedes Thema Boden, Wand, Wanddek
     assert.equal(u.wand.length, 3);
     assert.ok(u.wanddeko.length >= 3 && u.randdeko.length >= 3, t);
     for (const e of [...u.boden, ...u.wand, ...u.wanddeko, ...u.randdeko]) {
-      assert.match(e.pfad, /^(kacheln|wanddeko|randdeko)\/[a-z0-9-]+$/, e.pfad);
+      assert.match(e.pfad, /^(kacheln|wanddeko|randdeko|tafeln)\/[a-z0-9-]+$/, e.pfad);
       assert.ok([32, 64].includes(e.w) && e.h === 32, e.pfad);
       assert.ok(e.gewicht > 0 && e.name);
     }
@@ -146,7 +146,8 @@ test("Wenn ein neuer Eintrag im Datensatz steht, dann erscheint er automatisch i
 
 test("Wenn die Einzeldatei Bilder der Umgebung braucht, dann liefert umgebungPfade eigene und KI-Pfade; ohne Image-Attrappe wird nichts geladen", () => {
   const p = Bilder.umgebungPfade();
-  assert.equal(p.length, 2 * Bilder.umgebungEintraege(Bilder.UMGEBUNG).length + 6); // + 6 verschiedene KI-Ersatzkacheln (#72)
+  const umgebung = new Set(Bilder.umgebungEintraege(Bilder.UMGEBUNG_ALLE).map((e) => e.pfad));
+  assert.equal(p.slice(0, 2 * umgebung.size + 6).filter((x) => umgebung.has(x.replace(/^grafik\/(ki-platzhalter\/)?/, ""))).length, 2 * umgebung.size); // UMGEBUNG_ALLE: mit der Baby-Deko (#83); je Eintrag eigen und KI, dazu 6 verschiedene KI-Ersatzkacheln (#72); dahinter die Bilder zum Nachladen (#89)
   assert.ok(p.includes("grafik/wanddeko/tafel.png") && p.includes("grafik/ki-platzhalter/randdeko/blumentopf.png"));
   assert.equal(Bilder.holenUmgebung("randdeko/blumentopf"), null);
 });

@@ -73,13 +73,13 @@ test("Wenn der Datensatz gelesen wird, dann hat die Ballmaschine vier Phasen mit
 });
 
 // ---- Leben: Schul-Faktor, Koop, Mindestdauer ----
-test("Wenn die Ballmaschine in Schule 2 steht, dann hat sie die Leben aus dem Datensatz mal dem Schul-Faktor (Koop zusätzlich mal 1,75), das Maximum steht am Gegner", () => {
-  assert.equal(T.koopFaktor, 1.75);
+test("Wenn die Ballmaschine in Schule 2 steht, dann hat sie die Leben aus dem Datensatz mal dem Schul-Faktor (Koop zusätzlich mal 1,25 je Figur), das Maximum steht am Gegner", () => {
+  assert.equal(T.koopFaktor, 1.25);
   const f = Kern.SCHULEN[1].faktoren.endgegnerLeben;
   const g1 = boss(kampf(1)), g2 = boss(kampf(2));
   assert.equal(g1.leben, Math.ceil(T.leben * f));
   assert.equal(g1.lebenMax, g1.leben);
-  assert.equal(g2.leben, Math.ceil(T.leben * 1.75 * f));
+  assert.equal(g2.leben, Math.ceil(T.leben * 1.25 * 2 * f));
   assert.equal(g2.lebenMax, g2.leben);
   assert.equal(g1.phase, NAMEN[0]);
 });
@@ -88,7 +88,7 @@ test("Wenn die voll ausgebaute Figur ohne Pause trifft, dann dauert der reine Sc
   const dauer = boss(kampf(1)).leben / hoechstwerte().dps;
   assert.ok(T.mindestSekunden > 0);
   assert.ok(dauer >= T.mindestSekunden && dauer < T.mindestSekunden + 1.5, "Sekunden: " + dauer.toFixed(1) + " (Datensatz " + T.mindestSekunden + ")");
-  // im Koop doppelter Schaden bei 1,75-fachem Leben: nie unter der halben Mindestzeit
+  // im Koop doppelter Schaden bei 2,5-fachem Leben: länger als allein
   const zu2 = boss(kampf(2)).leben / (2 * hoechstwerte().dps);
   assert.ok(zu2 >= T.mindestSekunden * 0.8, "Koop: " + zu2.toFixed(1));
 });

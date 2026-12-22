@@ -17,10 +17,7 @@ Stand: 22.12.2026. Diese Dinge malt bisher der Code. Format: PNG, durchsichtiger
 |---|---|---|
 | Musiknote (Notenblatt) | `kampf/note.png` | 16×16 |
 | Flamme (Bunsenbrenner), 4 Bilder | `kampf/flamme-0.png` bis `-3` | 16×16 |
-| Wasserbombe | `kampf/wasserbombe.png` | 16×16 |
-| Knetmine ruhig / scharf | `kampf/knetmine-0.png`, `-1` | 16×16 |
 | Wassertropfen (Wasserspritze) | `kampf/tropfen.png` | 16×16 |
-| Bumerang-Lineal | `kampf/bumerang.png` | 16×16 |
 | Umgelenktes Geschoss (Lineal-Parade) | `kampf/abgelenkt.png` | 16×16 |
 
 ## Flächen und Effekte
@@ -46,3 +43,5 @@ Stand: 22.12.2026. Diese Dinge malt bisher der Code. Format: PNG, durchsichtiger
 | Helfer „Geteilt“ (blaues ÷ mit Augen) | `gegner/geteilt.png` | 32×32 |
 | Leuchtender Kern (gelber Lichtball) | `gegner/leuchtkern.png` | 32×32 |
 | Grafikrechner (Beute des Funktionators) | `items/grafikrechner.png` | 16×16 |
+| Mathe-Finale, Boden „Funktionen“ (Tafelgrün; bis dahin getönte Mathe-Kacheln), 4 Bilder | `kacheln/boden-funktionen-0.png` bis `-3` | 32×32 |
+| Mathe-Finale, Wand „Funktionen“, 3 Bilder | `kacheln/wand-funktionen-0.png` bis `-2` | 32×32 |

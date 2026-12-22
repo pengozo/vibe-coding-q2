@@ -90,6 +90,19 @@
   const meineFrei = () => Kern.vereinigt(frei.laden(), []).slice(0, 40);
   const fremdeFrei = (t) => (typeof t === "string" && t ? t.split(",") : []);
   const versionPasst = (r) => !r.second || r.hostVer === r.guestVer;
+  // Easy Mode (#83): gemerkt wie im Offline-Spiel; im Koop zählt die Wahl des Hosts (geht über die Lobby an den Gast, Spalte easy).
+  let easy = Speicher.ladenModus() === "easy";
+  function easyAnzeigen() {
+    $("easy").setAttribute("aria-pressed", String(easy));
+    $("easy").textContent = "Easy Mode: " + (easy ? "an" : "aus");
+  }
+  easyAnzeigen();
+  $("easy").onclick = () => {
+    easy = !easy;
+    Speicher.speichernModus(easy ? "easy" : "normal");
+    easyAnzeigen();
+    if (ton) ton.spiele("rassel");
+  };
   let skin = 1,
     room = null,
     playing = false,
@@ -249,7 +262,7 @@
     msg(join ? "Lobby wird gesucht …" : "Lobby wird erstellt …");
     for (const b of document.querySelectorAll("#select button")) b.disabled = true;
     try {
-      const data = await api(join ? "join" : "create", { skin, code, ver: BUILD, frei: meineFrei() });
+      const data = await api(join ? "join" : "create", { skin, code, ver: BUILD, frei: meineFrei(), ...(join ? {} : { easy }) }); // #83: nur der Host bestimmt den Modus
       room = { ...data, lastOk: performance.now() };
       msg("");
       $("waiting").hidden = false;
@@ -284,6 +297,7 @@
           : "Teile den Link oder den Code mit einer zweiten Person.";
     $("start").hidden = !!r.role;
     if (!EINZELDATEI) $("invite").hidden = !!r.role;
+    $("easyHinweis").hidden = !r.easy; // #83: beide sehen, dass der Run im Easy Mode läuft
     $("start").disabled = !r.second || !!r.startWanted || !passt;
   }
   // Die Lobby vermittelt eine WebRTC-Verbindung ohne externe STUN- oder TURN-Dienste.
@@ -464,9 +478,10 @@
   // Start: beide Rechner rufen den Kern mit demselben Seed und denselben Figuren-Nummern auf (Startwerte aus Kern.CHARAKTERE,
   // Startplätze aus dem Kern). Die Hülle verändert den Zustand nicht.
   let freigeschaltetKoop = [];
-  function spawn(seed, figur) {
+  function spawn(seed, figur, modus) {
     return Kern.neuesSpiel(seed, {
       phase: "spiel",
+      modus, // #83: allein die eigene Wahl, im Koop die des Hosts (aus der Lobby, auf beiden Rechnern gleich)
       figur,
       spielerAnzahl: figur.length,
       freigeschaltet: figur.length === 1 ? frei.laden() : freigeschaltetKoop,
@@ -497,7 +512,7 @@
     $("status").textContent = r ? "Koop · " + r.code : "Esc · Pause";
     // Im Koop zählen die Freischaltungen beider Spieler (Host zuerst, dann der Gast): auf beiden Rechnern dieselbe Liste aus denselben Angaben der Lobby.
     if (r) freigeschaltetKoop = Kern.vereinigt(fremdeFrei(r.hostFrei), fremdeFrei(r.guestFrei));
-    let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins);
+    let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins, (r ? r.easy === 1 : easy) ? "easy" : "normal");
     let dpr = Zeichnen.anpassen(canvas, z.raum);
     canvas.style.setProperty("--ratio", String(canvas.width / canvas.height));
     if (typeof Vollbild !== "undefined") {

@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "DC5625FC";
+const FESTER_CODE = "8EF8925E";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -152,6 +152,14 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   const gross = lauf("Große Räume").kenn; // #82
   assert.ok(gross.grossFigur > 200 && gross.grossWeit > 100, "große Räume: Figuren, Gegner und Geschosse jenseits von x = 20 / y = 12: " + JSON.stringify([gross.gross, gross.grossFigur, gross.grossWeit]));
   assert.ok(lauf("Große Räume").raumwechsel > 10, "Raumwechsel in und aus großen Räumen");
+  const drei = lauf("Drei Figuren, Etage"), vier = lauf("Vier Figuren, Etage"); // #95
+  assert.ok(drei.ende.includes("3 Figur") && vier.ende.includes("4 Figur"), drei.ende + " / " + vier.ende);
+  assert.ok(drei.kenn.anteil > 500 && drei.kenn.maxGegner >= 12 && vier.kenn.anteil > 500 && vier.kenn.maxGegner >= 24, "volle Räume: " + JSON.stringify([drei.kenn.anteil, drei.kenn.maxGegner, vier.kenn.anteil, vier.kenn.maxGegner]));
+  const vierSchatz = lauf("Vier Figuren, Schatzraum").kenn;
+  assert.ok(vierSchatz.aufgehoben >= 2 && vierSchatz.gesperrt > 10, "Schätze zu viert, Sperre: " + JSON.stringify([vierSchatz.aufgehoben, vierSchatz.gesperrt]));
+  assert.ok(lauf("Vier Figuren, Glocke").kenn.alarm > 100, "Glocke zu viert über die erste Phase hinaus");
+  assert.ok(lauf("Easy Mode, Etage").kenn.halbesHerz > 100 && lauf("Easy Mode, Etage").kenn.treffer >= 2, "Easy Mode (#83): halbe Herzen nach Treffern: " + JSON.stringify([lauf("Easy Mode, Etage").kenn.halbesHerz, lauf("Easy Mode, Etage").kenn.treffer]));
+  assert.ok(lauf("Easy Mode, Glocke").maxGeschosse > 10 && lauf("Easy Mode, Glocke").kenn.alarm > 100, "Easy Mode (#83): die Glocke wirft und wechselt die Phase");
   assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in einer späteren Phase (nicht der ersten)");
   assert.ok(lauf("Glocke, Spirale").kenn.alarm > 100, "Glocke bis in die dritte Phase");
   assert.ok(lauf("Glocke, Finale").kenn.alarm > 100, "Glocke im Finale");
@@ -214,7 +222,7 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");
-  assert.ok(laeufe.filter((l) => l.name !== "Etage 4 (1 Figur)" && l.name !== "Turmuhr, ein Spieler").every((l) => /2 Figur/.test(l.ende)), "Läufe zu zweit enden mit zwei Figuren");
+  assert.ok(laeufe.filter((l) => l.name !== "Etage 4 (1 Figur)" && l.name !== "Turmuhr, ein Spieler").every((l) => (/^(Drei|Vier) Figuren/.test(l.name) ? /[34] Figur/ : /2 Figur/).test(l.ende)), "Läufe zu zweit enden mit zwei Figuren (#95: zu dritt und zu viert mit drei und vier)");
 });
 
 test("Wenn `node werkzeuge/gleichlauf.js` läuft, dann gibt es denselben Code aus", () => {

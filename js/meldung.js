@@ -351,16 +351,17 @@ const Meldung = (function () {
     }
     // Abschnitt "Mehr Abwechslung gewünscht" (#71): eingeklappt, aber gleich beim Start geprüft (einmal, je Pfad eine Anfrage), damit die volle Liste bereitliegt.
     if (typeof Bilder !== "undefined" && Bilder.UMGEBUNG && typeof fenster.Image === "function") {
-      const eintraege = Bilder.umgebungEintraege(Bilder.UMGEBUNG), da = {};
+      const eintraege = Bilder.umgebungEintraege(Bilder.UMGEBUNG_ALLE || Bilder.UMGEBUNG), da = {}; // #83: mit der Baby-Deko des Easy Mode
       const abschnitt = el("details");
       abschnitt.id = "fehl-umgebung";
-      abschnitt.appendChild(el("summary", "Mehr Abwechslung gewünscht (" + eintraege.length + " Bilder)"));
+      const abTitel = abschnitt.appendChild(el("summary", "Mehr Abwechslung (wird geprüft …)")); // zählt nur, was wirklich fehlt
       const abInnen = el("div");
       abschnitt.appendChild(abInnen);
       const zeigeAb = () => {
         abInnen.textContent = "";
         const offen = eintraege.filter((e) => da[e.pfad] === undefined).length;
         const fehlend = abwechslung(eintraege, da);
+        if (!offen) abTitel.textContent = fehlend.length ? "Mehr Abwechslung gewünscht (" + fehlend.length + " Bilder)" : "Mehr Abwechslung (alles da)";
         abInnen.appendChild(el("p", "Räume sollen abwechslungsreicher aussehen: Bodenkacheln, Wände und Deko. Alles optional, nichts blockiert."));
         if (offen) abInnen.appendChild(el("p", "Wird geprüft …"));
         else if (!fehlend.length) abInnen.appendChild(el("p", "Alles da – danke!"));
@@ -382,6 +383,14 @@ const Meldung = (function () {
       zeigeAb();
       box.appendChild(abschnitt);
     }
+    // Viele Bilder laden erst bei Bedarf (#89): Wer die Liste der KI-Bilder öffnet, bekommt sie vollständig.
+    let alleGefragt = false;
+    kiBox.addEventListener("toggle", () => {
+      if (!kiBox.open || alleGefragt || typeof Bilder === "undefined" || !Bilder.allesAnfragen) return;
+      alleGefragt = true;
+      Bilder.allesAnfragen();
+      [800, 3000].forEach((ms) => fenster.setTimeout(malen, ms));
+    });
     malen();
     [1500, 5000].forEach((ms) => fenster.setTimeout(malen, ms)); // Bilder und Töne melden sich nach und nach
   }

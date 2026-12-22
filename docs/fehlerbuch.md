@@ -86,6 +86,28 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 60 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
 | 61 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
 | 62 | #84 Koop auf der Lernplattform | Beitreten mit Code ging im Rahmen der Plattform nicht: das Menü wartete auf das Absenden des Formulars, und im Sandbox-iframe (ohne allow-forms) schickt der Browser dieses Ereignis gar nicht. Lobby erstellen ging, also sah alles fertig aus | Browser-Test (zwei Firefox, Nachbildung der Plattform-Einbettung) | erst im Unterricht auf der Selbstlernseite |
+| 63 | #88 Turmuhr | In Räumen mit Innenwänden (Kreuz, Nischen) verdeckten die Wände Warnlinie und Strahl: im Seitenarm wäre der Zeiger ohne sichtbare Warnung aus der Wand gekommen – die Regel-Tests waren trotzdem grün, denn im Kern war er angekündigt | Browser-Test (Bildschirmfoto) | „Da war doch nichts!“ |
+| 64 | #88 | Das neue, größere Bild der Uhr verdeckte die Glockenschatten am Fuß der Uhr, genau dort, wo Nahkämpfer stehen | Browser-Test (Bildschirmfoto) | wie 63 |
+| 65 | #88 | Die Kugeln des Stundenschlags waren golden und sahen aus wie Münzen: man wäre hineingelaufen, um sie einzusammeln | Browser-Test (Bildschirmfoto) | beim ersten Spielen |
+| 66 | #88 | Der erste Entwurf ließ die Zahnräder schneller zur Figur ziehen. Fast alle Treffer des guten Bots kamen dann von ihnen statt vom Zeiger; zurückgenommen | Messbot (Treffer nach Ursache gezählt) | „unfair“, Ursache schwer zu benennen |
+| 67 | #76 | Die Zahnrad-Warnung an der Tür dauerte nur 0,67 s, versprochen sind jetzt überall mindestens 0,7 s | Test auf alle Ankündigungszeiten | nie bemerkt |
+| 70 | #89 Vorhandene Bilder | Rund 70 Gegenstände hatten längst ein Bild, im Spiel lag trotzdem eine gemalte Form oder Raute: Die Liste der fehlenden Bilder prüfte, ob die Datei da ist, nicht, ob das Spiel sie benutzt | Zählung aller Bilddateien gegen die Tabelle, jetzt als Test | beim Spielen („da sind noch Platzhalter“) |
+| 71 | #89 Vorhandene Bilder | Die Leitlinie im Flur lief von jeder Tür auf einem eigenen Weg zum Ziel, es gab doppelte Linien und Umwege | Bildschirmfoto | sofort, aber nur als „sieht komisch aus“ |
+| 72 | #89 Vorhandene Bilder | Bei der Ballmaschine waren eigene Papierkugeln je nach Wirkung orange oder pink – so wie ihre Tennisbälle in zwei Phasen. Eigene und gefährliche Kugeln waren kaum zu unterscheiden | Bildschirmfoto, Vergleich aller Bälle | im Bosskampf, als unfairer Treffer |
+| 73 | #89 Vorhandene Bilder | Lose Stühle am Rand sahen aus wie kleine Tische, man konnte aber hindurchlaufen | Bildschirmfoto | beim Spielen, als Verwirrung in Deckung |
+| 74 | #89 Vorhandene Bilder | Die neue Leiste „Stoß bereit“ lag undurchsichtig über dem Spielfeld und verdeckte Gegner unten links; das Treppenbild sprang, sobald eine Figur darunter lief | Durchsicht der Bildschirmfotos, dann Test | beim Spielen |
+| 75 | #95 Bis zu 4 Figuren | Startplätze schräg neben dem Startfeld zählten auch dann als frei, wenn man dort nicht hinlaufen kann: Figur 2 hätte hinter Tischen festgesessen | Tests (ganze Suite) | selten, dann ein Run ohne Mitspieler |
+| 76 | #90 Schatzraum im Koop | Ein zusätzliches Podest stand direkt an der oberen Wand; Wandbild und Anzeigen verdeckten den Schatz | Browser-Test (Bildschirmfoto) | beim Spielen, „wo ist der vierte Schatz?“ |
+| 77 | #90 Gleichlauf | Der neue Lauf im Schatzraum zu viert prüfte die Sperre „ein Schatz je Figur“ gar nicht mehr, nachdem die Podeste verrückt waren | Kennzahl im Gleichlauf-Lauf | nie (falsche Sicherheit) |
+| 78 | #83 Easy Mode | Die Schrift „E: Easy Mode aus“ stieß auf dem Titel an den Rand des Knopfs (je nach Schriftart) | Browser-Test (Bildschirmfoto) | am Beamer |
+| 80 | #94 Debug-Modus | Eine Konstante stand im Kern hinter dem `return`: sie wurde nie gesetzt, jeder Start in Level 2 bis 9 wäre abgestürzt | erster Probelauf mit dem Messbot | beim ersten Klick auf „Level 4“ |
+| 81 | #94 Debug-Modus | Das Abzeichen „DEBUG“ verdeckte die Anzeige „Rolle: Shift“ | Browser-Test (Bildschirmfoto) | beim Spielen |
+| 82 | #94 Debug-Modus | Beim Start in höheren Levels meldete das Spiel alle Synergien der Ausrüstung auf einmal, quer über das Bild und statt des Levelnamens | Browser-Test (Bildschirmfoto) | bei jedem Debug-Start |
+| 83 | #94 Debug-Modus | Beim Start „Endgegner Turmuhr“ stand die Figur oft unsichtbar hinter der Uhr (Tür in der oberen Wand); der Test hatte genau das als Ausnahme erlaubt | Browser-Test (Bildschirmfoto) | beim ersten Start am Endgegner |
+| 84 | #76 Turmuhr | Bei fast jedem dritten Turmuhr-Raum kommt man durch die obere Tür und stand dann unsichtbar hinter der Uhr; seit Schule 3 im Spiel und nie gemeldet | Browser-Test beim Bau des Debug-Modus | „Wo bin ich?“, am ersten Endkampf |
+| 85 | #83 Easy Mode | Babysachen (Spieluhr, Schnuller, Entchen) standen in den linken Raumecken genau unter Herzen, Ortsanzeige und Münzen und waren kaum zu sehen | Browser-Test (Firefox, Bildschirmfoto) | beim Spielen, „wo ist denn die Deko?“ |
+| 86 | #83 Easy Mode | Die Figurenkarten auf dem Titel zeigten im Easy Mode weiter 3 Herzen, obwohl der Run mit 5 beginnt | Browser-Test (Firefox, Bildschirmfoto) | Verwirrung am Beamer |
+| 87 | #89 + #90 + #92 | Nach dem Zusammenführen lag der Teppich der Sternwarte im Koop zwischen den Podesten statt darunter, und ein Podest stand unter den Herzen der Mitspieler | Durchsicht des Codes und Browser-Test (Bildschirmfoto) | beim ersten Schatzraum zu viert |
 | 90 | #85 Funktionator | Die Prüfung „sicherer Weg“ brach die Abstandssuche zu früh ab: jede Funktion galt als harmlos und wurde verworfen, der Boss schoss immer nur die zwei Ersatz-Gleichungen | Test (TDD: „mehr als 60 verschiedene Gleichungen“) | erst nach vielen Kämpfen („immer dieselbe Linie“) |
 | 91 | #85 | Polstellen: geplant war „trennen, wenn der Sprung größer als der Bildbereich ist“ – das kann zwischen zwei Punkten im Bild nie passieren; 0,1/x wäre über die Polstelle hinweg verbunden worden | Test (TDD, beim Schreiben des 1/x-Tests) | erst in Phase 2 (1/x), als senkrechter Laser durch den Raum |
 | 92 | #85 | Beim Phasenwechsel kam kein Ton: der neue Boss fehlte in der Liste der Endgegner für Töne | Test | beim Spielen, unauffällig |
@@ -96,6 +118,10 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 97 | #97 | Grafikrechner + Zielsuche: die Welle ließ den Flieger am Ziel vorbeischwingen | Test (Verträglichkeit mit anderen Gegenständen) | „Navi geht nicht mehr“ |
 | 98 | #97 | Der schwebende Boss wurde beim Gleiten in die Mitte von der Abstandsregel zur Figur weggeschoben und kam nie an | Test (TDD) | Phase 3 begänne an falscher Stelle |
 | 99 | #97 | In Phase 3 verdeckte die Gleichungs-Blase den Boss und den Zahlenkreis; die Explosionsfläche war auch in der Pause noch sichtbar | Browser-Test (Screenshot) | sichtbar, aber verwirrend |
+| 120 | #97 Mathe-Finale + #94 | Nach dem Zusammenführen hätte der Debug-Modus für das Mathe-Finale drei Stockwerke (Level 10 bis 12) angeboten, die es im Spiel nicht gibt; der Endgegner hätte als „Level 12“ gegolten | Test (Level aus SCHULEN) | beim ersten Debug-Start im Finale |
+| 121 | #97 + #95 | Die Bot-Messung „4 Figuren“ kopierte die zweite Figur erst nach dem Start: der Boss hatte nur die Leben für zwei Figuren, die Koop-Zahlen waren geschönt | Durchsicht beim Zusammenführen | falsche Balance, „im Koop zu leicht“ |
+| 122 | #97 + #89 | Die neuen Bilder des Funktionators standen im Bilder-Mapping, obwohl es die Dateien noch nicht gibt (Regel aus #89: nur vorhandene Bilder) | Test (bilder-einbau) | Liste der fehlenden Bilder falsch |
+| 123 | #97 + #83 | Im Easy Mode rief der Funktionator so viele Helfer wie im normalen Spiel, und Babysachen hätten oben im Bossraum unter Boss und Gleichung gelegen | Prüfauftrag nach dem Zusammenführen, dann Test | Easy Mode im Finale zu voll |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -145,3 +171,7 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Vollbild (#79), Abfangflieger und Löschpapier-Flieger raus (#80) | 75 von 77 | 1415 | 55 + 7 beim Spielen | > 200 |
 | 22.12. Bosstür (#87), 15 Raumformen (#81), 666 Bilder (PR #86) | 77 von 84 | 1432 | 58 + 7 beim Spielen | > 200 |
 | 22.12. Große Räume (#82), Koop auf der Selbstlernseite (#84) | 79 von 84 | 1456 | 62 + 7 beim Spielen | > 200 |
+| 22.12. Partner-Herzen (#92), Klicksperre (#93) | 81 von 91 | 1460 | 62 + 7 beim Spielen | > 200 |
+| 22.12. Turmuhr schwerer (#88), vorhandene Bilder eingebaut (#89) | 83 von 92 | 1499 | 72 + 7 beim Spielen | > 200 |
+| 22.12. Debug-Modus mit Levelauswahl (#94) | 84 von 92 | 1524 | 77 + 7 beim Spielen | > 200 |
+| 22.12. Koop-Regeln (#90, #95), Easy Mode (#83) | 87 von 92 | 1572 | 84 + 7 beim Spielen | > 200 |

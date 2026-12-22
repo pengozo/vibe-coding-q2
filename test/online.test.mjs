@@ -206,6 +206,29 @@ test("Wenn beide dieselbe Spielversion haben, dann sieht jede Seite Version und 
   assert.ok(!JSON.stringify(start).includes(a.token));
 });
 
+test("Wenn der Host den Easy Mode wählt, dann sieht der Gast ihn beim Beitreten und Start; der Gast kann ihn nicht ändern (#83)", async (t) => {
+  const send = setup(t);
+  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [], easy: true });
+  assert.equal(a.easy, 1);
+  const b = await send("join", { code: a.code, skin: 2, ver: "0A1B2C3D", frei: [], easy: false });
+  assert.equal(b.easy, 1, "die Wahl des Gasts zählt nicht");
+  assert.equal((await send("start", a)).easy, 1);
+  assert.equal((await send("sync", b)).easy, 1);
+  const normal = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [] });
+  assert.equal(normal.easy, 0, "ohne Angabe: normal");
+  for (const easy of ["ja", 1, null, {}]) await send("create", { skin: 1, ver: "0A1B2C3D", frei: [], easy }, 400);
+});
+
+test("Wenn beide Rechner mit dem Easy-Mode-Wert der Lobby starten, dann rechnen sie gleich und im Easy Mode (#83)", () => {
+  const start = (easy) => Kern.neuesSpiel(4242, { phase: "spiel", figur: [1, 2], spielerAnzahl: 2, freigeschaltet: [], modus: easy === 1 ? "easy" : "normal" });
+  const host = start(1), gast = start(1);
+  assert.equal(host.modus, "easy");
+  let h = host, g = gast;
+  for (let k = 0; k < 300; k++) { const e = [{ rechts: k % 50 < 25, werfen: k % 4 === 0 }, { unten: k % 40 < 20 }]; h = Kern.tick(h, e); g = Kern.tick(g, e); }
+  assert.equal(JSON.stringify(h), JSON.stringify(g));
+  assert.equal(start(0).modus, "normal");
+});
+
 test("Wenn die Spielversionen verschieden sind, dann startet die Lobby nicht und meldet es klar; nach dem Verlassen des Gasts geht es wieder", async (t) => {
   const send = setup(t);
   const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [] });
@@ -338,9 +361,9 @@ test("Wenn das Online-Paket gebaut wird, dann enthält es Kern, Töne und Musik,
   assert.ok(SKRIPTE.indexOf("js/ton.js") < SKRIPTE.indexOf("online/online.js"));
 });
 
-test("Wenn index.html ein Skript aus js/ lädt, dann lädt es auch das Online-Paket in derselben Reihenfolge (außer Fehlerbox, Meldung und Spielschleife)", () => {
+test("Wenn index.html ein Skript aus js/ lädt, dann lädt es auch das Online-Paket in derselben Reihenfolge (außer Fehlerbox, Meldung, Debug-Modus und Spielschleife)", () => {
   const html = readFileSync(new URL("index.html", WURZEL), "utf8");
-  const offline = [...html.matchAll(/<script\s+src="([^"?]+)/g)].map((m) => m[1]).filter((s) => !["js/fehler.js", "js/meldung.js", "js/spiel.js"].includes(s));
+  const offline = [...html.matchAll(/<script\s+src="([^"?]+)/g)].map((m) => m[1]).filter((s) => !["js/fehler.js", "js/meldung.js", "js/debug.js", "js/spiel.js"].includes(s));
   assert.deepEqual(SKRIPTE.filter((s) => s.startsWith("js/")), offline);
 });
 

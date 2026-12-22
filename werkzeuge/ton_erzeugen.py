@@ -63,6 +63,8 @@ TOENE = {
     "sammelschlag": ("deep magnetic pull rising in pitch, then a heavy boom impact with a short rumble, short, retro video game sound effect", 1.2),
     "eisfarbe": ("crackling ice freezing over with a bright marker pen squeak and a glassy chime, short, retro video game sound effect", 0.8),
     "blendstrahl": ("bright projector light flash with a high humming beam sweep and a quick ink splash zap, short, retro video game sound effect", 0.7),
+    # Easy Mode (#83): leises Rasseln beim Umschalten auf dem Titel
+    "rassel": ("soft gentle baby rattle shake, two quick quiet plastic bead rattles, cute and calm, short video game menu sound effect", 0.6),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.

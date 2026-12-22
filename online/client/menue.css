@@ -611,3 +611,25 @@ dialog::backdrop {
     padding: 0 3px;
   }
 }
+/* Easy Mode (#83): Schalter unter den Figuren; an = rosa wie im Spiel */
+#easy {
+  display: block;
+  margin: 12px auto 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 3px solid #8ebba6;
+  background: #1c3a3f;
+  color: #d4ede0;
+  font: 800 1.05rem sans-serif;
+  cursor: pointer;
+}
+#easy[aria-pressed="true"] {
+  background: #f9b8d0;
+  border-color: #ffffff;
+  color: #3b3046;
+}
+#easyHinweis {
+  margin: 6px 0 0;
+  color: #f9b8d0;
+  font-weight: 800;
+}

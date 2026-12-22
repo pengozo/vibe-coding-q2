@@ -72,9 +72,10 @@ test("Wenn die Schulen gelesen werden, dann kommt der Funktionator nur im Mathe-
   assert.equal(boss(z).phase, NAMEN[0]);
 });
 
-test("Wenn zwei Figuren spielen, dann hat der Funktionator koopFaktor-mal so viele Leben (lebenMax)", () => {
+test("Wenn zwei Figuren spielen, dann hat der Funktionator koopFaktor-mal so viele Leben je Figur (lebenMax, #90: 2,5-fach)", () => {
   const b = boss(kampf(1, 2));
-  assert.equal(b.leben, F.hp * F.koopFaktor);
+  assert.equal(F.koopFaktor, 1.25);
+  assert.equal(b.leben, F.hp * F.koopFaktor * 2);
   assert.equal(b.lebenMax, b.leben);
 });
 
@@ -98,10 +99,10 @@ test("Wenn ein riesiger Treffer den Boss sofort besiegen würde, dann stoppen di
 });
 
 test("Wenn die HP genau auf die Grenze fallen, dann wechselt die Phase auch (im Koop gilt die Grenze von lebenMax)", () => {
-  let z = mitBoss(kampf(1, 2), { leben: Math.round(F.hp * F.koopFaktor * 0.66) + 5 });
+  let z = mitBoss(kampf(1, 2), { leben: Math.round(F.hp * F.koopFaktor * 2 * 0.66) + 5 });
   z = Kern.tick(triff(z, 5), []);
   assert.equal(boss(z).phase, NAMEN[1]);
-  assert.equal(boss(z).leben, Math.round(F.hp * F.koopFaktor * 0.66));
+  assert.equal(boss(z).leben, Math.round(F.hp * F.koopFaktor * 2 * 0.66));
 });
 
 test("Wenn der Boss nach dem Phasenwechsel unverwundbar ist, dann richten Treffer genau 2 s lang nichts aus, danach wieder", () => {
@@ -362,7 +363,7 @@ test("Wenn zwei Läufe denselben Seed haben, dann sind sie gleich (Kern-Zufall, 
 });
 
 // ---- Ton, Musik, Bilder ----
-test("Wenn der Funktionator lebt, dann spielt Bossmusik, beim Phasenwechsel und beim Laser kommen vorhandene Töne, das Bild steht in der Liste fehlender Bilder", () => {
+test("Wenn der Funktionator lebt, dann spielt Bossmusik, beim Phasenwechsel und beim Laser kommen vorhandene Töne, das Bild steht in der Liste noch nicht erzeugter Bilder (ins Bilder-Mapping erst mit der Datei, #89)", () => {
   const Musik = require("../js/musik.js"), Ton = require("../js/ton.js"), Bilder = require("../js/bilder.js");
   assert.match(Musik.stueckFuer(kampf()), /^boss_/);
   const vor = mitBoss(kampf(), { leben: grenzeHP(kampf(), 0) + 1 });
@@ -370,5 +371,8 @@ test("Wenn der Funktionator lebt, dann spielt Bossmusik, beim Phasenwechsel und 
   const warn = angriff(kampf(), "warnen", WAAGERECHT, 1);
   assert.ok(Ton.ereignisse(warn, Kern.tick(warn, [])).includes("uhr_strahl"), "Laser beginnt");
   assert.equal(T.bild, "boss/funktionator");
-  assert.ok(Bilder.uebersicht().map((b) => b.pfad).includes("boss/funktionator.png"));
+  const fs = require("node:fs"), path = require("node:path");
+  const da = ["grafik", "grafik/ki-platzhalter"].some((o) => fs.existsSync(path.join(__dirname, "..", o, "boss/funktionator.png")));
+  if (da) assert.ok(Bilder.uebersicht().map((b) => b.pfad).includes("boss/funktionator.png"));
+  else assert.match(fs.readFileSync(path.join(__dirname, "..", "docs", "ki-assets-offen.md"), "utf8"), /boss\/funktionator\.png/);
 });

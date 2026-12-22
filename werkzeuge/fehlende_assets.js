@@ -27,7 +27,7 @@ const toene = Ton.TOENE.map((n) => ({ name: n, pfad: "ton/" + n + ".mp3" }))
   .map((t) => ({ ...t, defekt: !da(t.pfad) }));
 const r = Meldung.fehlendes(bilder, toene);
 // 3. Mehr Abwechslung (Umgebung, optional)
-const umgebung = Bilder.umgebungEintraege(Bilder.UMGEBUNG);
+const umgebung = Bilder.umgebungEintraege(Bilder.UMGEBUNG_ALLE); // #83: mit der Baby-Deko des Easy Mode
 const daUmg = {};
 umgebung.forEach((e) => { const q = quelleVon(e.pfad, e.ersatz); daUmg[e.pfad] = q === "fehlt" ? false : q === "ersatz" ? "ki" : true; });
 const abwechslung = Meldung.abwechslung(umgebung, daUmg);

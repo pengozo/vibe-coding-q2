@@ -3,6 +3,7 @@
 const Speicher = (function () {
   const SCHLUESSEL = "schulschluss-freischaltungen";
   const SCHLUESSEL_AUSSEHEN = "schulschluss-aussehen"; // Figurwahl (#35): Aussehen je Figur, z. B. [3, 2]
+  const SCHLUESSEL_MODUS = "schulschluss-modus"; // Easy Mode (#83): "normal" oder "easy"
 
   // Der Speicher des Browsers, oder null wenn er nicht benutzbar ist (schon der Zugriff auf window.localStorage kann einen Fehler werfen).
   function speicher() {
@@ -16,6 +17,27 @@ const Speicher = (function () {
   return {
     SCHLUESSEL,
     SCHLUESSEL_AUSSEHEN,
+    SCHLUESSEL_MODUS,
+    // Gespeicherter Modus (#83): "easy" oder "normal"; fehlt, kaputt oder unbekannt: "normal". "Zurücksetzen" (loeschen) lässt die Wahl stehen.
+    ladenModus() {
+      try {
+        const s = speicher();
+        return s && JSON.parse(s.getItem(SCHLUESSEL_MODUS)) === "easy" ? "easy" : "normal";
+      } catch (fehler) {
+        return "normal";
+      }
+    },
+    // Speichert den Modus. Gibt true zurück, wenn es geklappt hat.
+    speichernModus(modus) {
+      try {
+        const s = speicher();
+        if (!s) return false;
+        s.setItem(SCHLUESSEL_MODUS, JSON.stringify(modus === "easy" ? "easy" : "normal"));
+        return true;
+      } catch (fehler) {
+        return false;
+      }
+    },
     // Gespeichertes Aussehen je Figur (Liste; ungültige Stellen null, dann gilt der Standard); bei fehlendem oder kaputtem Eintrag: [].
     ladenAussehen() {
       try {

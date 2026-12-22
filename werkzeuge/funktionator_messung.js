@@ -36,9 +36,8 @@ function kampf(seed, anzahl, name, reaktion, raum = RAUM) {
   const schule = Kern.SCHULEN.length - 1;
   if (!raum.some((zeile) => zeile.includes("S"))) raum = raum.map((zeile, j) => (j === raum.length - 3 ? zeile.slice(0, 9) + "S" + zeile.slice(10) : zeile));
   const FREI = freiIn(raum);
-  let z = Kern.neuesSpiel(seed, { phase: "spiel", raum, spielerAnzahl: Math.min(2, anzahl), schule, ebene: 0 });
-  let spieler = z.spieler.map((s) => ({ ...s, ...profil(name), herzen: 6, herzenMax: 6 }));
-  while (spieler.length < anzahl) spieler = spieler.concat([{ ...spieler[1], x: spieler[1].x + spieler.length - 1 }]);
+  let z = Kern.neuesSpiel(seed, { phase: "spiel", raum, spielerAnzahl: anzahl, schule, ebene: 0 }); // 1 bis 4 Figuren (#95): Leben des Bosses wie im Spiel
+  const spieler = z.spieler.map((s) => ({ ...s, ...profil(name), herzen: 6, herzenMax: 6 }));
   z = { ...z, ruhe: 0, spieler };
   const herzen0 = spieler.reduce((n, s) => n + s.herzen, 0);
   const ziele = spieler.map(() => null), warten = spieler.map(() => 0);

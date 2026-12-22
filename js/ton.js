@@ -12,7 +12,8 @@ const Ton = (function () {
     // Synergien (#67, #70): Ton ton/<id>.mp3 beim Auslösen; was oft auslöst (Fächer, Rückbahn, Magnet-Kreis), hat einen großen Abstand gegen Dauerfeuer
     doppelterUmschlag: 600, magnetKreis: 1200, farbenfleck: 400, helferFaecher: 1500, rueckbahn: 1000, klebepfuetze: 800,
     paradeNavi: 400, alarmwelle: 800, konfettiFoto: 800,
-    wirbelSchwamm: 800, sammelschlag: 800, eisfarbe: 800, blendstrahl: 800 };
+    wirbelSchwamm: 800, sammelschlag: 800, eisfarbe: 800, blendstrahl: 800,
+    rassel: 300 }; // Easy Mode (#83): leises Baby-Rasseln beim Umschalten auf dem Titel
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
   const BOSSE = ["schulglocke", "ballmaschine", "turmuhr", "funktionator"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
@@ -44,6 +45,7 @@ const Ton = (function () {
   function ereignisse(vorher, nachher) {
     const aus = [];
     if (!vorher || !nachher || vorher === nachher) return aus;
+    if (vorher.phase === "titel" && nachher.phase === "titel" && (vorher.modus || "normal") !== (nachher.modus || "normal")) return ["rassel"]; // #83: Easy Mode umgeschaltet
     if (["titel", "vorbei", "sieg"].includes(vorher.phase) || (nachher.tick !== undefined && vorher.tick !== undefined && nachher.tick < vorher.tick)) return aus; // neuer Lauf, kein Ereignis
     const da = new Set();
     const k = Math.min(vorher.spieler.length, nachher.spieler.length);
@@ -93,6 +95,7 @@ const Ton = (function () {
         const strahl = (u) => ((u.angriff && u.angriff.haende) || []).some((h) => h.vor <= 0);
         if (strahl(g) && !strahl(v)) da.add("uhr_strahl");
         if ((g.glocken || []).some((b) => b.vor <= 0 && (v.glocken || []).some((a) => a.x === b.x && a.y === b.y && a.vor > 0))) da.add("glocke_schlag");
+        if ((v.ringe || []).some((r) => r.vor <= 1)) da.add("glocke_schlag"); // Stundenschlag (#88): der angekündigte Ring fliegt los
         if (g.schutz !== undefined && v.schutz !== undefined && g.schutz !== v.schutz) da.add("klappe");
       }
     }

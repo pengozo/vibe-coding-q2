@@ -95,8 +95,8 @@ const Kern = (function () {
   // Sicherer Weg: eine Funktion kommt nur, wenn funktionPruefung sie annimmt (von jeder freien Kachel liegt eine sichere Kachel höchstens reichweite Kacheln entfernt);
   // sonst wird neu gezogen (höchstens versuche Mal), danach kommt die Ersatzfunktion. Der Kern rechnet dabei nur mit + − × ÷ (Gleichlauf).
   const FUNKTIONATOR = {
-    hp: 460, // Leben (im Koop mal koopFaktor; in einer Schule zusätzlich mal endgegnerLeben der Schule)
-    koopFaktor: 1.75,
+    hp: 460, // Leben (im Koop mal koopFaktor je Figur, also 2,5 / 3,75 / 5-fach bei 2 / 3 / 4 Figuren, #90; in einer Schule zusätzlich mal endgegnerLeben der Schule)
+    koopFaktor: 1.25, // je Figur, wie bei den anderen Endgegnern (#90)
     phasenGrenzen: [0.66, 0.33], // Phasenwechsel bei 66 % und 33 % der Leben: die Leben stoppen genau dort (gerundet auf ganze Leben)
     unverwundbarTicks: 120, // 2 s unverwundbar nach dem Phasenwechsel
     animationTicks: 40, // so lange läuft die Wechsel-Animation (Blitz und Ring, nur Anzeige)
@@ -133,6 +133,10 @@ const Kern = (function () {
     ketteEinheit: 0.75, kernDauer: 720, kernSperre: 20, kernAbzug: 0.05, kernRadius: 0.45,
     // Helfer (nur Phase 2): jeden helferTakt-ten Angriff einer, abwechselnd Plus und Geteilt, höchstens helferMax + (Figuren − 1) gleichzeitig (der Kern zählt mit).
     // Feste Leben (ohne Schulfaktor); Geteilt spaltet sich beim Tod einmal in zwei mit je geteiltHaelfte Leben. Keine Erfahrung, keine Münzen, keine Funde.
+    // Koop (#90, #97): je weitere lebende Figur ist die Pause in Phase 1 und 2 um koopPause kürzer (höchstens bis koopPauseMin, nie kürzer als der Teleport-Vorlauf),
+    // und in Phase 2 kommt nach jedem Angriff ein Helfer (koopHelferTakt), höchstens helferMax + koopHelferPlus je weitere Figur. Phase 3 bleibt (Explosion alle 10 s). Das Einzelspiel ändert sich nicht.
+    // Ab koopPaarAb lebenden Figuren schießt er auch in Phase 1 und 2 zwei Funktionen zugleich (auf zwei Figuren gezielt, zusammen fair geprüft wie in Phase 3).
+    koopPause: 0.2, koopPauseMin: 0.5, koopHelferTakt: 1, koopHelferPlus: 2, koopPaarAb: 3,
     helferTakt: 2, helferMax: 3, plusLeben: 6, plusTempo: 0.045, geteiltLeben: 8, geteiltHaelfte: 3, geteiltTempo: 0.03,
     // Phase 3 (Endspurt): der Boss schwebt mit mitteTempo in die Raummitte (dabei ohne Berührung) und bleibt dort. Zahlen kreisen um ihn (zahlen Stück, Abstand
     // ringRadius, Radius zahlRadius, ringTempo Bogenmaß je Tick); das Koordinatensystem dreht sich in den Pausen um drehTempo je Tick (beim Angriff steht es still).
@@ -274,13 +278,13 @@ const Kern = (function () {
     //   zusammen 33,5 pro Sekunde (am Start: 3 + 6,9 = 9,9 pro Sekunde, also gut 3-mal weniger).
     //   leben 740 (vor #38: 650 bei 29 pro Sekunde; mit dem stärkeren Nahkampf mitgewachsen, damit die Mindestdauer bleibt): 740 / 33,5 = 22,1 Sekunden reiner Schaden bei ununterbrochenem Treffen (mindestSekunden: 22), dazu die kurzen Schutzpausen
     //   beim Phasenwechsel (3 mal 90 Ticks). Mit typischer Ausrüstung (Stufe 6-7, Wurf 3, Schlag 6, halbe Trefferquote) 60 bis 120 Sekunden.
-    //   Im Koop (zwei Figuren) hat die Glocke leben * koopFaktor (1,75, Entscheidung der Lehrkraft: zu zweit etwas leichter als allein):
-    //   zwei voll ausgebaute Figuren machen doppelten Schaden (67 pro Sekunde), so dauert es 1295 / 67 = 19,3 Sekunden. Das Maximum steht dann als
+    //   Im Koop hat die Glocke leben * koopFaktor * Zahl der Figuren (je Figur 1,25, also 2,5 / 3,75 / 5 bei 2 / 3 / 4 Figuren; Ansage der Lehrkraft in #90, vorher 1,75 zu zweit). Zu zweit:
+    //   zwei voll ausgebaute Figuren machen doppelten Schaden (67 pro Sekunde), so dauert es 1850 / 67 = 27,6 Sekunden. Das Maximum steht dann als
     //   "lebenMax" am Gegner; Phasengrenzen und Balken beziehen sich darauf. Ein Test rechnet es nach.
     //   Kommt ein neuer Schadens-Gegenstand dazu, schlägt der Test „Höchstwerte aus den Datensätzen“ an: dann hier nachrechnen.
     // Helfer: erscheinen nach rufVorlauf Ticks Ankündigung (Feld "ruf"), höchstens maxHelfer gleichzeitig, mindestens helferAbstand
     // Kacheln von jeder Figur entfernt; ihr Typ kommt gewichtet aus der Gegnerliste des Stockwerk-Themas.
-    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 740, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+    schulglocke: { name: "Schulglocke", muster: "glocke", endgegner: true, leben: 740, mindestSekunden: 22, koopFaktor: 1.25, tempo: 0.012, radius: 0.8,
                    schaden: 1, farbe: "#d4a017", bild: "boss/schulglocke", bildGroesse: 64, erfahrung: 10,
                    geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                    rufErste: 480, rufVorlauf: 30, maxHelfer: 4, helferAbstand: 4,
@@ -318,8 +322,8 @@ const Kern = (function () {
     //   "quer": { lueckeBreite, lueckeSchritt, lueckeUmkehr }: Kreuznetz, jede Salve kommt eine zweite Reihe quer zur ersten ("netzquer", wechselt die Seite) mit eigener Lücke
     //   in Höhe der Figur (gemessen entlang der Richtung zur Figur): sicher steht die Figur nur in der gemeinsamen Lücke beider Reihen.
     // Leben: 540 (vor #38: 480) mal Schul-Faktor 1,5 (endgegnerLeben von Schule 2) = 810; voll ausgebaut (33,5 Schaden pro Sekunde, Rechnung bei der Glocke) 24,2 Sekunden
-    // reiner Schaden (mindestSekunden: 24); typisch (Stufe 14) deutlich länger. Koop: 1,75-faches Leben wie bei der Glocke. Ein Test rechnet es nach.
-    ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 540, mindestSekunden: 24, koopFaktor: 1.75, tempo: 0.012, radius: 0.8,
+    // reiner Schaden (mindestSekunden: 24); typisch (Stufe 14) deutlich länger. Koop: je Figur 1,25-faches Leben wie bei der Glocke (#90). Ein Test rechnet es nach.
+    ballmaschine: { name: "Ballmaschine", muster: "ballmaschine", endgegner: true, leben: 540, mindestSekunden: 24, koopFaktor: 1.25, tempo: 0.012, radius: 0.8,
                     schaden: 1, farbe: "#2f7fd6", bild: "boss/ballmaschine", bildGroesse: 64, erfahrung: 15,
                     geschossRadius: 0.14, ersterAngriff: 60, schutzDauer: 90, schutzGeschossTempo: 0.08,
                     phasen: {
@@ -354,41 +358,61 @@ const Kern = (function () {
                                              lueckeHalb: 0.35, lueckeSchritt: 0.05, lueckeUmkehr: 12, streuung: 0.6, pause: 80 },
                                            { art: "netz", zahl: 8, takt: 24, halbe: 10, abstand: 0.8, lueckeBreite: 3.6, lueckeSchritt: 0.7, lueckeUmkehr: 2, streuung: 0.8, pause: 60 }] },
                     } },
-    // Endgegner von Schule 3 (#76): die Turmuhr. Sie sitzt in der oberen Wand des Bossraums und bewegt sich nie ("statisch": kein Rückstoß, kein Ziehen, kein Wegschieben;
-    // "ohneBeruehrung": Berühren der Uhr kostet nichts, Schaden machen nur Zeiger-Strahl, Glockenschläge und Zahnräder). Muster "turmuhr" (Beschreibung bei der Funktion):
-    // Runden aus einem Angriffsmuster (Feld "folge" der Phase, reihum) und danach einer offenen Klappe: nur bei offenem Ziffernblatt (Feld "schutz" ist 0) nimmt sie Schaden.
-    //   zeiger: haende (1 oder 2) fegen als Strahl durch den Raum (Strahl: Länge zeigerLaenge Kacheln, Zone mit Radius zeigerRadius); vorher zeigerVorlauf Ticks nur eine dünne Linie.
-    //   glocken: n Schatten am Boden im Abstand takt Ticks (an der Figur, ab der zweiten streuung Kacheln daneben); erst nach glockenVorlauf Ticks (0,9 s) schlägt die Glocke
-    //     glockenDauer Ticks lang mit Radius glockenRadius zu.
-    //   zahnraeder: n Zahnräder im Abstand takt Ticks abwechselnd aus der linken und rechten Seitentür, vorher tuerVorlauf Ticks Warnung an der Tür.
-    //   dauerGlocken (Phase 3): zusätzlich alle "alle" Ticks ein Glockenschlag, auch bei offener Klappe.
-    // Phasen: mittag, doppelzeiger (unter 50 %: zwei Zeiger), mitternacht (unter 20 %: Dauer-Glockenschläge). Beim Wechsel ist die Klappe wechselPause Ticks zu.
-    // Leben: 380 mal endgegnerLeben der Schule (2) = 760. Nur bei offener Klappe (rund 45 % der Zeit) trifft man: voll ausgebaut (33,5 Schaden pro Sekunde)
-    // 22,7 Sekunden reiner Schaden (mindestSekunden: 22), also frühestens rund 50 Sekunden Kampf (ein Ausweich-Bot im Test: gut 90 Sekunden). Koop: 1,75-faches Leben wie bei den anderen. Ein Test rechnet es nach.
-    turmuhr: { name: "Turmuhr", muster: "turmuhr", endgegner: true, statisch: true, ohneBeruehrung: true, leben: 380, mindestSekunden: 22, koopFaktor: 1.75, tempo: 0, radius: 1.0,
+    // Endgegner von Schule 3 (#76, schwerer seit #88): die Turmuhr. Sie sitzt in der oberen Wand des Bossraums und bewegt sich nie ("statisch": kein Rückstoß, kein Ziehen, kein
+    // Wegschieben; "ohneBeruehrung": Berühren der Uhr kostet nichts, Schaden machen Zeiger-Strahl, Glockenschläge, Stundenschlag und Zahnräder). Muster "turmuhr" (siehe Funktion):
+    // Runden aus einem Angriff (Feld "folge" der Phase, reihum) und danach einer offenen Klappe: nur bei offenem Ziffernblatt (Feld "schutz" ist 0) nimmt sie Schaden.
+    // Ein Angriff besteht aus einem Teil und beliebig vielen Teilen "dazu", die gleichzeitig laufen; bei offener Klappe laufen die Teile aus "dabei". Teile (ab = so viele Ticks später,
+    // n = wie oft, takt = Abstand in Ticks; bei "dabei" ohne n: bis die Klappe schließt):
+    //   zeiger: haende = Liste von Zeigern { weg, tempo, anteil }. Jeder fegt als Strahl bis zur Wand (anteil: Bruchteil davon). weg = Abschnitte [von, bis] als Bruchteil des
+    //     Halbkreises (0 = die Seite, auf der er beginnt, 1 = die andere; die Startseite wechselt je Angriff). [[0, 1]] fegt einmal durch; [[0, 0.6], [0.6, 0.25], [0.25, 1]] kehrt zweimal
+    //     um; [[0, 0.4], [0.57, 1]] springt "fünf Minuten" (30 Grad) vor. Umkehrpunkte schwanken um zeigerStreuung. Vor dem ersten Abschnitt zeigerVorlauf, vor jedem weiteren
+    //     zeigerWende Ticks nur eine dünne Linie mit Pfeilen in Drehrichtung (kein Schaden).
+    //   glocken: Schatten am Boden (der erste an der Figur, weitere streuung Kacheln daneben); erst nach glockenVorlauf Ticks (0,9 s) schlägt die Glocke glockenDauer Ticks lang mit
+    //     Radius glockenRadius zu.
+    //   ring (Stundenschlag): die Uhr wirft einen halben Ring aus n Geschossen (Felder zahl, tempo) nach unten; vorher zeigt sie ihn ringVorlauf Ticks an. Er hat eine Lücke (halbe Breite
+    //     lueckeHalb im Bogenmaß), höchstens ringStreuung neben der Richtung zur Figur.
+    //   zahnraeder: abwechselnd aus der linken und rechten Seitentür, vorher tuerVorlauf Ticks Warnung an der Tür.
+    //   dauerGlocken (Phase 3): zusätzlich alle "alle" Ticks ein Glockenschlag, in jeder Stufe.
+    // Alle Ankündigungen dauern mindestens 0,7 s (42 Ticks). Durch einen Strahl kommt man nur mit der Rolle (18 Ticks unverwundbar, danach 72 Ticks Abklingzeit); ein Test sucht für jeden
+    // Zeiger-Angriff von jeder Stelle aus einen Weg ohne Treffer.
+    // Phasen: mittag, doppelzeiger (unter 50 %: zwei Zeiger, zwei Muster zugleich), mitternacht (unter 20 %: Dauer-Glockenschläge, ein Zeiger fegt auch bei offener Klappe). Beim Wechsel
+    // ist die Klappe wechselPause Ticks zu.
+    // Leben: 380 mal endgegnerLeben der Schule (2) = 760 (unverändert seit #76). Nur bei offener Klappe trifft man: voll ausgebaut (33,5 Schaden pro Sekunde) 22,7 Sekunden reiner Schaden
+    // (mindestSekunden: 22). Koop: je Figur 1,25-faches Leben wie bei den anderen (#90), zu zweit also 28,4 Sekunden. Ein Test rechnet es nach. Gemessen mit
+    // werkzeuge/boss_messen.js (20 Kämpfe, Treffer je Kampf, voll ausgebaut / mittlerer Ausbau "stark"): Anfänger-Bot 13 / 21 (vor #88: 6 / 10; Ballmaschine 5 / 8), guter
+    // Ausweicher 0,7 / 1,7 (vor #88: 0,3 / 0,8). Die Kampfdauer ist geblieben: 117 / 170 Sekunden.
+    // Raumformen (#81): Kreuz, Nischen und Runde Arena taugen alle. Der Strahl geht durch Innenwände, darum ist auch eine Nische kein sicherer Platz (Test in turmuhr-schwerer.test.js).
+    turmuhr: { name: "Turmuhr", muster: "turmuhr", endgegner: true, statisch: true, ohneBeruehrung: true, leben: 380, mindestSekunden: 22, koopFaktor: 1.25, tempo: 0, radius: 1.0,
                schaden: 1, farbe: "#c9a227", bild: "boss/turmuhr", bildGroesse: 96, erfahrung: 20,
-               ersterAngriff: 120, wechselPause: 90,
-               zeigerLaenge: 9, zeigerRadius: 0.2, zeigerVorlauf: 54, zeigerWinkel: 0.2, zeigerAbstand: 0.4,
+               ersterAngriff: 90, wechselPause: 90,
+               zeigerRadius: 0.2, zeigerVorlauf: 54, zeigerWende: 45, zeigerStreuung: 0.06, zeigerAbstand: 0.4,
                glockenVorlauf: 54, glockenDauer: 14, glockenRadius: 0.9, glockenMax: 8,
-               tuerVorlauf: 40, maxHelfer: 3, helferAbstand: 1.5,
+               ringVorlauf: 45, ringStreuung: 0.6, geschossRadius: 0.14,
+               tuerVorlauf: 48, maxHelfer: 3, helferAbstand: 1.5,
                phasen: {
-                 mittag: { name: "Mittag", farbe: "#e0b83a", toenung: "", pause: 60, offen: 360,
-                           folge: [{ art: "zeiger", haende: 1, tempo: 0.0075 },
-                                   { art: "glocken", n: 5, takt: 26, streuung: 2.5 },
-                                   { art: "zahnraeder", n: 2, takt: 70, nachlauf: 60 }] },
-                 doppelzeiger: { name: "Doppelzeiger", unter: 0.5, farbe: "#e8742a", toenung: "", pause: 50, offen: 330,
-                                 folge: [{ art: "zeiger", haende: 2, tempo: 0.0085 },
-                                         { art: "glocken", n: 7, takt: 22, streuung: 3 },
-                                         { art: "zahnraeder", n: 3, takt: 60, nachlauf: 50 },
-                                         { art: "zeiger", haende: 2, tempo: 0.0095 }] },
-                 mitternacht: { name: "Mitternacht", unter: 0.2, farbe: "#ff2a6d", toenung: "", puls: true, pause: 40, offen: 300,
-                                dauerGlocken: { alle: 45, streuung: 1.5 },
-                                folge: [{ art: "zeiger", haende: 2, tempo: 0.0095 },
-                                        { art: "zahnraeder", n: 3, takt: 55, nachlauf: 40 },
-                                        { art: "zeiger", haende: 2, tempo: 0.0105 }] },
+                 mittag: { name: "Mittag", farbe: "#e0b83a", toenung: "", pause: 34, offen: 330,
+                           folge: [{ art: "zeiger", haende: [{ weg: [[0, 0.4], [0.57, 1]], tempo: 0.0105, anteil: 1 }] },
+                                   { art: "glocken", n: 6, takt: 24, streuung: 2, dazu: [{ art: "ring", ab: 50, n: 2, takt: 75, zahl: 22, tempo: 0.075, lueckeHalb: 0.28 }] },
+                                   { art: "zeiger", haende: [{ weg: [[0, 0.62], [0.62, 0.25], [0.25, 1]], tempo: 0.012, anteil: 1 }] },
+                                   { art: "zahnraeder", n: 2, takt: 70, nachlauf: 60, dazu: [{ art: "glocken", ab: 30, n: 4, takt: 42, streuung: 1 }] }],
+                           dabei: [{ art: "ring", ab: 15, takt: 95, zahl: 22, tempo: 0.075, lueckeHalb: 0.28 }, { art: "glocken", ab: 50, takt: 66, streuung: 1 }] },
+                 doppelzeiger: { name: "Doppelzeiger", unter: 0.5, farbe: "#e8742a", toenung: "", pause: 28, offen: 320,
+                                 folge: [{ art: "zeiger", haende: [{ weg: [[0, 1]], tempo: 0.0105, anteil: 1 }, { weg: [[1, 0]], tempo: 0.008, anteil: 0.75 }],
+                                           dazu: [{ art: "glocken", ab: 60, n: 4, takt: 60, streuung: 1.5 }] },
+                                         { art: "glocken", n: 7, takt: 22, streuung: 2.5, dazu: [{ art: "ring", ab: 25, n: 3, takt: 62, zahl: 24, tempo: 0.08, lueckeHalb: 0.28 }] },
+                                         { art: "zeiger", haende: [{ weg: [[0, 0.62], [0.62, 0.25], [0.25, 1]], tempo: 0.013, anteil: 1 }],
+                                           dazu: [{ art: "ring", ab: 100, n: 2, takt: 170, zahl: 18, tempo: 0.075, lueckeHalb: 0.35 }] },
+                                         { art: "zahnraeder", n: 3, takt: 60, nachlauf: 50, dazu: [{ art: "zeiger", ab: 20, haende: [{ weg: [[0, 0.4], [0.57, 1]], tempo: 0.0115, anteil: 1 }] }] }],
+                                 dabei: [{ art: "ring", ab: 10, takt: 80, zahl: 24, tempo: 0.08, lueckeHalb: 0.28 }, { art: "glocken", ab: 45, takt: 54, streuung: 1 }] },
+                 mitternacht: { name: "Mitternacht", unter: 0.2, farbe: "#ff2a6d", toenung: "", puls: true, pause: 20, offen: 330,
+                                dauerGlocken: { alle: 48, streuung: 1.5 },
+                                folge: [{ art: "zeiger", haende: [{ weg: [[0, 1]], tempo: 0.0125, anteil: 1 }, { weg: [[1, 0]], tempo: 0.0095, anteil: 0.75 }] },
+                                        { art: "ring", n: 4, takt: 52, zahl: 24, tempo: 0.085, lueckeHalb: 0.3 },
+                                        { art: "zeiger", haende: [{ weg: [[0, 0.4], [0.57, 1]], tempo: 0.0135, anteil: 1 }] }],
+                                dabei: [{ art: "zeiger", ab: 10, haende: [{ weg: [[0, 1]], tempo: 0.0125, anteil: 1 }] }, { art: "ring", ab: 60, takt: 100, zahl: 18, tempo: 0.08, lueckeHalb: 0.35 }] },
                } },
     // Zahnrad (#76): Helfer der Turmuhr, kein normaler Gegner (steht in keinem Thema, "nurHelfer"). Rollt in einer Richtung (x), prallt an der Wand ab und
-    // zieht dabei mit hoehenAnteil mal Tempo zur Höhe der nächsten Figur.
+    // zieht dabei mit hoehenAnteil mal Tempo zur Höhe der nächsten Figur (tempo gilt oben in Schule 1; im EG von Schule 3 sind es 0,115 Kacheln je Tick, eine Figur läuft 0,08).
     zahnrad: { name: "Zahnrad", muster: "zahnrad", nurHelfer: true, leben: 4, tempo: 0.05, hoehenAnteil: 0.3, radius: 0.4,
                schaden: 1, farbe: "#9aa3b2", bild: "gegner/zahnrad", bildGroesse: 32, erfahrung: 1, platzhalter: { form: "zahnrad", buchstabe: "" } },
     // Endgegner „Der Funktionator“ (#85, #97): Werte in FUNKTIONATOR (oben), Muster "funktionator". Phasen mit "unter" wie bei den anderen Endgegnern; "abschnitt" ist die Farbe
@@ -1011,6 +1035,33 @@ const Kern = (function () {
   const START_SCHLAG_SCHADEN = 3; // #38: war 2
   const START_STUFE = 1;
   const AUSSEHEN_ANZAHL = 6; // Figurwahl (#35): so viele Aussehen gibt es (Bilder spieler-1 bis spieler-6); sie ändern keinen Wert
+  // Easy Mode (#83): zustand.modus ist "normal" oder "easy" (Wahl auf dem Titel, Eingabe easyUmschalten; online bestimmt der Host). Alle Werte hier:
+  //   herzenPlus: so viele Herzen mehr zum Start (nicht für eine Figur mit herzenFest, der Nerd bleibt bei 1 Herz)
+  //   schaden: Faktor auf jeden Treffer eines Gegners (Geschoss, Berührung, Fläche); 0,5 = ein halbes Herz je Treffer, das HUD zeigt halbe Herzen
+  //   gegnerAnteil: so viel der Gegner eines Raums bleibt (gerundet, mindestens einer, gleichmäßig verteilt; nie der Endgegner, siehe leichter)
+  //   geschossTempo: Faktor auf das Tempo jedes neuen Gegnergeschosses
+  //   endgegnerLeben: Faktor auf Leben und Maximum des Endgegners (aufgerundet)
+  // Freischaltungen zählen im Easy Mode wie sonst.
+  // Koop-Regeln (#90, #95): gelten, sobald mehrere Figuren spielen (online und lokal, 2 bis maxFiguren); allein ändert sich nichts.
+  // Alles wächst mit der Zahl der Figuren n: Gegner zusammen Faktor n * leben, also 2,5 / 3,75 / 5 bei 2 / 3 / 4 Figuren, vor allem über die Anzahl:
+  //   maxFiguren: so viele Figuren kann ein Spiel höchstens haben
+  //   leben: Ein Kampfraum bekommt n-mal so viele normale Gegner wie allein, jeder mit so viel Leben. Passen weniger hinein (Platz, hoechstens), gleicht mehr Leben je Gegner den Rest aus.
+  //     Der Endgegner steht allein: er bekommt stattdessen seinen koopFaktor je Figur (GEGNERTYPEN).
+  //   hoechstens: so viele normale Gegner stehen beim Betreten höchstens in einem Raum in Bildgröße (20 × 12); hoechstensGross: in einem größeren Raum (#82).
+  //     Grenze für die Übersicht und die Rechenzeit (Nachrechnen im Online-Koop); ein Raum, der schon allein mehr hat, bleibt, wie er ist.
+  //   erfahrung: so viel Erfahrung bringt ein ganzer Raum, gemessen am Raum für eine Figur (verteilt auf alle Gegner; jede Figur bekommt sie voll).
+  //     1 = gleiche Stufe wie allein; ohne diesen Ausgleich stiegen alle mit n-mal so vielen Gegnern deutlich schneller auf.
+  //   Münzen, Äpfel und aktive Gegenstände hebt nur eine Figur auf: davon fällt je Raum n-mal so viel. Seltene Fundstücke wirken auf alle: davon fällt so viel wie allein (siehe fallenArt).
+  //   figurAbstand: so viele Kacheln stehen Zusatzgegner beim Betreten mindestens von jeder Figur weg (von Türen: TUER_ABSTAND)
+  //   dingAbstand: so viele Kacheln liegen die Podeste bzw. Gegenstände eines Raums mindestens auseinander
+  const KOOP = { maxFiguren: 4, leben: 1.25, hoechstens: 24, hoechstensGross: 36, erfahrung: 1, figurAbstand: 5, dingAbstand: 4 };
+  const KOOP_SALZ = 0x6e5a1c37; // eigene Abwandlung des Zufallsstands: der normale Stand dreht sich genauso weiter wie allein
+  const EASY = { herzenPlus: 2, schaden: 0.5, gegnerAnteil: 0.7, geschossTempo: 0.75, endgegnerLeben: 0.7 };
+  const MODI = ["normal", "easy"];
+  const gueltigerModus = (m) => (MODI.includes(m) ? m : "normal");
+  const istEasy = (zustand) => !!zustand && zustand.modus === "easy";
+  // Startherzen einer Figur im Modus (nur für Figuren am Start: Titel und neuesSpiel). richtung +1 gibt die Extra-Herzen, -1 nimmt sie wieder weg.
+  const easyHerzen = (s, richtung) => (s.herzenFest ? s : { ...s, herzen: s.herzen + richtung * EASY.herzenPlus, herzenMax: s.herzenMax + richtung * EASY.herzenPlus });
   // Power-Rausch (#36): Besiegt eine Figur `serie` Gegner, ohne selbst getroffen zu werden, beginnt ein Rausch von `dauer` Ticks
   // (300 / 60 Ticks pro Sekunde = 5 s) mit `schadenPlus` mehr Schaden je Wurf und Schlag. Ein Treffer setzt die Serie auf 0; ein
   // laufender Rausch bleibt dabei (endetBeiTreffer: false). Wird im Rausch die Serie wieder voll, beginnt die Dauer von vorn.
@@ -1268,18 +1319,49 @@ const Kern = (function () {
   // Figurwahl (#35, #48) auf dem Titelbildschirm: Eingabe { figur: 1 } = nächste, { figur: -1 } = vorige Figur (reihum 1 bis 5), { figurNr: n } = genau Figur n.
   // Die Figur bekommt Aussehen und Startwerte der gewählten Figur (alsFigur); am Titel hat sie noch nichts gesammelt. Ohne Wechsel kommt dieselbe Figur zurück.
   // Gesperrte Figuren (#78, Liste `frei` der Freischaltungen) werden übersprungen und lassen sich nicht anwählen.
-  function figurWahl(spieler, eingaben, frei) {
+  // easy (#83): im Easy Mode bekommt die neue Figur gleich die Extra-Herzen.
+  function figurWahl(spieler, eingaben, frei, easy) {
+    const als = (s, n) => (easy ? easyHerzen(alsFigur(s, n), 1) : alsFigur(s, n));
     return spieler.map((s, nr) => {
       const e = eingaben && eingaben[nr];
       if (!e) return s;
-      if (gueltigeFigur(e.figurNr)) return !figurFrei(e.figurNr, frei) || (e.figurNr === s.figur && e.figurNr === s.aussehen) ? s : alsFigur(s, e.figurNr);
+      if (gueltigeFigur(e.figurNr)) return !figurFrei(e.figurNr, frei) || (e.figurNr === s.figur && e.figurNr === s.aussehen) ? s : als(s, e.figurNr);
       if (!e.figur) return s;
       let n = s.aussehen;
       for (let k = 0; k < AUSSEHEN_ANZAHL; k++) {
         n = (n - 1 + (e.figur > 0 ? 1 : AUSSEHEN_ANZAHL - 1)) % AUSSEHEN_ANZAHL + 1;
-        if (figurFrei(n, frei)) return alsFigur(s, n);
+        if (figurFrei(n, frei)) return als(s, n);
       }
       return s;
+    });
+  }
+
+  // Titelbildschirm (#35, #48, #83): Figurwahl, Easy-Schalter (eine Eingabe mit easyUmschalten genügt, auch im Koop: es gibt nur einen Modus), Start.
+  function titelSchritt(zustand, eingaben) {
+    const umschalten = (eingaben || []).some((e) => e && e.easyUmschalten);
+    const modus = umschalten ? (istEasy(zustand) ? "normal" : "easy") : gueltigerModus(zustand.modus);
+    const vorher = umschalten ? zustand.spieler.map((s) => easyHerzen(s, modus === "easy" ? 1 : -1)) : zustand.spieler;
+    const spieler = figurWahl(vorher, eingaben, (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []), modus === "easy");
+    return { ...zustand, modus, phase: bestaetigt(eingaben) ? "spiel" : "titel", spieler };
+  }
+
+  // Easy Mode (#83): von den Gegnern eines Raums (frisch aus gegnerImRaum) bleiben EASY.gegnerAnteil (gerundet, mindestens einer), gleichmäßig verteilt
+  // (Bresenham über die Liste, ohne Zufall: der Zufallsstrom bleibt wie im normalen Modus). Der Endgegner bleibt immer, mit EASY.endgegnerLeben seiner Leben
+  // (auch als Maximum lebenMax: die Phasen beziehen sich darauf). Die ids zählen danach wieder von 0. Hängt nur an der Liste, nicht an der Raumform.
+  function leichter(gegner, modus) {
+    if (modus !== "easy") return gegner;
+    const normale = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
+    const weg = normale - Math.max(Math.min(1, normale), normale - Math.round(normale * (1 - EASY.gegnerAnteil)));
+    let k = 0;
+    return gegner.filter((g) => {
+      if (GEGNERTYPEN[g.typ].endgegner) return true;
+      const raus = Math.floor((k + 1) * weg / normale) > Math.floor(k * weg / normale);
+      k++;
+      return !raus;
+    }).map((g, id) => {
+      if (!GEGNERTYPEN[g.typ].endgegner) return { ...g, id };
+      const leben = Math.ceil(g.leben * EASY.endgegnerLeben);
+      return { ...g, id, leben, lebenMax: Math.ceil((g.lebenMax || g.leben) * EASY.endgegnerLeben) };
     });
   }
 
@@ -1359,12 +1441,22 @@ const Kern = (function () {
     return { spieler, gegner, geschosse };
   }
 
+  // Sind im Koop alle Schätze vergeben (zu viert braucht ein ganzer Run mehr, als es gibt), kommen die, die am wenigsten Figuren haben, aber nie einer, den schon alle haben.
+  function seltensteSchaetze(spieler, schule, schon) {
+    const zahlVon = (t) => spieler.filter((s) => (s.gesammelt || {})[t] > 0).length;
+    const typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !schon.includes(t) && zahlVon(t) < spieler.length);
+    const wenigste = typen.reduce((n, t) => Math.min(n, zahlVon(t)), Infinity);
+    return typen.filter((t) => zahlVon(t) === wenigste);
+  }
+
   // Schatz fürs Podest (#43): zufällig aus den Schätzen dieser Schule, die noch keine Figur hat (null, wenn alle weg sind). Gewürfelt wird aus einer Abwandlung
   // des Stands, ohne ihn weiterzudrehen (die übrigen Ziehungen bleiben, wie sie waren).
-  function schatzTyp(stand, spieler, schule) {
+  // schon (Koop, #90): Typen, die in diesem Raum schon auf einem Podest liegen; der nächste ist ein anderer.
+  function schatzTyp(stand, spieler, schule, schon = []) {
     const gehabt = (spieler || []).flatMap((s) => Object.keys(s.gesammelt || {}).filter((t) => s.gesammelt[t] > 0));
-    const typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !gehabt.includes(t));
-    return typen.length === 0 ? null : typen[Math.floor(zufallszahl((stand ^ SCHATZ_SALZ) | 0).wert * typen.length)];
+    let typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !gehabt.includes(t) && !schon.includes(t));
+    if (typen.length === 0 && spieler && spieler.length > 1) typen = seltensteSchaetze(spieler, schule, schon);
+    return typen.length === 0 ? null : typen[Math.floor(zufallszahl((stand ^ (SCHATZ_SALZ + 2 * schon.length)) | 0).wert * typen.length)];
   }
 
   // Welcher Raum eines Stockwerks wird der Schatzraum? Nie der Start und nie der Treppen-/Ausgangsraum; gewählt aus dem Stand (ohne ihn zu verbrauchen).
@@ -1423,6 +1515,7 @@ const Kern = (function () {
 
   const nahTuer = (raum, i, j) => [-1, 0, 1].some((dj) => [-1, 0, 1].some((di) => "TX".includes((raum.kacheln[j + dj] && raum.kacheln[j + dj][i + di]) || " ")));
 
+  // Im Koop (#95) je Figur so viele Gegenstände und für jede weitere Figur die Münzen des Endgegners (die ersten liegen dort, wo er stand).
   // Beute des besiegten Endgegners `g` (#52): neue Gegenstände [{ typ, x, y }] ohne id, auf freien Bodenkacheln um ihn herum. Nichts wird verändert.
   // Feste Beute eines Endgegners (#97, Feld "beute", z. B. der Grafikrechner des Funktionators): ein Stück je lebender Figur (mindestens eins), auf den freien Kacheln
   // am nächsten am Boss (feste Reihenfolge: Ring um Ring, darin zeilenweise; nicht vor einer Tür, nicht auf einem anderen Gegenstand). Liefert [{ typ, x, y }].
@@ -1446,7 +1539,8 @@ const Kern = (function () {
     const B = ENDGEGNER_BEUTE;
     const lebende = (spieler || []).filter(lebt);
     let w = zufallszahl((stand ^ BEUTE_SALZ) | 0);
-    const n = B.anzahl[0] + Math.floor(w.wert * (B.anzahl[1] - B.anzahl[0] + 1));
+    const koop = Math.max(1, (spieler || []).length);
+    const n = koop * (B.anzahl[0] + Math.floor(w.wert * (B.anzahl[1] - B.anzahl[0] + 1)));
     const orte = [];
     for (let j = Math.floor(g.y - B.radius); j <= Math.floor(g.y + B.radius); j++) {
       for (let i = Math.floor(g.x - B.radius); i <= Math.floor(g.x + B.radius); i++) {
@@ -1460,7 +1554,7 @@ const Kern = (function () {
       w = zufallszahl(w.stand);
       const ort = orte.splice(Math.floor(w.wert * orte.length), 1)[0];
       w = zufallszahl(w.stand);
-      let typ = k === 0 ? aktiverTyp((w.stand ^ BEUTE_SALZ) | 0, lebende, B.aktivChance) : null;
+      let typ = k < koop ? aktiverTyp((w.stand ^ BEUTE_SALZ) | 0, lebende, B.aktivChance) : null;
       if (!typ) {
         const gewichte = {};
         for (const t of Object.keys(GEGENSTAENDE)) if (GEGENSTAENDE[t].gewicht !== 0 && offen(GEGENSTAENDE, t, frei) && lebende.some((s) => wirktBei(t, s))) gewichte[t] = GEGENSTAENDE[t].gewicht;
@@ -1470,19 +1564,30 @@ const Kern = (function () {
       }
       neu.push({ typ, x: ort.i + 0.5, y: ort.j + 0.5 });
     }
+    for (let k = 1; k < koop && orte.length > 0; k++) {
+      w = zufallszahl(w.stand);
+      const ort = orte.splice(Math.floor(w.wert * orte.length), 1)[0];
+      neu.push({ typ: "muenze", wert: KIOSK.muenzen.endgegner.wert, x: ort.i + 0.5, y: ort.j + 0.5 });
+    }
     return neu;
   }
 
   // Was lässt der besiegte Gegner `g` fallen (#45)? { typ, wert? } oder null. `wurf` ist der Zufallswurf dieses Gegners. Seltene Fundstücke (#40) und aktive Gegenstände (#42)
   // fallen wie früher (je Gegner 15 % mal ihre Chance), sehr selten ein Apfel, sonst mit der Chance der Gegnerart eine Münze.
+  // Koop (#95): Je Figur soll so viel ankommen wie allein. Was nur eine Figur aufheben kann (Münze, Apfel, aktiver Gegenstand), fällt insgesamt je Figur einmal; seltene Fundstücke
+  // wirken auf alle und fallen so oft wie allein. teil: für welchen Teil eines Gegners im Einzelspiel dieser steht (allein und bei Helfern des Endgegners 1).
   function fallenArt(g, wurf, stand, spieler) {
     const fluch = hatFluch(spieler); // #65: Nachsitzen-Zettel: feste Zuschläge auf Fund- und Münzchance
     const fund = fluch ? RETTUNG.fluchFundChance : 0;
-    const sonder = seltenerTyp(stand, spieler, SELTEN_CHANCE_DROP * DROP_CHANCE + fund) || aktiverTyp(stand, spieler, AKTIV_CHANCE_DROP * DROP_CHANCE + fund);
+    const teil = g.anteil === undefined ? 1 : g.anteil, mal = (spieler || []).length > 1 ? spieler.length * teil : 1;
+    const sonder = seltenerTyp(stand, spieler, (SELTEN_CHANCE_DROP * DROP_CHANCE + fund) * teil) || aktiverTyp(stand, spieler, (AKTIV_CHANCE_DROP * DROP_CHANCE + fund) * mal);
     if (sonder) return { typ: sonder };
-    if (zufallszahl((stand ^ (KIOSK_SALZ + 2)) | 0).wert < KIOSK.herzChance) return { typ: "apfel" };
+    if (zufallszahl((stand ^ (KIOSK_SALZ + 2)) | 0).wert < KIOSK.herzChance * mal) return { typ: "apfel" };
     const art = GEGNERTYPEN[g.typ].endgegner ? "endgegner" : g.elite ? "elite" : g.klein ? "klein" : "normal";
-    return wurf < Math.min(1, KIOSK.muenzen[art].chance + (fluch ? RETTUNG.fluchMuenzChance : 0)) ? { typ: "muenze", wert: KIOSK.muenzen[art].wert } : null;
+    const chance = KIOSK.muenzen[art].chance + (fluch ? RETTUNG.fluchMuenzChance : 0);
+    if (art === "endgegner" || mal <= 1) return wurf < Math.min(1, chance * (art === "endgegner" ? 1 : mal)) ? { typ: "muenze", wert: KIOSK.muenzen[art].wert } : null; // die Münzen des Endgegners für die übrigen Figuren: endgegnerBeute
+    const stapel = Math.ceil(chance * mal); // steht ein Gegner für mehr als einen (Obergrenze je Raum, Helfer), sind seine Münzen mehr wert statt häufiger als immer
+    return wurf < chance * mal / stapel ? { typ: "muenze", wert: KIOSK.muenzen[art].wert * stapel } : null;
   }
 
   // Schritt 4b im Tick (#43, Textmarker): Markierte Gegner zählen herunter; alle MARKIERT_TAKT Ticks verliert jeder Gegner (nicht der Endgegner) in der Nähe
@@ -1523,7 +1628,7 @@ const Kern = (function () {
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         if (kacheln[j][i] === "W") { const w = kioskWaren(stand, spieler, frei, schule, warenplaetze)[ware++]; if (w) gegenstaende.push({ id: gegenstaende.length, typ: w.typ, x: i + 0.5, y: j + 0.5, preis: w.preis }); continue; }
-        if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
+        if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule, gegenstaende.map((g) => g.typ).filter((t) => SCHAETZE[t])); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
         if (kacheln[j][i] !== "g") continue;
         const z = zufallsTyp(stand, spieler, frei);
         stand = z.stand;
@@ -2380,8 +2485,8 @@ const Kern = (function () {
   // nur lebende Figuren: Ist die Figur nicht unverwundbar, verliert sie schaden Herzen und wird unverwundbar.
   // Ein Treffer verbraucht das Geschoss.
   // In Schritten von höchstens einem Radius, damit auch dünne Hindernisse nicht übersprungen werden.
-  // Liefert { geschosse, gegner, spieler }.
-  function bewegeGeschosse(raum, geschosse, gegner, spieler) {
+  // Liefert { geschosse, gegner, spieler }. trefferFaktor (#83, Easy Mode): Faktor auf den Schaden, den die Figuren nehmen.
+  function bewegeGeschosse(raum, geschosse, gegner, spieler, trefferFaktor = 1) {
     const uebrig = [];
     gegner = gegner.slice();
     spieler = (spieler || []).slice();
@@ -2456,7 +2561,7 @@ const Kern = (function () {
             if (!lebt(spieler[k]) || spieler[k].rolle > 0 || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue; // wer rollt (#53), wird nicht getroffen: das Geschoss fliegt durch
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
             if (spieler[k].unverwundbar <= 1) {
-              spieler[k] = nimmTreffer(spieler[k], g.schaden);
+              spieler[k] = nimmTreffer(spieler[k], g.schaden * trefferFaktor);
             }
             weg = true;
           }
@@ -2716,11 +2821,17 @@ const Kern = (function () {
     });
   }
 
+  // Figur ohne das Merkfeld "podest" (Koop, #90).
+  const ohnePodest = ({ podest, ...s }) => s;
+
   // Schritt 7c im Tick: Lebende Figuren heben Gegenstände auf, die sie berühren.
   // Liefert { spieler, gegenstaende, meldung }; meldung ist die neue Meldung oder die bisherige.
   // Aktive Gegenstände (#42): wer einen aufhebt, legt den getragenen an dessen Platz ab (mit seiner Ladung, Feld "abgelegt" = Nummer der Figur, die ihn
   // erst wieder aufheben kann, wenn sie einmal von ihm weg war). Den eigenen Typ nochmal aufzuheben tut nichts. `naechsteId`: nächste freie Gegenstand-id.
-  function aufheben(spieler, gegenstaende, meldung, naechsteId = 0) {
+  // raumNr: Nummer des Raums im Stockwerk. Koop (#90): Von den Schätzen eines Schatzraums (Feld "podest" = Nummer des Raums) bekommt jede Figur nur einen; sie merkt
+  // ihn sich in "podest" { raum, typ }. Eine liegengelassene alte Wurfart gehört nicht dazu, die darf jede Figur nehmen. Wer zurücktauscht, legt den Schatz wieder als
+  // Schatz des Podests hin und darf neu wählen.
+  function aufheben(spieler, gegenstaende, meldung, naechsteId = 0, raumNr = 0) {
     let uebrig = gegenstaende.some((g) => g.blinkt > 0) ? gegenstaende.map((g) => (g.blinkt > 0 ? { ...g, blinkt: g.blinkt - 1 } : g)) : gegenstaende; // #45: roter Preis blinkt ab
     const ausgeloest = []; // aufgehobene seltene Fundstücke (#40), ihre Wirkung folgt in seltenWirkung
     spieler = spieler.map((s, nr) => {
@@ -2749,15 +2860,22 @@ const Kern = (function () {
         }
         if (SCHAETZE[gegenstand.typ]) { // #43: Schatz vom Podest, wirkt bis zum Ende des Runs
           if ((s.gesammelt[gegenstand.typ] || 0) > 0 || gegenstand.abgelegt === nr) continue;
+          if (gegenstand.podest !== undefined && s.podest && s.podest.raum === gegenstand.podest) { // #90: wer schon einen hat, lässt die übrigen den anderen
+            if (!meldung) meldung = { text: "Ein Schatz für jede Figur: dieser ist für jemand anderen", ticksRest: MELDUNG_DAUER };
+            continue;
+          }
           uebrig = uebrig.filter((g) => g.id !== gegenstand.id);
           if (SCHAETZE[gegenstand.typ].wurfart) { // #56: nur eine Wurfart je Figur; die bisherige bleibt an dieser Stelle liegen (wie bei aktiven Gegenständen)
             if (s.wurfart) {
-              uebrig = uebrig.concat([{ id: naechsteId++, typ: s.wurfart, x: gegenstand.x, y: gegenstand.y, abgelegt: nr }]);
+              const zurueck = !!s.podest && s.podest.raum === raumNr && s.podest.typ === s.wurfart; // #90: der Schatz dieses Raums geht zurück
+              uebrig = uebrig.concat([{ id: naechsteId++, typ: s.wurfart, x: gegenstand.x, y: gegenstand.y, abgelegt: nr, ...(zurueck ? { podest: raumNr } : {}) }]);
+              if (zurueck) s = ohnePodest(s);
               s = { ...s, gesammelt: { ...s.gesammelt, [s.wurfart]: 0 } };
             }
             s = { ...s, wurfart: gegenstand.typ };
           }
           s = wende(gegenstand.typ, s, SCHAETZE);
+          if (gegenstand.podest !== undefined) s = { ...s, podest: { raum: gegenstand.podest, typ: gegenstand.typ } }; // #90
           meldung = { text: SCHAETZE[gegenstand.typ].name + ": " + SCHAETZE[gegenstand.typ].beschreibung, ticksRest: MELDUNG_DAUER };
           continue;
         }
@@ -2791,12 +2909,15 @@ const Kern = (function () {
     return meldung && meldung.ticksRest > 1 ? { ...meldung, ticksRest: meldung.ticksRest - 1 } : null;
   }
 
+  // Bruchteile (Koop: ein Drittel Erfahrung je Gegner) summieren sich nicht genau: liegt die Zahl fast auf einer ganzen, ist sie die ganze (sonst fehlte der Stufe ein Milliardstel).
+  const glatt = (x) => (Math.abs(x - Math.round(x)) < 1e-9 ? Math.round(x) : x);
+
   // Schritt 7d im Tick: Jeder besiegte Gegner gibt Erfahrung. Im Koop bekommen alle Figuren sie, auch ein Geist
   // (jede den vollen Wert); allein nur die lebende. Ohne Angabe beim Gegnertyp zählt ein Gegner 1.
   function erfahrungVerteilen(spieler, besiegte) {
-    const summe = besiegte.reduce((n, g) => n + (g.elite && GEGNERTYPEN[g.typ].elite ? GEGNERTYPEN[g.typ].elite.erfahrung : GEGNERTYPEN[g.typ].erfahrung ?? 1), 0);
+    const summe = besiegte.reduce((n, g) => n + (g.elite && GEGNERTYPEN[g.typ].elite ? GEGNERTYPEN[g.typ].elite.erfahrung : GEGNERTYPEN[g.typ].erfahrung ?? 1) * (g.anteil === undefined ? 1 : g.anteil * KOOP.erfahrung), 0); // anteil: Koop (#90), siehe koopGegner
     // Im Koop bekommt auch ein Geist sie (sonst liefen die Stufen auseinander); allein ist eine Figur ohne Herzen ohnehin ausgeschieden.
-    return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: s.erfahrung + summe * (s.erfahrungFaktor ?? 1) } : s));
+    return spieler.map((s) => (lebt(s) || spieler.length > 1 ? { ...s, erfahrung: spieler.length > 1 ? glatt(s.erfahrung + summe * (s.erfahrungFaktor ?? 1)) : s.erfahrung + summe * (s.erfahrungFaktor ?? 1) } : s));
   }
 
   // Karten, die diese Figur beim Aufstieg bekommen kann (#39): freigeschaltet, in dieser Schule schon im Angebot (Feld "schule") und noch nicht ausgereizt.
@@ -2927,7 +3048,8 @@ const Kern = (function () {
 
   // Schritt 8 im Tick: Berührt ein Gegner die Figur und ist sie nicht unverwundbar, verliert sie Herzen.
   // pfuetzen (#75): Pfützen geplatzter Reagenzgläser, [{ x, y, radius, vor, rest }]; nur wer im Radius steht und wessen Pfütze den Vorlauf hinter sich hat, nimmt Schaden (nimmTreffer).
-  function beruehrung(spieler, gegner, pfuetzen = [], raum = null) {
+  // trefferFaktor (#83, Easy Mode): Faktor auf den Schaden. raum (#85): für die Laser des Funktionators.
+  function beruehrung(spieler, gegner, pfuetzen = [], raum = null, trefferFaktor = 1) {
     return spieler.map((s) => {
       if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
@@ -2937,7 +3059,7 @@ const Kern = (function () {
         || (raum && gegner.find((g) => funktionatorTrifft(raum, g, s))); // Laser und Explosion des Funktionators (#85, #97; die Zahlen im Kreis stehen in gefahrZonen)
       const pfuetze = gegenspieler ? null : pfuetzen.find((p) => p.vor <= 0 && laengeXY(s.x - p.x, s.y - p.y) <= s.radius + p.radius);
       if (unverwundbar > 0 || !(gegenspieler || pfuetze) || s.rolle > 0) return { ...s, unverwundbar };
-      return nimmTreffer(s, gegenspieler ? GEGNERTYPEN[gegenspieler.typ].schaden : GEGNERTYPEN.reagenzglas.schaden);
+      return nimmTreffer(s, (gegenspieler ? GEGNERTYPEN[gegenspieler.typ].schaden : GEGNERTYPEN.reagenzglas.schaden) * trefferFaktor);
     });
   }
 
@@ -2951,15 +3073,17 @@ const Kern = (function () {
   }
 
   // Startplätze (Koop, #19): Figur 1 steht auf dem Startfeld, jede weitere auf dem ersten freien Nachbarfeld ('.') in der festen
-  // Reihenfolge rechts, links, unten, oben; ist keines frei, auf dem Startfeld. Gilt für jedes Spiel mit mehreren Figuren
+  // Reihenfolge rechts, links, unten, oben, dann schräg; ist keines frei, auf dem Startfeld. Gilt für jedes Spiel mit mehreren Figuren
   // (neuer Run, Neustart, neues Stockwerk), online wie lokal: die Hülle versetzt nichts selbst.
-  const START_NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const START_NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
   function startplaetze(kacheln, anzahl) {
     const start = startpunkt(kacheln);
     const plaetze = [start];
+    const boden = (a, b) => (kacheln[start.y + b - 0.5] || "")[start.x + a - 0.5] === ".";
     for (let k = 1; k < anzahl; k++) {
-      const frei = START_NACHBARN.map(([a, b]) => ({ x: start.x + a, y: start.y + b }))
-        .find((p) => (kacheln[p.y - 0.5] || "")[p.x - 0.5] === "." && !plaetze.some((q) => q.x === p.x && q.y === p.y));
+      const frei = START_NACHBARN.filter(([a, b]) => boden(a, b) && (a === 0 || b === 0 || boden(a, 0) || boden(0, b))) // schräg nur, wo man auch hinlaufen kann
+        .map(([a, b]) => ({ x: start.x + a, y: start.y + b }))
+        .find((p) => !plaetze.some((q) => q.x === p.x && q.y === p.y));
       plaetze.push(frei || start);
     }
     return plaetze;
@@ -3351,7 +3475,7 @@ const Kern = (function () {
       for (const h of (g.angriff && g.angriff.haende) || []) {
         if (h.vor > 0) continue;
         const c = kosinus(h.a), w = sinus(h.a);
-        for (let d = 1; d <= h.laenge + 1e-9; d += typ.zeigerAbstand) zonen.push({ x: g.x + c * d, y: g.y + w * d, radius: typ.zeigerRadius });
+        for (let d = 0; d <= h.laenge + 1e-9; d += typ.zeigerAbstand) zonen.push({ x: g.x + c * d, y: g.y + w * d, radius: typ.zeigerRadius });
       }
     }
     return zonen;
@@ -3570,12 +3694,30 @@ const Kern = (function () {
     return { ...pos, phase, abklingzeit, angriffe, folgeNr, stoss, stossTicks, richtung, schutz, rufIn, ruf, serie, serien, geschosse, neueGegner, zufall };
   }
 
-  // Muster "turmuhr" (Endgegner von Schule 3, #76): die Uhr steht fest (Position bleibt immer die des Raums). Phase aus den Leben wie bei der Glocke (glockenPhase).
-  // Ablauf in Runden ("stufe"): "warte" (stufeTicks Ticks Pause, am Anfang ersterAngriff) -> "angriff" (ein Muster aus der "folge" der Phase, reihum, Feld "angriff" mit art und t)
-  // -> "offen" (offen Ticks: nur jetzt ist das Ziffernblatt ungeschützt, "schutz" ist 0; sonst 1 und treffe richtet nichts aus) -> "warte". Beim Phasenwechsel bricht das
-  // Muster ab, die Klappe ist wechselPause Ticks zu ("ansage" zählt für die Anzeige herunter), bestehende Glockenschatten bleiben.
-  // Gefahren (siehe gefahrZonen): "glocken" ([{ x, y, vor, rest }]: vor zählt bis zum Schlag, danach rest Ticks Schlag), Zeiger in angriff.haende ([{ a (Winkel), da, ende,
-  // laenge, vor }]: vor > 0 nur Warnlinie). "tuer" ([{ seite ("W" oder "O"), ticks }]) kündigt ein Zahnrad an der Seitentür an. Zahnräder kommen als neueGegner (felder.richtung).
+  // Länge des Zeiger-Strahls von (x, y) in Richtung (c, w) bis zur Außenwand des Raums (Innenwände halten ihn nicht auf: hinter ihnen ist man nicht sicher).
+  function strahlLaenge(raum, x, y, c, w) {
+    const inX = c > WINZIG ? (raum.breite - 1 - x) / c : c < -WINZIG ? (1 - x) / c : Infinity;
+    const inY = w > WINZIG ? (raum.hoehe - 1 - y) / w : w < -WINZIG ? (1 - y) / w : Infinity;
+    return Math.min(inX, inY);
+  }
+  // Flugrichtungen (Einheitsvektoren) eines Stundenschlags { zahl, versatz, ux, uy (Mitte der Lücke), halb }: ein halber Ring nach unten ohne die Geschosse in der Lücke.
+  function ringRichtungen(ring) {
+    const grenze = kosinus(ring.halb), liste = [];
+    for (let k = 0; k < ring.zahl; k++) {
+      const a = ((k + ring.versatz) / ring.zahl) * Math.PI, x = kosinus(a), y = sinus(a);
+      if (x * ring.ux + y * ring.uy <= grenze) liste.push({ x, y });
+    }
+    return liste;
+  }
+
+  // Muster "turmuhr" (Endgegner von Schule 3, #76, #88): die Uhr steht fest (Position bleibt immer die des Raums). Phase aus den Leben wie bei der Glocke (glockenPhase).
+  // Ablauf in Runden ("stufe"): "warte" (stufeTicks Ticks Pause, am Anfang ersterAngriff) -> "angriff" (der nächste Eintrag aus der "folge" der Phase mit allen Teilen "dazu", Feld
+  // "angriff" mit art und t) -> "offen" (offen Ticks: nur jetzt ist das Ziffernblatt ungeschützt, "schutz" ist 0, sonst 1 und treffe richtet nichts aus; es laufen die Teile "dabei",
+  // angriff.art ist dann "offen") -> "warte". Beim Phasenwechsel bricht das Muster ab, die Klappe ist wechselPause Ticks zu ("ansage" zählt für die Anzeige herunter), angekündigte
+  // Glockenschatten bleiben, ein angekündigter Stundenschlag verfällt.
+  // Gefahren (siehe gefahrZonen): "glocken" ([{ x, y, vor, rest }]: vor zählt bis zum Schlag, danach rest Ticks Schlag); Zeiger in angriff.haende ([{ a (Winkel), da, ende, anteil, laenge,
+  // vor, weg (die Abschnitte danach) }]: vor > 0 nur Warnlinie); "ringe" ([{ vor, ... siehe ringRichtungen, tempo }]: bei vor 0 fliegen die Geschosse los, Muster "stunde").
+  // "tuer" ([{ seite ("W" oder "O"), ticks }]) kündigt ein Zahnrad an der Seitentür an. Zahnräder kommen als neueGegner (felder.richtung).
   function turmuhr(raum, g, typ, spieler, ctx) {
     const maximum = g.lebenMax === undefined ? typ.leben : g.lebenMax;
     const phase = glockenPhase(typ, g.leben, maximum);
@@ -3588,13 +3730,15 @@ const Kern = (function () {
     let stufeTicks = g.stufeTicks === undefined ? typ.ersterAngriff : g.stufeTicks;
     let folgeNr = g.folgeNr || 0;
     let angriff = g.angriff || null;
-    let zielNr = g.zielNr || 0; // zählt die Glocken: im Koop zielt jede reihum auf die nächste lebende Figur
+    let zielNr = g.zielNr || 0; // zählt Glocken und Stundenschläge: im Koop zielt jeder reihum auf die nächste lebende Figur
     let zahnradNr = g.zahnradNr || 0; // zählt die Zahnräder: abwechselnd links und rechts
     let zeigerNr = g.zeigerNr || 0; // zählt die Zeiger-Muster: abwechselnd von links und von rechts
     let dauerIn = g.dauerIn || 0;
     let ansage = Math.max(0, (g.ansage || 0) - 1);
     let tuer = (g.tuer || []).map((t) => ({ ...t, ticks: t.ticks - 1 }));
     let glocken = (g.glocken || []).map((b) => (b.vor > 0 ? { ...b, vor: b.vor - 1 } : { ...b, rest: b.rest - 1 })).filter((b) => b.rest > 0);
+    let ringe = (g.ringe || []).map((r) => ({ ...r, vor: r.vor - 1 }));
+    const geschosse = [];
     const neueGegner = [];
     const werfeGlocke = (streuung) => {
       if (lebende.length === 0 || glocken.length >= typ.glockenMax) return;
@@ -3607,6 +3751,58 @@ const Kern = (function () {
       }
       glocken.push({ x, y, vor: typ.glockenVorlauf, rest: typ.glockenDauer });
     };
+    // Ein Abschnitt des Wegs einer Hand: beginnt mit der Warnlinie an seinem Anfang (vor Ticks) und fegt dann bis zu seinem Ende
+    const abschnitt = (h, vor) => {
+      const [von, bis] = h.weg[0];
+      return { ...h, a: von, da: bis < von ? -h.tempo : h.tempo, ende: bis, vor, weg: h.weg.slice(1) };
+    };
+    const mitLaenge = (h) => ({ ...h, laenge: strahlLaenge(raum, g.x, g.y, kosinus(h.a), sinus(h.a)) * h.anteil });
+    const neueHaende = (f) => {
+      const gespiegelt = zeigerNr % 2 === 0; // der erste Zeiger-Angriff beginnt links (180 Grad), der nächste rechts (0 Grad), und so weiter
+      zeigerNr += 1;
+      return f.haende.map((h) => {
+        const punkte = h.weg.map((teil) => teil.slice());
+        for (let k = 1; k < punkte.length; k++) { const d = (zieh() - 0.5) * 2 * typ.zeigerStreuung; punkte[k - 1][1] += d; punkte[k][0] += d; } // Umkehr- und Sprungpunkte schwanken
+        const weg = punkte.map((teil) => teil.map((b) => (gespiegelt ? 1 - b : b) * Math.PI));
+        return mitLaenge(abschnitt({ weg, tempo: h.tempo, anteil: h.anteil }, typ.zeigerVorlauf));
+      });
+    };
+    const bewegeHand = (h) => {
+      if (h.vor > 0) return { ...h, vor: h.vor - 1 };
+      const neu = { ...h, a: h.a + h.da };
+      if (h.da < 0 ? neu.a > h.ende : neu.a < h.ende) return mitLaenge(neu);
+      return h.weg && h.weg.length > 0 ? mitLaenge(abschnitt(h, typ.zeigerWende)) : null; // Umkehr oder Sprung: neue Warnlinie; sonst ist die Hand fertig
+    };
+    // Alle Teile eines Angriffs einen Tick weiter (t: Tick des Angriffs, von 1 an). Liefert den neuen Angriff; "fertig" ist wahr, wenn alle Teile vorbei sind (Teile ohne n enden nie).
+    const schritt = (teile, alt) => {
+      const t = alt.t + 1;
+      let haende = (alt.haende || []).map(bewegeHand).filter(Boolean);
+      let fertig = true;
+      for (const f of teile) {
+        const u = t - (f.ab || 0); // Tick dieses Teils, von 1 an
+        const takt = f.takt || 1, n = f.n === undefined ? Infinity : f.n;
+        const nr = u >= 1 && (u - 1) % takt === 0 && (u - 1) / takt < n ? (u - 1) / takt : -1; // jetzt ist die Nummer nr dran (von 0 an)
+        if (f.art === "zeiger") {
+          if (u === 1) haende = haende.concat(neueHaende(f));
+          if (u < 1) fertig = false;
+        } else if (f.art === "glocken") {
+          if (nr >= 0) werfeGlocke(nr > 0 ? f.streuung : 0);
+          if (u < (n - 1) * takt + 1 + typ.glockenVorlauf + typ.glockenDauer) fertig = false;
+        } else if (f.art === "ring") {
+          if (nr >= 0 && lebende.length > 0) {
+            const l = lebende[zielNr % lebende.length], d = laengeXY(l.x - g.x, l.y - g.y);
+            zielNr += 1;
+            const dreh = (zieh() - 0.5) * 2 * typ.ringStreuung, c = kosinus(dreh), w = sinus(dreh), ux = d > 0 ? (l.x - g.x) / d : 0, uy = d > 0 ? (l.y - g.y) / d : 1;
+            ringe.push({ vor: typ.ringVorlauf, zahl: f.zahl, versatz: zieh(), ux: ux * c - uy * w, uy: ux * w + uy * c, halb: f.lueckeHalb, tempo: f.tempo });
+          }
+          if (u < (n - 1) * takt + 1 + typ.ringVorlauf) fertig = false;
+        } else { // zahnraeder
+          if (nr >= 0) { tuer.push({ seite: zahnradNr % 2 === 0 ? "W" : "O", ticks: typ.tuerVorlauf }); zahnradNr += 1; }
+          if (u < (n - 1) * takt + 1 + typ.tuerVorlauf + f.nachlauf) fertig = false;
+        }
+      }
+      return { angriff: { ...alt, t, haende }, fertig: fertig && haende.length === 0 };
+    };
 
     if (wechsel) {
       stufe = "warte";
@@ -3614,6 +3810,7 @@ const Kern = (function () {
       ansage = typ.wechselPause;
       angriff = null;
       tuer = [];
+      ringe = [];
       dauerIn = p.dauerGlocken ? p.dauerGlocken.alle : 0;
     }
 
@@ -3633,41 +3830,19 @@ const Kern = (function () {
     if (stufe === "warte") {
       stufeTicks -= 1;
       if (stufeTicks <= 0) {
-        const f = p.folge[folgeNr % p.folge.length];
+        angriff = { art: p.folge[folgeNr % p.folge.length].art, nr: folgeNr, t: 0, haende: [] };
         folgeNr += 1;
-        angriff = { art: f.art, nr: folgeNr - 1, t: 0 };
-        if (f.art === "zeiger") { // eine Hand von der einen Seite zur anderen; die zweite (kürzer, langsamer) in Gegenrichtung
-          const vonLinks = zeigerNr % 2 === 0, a0 = typ.zeigerWinkel, a1 = Math.PI - typ.zeigerWinkel;
-          zeigerNr += 1;
-          angriff.haende = [{ a: vonLinks ? a1 : a0, da: (vonLinks ? -1 : 1) * f.tempo, ende: vonLinks ? a0 : a1, laenge: typ.zeigerLaenge, vor: typ.zeigerVorlauf }];
-          if (f.haende > 1) angriff.haende.push({ a: vonLinks ? a0 : a1, da: (vonLinks ? 1 : -1) * f.tempo * 0.75, ende: vonLinks ? a1 : a0, laenge: typ.zeigerLaenge * 0.7, vor: typ.zeigerVorlauf });
-        }
         stufe = "angriff";
       }
     } else if (stufe === "angriff") {
       const f = p.folge[angriff.nr % p.folge.length];
-      const t = angriff.t + 1;
-      let fertig = false;
-      if (f.art === "zeiger") {
-        const haende = angriff.haende.map((h) => (h.vor > 0 ? { ...h, vor: h.vor - 1 } : { ...h, a: h.a + h.da })).filter((h) => (h.da < 0 ? h.a > h.ende : h.a < h.ende));
-        angriff = { ...angriff, haende };
-        fertig = haende.length === 0;
-      } else if (f.art === "glocken") {
-        if (t % f.takt === 1 && angriff.k !== f.n) { werfeGlocke(angriff.k ? f.streuung : 0); angriff = { ...angriff, k: (angriff.k || 0) + 1 }; }
-        fertig = t >= (f.n - 1) * f.takt + 1 + typ.glockenVorlauf + typ.glockenDauer;
-      } else { // zahnraeder
-        if (t % f.takt === 1 && (angriff.k || 0) < f.n) {
-          tuer.push({ seite: zahnradNr % 2 === 0 ? "W" : "O", ticks: typ.tuerVorlauf });
-          zahnradNr += 1;
-          angriff = { ...angriff, k: (angriff.k || 0) + 1 };
-        }
-        fertig = t >= (f.n - 1) * f.takt + 1 + typ.tuerVorlauf + f.nachlauf;
-      }
-      angriff = { ...angriff, t };
-      if (fertig) { stufe = "offen"; stufeTicks = p.offen; angriff = null; }
+      const s = schritt([f].concat(f.dazu || []), angriff);
+      angriff = s.angriff;
+      if (s.fertig) { stufe = "offen"; stufeTicks = p.offen; angriff = null; }
     } else {
+      angriff = schritt(p.dabei, angriff || { art: "offen", t: 0, haende: [] }).angriff;
       stufeTicks -= 1;
-      if (stufeTicks <= 0) { stufe = "warte"; stufeTicks = p.pause; }
+      if (stufeTicks <= 0) { stufe = "warte"; stufeTicks = p.pause; angriff = null; }
     }
 
     if (p.dauerGlocken) { // Phase 3: Dauer-Glockenschläge (jede mit voller Vorwarnung)
@@ -3675,7 +3850,10 @@ const Kern = (function () {
       if (dauerIn === 0) { werfeGlocke(p.dauerGlocken.streuung); dauerIn = p.dauerGlocken.alle; }
     } else dauerIn = 0;
 
-    return { x: g.x, y: g.y, phase, stufe, stufeTicks, folgeNr, angriff, glocken, tuer, zielNr, zahnradNr, zeigerNr, dauerIn, ansage, schutz: stufe === "offen" ? 0 : 1, neueGegner, zufall };
+    for (const r of ringe) if (r.vor <= 0) for (const v of ringRichtungen(r)) geschosse.push({ x: g.x, y: g.y, vx: v.x * r.tempo, vy: v.y * r.tempo, radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "stunde" });
+    ringe = ringe.filter((r) => r.vor > 0);
+
+    return { x: g.x, y: g.y, phase, stufe, stufeTicks, folgeNr, angriff, glocken, ringe, tuer, zielNr, zahnradNr, zeigerNr, dauerIn, ansage, schutz: stufe === "offen" ? 0 : 1, geschosse, neueGegner, zufall };
   }
 
   // Muster "zahnrad" (Helfer der Turmuhr, #76): rollt in x-Richtung (g.richtung), dreht an der Wand um und zieht mit hoehenAnteil mal Tempo zur Höhe der nächsten Figur.
@@ -4002,13 +4180,16 @@ const Kern = (function () {
     if (ticks > 0) angriff = { ...angriff, ticks };
     else if (angriff.stufe === "warnen") angriff = { ...angriff, stufe: "laser", ticks: P.laserTicks, ...(angriff.flaeche ? { knall: P.explosionTicks } : {}) };
     else if (angriff.stufe === "laser") {
-      angriff = { stufe: "pause", ticks: p.mitte ? P.pause3 : P.pauseTicks, nr: angriff.nr };
+      const figuren = spieler.filter(lebt).length;
+      const koopPause = Math.max(P.koopPauseMin, 1 - P.koopPause * Math.max(0, figuren - 1));
+      angriff = { stufe: "pause", ticks: p.mitte ? P.pause3 : Math.max(P.teleportVorlauf + 2, Math.round(P.pauseTicks * koopPause)), nr: angriff.nr };
       if (p.teleport) {
         const w = teleportZiel(raum, { ...g, ...pos }, spieler, zufall);
         zufall = w.stand;
         if (w.ziel) teleport = { x: w.ziel.x, y: w.ziel.y, ticks: P.teleportVorlauf };
       }
-      if (p.helfer && (angriff.nr + 1) % P.helferTakt === 0 && ctx.helfer < P.helferMax + spieler.length - 1) {
+      const helferMax = P.helferMax + P.koopHelferPlus * (spieler.length - 1);
+      if (p.helfer && (angriff.nr + 1) % (figuren > 1 ? P.koopHelferTakt : P.helferTakt) === 0 && ctx.helfer < (ctx.easy ? Math.max(1, Math.round(helferMax * EASY.gegnerAnteil)) : helferMax)) { // Easy (#83): weniger Helfer wie weniger Gegner
         const ort = helferOrt(raum, pos, spieler);
         if (ort) {
           const art = p.helfer[helferNr % p.helfer.length];
@@ -4032,9 +4213,17 @@ const Kern = (function () {
           const f = { ...P.kette[kette], einheit: P.ketteEinheit };
           if (funktionPruefung(raum, { f, kette: true }, lage()).ok) neu = { f };
         } else {
-          const w = funktionWahl(raum, zufall, art, p.bahn ? undefined : lage(), ziele);
-          zufall = w.stand;
-          if (w.f) neu = { f: w.f };
+          if (ziele.length >= P.koopPaarAb) { // Koop mit 3 oder 4 Figuren: zwei Funktionen
+            const zweite = p.folge.find((a) => a !== art && a !== "ableitung") || art;
+            const w = funktionPaar(raum, zufall, [art, zweite], p.bahn ? undefined : lage(), ziele, 0, false);
+            zufall = w.stand;
+            if (w.angriff) neu = w.angriff;
+          }
+          if (!neu) {
+            const w = funktionWahl(raum, zufall, art, p.bahn ? undefined : lage(), ziele);
+            zufall = w.stand;
+            if (w.f) neu = { f: w.f };
+          }
         }
       }
       angriff = neu ? { stufe: "warnen", ticks: P.warnTicks, nr, ...neu } : { stufe: "pause", ticks: P.wiederholTicks, nr };
@@ -4201,7 +4390,7 @@ const Kern = (function () {
   // Liefert { gegner, geschosse (neu), zufall, naechsteId }; der Zufall wird von Gegner zu Gegner weitergereicht.
   // Ruft ein Muster Gegner herbei ("neueGegner": [{ typ, x, y }]), kommen sie mit den ids ab naechsteId dazu (am Ende der Liste).
   // thema: Schlüssel in THEMEN (für die Helfer des Endgegners), ebene: Ebene des Stockwerks (Leben der Helfer, siehe lebenAufEbene).
-  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene, schule, koeder) {
+  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene, schule, koeder, easy = false) { // easy (#83): für Muster, die Helfer rufen (Funktionator, #97)
     let neu = [];
     let gerufen = [];
     let pfuetzen = []; // neue Pfützen geplatzter Reagenzgläser (#75)
@@ -4221,7 +4410,7 @@ const Kern = (function () {
       const wach = typ.sichtweite !== undefined && !g.gerufen ? aufmerksamkeit(raum, g, typ, ziele) : null; // #46
       const { geschosse, neueGegner, neuePfuetzen, platzt, zufall: stand, ...rest } = wach && !wach.aufmerksam
         ? streife(raum, g, typ, zufall)
-        : MUSTER[typ.muster](raum, g, typ, ziele, { zufall, thema, helfer });
+        : MUSTER[typ.muster](raum, g, typ, ziele, { zufall, thema, helfer, easy });
       if (geschosse) neu = neu.concat(geschosse);
       if (neueGegner) gerufen = gerufen.concat(neueGegner);
       if (neuePfuetzen) pfuetzen = pfuetzen.concat(neuePfuetzen);
@@ -4263,7 +4452,7 @@ const Kern = (function () {
   }
 
   // Alle Gegner, die im Raum stehen (Zeichen laut ZEICHEN_ZU_GEGNER), mit fortlaufenden ids.
-  // figuren: Zahl der Figuren im Spiel; ab 2 bekommt ein Gegner mit koopFaktor mehr Leben (Maximum in lebenMax).
+  // figuren: Zahl der Figuren im Spiel; ab 2 bekommt ein Gegner mit koopFaktor leben * koopFaktor * figuren (Maximum in lebenMax).
   // ebene: Ebene des Stockwerks (tiefer = mehr Leben, siehe lebenAufEbene).
   // schule: Nummer der Schule (Leben der Gegner mal faktoren.leben; der Endgegner mal faktoren.endgegnerLeben, auch sein Maximum lebenMax).
   function gegnerImRaum(kacheln, figuren, ebene, schule) {
@@ -4272,7 +4461,7 @@ const Kern = (function () {
       for (let i = 0; i < kacheln[j].length; i++) {
         const typ = ZEICHEN_ZU_GEGNER[kacheln[j][i]];
         if (typ) {
-          const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor : null;
+          const koop = figuren > 1 && GEGNERTYPEN[typ].koopFaktor ? GEGNERTYPEN[typ].leben * GEGNERTYPEN[typ].koopFaktor * figuren : null;
           gegner.push({ id: gegner.length, typ, x: i + 0.5, y: j + 0.5, leben: koop === null ? lebenAufEbene(typ, ebene, schule) : koop, blinken: 0,
                         ...(koop === null ? {} : { lebenMax: koop }), ...(GEGNERTYPEN[typ].phasen ? { phase: Object.keys(GEGNERTYPEN[typ].phasen)[0] } : {}) });
         } // der Endgegner beginnt in Phase 1
@@ -4310,10 +4499,98 @@ const Kern = (function () {
       const plaetze = TEILUNG_PLAETZE.find((paar) => paar.slice(0, teilt).every(([dx, dy]) => !stoesstAn(raum, g.x + dx, g.y + dy, r))) || [];
       for (let k = 0; k < teilt; k++) {
         const [dx, dy] = plaetze[k] || [0, 0];
-        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: d && d.teilt ? 1 : FUNKTIONATOR.geteiltHaelfte, blinken: 0, klein: true, aufmerksam: typ.vergessen });
+        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: d && d.teilt ? 1 : FUNKTIONATOR.geteiltHaelfte, blinken: 0, klein: true, aufmerksam: typ.vergessen, ...(g.anteil === undefined ? {} : { anteil: g.anteil }) });
       }
     }
     return neu;
+  }
+
+  // === Koop: Räume für mehrere Figuren (#90, #95) ===
+  // Der Generator baut für jede Zahl von Figuren dasselbe Stockwerk. Erst beim Betreten kommt im Koop dazu, was KOOP vorgibt; gewürfelt wird aus eigenen Zufallsständen.
+  // figuren: Orte { x, y } der Figuren beim Betreten.
+
+  // Freie Kacheln für etwas Zusätzliches: Boden ohne Zeichen, TUER_ABSTAND von jeder Tür entfernt und von der ersten Figur aus zu Fuß erreichbar.
+  function koopPlaetze(kacheln, figuren) {
+    const start = { i: Math.floor(figuren[0].x), j: Math.floor(figuren[0].y) };
+    const besucht = new Set([start.j * 1000 + start.i]);
+    const schlange = [start];
+    for (let n = 0; n < schlange.length; n++) {
+      for (const [di, dj] of NACHBARN.slice(0, 4)) {
+        const i = schlange[n].i + di, j = schlange[n].j + dj, c = kacheln[j] && kacheln[j][i];
+        if (c === undefined || c === "#" || c === "o" || c === "T" || c === "X" || besucht.has(j * 1000 + i)) continue;
+        besucht.add(j * 1000 + i);
+        schlange.push({ i, j });
+      }
+    }
+    return freieKacheln(kacheln.map((zeile) => zeile.split(""))).filter((k) => besucht.has(k.j * 1000 + k.i));
+  }
+  const kachelAbstand = (k, e) => laengeXY(k.i + 0.5 - e.x, k.j + 0.5 - e.y); // von der Mitte der Kachel zum Ort e
+
+  // Schatzraum: je Figur ein Podest 'P', alle dingAbstand voneinander entfernt, sonst so nah am ersten wie möglich (am liebsten in derselben Reihe).
+  // Direkt an den Wänden und in den linken Ecken (Herzen der Mitspieler, Münzen) nur, wenn sonst kein Platz ist: dort verdecken Wandbilder und Anzeigen das Podest.
+  // Ohne Podest, oder wenn schon mehrere da sind, bleiben die Kacheln, wie sie sind.
+  function koopKacheln(kacheln, figuren) {
+    if (figuren.length < 2 || kacheln.join("").split("P").length !== 2) return kacheln;
+    const j = kacheln.findIndex((zeile) => zeile.includes("P")), erstes = { x: kacheln[j].indexOf("P") + 0.5, y: j + 0.5 };
+    const amRand = (k) => (k.i < 2 || k.j < 2 || k.i > kacheln[0].length - 3 || k.j > kacheln.length - 3 ? 2 : k.i < 4 && (k.j < 5 || k.j > kacheln.length - 6) ? 1 : 0);
+    const orte = koopPlaetze(kacheln, figuren)
+      .sort((a, b) => amRand(a) - amRand(b) || kachelAbstand(a, erstes) - kachelAbstand(b, erstes) || Math.abs(a.j - j) - Math.abs(b.j - j) || a.j - b.j || a.i - b.i);
+    const podeste = [erstes];
+    while (podeste.length < figuren.length) {
+      const ort = orte.find((k) => podeste.every((p) => kachelAbstand(k, p) >= KOOP.dingAbstand));
+      if (!ort) break;
+      podeste.push({ x: ort.i + 0.5, y: ort.j + 0.5 });
+    }
+    return kacheln.map((zeile, n) => zeile.split("").map((c, i) => (podeste.some((p) => p.x === i + 0.5 && p.y === n + 0.5) ? "P" : c)).join(""));
+  }
+
+  // Gegner eines Raums für mehrere Figuren. basis: die Gegner, wie sie eine Figur allein träfe (Easy Mode und Verstärkung schon eingerechnet). Dazu kommen Zusatzgegner
+  // derselben Typen (jeder mit eigener Ziehung, ob er verstärkt ist); dann bekommen alle mehr Leben. Jeder steht für den Teil "anteil" eines Gegners des Einzelspiels
+  // (1 / Zahl der Figuren, wenn alle Platz haben): danach richten sich Erfahrung und Drops. Im großen Raum (#82) stehen die Zusatzgegner zuerst außerhalb des Bildes
+  // beim Betreten. Mit einem Endgegner im Raum bleibt alles, wie es ist.
+  function koopGegner(basis, kacheln, figuren, stand, ebene, schule) {
+    if (figuren.length < 2 || basis.length === 0 || basis.some((g) => GEGNERTYPEN[g.typ].endgegner)) return basis;
+    const z = zieher((stand ^ KOOP_SALZ) | 0);
+    const b = kacheln[0].length, h = kacheln.length, gross = b > SICHT.breite || h > SICHT.hoehe;
+    const plaetze = koopPlaetze(kacheln, figuren).filter((k) => figuren.every((f) => kachelAbstand(k, f) >= KOOP.figurAbstand));
+    const imBild = gross ? bildBei(figuren[0].x, figuren[0].y, b, h) : () => false;
+    const versteckt = plaetze.filter((k) => !imBild(k)), sichtbar = plaetze.filter(imBild);
+    const anzahl = Math.max(0, Math.min(basis.length * (figuren.length - 1), (gross ? KOOP.hoechstensGross : KOOP.hoechstens) - basis.length, plaetze.length));
+    const dazu = Array.from({ length: anzahl }, (_, k) => {
+      const liste = versteckt.length > 0 ? versteckt : sichtbar;
+      const ort = liste.splice(zahl(z, liste.length), 1)[0], typ = basis[k % basis.length].typ;
+      return { id: basis.length + k, typ, x: ort.i + 0.5, y: ort.j + 0.5, leben: lebenAufEbene(typ, ebene, schule), blinken: 0, ...(GEGNERTYPEN[typ].phasen ? { phase: Object.keys(GEGNERTYPEN[typ].phasen)[0] } : {}) };
+    });
+    const alle = basis.concat(verstaerke(dazu, z.stand, schule).gegner);
+    const anteil = basis.length / alle.length;
+    let rest = 0; // Leben sind ganze Zahlen: was beim Runden übrig bleibt, geht an den nächsten Gegner, so stimmt die Summe
+    return alle.map((g) => {
+      const soll = g.leben * KOOP.leben * figuren.length * anteil + rest;
+      const leben = Math.max(1, Math.round(soll));
+      rest = soll - leben;
+      return { ...g, leben, anteil };
+    });
+  }
+
+  // Gegenstände eines Raums für mehrere Figuren. liste: aus gegenstaendeImRaum (im Schatzraum schon mit einem Podest je Figur). Zu jedem 'g' kommt je weiterer Figur ein Gegenstand
+  // auf einer eigenen Kachel, gezogen für diese Figur (nichts, was sie schon ausgereizt hat; keine seltenen Fundstücke, die wirken ohnehin auf alle). Liegen mehrere Schätze da,
+  // bekommen sie das Feld "podest" (Nummer des Raums): je Figur nur einer, siehe aufheben. Kiosk: unverändert.
+  function koopGegenstaende(liste, kacheln, figuren, stand, spieler, frei, gegner, raumNr) {
+    if (figuren.length < 2) return liste;
+    if (liste.filter((g) => SCHAETZE[g.typ]).length > 1) liste = liste.map((g) => (SCHAETZE[g.typ] ? { ...g, podest: raumNr } : g));
+    const z = zieher((stand ^ (KOOP_SALZ + 1)) | 0);
+    const anzahl = kacheln.join("").split("g").length - 1;
+    const orte = anzahl > 0 ? koopPlaetze(kacheln, figuren).filter((p) => gegner.concat(figuren).every((e) => kachelAbstand(p, e) >= 1)) : [];
+    for (let k = 0; k < anzahl * (figuren.length - 1); k++) {
+      const plaetze = orte.filter((p) => liste.every((g) => kachelAbstand(p, g) >= KOOP.dingAbstand));
+      if (plaetze.length === 0) break;
+      const ort = plaetze[zahl(z, plaetze.length)], fuer = spieler[1 + k % (spieler.length - 1)];
+      const gezogen = zufallsTyp(z.stand, [fuer], frei);
+      const typ = aktiverTyp(gezogen.stand, spieler, AKTIV_CHANCE_RAUM) || gezogen.typ;
+      z();
+      liste = liste.concat([{ id: liste.length, typ, x: ort.i + 0.5, y: ort.j + 0.5 }]);
+    }
+    return liste;
   }
 
   // === Stockwerk: Türen und Raumwechsel ===
@@ -4387,21 +4664,23 @@ const Kern = (function () {
 
   // Raum betreten: Gegner und Gegenstände kommen aus den Kachelzeichen des Raums – außer der Raum
   // war schon besucht (dann ist er leer, und es liegt, was liegen blieb). Liefert die Teile des neuen Zustands.
-  function betreteRaum(zustand, nr, gegenstaendeAlt) {
+  // ankunft: { x, y }, wo die Figuren den Raum betreten (Koop, #90: Zusatzgegner halten Abstand davon).
+  function betreteRaum(zustand, nr, gegenstaendeAlt, ankunft) {
     const raeume = zustand.stockwerk.raeume.map((r, n) => (n === zustand.stockwerk.aktuell ? { ...r, gegenstaende: gegenstaendeAlt } : r));
-    const ziel = raeume[nr];
+    const figuren = zustand.spieler.map(() => ankunft);
+    const ziel = raeume[nr].besucht ? raeume[nr] : { ...raeume[nr], kacheln: koopKacheln(raeume[nr].kacheln, figuren) }; // #90: je Figur ein Podest
     let gegner = [];
     let gegenstaende = ziel.gegenstaende;
     let zufall = zustand.zufall;
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
-      const roh = verstaerke(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zufall, zustand.schule);
-      gegner = roh.gegner.map((g) => ({ ...g, id: g.id + naechsteId }));
+      const roh = verstaerke(leichter(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zustand.modus), zufall, zustand.schule); // #83: Easy Mode
+      gegner = koopGegner(roh.gegner, ziel.kacheln, figuren, zufall, zustand.ebene, zustand.schule).map((g) => ({ ...g, id: g.id + naechsteId })); // #90
       if (hatFluch(zustand.spieler)) gegner = fluchGegner(gegner); // #65: Nachsitzen-Zettel
       zufall = roh.stand;
       const neu = gegenstaendeImRaum(ziel.kacheln, zufall, zustand.spieler, zustand.freigeschaltet, zustand.schule);
-      gegenstaende = neu.gegenstaende.map((d) => ({ ...d, id: d.id + naechsteGegenstandId }));
+      gegenstaende = koopGegenstaende(neu.gegenstaende, ziel.kacheln, figuren, zufall, zustand.spieler, zustand.freigeschaltet, gegner, nr).map((d) => ({ ...d, id: d.id + naechsteGegenstandId })); // #90
       zufall = neu.stand;
       naechsteId += gegner.length;
       naechsteGegenstandId += gegenstaende.length;
@@ -4431,7 +4710,8 @@ const Kern = (function () {
   // Steht eine lebende Figur in einer offenen Tür, die zu einem Nachbarraum führt? Dann Raumwechsel:
   // alle Figuren erscheinen im Nachbarraum an der Tür gegenüber, Geschosse und Schläge verschwinden.
   // Liefert den neuen Zustand oder null (kein Wechsel).
-  // Koop: Wer am Boden liegt, steht dabei mit `aufstehen` wieder auf.
+  // Koop: Wer am Boden liegt, steht dabei mit `aufstehen` wieder auf. Alle Figuren kommen am selben Ort an.
+  const UHR_ABSTAND = 3; // Kacheln vor einem Endgegner in der oberen Wand (Turmuhr), an denen man nach der oberen Tür erscheint
   function raumWechsel(zustand) {
     if (zustand.raum.tuerenZu) return null;
     for (const s of zustand.spieler.filter(lebt)) {
@@ -4440,8 +4720,11 @@ const Kern = (function () {
       if (!zustand.raum.kacheln[j] || zustand.raum.kacheln[j][i] !== "T") continue;
       const ziel = tuerZiel(zustand.stockwerk, zustand.raum, i, j);
       if (!ziel) continue;
-      const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende);
-      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ziel.x, y: ziel.y, schlag: null })) };
+      const da = zustand.stockwerk.raeume[ziel.raum];
+      const uhr = da.besucht ? undefined : gegnerImRaum(da.kacheln, 1).find((g) => GEGNERTYPEN[g.typ].statisch); // hängt vor der oberen Tür: wer dort hereinkommt, stünde unsichtbar dahinter und beginnt weiter vorn
+      const ort = { x: ziel.x, y: uhr && laengeXY(ziel.x - uhr.x, ziel.y - uhr.y) < UHR_ABSTAND ? uhr.y + UHR_ABSTAND : ziel.y }; // für alle Figuren
+      const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende, ort);
+      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ort.x, y: ort.y, schlag: null })) };
     }
     return null;
   }
@@ -4460,7 +4743,7 @@ const Kern = (function () {
   function schulWechsel(zustand) {
     const schule = (zustand.schule || 0) + 1;
     const ebene = schuleDaten(schule).ersteEbene !== undefined ? schuleDaten(schule).ersteEbene : OBERSTE_EBENE; // #97: das Mathe-Finale beginnt (und endet) im EG
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus });
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text: SCHULEN[schule].name + " – " + THEMEN[neu.stockwerk.thema].name + " – " + ebenenName(neu.ebene), ticksRest: MELDUNG_DAUER } };
   }
 
@@ -5026,6 +5309,12 @@ const Kern = (function () {
     return nrn;
   }
 
+  // Welche Kacheln { i, j } zeigt das Bild (mit GROSS_SICHT_RAND ringsum), wenn eine Figur bei (x, y) in einem Raum mit b × h Kacheln steht? Die Kamera zeigt sie in der Mitte, am Raumrand begrenzt.
+  function bildBei(x, y, b, h) {
+    const kx = Math.max(0, Math.min(b - SICHT.breite, x - SICHT.breite / 2)), ky = Math.max(0, Math.min(h - SICHT.hoehe, y - SICHT.hoehe / 2));
+    return (k) => k.i + 1 > kx - GROSS_SICHT_RAND && k.i < kx + SICHT.breite + GROSS_SICHT_RAND && k.j + 1 > ky - GROSS_SICHT_RAND && k.j < ky + SICHT.hoehe + GROSS_SICHT_RAND;
+  }
+
   // Der große Raum für einen Platz (Zeilen als Arrays wie raumAusVorlage). stand: eigener Zufallsstand; seiten: Seiten mit Tür;
   // eingaenge: Seiten zum Start hin (der Nachbar liegt eine Tür näher am Start), die erste ist der Haupteingang;
   // gegner: Gegnerzeichen des normalen Raums an diesem Platz; gegenstand: liegt dort ein Gegenstand; gegnerListe: Gewichte des Themas.
@@ -5039,8 +5328,7 @@ const Kern = (function () {
     // Bild beim Betreten durch die Tür "seite": die Kamera zeigt die Figur (eine Kachel hinter der Tür) in der Mitte, am Raumrand begrenzt (wie Kamera.ziel in js/kamera.js)
     const imBild = (seite) => {
       const t = tuerOrt(seite, b, h), hinein = SEITEN[SEITEN[seite].gegenueber];
-      const kx = Math.max(0, Math.min(b - SICHT.breite, t.i + hinein.di + 0.5 - SICHT.breite / 2)), ky = Math.max(0, Math.min(h - SICHT.hoehe, t.j + hinein.dj + 0.5 - SICHT.hoehe / 2));
-      return (k) => k.i + 1 > kx - GROSS_SICHT_RAND && k.i < kx + SICHT.breite + GROSS_SICHT_RAND && k.j + 1 > ky - GROSS_SICHT_RAND && k.j < ky + SICHT.hoehe + GROSS_SICHT_RAND;
+      return bildBei(t.i + hinein.di + 0.5, t.j + hinein.dj + 0.5, b, h);
     };
     const alleFrei = freieKacheln(zeilen);
     const anzahl = Math.max(gegner.length + 1, Math.round(gegner.length * Math.sqrt((b * h) / (RAUM_BREITE * RAUM_HOEHE))));
@@ -5302,7 +5590,7 @@ const Kern = (function () {
     if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule: zustand.schule || 0, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule: zustand.schule || 0, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus });
     const thema = THEMEN[neu.stockwerk.thema].name;
     const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
@@ -5313,10 +5601,12 @@ const Kern = (function () {
   // optionen.thema: Schlüssel in THEMEN (Standard: das Thema der Ebene; feste Stockwerke: STANDARD_THEMA)
   // optionen.freigeschaltet: [Typ, ...] schon freigeschaltete Typen (Hülle: aus dem localStorage)
   // optionen.schule: Nummer der Schule (Standard 0) | optionen.ebene: Ebene des Stockwerks (Standard: oberste) | optionen.spieler: übernommene Figuren (beim Stockwerkwechsel)
-  // optionen.spielerAnzahl: 1 (Standard) oder 2 (Koop): so viele neue Figuren am Start
+  // optionen.spielerAnzahl: 1 (Standard) bis KOOP.maxFiguren (Koop, #95): so viele neue Figuren am Start; etwas anderes gilt als 1
   // optionen.figur: [n, ...] Figur je neuer Spieler (1 bis 5, Datensatz CHARAKTERE): Aussehen UND Startwerte (#48); ohne Angabe gelten die Standardwerte (Feld figur 0)
   // optionen.aussehen: [a, ...] Aussehen je neuer Figur (1 bis 5; fehlt es oder ist es ungültig: Figur 1 hat 1, Figur 2 hat 2)
+  // optionen.level: Debug-Modus (#94): Start in diesem Level mit simulierter Ausrüstung (siehe debugSpiel ganz unten)
   function neuesSpiel(seed, optionen) {
+    if (optionen && optionen.level) return debugSpiel(seed, optionen);
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
     const ebene = optionen && optionen.ebene !== undefined ? optionen.ebene : OBERSTE_EBENE;
@@ -5325,7 +5615,7 @@ const Kern = (function () {
     const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene, thema, schule);
     const definition = fest || erzeugt.definition;
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
-    const kacheln = definition[startNr].kacheln.slice();
+    let kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
                        herzen: START_HERZEN, herzenMax: START_HERZEN, herzenFest: false, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0, alarm: 0, parade: 0, /* #58: Karten */ konfetti: 0, /* #69 */
@@ -5334,7 +5624,8 @@ const Kern = (function () {
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
     // übernommene Figuren behalten alle Werte, stehen aber am Start und haben nichts in der Hand (kein Schlag)
     const statistik = optionen && optionen.statistik ? { ...optionen.statistik } : { ticks: 0, besiegt: 0 }; // wird über Stockwerke mitgenommen
-    for (let k = 1; k < (optionen && optionen.spielerAnzahl === 2 ? 2 : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
+    const gewuenscht = optionen && optionen.spielerAnzahl;
+    for (let k = 1; k < (Number.isInteger(gewuenscht) && gewuenscht <= KOOP.maxFiguren ? gewuenscht : 1); k++) neueSpieler.push({ ...neueSpieler[0], gesammelt: {} });
     const freiFiguren = bereinigt(optionen && optionen.freigeschaltet);
     neueSpieler.forEach((s, k) => { // Figurwahl: optionen.aussehen[k] (1 bis AUSSEHEN_ANZAHL, nicht gesperrt), sonst Figur k + 1
       const a = optionen && optionen.aussehen && optionen.aussehen[k];
@@ -5343,14 +5634,19 @@ const Kern = (function () {
     // Figuren mit eigenen Werten (#48): optionen.figur[k] = Nummer der Figur; gültig: Aussehen und Startwerte dieser Figur, sonst bleibt es bei den Standardwerten (figur 0)
     const neueFiguren = neueSpieler.map((s, k) => { const f = optionen && optionen.figur && optionen.figur[k]; return gueltigeFigur(f) && figurFrei(f, freiFiguren) ? alsFigur(s, f) : s; });
     const plaetze = startplaetze(kacheln, (optionen && optionen.spieler ? optionen.spieler : neueFiguren).length);
-    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
-    const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
-    const gegner = roh.gegner;
+    const easyStart = gueltigerModus(optionen && optionen.modus) === "easy"; // #83: neue Figuren bekommen im Easy Mode die Extra-Herzen (übernommene haben sie schon)
+    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...ohnePodest(s), schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren.map((s) => (easyStart ? easyHerzen(s, 1) : s))).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
+    const modus = gueltigerModus(optionen && optionen.modus); // #83: Easy Mode
+    const roh = verstaerke(leichter(gegnerImRaum(kacheln, spieler.length, ebene, schule), modus), erzeugt ? erzeugt.stand : seed | 0, schule);
+    kacheln = koopKacheln(kacheln, spieler); // Koop (#90); im erzeugten Stockwerk ist der Startraum ohne Gegner und ohne Podest, da kommen nur die Gegenstände der übrigen Figuren dazu
+    const gegner = koopGegner(roh.gegner, kacheln, spieler, roh.stand, ebene, schule);
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
     const inRaum = gegenstaendeImRaum(kacheln, roh.stand, spieler, freigeschaltet);
-    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
+    inRaum.gegenstaende = koopGegenstaende(inRaum.gegenstaende, kacheln, spieler, roh.stand, spieler, freigeschaltet, gegner, startNr);
+    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: n === startNr ? kacheln.slice() : r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
+      modus, // #83: "normal" oder "easy" (Werte in EASY); bleibt über Stockwerk, Schule und Neustart
       tick: 0,
       statistik, // { ticks: Zeit im Spiel (ohne Pause und Wahl), besiegt: besiegte Gegner } seit dem Start des Runs
       schule, // Nummer der Schule im Run: 0 = Schule 1, 1 = Schule 2 (siehe SCHULEN); der Neustart beginnt wieder bei 0
@@ -5384,6 +5680,8 @@ const Kern = (function () {
   return {
     TICKS_PRO_SEKUNDE,
     figurFrei, // (#78) Ist Figur n mit dieser Freischaltungsliste wählbar?
+    KOOP, // Koop-Regeln (#90, #95): Leben und Obergrenze der Gegner, Erfahrung, Abstände
+    EASY, MODI, // Easy Mode (#83): Werte und die beiden Modi ("normal", "easy"); der Modus steht in zustand.modus
     AUSSEHEN_ANZAHL, // Figurwahl (#35): Aussehen 1 bis AUSSEHEN_ANZAHL
     CHARAKTERE, // Figuren mit eigenen Werten (#48): Datensatz, Figur n = Eintrag n - 1
     SERIEN, serienPlus, // Serien und Belohnungen (#64): Zahlen und Schadensbonus einer Figur
@@ -5442,9 +5740,11 @@ const Kern = (function () {
     gegenstaendeImRaum, // gegenstaendeImRaum(kacheln, stand, spieler, frei) -> { gegenstaende, stand } (fürs Testen, #47)
 
     neuesSpiel,
+    debugLevel, debugAusruestung, ausbauArt, // Debug-Modus (#94): Levelliste, simulierte Ausrüstung, Art eines Ausbaus ("schaden", "leben", "rest")
     zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
     erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
     RAUMVORLAGEN, // die Raumvorlagen (Zeilen aus '#', 'o', '.'), z. B. zum Ansehen oder Testen
+    ringRichtungen, // ringRichtungen(ring) -> Flugrichtungen des angekündigten Stundenschlags der Turmuhr (#88, für die Anzeige)
     bossSeiten, // bossSeiten(stockwerk) -> Seiten des aktuellen Raums mit Tür zum Endgegner (#87)
     RAUMFORMEN, // Raumformen (#81): [{ name, breite, hoehe, ohne, passt, kacheln }], Grundriss-Schablonen mit Innenwänden
     ZEICHEN_ZU_GEGNER, // Zeichen im Raum -> Gegnertyp (fürs Testen: welche Zeichen sind Gegner?)
@@ -5461,7 +5761,7 @@ const Kern = (function () {
   // wie "Ebene 0" oder "Stufe 8" gelten mitten im Run; so steht auch bei "vorbei" und "sieg" schon alles im Zustand.
   function tickOhnePruefung(zustand, eingaben) {
       // 0. Titelbildschirm und "Run vorbei": nichts bewegt sich, bis bestätigt wird
-      if (zustand.phase === "titel") return { ...zustand, phase: bestaetigt(eingaben) ? "spiel" : "titel", spieler: figurWahl(zustand.spieler, eingaben, (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || [])) };
+      if (zustand.phase === "titel") return titelSchritt(zustand, eingaben);
       if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
@@ -5474,7 +5774,8 @@ const Kern = (function () {
         const figur = zustand.spieler.map((s) => s.figur); // #48: die Figur bleibt gewählt (Schnellstart)
         // "Figur wählen" (Taste F, #48): zurück auf den Titelbildschirm mit der Wahl; sonst beginnt sofort der nächste Run
         const phase = (eingaben || []).some((e) => e && e.figurenwahl) ? "titel" : "spiel";
-        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase, freigeschaltet, spielerAnzahl, aussehen, figur } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur });
+        const modus = zustand.modus; // #83: der Modus bleibt beim Neustart
+        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
@@ -5529,15 +5830,17 @@ const Kern = (function () {
       const feinde = verbuendet ? obj.gegner.filter((g) => !(g.team > 0)) : obj.gegner;
       const gegnerSchritt = ruhe > 0 || lahm
         ? { gegner: feinde.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
-        : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule, obj.koeder); // #68: Attrappe als Ziel
+        : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule, obj.koeder, istEasy(zustand)); // #68: Attrappe als Ziel
       const pfuetzen = (zustand.pfuetzen || []).map((p) => (p.vor > 0 ? { ...p, vor: p.vor - 1 } : { ...p, rest: p.rest - 1 })).filter((p) => p.rest > 0).concat(gegnerSchritt.pfuetzen || []); // Pfützen (#75): erst Vorlauf, dann Schaden, dann weg
       const gegner = markierSchritt(verbuendet ? teamSchritt(zustand.raum, obj.gegner, gegnerSchritt.gegner, spieler, zustand.tick, ruhe > 0 || lahm) : gegnerSchritt.gegner); // Textmarker (#43)
-      geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
+      const easy = istEasy(zustand); // #83: Easy Mode (Werte in EASY)
+      const neueSchuesse = easy ? gegnerSchritt.geschosse.map((b) => ({ ...b, vx: b.vx * EASY.geschossTempo, vy: b.vy * EASY.geschossTempo })) : gegnerSchritt.geschosse; // langsamere Gegnergeschosse
+      geschosse = geschosse.concat(staubFilter(neueSchuesse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
       geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
-      const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
+      const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler, easy ? EASY.schaden : 1);
       const flug = rollenTreffer(lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0); // #62: Rempel-Rolle, Flurrennen, Knappe Sache
       // 6. Schlag trifft
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, kreisSchritt(zustand.tick, flug.spieler, flug.gegner)); // 5b: Radiergummi-Kreis (#63) schadet bei Berührung
@@ -5562,7 +5865,7 @@ const Kern = (function () {
       // 7b. Besiegte lassen vielleicht einen Gegenstand fallen
       const fallen = drops(zustand.raum, beute, { ...zustand, zufall: gegnerSchritt.zufall });
       // 7c. Gegenstände aufheben; die Meldung zählt herunter
-      const gesammelt = aufheben(nahkampf.spieler, magnetZiehen(zustand.raum, nahkampf.spieler, fallen.gegenstaende), meldungWeiter(zustand.meldung), fallen.naechsteGegenstandId);
+      const gesammelt = aufheben(nahkampf.spieler, magnetZiehen(zustand.raum, nahkampf.spieler, fallen.gegenstaende), meldungWeiter(zustand.meldung), fallen.naechsteGegenstandId, zustand.stockwerk.aktuell);
       // 7c1. Seltene Fundstücke (#40) wirken sofort auf Figuren, Gegner und Geschosse
       const fund = seltenWirkung(gesammelt.ausgeloest, gesammelt.spieler, lebende, flug.geschosse);
       gesammelt.spieler = fund.spieler;
@@ -5571,7 +5874,7 @@ const Kern = (function () {
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, beute), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum); // #69: Verbündete (Klassensprecher) berühren nicht
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, beute), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum, easy ? EASY.schaden : 1); // #69: Verbündete (Klassensprecher) berühren nicht
       const bruch = bruchSchritt(spieler, fund.geschosse); // #65: kaputter Schutzpunkt: alle gegnerischen Geschosse weg
       spieler = bruch.spieler;
       // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus (nach dem Federmäppchen: hat das die Geschosse schon gelöscht, bleibt die Ladung)
@@ -5599,6 +5902,125 @@ const Kern = (function () {
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
       return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
+  }
+
+  // === Debug-Modus: Levelauswahl und simulierte Ausrüstung (#94) ===
+  // Nur mit optionen.level in neuesSpiel erreichbar (Hülle: js/debug.js); ein normaler Run und der Online-Koop kommen hier nie vorbei.
+
+  // Alle Startpunkte aus SCHULEN: je Schule die Stockwerke von oben nach unten (Level 1, 2, 3 ...), dann ihr Endgegner (boss: true, nr = Level seines Erdgeschosses).
+  // Eine Schule mit ersteEbene (Mathe-Finale, #97: nur das EG) hat entsprechend weniger Stockwerke; die Nummern laufen durch (das Finale ist Level 10).
+  function debugLevel() {
+    let erstes = 1;
+    return SCHULEN.flatMap((d, schule) => {
+      const oben = d.ersteEbene !== undefined ? d.ersteEbene : OBERSTE_EBENE, von = erstes;
+      erstes += oben + 1;
+      return Array.from({ length: oben + 1 }, (_, k) => ({ nr: von + k, schule, ebene: oben - k, boss: false,
+        name: "Level " + (von + k) + " – " + d.name + ", " + ebenenName(oben - k) + ", " + THEMEN[d.themen[oben - k]].name }))
+        .concat([{ nr: von + oben, schule, ebene: 0, boss: true, name: "Endgegner – " + d.name + ", " + GEGNERTYPEN[d.endgegner].name }]);
+    });
+  }
+  // level: Nummer oder Eintrag aus debugLevel; null, wenn es das Level nicht gibt
+  function debugZiel(level) {
+    return debugLevel().find((l) => (level && typeof level === "object" ? l.nr === level.nr && l.boss === !!level.boss : l.nr === level && !l.boss)) || null;
+  }
+
+  // Wozu dient ein Ausbau (Fähigkeit, Gegenstand, Schatz)? Nach den Feldern seiner Wirkung: "leben" = überleben und ausweichen, "rest" = Sammeln und Aufladen, sonst "schaden".
+  function ausbauArt(typ) {
+    const felder = Object.keys((FAEHIGKEITEN[typ] || GEGENSTAENDE[typ] || SCHAETZE[typ]).wirkung);
+    const hat = (liste) => felder.some((f) => liste.includes(f));
+    if (hat(["herzen", "herzenMax", "schutzPlus", "schutz", "alarm", "parade", "umschlag", "notfallMax", "gleit", "pult", "maskottchen", "radierkreis", "entschuldigung", "notfall", "siegerpose"])) return "leben";
+    if (hat(["wurfSchaden", "schlagSchaden"])) return "schaden";
+    if (hat(["tempo"])) return "leben";
+    return hat(["magnet", "knappe", "muenzPlus", "rabatt", "glueck", "plan", "fleiss"]) ? "rest" : "schaden";
+  }
+
+  // Die Figur `figur` (1 bis AUSSEHEN_ANZAHL) so, wie sie typischerweise in `level` ankommt: Stufe, Fähigkeiten, ein Schatz je Stockwerk, Gegenstände, aktiver Gegenstand,
+  // Münzen, volle Herzen. Nichts davon ist von Hand geschätzt: Der Weg dorthin wird ohne Kampf durchgerechnet, mit denselben Funktionen und Zahlen wie im Spiel. Jedes frühere
+  // Stockwerk wird erzeugt; der Anteil `erkundet` der gewöhnlichen Räume gilt als geräumt (Erfahrung, Drops, Gegenstände am Boden), dazu Podest, Kiosk, Treppenraum und Endgegner.
+  // Beim Aufstieg nimmt sie von den drei Karten die der Art, die (Gegenstände und Schätze mitgezählt) im Verhältnis zu `mischung` am meisten fehlt. Ab der zweiten Schule hat sie immer einen aktiven Gegenstand
+  // (in fast allen Bot-Läufen so). Gleicher Seed = gleiche Ausrüstung. optionen: freigeschaltet, modus (wie neuesSpiel). Messwerte: werkzeuge/debug_messen.js.
+  function debugAusruestung(level, seed, figur, optionen) {
+    const erkundet = 0.85, mischung = { schaden: 3, leben: 3, rest: 1 }, salz = 0x4d3b2a19;
+    const ziel = debugZiel(level) || debugZiel(1);
+    const { freigeschaltet, modus } = optionen || {};
+    const basis = neuesSpiel(1, { stockwerk: MINI_STOCKWERK, figur: [figur], aussehen: [figur], freigeschaltet, modus });
+    const frei = basis.freigeschaltet;
+    let s = basis.spieler[0];
+    let stand = zufallszahl((seed ^ salz) | 0).stand;
+    const wuerfel = () => { const z = zufallszahl(stand); stand = z.stand; return z.wert; };
+
+    // Aufheben wie im Spiel (aufheben benutzt wende): der Gegenstand liegt unter der Figur
+    const nimm = (g, schule) => {
+      if (g.typ === "nachsitzenZettel" || (AKTIVE[g.typ] && s.aktiv) || (g.preis !== undefined && s.sparschwein > 0)) return; // Fluch, zweiter aktiver Gegenstand und Kauf mit Sparschwein: bleibt liegen
+      let typ = g.typ;
+      if (SCHAETZE[typ] && SCHAETZE[typ].wurfart && s.wurfart) { // zweite Wurfart: sie würde die erste ersetzen; stattdessen ein anderer Schatz dieser Schule
+        const andere = Object.keys(SCHAETZE).filter((t) => !SCHAETZE[t].wurfart && (SCHAETZE[t].schule || 0) <= schule && !(s.gesammelt[t] > 0));
+        typ = andere[Math.floor(wuerfel() * andere.length)] || typ;
+      }
+      const auf = aufheben([s], [{ ...g, typ, x: s.x, y: s.y }], null);
+      s = seltenWirkung(auf.ausgeloest, auf.spieler, [], []).spieler[0];
+    };
+    const steigAuf = (schule) => {
+      for (let a = aufstieg([s], stand, frei, schule); a; a = aufstieg([s], stand, frei, schule)) {
+        s = a.spieler[0];
+        stand = a.zufall;
+        if (!a.auswahl) continue;
+        const hat = (art) => Object.keys(s.gesammelt).reduce((n, t) => n + (!SELTENE[t] && ausbauArt(t) === art ? s.gesammelt[t] : 0), 0) / mischung[art];
+        s = wende(a.auswahl.reduce((beste, t) => (hat(ausbauArt(t)) < hat(ausbauArt(beste)) ? t : beste)), s, FAEHIGKEITEN);
+      }
+    };
+
+    for (const l of debugLevel().filter((x) => !x.boss && (x.nr < ziel.nr || (ziel.boss && x.nr === ziel.nr)))) {
+      const etage = erzeugeStockwerk(stand, l.ebene, undefined, l.schule);
+      stand = etage.stand;
+      for (const r of etage.definition) {
+        if (r.typ === "ausgang" && l.nr === ziel.nr) continue; // der Endgegner steht noch bevor
+        if ((r.typ === "normal" || r.typ === "gegenstand") && wuerfel() >= erkundet) continue;
+        const raum = { breite: r.kacheln[0].length, hoehe: r.kacheln.length, kacheln: r.kacheln, tuerenZu: false };
+        const da = verstaerke(gegnerImRaum(r.kacheln, 1, l.ebene, l.schule), stand, l.schule);
+        const besiegte = da.gegner.concat(teilung(raum, da.gegner, da.gegner.length));
+        const boden = gegenstaendeImRaum(r.kacheln, da.stand, [s], frei, l.schule);
+        const beute = drops(raum, besiegte, { gegenstaende: boden.gegenstaende, naechsteGegenstandId: boden.gegenstaende.length, zufall: boden.stand, spieler: [s], freigeschaltet: frei });
+        stand = beute.zufall;
+        for (const g of beute.gegenstaende) nimm(g, l.schule);
+        s = erfahrungVerteilen([s], besiegte)[0];
+        steigAuf(l.schule);
+      }
+    }
+    if (ziel.schule > 0 && !s.aktiv) nimm({ id: 0, typ: Object.keys(AKTIVE)[Math.floor(wuerfel() * Object.keys(AKTIVE).length)] }, ziel.schule);
+    s = synergienMelden([s], null).spieler[0]; // die Synergien sind unterwegs schon gemeldet worden (sonst stünde beim Start ihre Meldung statt des Levels da)
+    return { ...s, herzen: s.herzenMax, unverwundbar: 0, ladung: s.aktiv ? AKTIVE[s.aktiv].ladung : 0 };
+  }
+
+  // neuesSpiel mit optionen.level: ein Run, der in diesem Level beginnt. Level 1, ein unbekanntes Level und der Koop (mehrere Figuren) starten wie ohne diese Angabe.
+  function debugSpiel(seed, optionen) {
+    const { level, ...rest } = optionen;
+    const ziel = debugZiel(level);
+    if (!ziel || rest.spielerAnzahl > 1 || (ziel.nr === 1 && !ziel.boss)) return neuesSpiel(seed, rest);
+    const s = debugAusruestung(ziel, seed, (rest.figur && rest.figur[0]) || (rest.aussehen && rest.aussehen[0]) || 1, rest);
+    const z = neuesSpiel(naechsterZufall(seed | 0), { ...rest, raum: undefined, stockwerk: undefined, schule: ziel.schule, ebene: ziel.ebene, spieler: [s] });
+    const mitText = { ...z, meldung: { text: ziel.name, ticksRest: MELDUNG_DAUER } };
+    return ziel.boss ? vorEndgegner(mitText) || mitText : mitText;
+  }
+
+  // Zum Endgegner: Die Figur geht durch die Tür des Nachbarraums, wie im Spiel (raumWechsel). Liefert den neuen Zustand oder null.
+  function vorEndgegner(z) {
+    const boss = z.stockwerk.raeume.findIndex((r) => r.typ === "ausgang");
+    for (let nr = 0; nr < z.stockwerk.raeume.length; nr++) {
+      const kacheln = z.stockwerk.raeume[nr].kacheln;
+      const raum = { breite: kacheln[0].length, hoehe: kacheln.length, kacheln, tuerenZu: false };
+      const stockwerk = { ...z.stockwerk, aktuell: nr, raeume: z.stockwerk.raeume.map((r, n) => (n === nr ? { ...r, besucht: true } : r)) };
+      for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) {
+        const ziel = kacheln[j][i] === "T" && nr !== boss ? tuerZiel(stockwerk, raum, i, j) : null;
+        if (!ziel || ziel.raum !== boss) continue;
+        const da = raumWechsel({ ...z, raum, stockwerk, gegner: [], gegenstaende: [], spieler: z.spieler.map((s) => ({ ...s, x: i + 0.5, y: j + 0.5 })) });
+        // Wer durch die obere Tür kommt, stünde unter der Turmuhr und wäre nicht zu sehen: dann nahe der Raummitte beginnen
+        const verdeckt = da.gegner.some((g) => laengeXY(g.x - ziel.x, g.y - ziel.y) < 2.5);
+        const k = verdeckt ? naechsteBodenkachel(da.raum.kacheln, { i: Math.floor(da.raum.breite / 2), j: Math.floor(da.raum.hoehe * 0.6) }) : null;
+        return k ? { ...da, spieler: da.spieler.map((s) => ({ ...s, x: k.i + 0.5, y: k.j + 0.5 })) } : da;
+      }
+    }
+    return null;
   }
 })();
 

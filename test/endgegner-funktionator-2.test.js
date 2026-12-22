@@ -15,9 +15,8 @@ const HELFER = ["plus", "geteilt"];
 const LANGSAM = Kern.CHARAKTERE.reduce((k, c, n) => (((c.werte && c.werte.tempo) || 1) < ((Kern.CHARAKTERE[k].werte && Kern.CHARAKTERE[k].werte.tempo) || 1) ? n : k), 0);
 
 const kampf = (seed = 1, spielerAnzahl = 1, felder = {}, optionen = {}) => {
-  const z = Kern.neuesSpiel(seed, { phase: "spiel", raum: RAUM, spielerAnzahl: Math.min(2, spielerAnzahl), ...optionen });
-  let spieler = z.spieler.map((s) => ({ ...s, herzen: 999, herzenMax: 999, ...felder }));
-  while (spieler.length < spielerAnzahl) spieler = spieler.concat([{ ...spieler[1], x: spieler[1].x + spieler.length - 1 }]); // 3 und 4 Figuren: Kopien der zweiten
+  const z = Kern.neuesSpiel(seed, { phase: "spiel", raum: RAUM, spielerAnzahl, ...optionen }); // 1 bis 4 Figuren (#95)
+  const spieler = z.spieler.map((s) => ({ ...s, herzen: 999, herzenMax: 999, ...felder }));
   return { ...z, ruhe: 0, spieler };
 };
 const boss = (z) => z.gegner.find((g) => g.typ === TYP);
@@ -272,7 +271,7 @@ test("Wenn das Ableiten den Boss unter 33 % drücken würde, dann stoppen die HP
 });
 
 // ---- Phase 2: Helfer ----
-test("Wenn der Boss in Phase 2 Helfer ruft, dann abwechselnd Plus und Geteilt, nie mehr als helferMax + (Figuren − 1) zugleich", () => {
+test("Wenn der Boss in Phase 2 Helfer ruft, dann abwechselnd Plus und Geteilt, nie mehr als helferMax + koopHelferPlus je weitere Figur zugleich", () => {
   for (const anzahl of [1, 2, 4]) {
     let z = inPhase(kampf(7, anzahl), 1);
     z = { ...z, spieler: z.spieler.map((s, k) => ({ ...s, x: 2.5 + k, y: 10.5 })) };
@@ -281,11 +280,11 @@ test("Wenn der Boss in Phase 2 Helfer ruft, dann abwechselnd Plus und Geteilt, n
     for (let t = 0; t < 5000; t++) {
       z = Kern.tick(z, []);
       for (const g of z.gegner) if (HELFER.includes(g.typ)) gesehen.add(g.typ);
-      hoechst = Math.max(hoechst, z.gegner.filter((g) => g.typ !== TYP).length);
+      hoechst = Math.max(hoechst, z.gegner.filter((g) => HELFER.includes(g.typ)).length);
       z = { ...z, spieler: z.spieler.map((s) => ({ ...s, herzen: 999 })) };
     }
     assert.deepEqual([...gesehen].sort(), ["geteilt", "plus"], anzahl + " Figur(en)");
-    assert.ok(hoechst <= F.helferMax + anzahl - 1 + 1, anzahl + " Figuren: höchstens " + hoechst + " (eine Teilung darf eins mehr bringen)");
+    assert.ok(hoechst <= F.helferMax + F.koopHelferPlus * (anzahl - 1) + 1, anzahl + " Figuren: höchstens " + hoechst + " (eine Teilung darf eins mehr bringen)");
   }
 });
 
@@ -600,14 +599,15 @@ test("Wenn zwei Läufe denselben Seed haben, dann laufen sie gleich (Phase 2 und
 });
 
 // ---- Ton, Bilder ----
-test("Wenn die Bilder gelesen werden, dann stehen Boss je Phase, Plus, Geteilt, leuchtender Kern und Grafikrechner im Bilder-Mapping und in der Liste offener KI-Bilder", () => {
+test("Wenn die Bilder gelesen werden, dann stehen Boss je Phase, Plus, Geteilt, leuchtender Kern und Grafikrechner in der Liste offener KI-Bilder (ins Bilder-Mapping kommen sie erst mit der Datei, #89)", () => {
   const Bilder = require("../js/bilder.js");
   const pfade = Bilder.uebersicht().map((b) => b.pfad);
+  const da = (p) => fs.existsSync(require("path").join(__dirname, "..", "grafik", p)) || fs.existsSync(require("path").join(__dirname, "..", "grafik", "ki-platzhalter", p));
   const fs = require("fs");
   const offen = fs.readFileSync(require("path").join(__dirname, "..", "docs", "ki-assets-offen.md"), "utf8");
   for (const pfad of ["boss/funktionator.png", "boss/funktionator-2.png", "boss/funktionator-3.png", "gegner/plus.png", "gegner/geteilt.png", "gegner/leuchtkern.png", "items/grafikrechner.png"]) {
-    assert.ok(pfade.includes(pfad), "bilder.js: " + pfad);
-    assert.ok(offen.includes(pfad), "ki-assets-offen.md: " + pfad);
+    if (da(pfad)) assert.ok(pfade.includes(pfad), "bilder.js: " + pfad);
+    else assert.ok(offen.includes(pfad), "ki-assets-offen.md: " + pfad);
   }
 });
 
@@ -632,4 +632,24 @@ test("Wenn der Boss springt, explodiert, ableitet oder der Kern getroffen wird, 
   const mitKern = { ...z, gegner: z.gegner.concat([{ id: 50, typ: "leuchtkern", x: 10, y: 6, leben: 4, blinken: 0 }]) };
   const getroffen = { ...mitKern, gegner: mitKern.gegner.map((g) => (g.typ === "leuchtkern" ? { ...g, leben: 3 } : g)) };
   assert.ok(Ton.ereignisse(mitKern, getroffen).includes("note"), "Kern abgeleitet");
+});
+
+test("Wenn im Koop gekämpft wird, dann ist die Pause in Phase 1 und 2 kürzer (nie kürzer als der Teleport-Vorlauf), ab 3 Figuren kommen zwei Funktionen zugleich; allein bleibt alles", () => {
+  const pause = (anzahl, k) => {
+    let z = inPhase(kampf(3, anzahl), k);
+    for (let t = 0; t < 2000 && !(boss(z).angriff && boss(z).angriff.stufe === "laser"); t++) z = Kern.tick(z, []);
+    for (let t = 0; t < 2000 && boss(z).angriff.stufe === "laser"; t++) z = Kern.tick(z, []);
+    return boss(z).angriff.ticks;
+  };
+  assert.equal(pause(1, 0), F.pauseTicks);
+  assert.ok(pause(2, 0) < pause(1, 0) && pause(4, 0) < pause(2, 0));
+  assert.ok(pause(4, 1) >= F.teleportVorlauf, "Teleport bleibt sichtbar");
+  const paare = (anzahl) => {
+    let z = inPhase(kampf(5, anzahl), 0), n = 0;
+    for (let t = 0; t < 3000; t++) { z = Kern.tick(z, []); if (boss(z).angriff && boss(z).angriff.stufe === "warnen" && boss(z).angriff.ticks === F.warnTicks - 1 && boss(z).angriff.f2) n++; }
+    return n;
+  };
+  assert.equal(paare(1), 0);
+  assert.equal(paare(2), 0);
+  assert.ok(paare(4) >= 3, "vier Figuren: zwei Funktionen");
 });

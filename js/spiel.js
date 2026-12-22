@@ -30,10 +30,10 @@
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
-  const optionen = (freigeschaltet, aussehen) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : location.hash === "#funktionator" ? Kern.FUNKTIONATOR_RAUM : undefined, /* #85: Testraum mit dem Funktionator */ freigeschaltet, aussehen,
+  const optionen = (freigeschaltet, aussehen, modus) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : location.hash === "#funktionator" ? Kern.FUNKTIONATOR_RAUM : undefined, /* #85: Testraum mit dem Funktionator */ freigeschaltet, aussehen, modus, // #83: Easy Mode
     figur: [0, 1].map((k) => aussehen[k] || k + 1) }); // #48: die gewählte Figur (gespeichert als Aussehen) bringt auch ihre Startwerte mit; ohne Eintrag Figur 1 und im Koop 2 // index.html#muster: Raum mit allen Gegnermustern
   let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
-  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen())); // zuletzt gewählte Figur (#35)
+  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen(), Speicher.ladenModus())); // zuletzt gewählte Figur (#35) und Modus (#83)
   let dpr = Zeichnen.anpassen(leinwand, zustand.raum);
   // Vollbild (#79): wird die Leinwand größer angezeigt als ihre Spielgröße, mit mehr Pixeln zeichnen (scharf statt hochgezogen).
   let faktor = 1;
@@ -49,6 +49,8 @@
     window.addEventListener("resize", schaerfeAnpassen);
     schaerfeAnpassen();
   }
+  // Debug-Modus (#94, js/debug.js): Levelauswahl zum Testen, aus bis #debug in der Adresse steht oder auf dem Titel „debug“ getippt wird
+  const debug = typeof Debug === "undefined" ? null : Debug.starten(window, leinwand, { seed: () => Date.now() % 2147483647, eigene: () => eigene });
   Fehler.zustandLiefern(() => zustand); // für den Fehlerkasten und den Fehlerbericht
   if (typeof Meldung !== "undefined") Meldung.starten(window, () => zustand); // Meldekasten neben dem Spiel (#54)
 
@@ -62,7 +64,7 @@
     } else {
       Speicher.loeschen();
       eigene = [];
-      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([], zustand.spieler.map((s) => s.aussehen))); // die Figurwahl bleibt beim Zurücksetzen
+      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([], zustand.spieler.map((s) => s.aussehen), zustand.modus)); // die Figurwahl und der Modus (#83) bleiben beim Zurücksetzen
       huelle.frageZuruecksetzen = false;
     }
     knopfAnzeigen();
@@ -129,9 +131,11 @@
       const ein = eingaben(zustand);
       huelle.zeiger = ein.map((e) => e.zeiger || null); // Blickrichtung zur Maus (#37, nur Anzeige)
       zustand = Kern.tick(zustand, ein);
+      if (debug) zustand = debug.nachTick(vorher, zustand); // #94: ohne Debug-Modus unverändert
       speichereNeues(vorher, zustand);
       if (ton) ton.abspielen(Ton.ereignisse(vorher, zustand)); // Töne aus dem Vergleich alt/neu (der Kern weiß nichts davon)
       if (zustand.phase === "titel" && zustand.spieler.some((s, k) => s.aussehen !== vorher.spieler[k].aussehen)) Speicher.speichernAussehen(zustand.spieler.map((s) => s.aussehen)); // Figurwahl merken (#35, #48: die Figur ist das Aussehen)
+      if (zustand.phase === "titel" && zustand.modus !== vorher.modus) Speicher.speichernModus(zustand.modus); // Easy Mode merken (#83)
       rest -= TICK_MS;
       ticks++;
     }
@@ -142,6 +146,7 @@
     knopfAnzeigen();
     huelle.eigene = eigene; // meine Freischaltungen (für „neu freigeschaltet“ nur für mich)
     Zeichnen.zeichne(ctx, zustand, dpr, huelle);
+    if (debug) debug.zeichne(ctx, zustand, dpr);
   }
   knopfAnzeigen();
   huelle.eigene = eigene;

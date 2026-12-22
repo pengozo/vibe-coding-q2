@@ -102,3 +102,45 @@ test("Wenn im Finale kein Boss kämpft, dann spielt Musik (die Schleife der letz
 test("Wenn zwei Finale denselben Seed haben, dann sind sie gleich", () => {
   assert.deepStrictEqual(Kern.neuesSpiel(7, { phase: "spiel", schule: FINALE, ebene: 0 }), Kern.neuesSpiel(7, { phase: "spiel", schule: FINALE, ebene: 0 }));
 });
+
+test("Wenn das Finale im Easy Mode gespielt wird, dann hat der Funktionator weniger Leben, ruft weniger Helfer, seine Laser und die Explosion kosten weniger, und die Baby-Deko lässt den oberen Teil des Bossraums frei", () => {
+  const raum = bossraum(SEEDS[2]).kacheln.map((z, j) => (j === 9 ? z.slice(0, 3) + "S" + z.slice(4) : z));
+  const kampf = (modus) => ({ ...Kern.neuesSpiel(1, { phase: "spiel", schule: FINALE, ebene: 0, raum, modus }), ruhe: 0 });
+  const boss = (z) => z.gegner.find((g) => g.typ === "funktionator");
+  assert.ok(boss(kampf("easy")).leben < boss(kampf("normal")).leben);
+  // Helfer in Phase 2: Höchstzahl
+  const helfer = (modus) => {
+    let z = kampf(modus), hoechst = 0;
+    z = { ...z, gegner: z.gegner.map((g) => (g.typ === "funktionator" ? { ...g, phase: "teleport", leben: Math.round((g.lebenMax || g.leben) * 0.5), schutz: 0, angriff: null } : g)) };
+    for (let t = 0; t < 5000; t++) {
+      z = Kern.tick(z, [{}]);
+      z = { ...z, spieler: z.spieler.map((s) => ({ ...s, herzen: 99 })) };
+      hoechst = Math.max(hoechst, z.gegner.filter((g) => g.typ === "plus" || g.typ === "geteilt").length);
+    }
+    return hoechst;
+  };
+  assert.ok(helfer("easy") < helfer("normal"), "weniger Helfer");
+  // Explosion: halber Schaden (Herzen vorher/nachher bei einem Treffer)
+  const knall = (modus) => {
+    let z = kampf(modus);
+    const s = z.spieler[0];
+    z = { ...z, gegner: z.gegner.map((g) => (g.typ === "funktionator" ? { ...g, phase: "endspurt", x: 10, y: 6, ringWinkel: 0, schutz: 0, angriff: { stufe: "laser", ticks: 80, nr: 0, f: { art: "gerade", m: 0, b: 3 }, flaeche: true, knall: 20, winkel: 0 } } : g)),
+      spieler: [{ ...s, x: 4.5, y: 4.5, unverwundbar: 0 }] };
+    const n = Kern.tick(z, [{}]);
+    return s.herzen - n.spieler[0].herzen;
+  };
+  assert.ok(knall("normal") > 0 && knall("easy") < knall("normal"), "Explosion: " + knall("normal") + " / " + knall("easy"));
+  const plan = Bilder.babyDekoPlan(7, bossraum(SEEDS[2]).kacheln, [], []);
+  assert.equal(plan.wand.length, 0);
+  assert.ok(plan.rand.every((p) => p.j > 5), JSON.stringify(plan.rand));
+});
+
+test("Wenn eine Figur schon einen Grafikrechner hat, dann bleibt ein zweiter für die Mitspieler liegen (wie „ein Schatz je Figur“); er ist kein Schatz und zählt nicht als Podest", () => {
+  let z = { ...Kern.neuesSpiel(1, { phase: "spiel", raum: Kern.FUNKTIONATOR_RAUM, spielerAnzahl: 2 }), ruhe: 0, gegner: [] };
+  z = { ...z, spieler: [{ ...z.spieler[0], x: 5.5, y: 8.5 }, { ...z.spieler[1], x: 15.5, y: 9.5 }],
+    gegenstaende: [{ id: 1, typ: "grafikrechner", x: 5.5, y: 8.5 }, { id: 2, typ: "grafikrechner", x: 6.5, y: 8.5 }], naechsteGegenstandId: 3 };
+  for (let t = 0; t < 40; t++) z = Kern.tick(z, [{ rechts: true }, {}]);
+  assert.equal(z.spieler[0].gesammelt.grafikrechner, 1);
+  assert.equal(z.gegenstaende.filter((g) => g.typ === "grafikrechner").length, 1, "der zweite bleibt liegen");
+  assert.ok(!Kern.SCHAETZE.grafikrechner && !z.spieler[0].podest);
+});
