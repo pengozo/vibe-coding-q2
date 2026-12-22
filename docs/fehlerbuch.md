@@ -175,3 +175,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Turmuhr schwerer (#88), vorhandene Bilder eingebaut (#89) | 83 von 92 | 1499 | 72 + 7 beim Spielen | > 200 |
 | 22.12. Debug-Modus mit Levelauswahl (#94) | 84 von 92 | 1524 | 77 + 7 beim Spielen | > 200 |
 | 22.12. Koop-Regeln (#90, #95), Easy Mode (#83) | 87 von 92 | 1572 | 84 + 7 beim Spielen | > 200 |
+| 22.12. Funktionator Phase 2 und 3, Mathe-Finale (#85, #97) | 89 von 93 | 1638 | 98 + 7 beim Spielen | > 200 |
