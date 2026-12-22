@@ -1,6 +1,8 @@
 # Raumformen: 15 Vorschläge
 
-Nur Vorschläge, noch nicht im Spiel. Ansehen: `prototypen/raumformen/index.html` (in Firefox öffnen, läuft offline).
+**Seit #81 im Spiel:** als `RAUMFORMEN` in `js/kern.js` (etwa jeder zweite Raum hat eine Form, Tests in `test/raumformen.test.js`).
+Abweichend von der Tabelle taugen für den Kiosk alle Formen außer 4, 5, 11, 14, 15 (Warenplätze auf Boden).
+Die Tabelle unten ist der ursprüngliche Vorschlag. Ansehen: `prototypen/raumformen/index.html` (in Firefox öffnen, läuft offline).
 Prüfen: `node prototypen/raumformen/pruefen.js`
 
 - Raster wie im Spiel: 20 × 12 Kacheln. `#` = Wand, `o` = Tisch, `.` = Boden.

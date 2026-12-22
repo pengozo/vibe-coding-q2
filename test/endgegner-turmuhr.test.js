@@ -63,7 +63,7 @@ test("Wenn der Endgegner-Raum von Schule 3 betreten wird, dann sitzt die Turmuhr
     assert.ok(!k.join("").match(/[BM]/), "keine Glocke, keine Ballmaschine");
     assert.ok(!k[0].includes("X"), "Ausgang nie in der oberen Wand: " + k[0]);
     assert.ok(k.join("").includes("X"));
-    for (const zeile of k.slice(1, -1)) assert.match(zeile.slice(1, -1), /^[.gUTX]*$/, "keine Tische im Raum: " + zeile);
+    for (const zeile of k.slice(1, -1)) assert.match(zeile.slice(1, -1), /^[.gUTX#]*$/, "keine Tische im Raum (Innenwände nur aus einer Bossraum-Form, #81): " + zeile);
     const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0, schule: SCHULE, raum: k.map((zeile, j) => (j === 8 ? zeile.slice(0, 3) + "S" + zeile.slice(4) : zeile)) });
     assert.deepStrictEqual(z.gegner.map((g) => g.typ), [TYP]);
     assert.deepStrictEqual([z.gegner[0].x, z.gegner[0].y], [10.5, 1.5]);
