@@ -133,6 +133,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 133 | #96 | Auf dem Sieg-Bildschirm stießen die neuen Knöpfe an die letzte Zeile der Freischaltungen | Browser-Test (Bildschirmfoto) | sichtbar, aber erst nach einem gewonnenen Run |
 | 134 | #96 + #98 | Wer im Koop schon ausgestiegen war, hätte beim Start des Boss Rush und nach jedem Kampf wieder Herzen bekommen und als Figur ohne Mensch im Raum gestanden; bei der Belohnung hätten alle 20 Sekunden auf ihn gewartet | Durchsicht beim Zusammenführen, dann Test | nur online und nur nach einem Ausstieg |
 | 135 | #96 + #98 | Der Knopf „Figur wählen“ stand nach dem Run auch im Online-Koop, tat dort aber nichts; „Noch mal spielen“ hätte die neuen Knöpfe des Sieg-Bildschirms verdecken können | Durchsicht beim Zusammenführen | „der Knopf geht nicht“ |
+| 136 | #96 | Das Messwerkzeug stellte die Leben-Faktoren für den Vergleich „im Run“ auf 1 und danach nicht zurück: Ohne ausdrücklich angegebene Faktoren maß es den Boss Rush zu leicht | Zwei Zeilen der Ausgabe waren genau gleich | falsche Balance bei der nächsten Messung |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

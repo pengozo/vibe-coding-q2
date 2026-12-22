@@ -42,8 +42,9 @@ function bot(art, seed) {
 const verlust = (a, b) => a.spieler.reduce((n, s, k) => n + Math.max(0, s.herzen - b.spieler[k].herzen), 0);
 
 // was: "kampf" (unbegrenzte Herzen, ein Boss im Boss Rush), "run" (dasselbe im normalen Run) oder "ganz" (alles mit echten Herzen)
+const SPIELWERTE = Kern.BOSSRUSH.leben;
 function lauf({ was, nr, figuren, modus, art, seed, leben }) {
-  if (leben) Kern.BOSSRUSH.leben = leben;
+  Kern.BOSSRUSH.leben = leben || SPIELWERTE; // immer setzen: der Lauf „im Run“ stellt die Faktoren unten auf 1
   const figur = Array.from({ length: figuren }, (_, k) => 1 + (seed + k) % 5);
   const opt = { modus, figur, aussehen: figur, spielerAnzahl: figuren };
   let z = Kern.neuesSpiel(seed * 101, { ...opt, level: { bossRush: true } });
