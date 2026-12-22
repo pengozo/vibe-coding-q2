@@ -15,7 +15,8 @@
   // Fehlen Teile (Dateien aus verschiedenen Ständen im Browser-Zwischenspeicher), zeigt Fehler.js einen Hinweis und das Spiel startet nicht.
   if (Fehler.pruefeStand({ Kern: typeof Kern === "undefined" ? undefined : Kern, Gleichschritt: typeof Gleichschritt === "undefined" ? undefined : Gleichschritt,
     Eingabe: typeof Eingabe === "undefined" ? undefined : Eingabe, Speicher: typeof Speicher === "undefined" ? undefined : Speicher,
-    Bilder: typeof Bilder === "undefined" ? undefined : Bilder, Zeichnen: typeof Zeichnen === "undefined" ? undefined : Zeichnen })) return;
+    Bilder: typeof Bilder === "undefined" ? undefined : Bilder, Zeichnen: typeof Zeichnen === "undefined" ? undefined : Zeichnen,
+    Kamera: typeof Kamera === "undefined" ? undefined : Kamera })) return;
   const leinwand = document.getElementById("leinwand");
   const ctx = leinwand.getContext("2d");
   const eingaben = Eingabe.starten(window, leinwand);

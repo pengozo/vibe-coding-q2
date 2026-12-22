@@ -4320,8 +4320,177 @@ const Kern = (function () {
   const FORM_ANTEIL = 0.5;
   const FORM_SALZ = 0x4b1d9e37; // eigene Abwandlung des Stands: die Ziehungen des Generators bleiben dieselben, mit oder ohne Form
 
-  // Türkachel (i, j) je Seite: immer die Mitte des Rands.
-  const TUER_ORT = { N: { i: 10, j: 0 }, S: { i: 10, j: RAUM_HOEHE - 1 }, W: { i: 0, j: 6 }, O: { i: RAUM_BREITE - 1, j: 6 } };
+  // Türkachel (i, j) je Seite eines Raums mit b × h Kacheln: immer die Mitte des Rands (20 × 12: N/S bei i = 10, W/O bei j = 6; #82: auch in großen Räumen).
+  const tuerOrt = (seite, b, h) => ({ N: { i: Math.floor(b / 2), j: 0 }, S: { i: Math.floor(b / 2), j: h - 1 }, W: { i: 0, j: Math.floor(h / 2) }, O: { i: b - 1, j: Math.floor(h / 2) } })[seite];
+
+  // === Große Räume (#82) ===
+  // Räume größer als das Sichtfeld (SICHT, so viel zeigt der Bildschirm; ein normaler Raum passt genau hinein): 40 × 12, 20 × 24, 30 × 18.
+  // Ein großer Raum belegt wie jeder Raum einen Platz im Raster, seine Türen liegen in der Mitte der Seiten (tuerOrt). Nur Kampfräume werden groß,
+  // gewählt aus dem Stand (ohne ihn zu verbrauchen, wie Schatzraum und Kiosk). Der Platz wird zuerst wie ein normaler Raum gebaut (so bleibt die
+  // Ziehfolge aller übrigen Räume gleich), dann ersetzt grosserRaum ihn: eigene Vorlage und Spiegelung aus einem eigenen Zufallsstand, die Gegner des
+  // normalen Raums plus so viele, dass ihre Zahl mit der Wurzel der Fläche wächst, alle außerhalb des Bildes beim Betreten durch eine Tür zum Start hin.
+  const SICHT = { breite: RAUM_BREITE, hoehe: RAUM_HOEHE };
+  const GROSS_SALZ = 0x5a3c96e1;
+  const GROSS_CHANCE = 0.17; // Anteil der Kampfräume, die groß werden (etwa jeder 5. bis 6.)
+  const GROSS_SICHT_RAND = 1; // so viele Kacheln um das Bild beim Betreten bleiben zusätzlich frei von Gegnern
+  const GROSSE_VORLAGEN = [
+    [ // breit: Flur mit Säulen und Tischgruppen
+      "########################################",
+      "#......................................#",
+      "#..o....o....o....o....o....o....o.....#",
+      "#......................................#",
+      "#......oo..........oo..........oo......#",
+      "#......................................#",
+      "#......................................#",
+      "#......oo..........oo..........oo......#",
+      "#......................................#",
+      "#..o....o....o....o....o....o....o.....#",
+      "#......................................#",
+      "########################################",
+    ],
+    [ // breit: Doppelklasse, Regale in der Mitte mit Durchgang
+      "########################################",
+      "#..................oo..................#",
+      "#..ooo..ooo..ooo...oo...ooo..ooo..ooo..#",
+      "#..................oo..................#",
+      "#..ooo..ooo..ooo........ooo..ooo..ooo..#",
+      "#......................................#",
+      "#......................................#",
+      "#..ooo..ooo..ooo........ooo..ooo..ooo..#",
+      "#..................oo..................#",
+      "#..ooo..ooo..ooo...oo...ooo..ooo..ooo..#",
+      "#..................oo..................#",
+      "########################################",
+    ],
+    [ // hoch: Treppenhalle mit Tischgruppen
+      "####################",
+      "#..................#",
+      "#..o...o....o...o..#",
+      "#..................#",
+      "#......oooooo......#",
+      "#..................#",
+      "#..o............o..#",
+      "#..................#",
+      "#....oo......oo....#",
+      "#..................#",
+      "#..o............o..#",
+      "#..................#",
+      "#..................#",
+      "#..o............o..#",
+      "#..................#",
+      "#....oo......oo....#",
+      "#..................#",
+      "#..o............o..#",
+      "#..................#",
+      "#......oooooo......#",
+      "#..................#",
+      "#..o...o....o...o..#",
+      "#..................#",
+      "####################",
+    ],
+    [ // hoch: Bibliotheksgänge mit Regalen
+      "####################",
+      "#..................#",
+      "#..o..o......o..o..#",
+      "#..o..o......o..o..#",
+      "#..o..o......o..o..#",
+      "#..................#",
+      "#..oooo......oooo..#",
+      "#..................#",
+      "#..................#",
+      "#..o..o......o..o..#",
+      "#..o..o......o..o..#",
+      "#..................#",
+      "#..................#",
+      "#..o..o......o..o..#",
+      "#..o..o......o..o..#",
+      "#..................#",
+      "#..................#",
+      "#..oooo......oooo..#",
+      "#..................#",
+      "#..o..o......o..o..#",
+      "#..o..o......o..o..#",
+      "#..o..o......o..o..#",
+      "#..................#",
+      "####################",
+    ],
+    [ // groß: Aula mit Säulen
+      "##############################",
+      "#............................#",
+      "#..o.....o.....o.....o....o..#",
+      "#............................#",
+      "#............................#",
+      "#.....oo..............oo.....#",
+      "#.....oo..............oo.....#",
+      "#............................#",
+      "#..o.....o..........o.....o..#",
+      "#............................#",
+      "#............................#",
+      "#.....oo..............oo.....#",
+      "#.....oo..............oo.....#",
+      "#............................#",
+      "#............................#",
+      "#..o.....o.....o.....o....o..#",
+      "#............................#",
+      "##############################",
+    ],
+    [ // groß: Mensa mit Tischreihen
+      "##############################",
+      "#............................#",
+      "#..oooo....oooo....oooo......#",
+      "#............................#",
+      "#............................#",
+      "#..oooo....oooo....oooo......#",
+      "#............................#",
+      "#........................oo..#",
+      "#........................oo..#",
+      "#............................#",
+      "#..oooo....oooo....oooo......#",
+      "#............................#",
+      "#............................#",
+      "#..oooo....oooo....oooo......#",
+      "#............................#",
+      "#............................#",
+      "#............................#",
+      "##############################",
+    ],
+  ];
+
+  // Welche Plätze des Stockwerks werden groß? Nie Start (0), Treppen- oder Ausgangsraum, Schatzraum oder Kiosk. Liefert ein Set der Nummern.
+  function grosseRaumNrn(stand, anzahl, ausgenommen) {
+    const nrn = new Set();
+    for (let n = 1; n < anzahl; n++) {
+      if (!ausgenommen.includes(n) && zufallszahl((stand ^ (GROSS_SALZ + n)) | 0).wert < GROSS_CHANCE) nrn.add(n);
+    }
+    return nrn;
+  }
+
+  // Der große Raum für einen Platz (Zeilen als Arrays wie raumAusVorlage). stand: eigener Zufallsstand; seiten: Seiten mit Tür;
+  // eingaenge: Seiten zum Start hin (der Nachbar liegt eine Tür näher am Start), die erste ist der Haupteingang;
+  // gegner: Gegnerzeichen des normalen Raums an diesem Platz; gegenstand: liegt dort ein Gegenstand; gegnerListe: Gewichte des Themas.
+  // Gegner stehen möglichst außer Sicht von jeder Tür, sonst von allen Eingängen, sonst vom Haupteingang (ein breiter Raum mit Türen links und rechts
+  // ist von beiden Türen aus ganz zu sehen).
+  function grosserRaum(stand, seiten, eingaenge, gegner, gegenstand, gegnerListe) {
+    const gz = zieher(stand);
+    let zeilen = raumAusVorlage(gz, seiten, null, GROSSE_VORLAGEN);
+    if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
+    const b = zeilen[0].length, h = zeilen.length;
+    // Bild beim Betreten durch die Tür "seite": die Kamera zeigt die Figur (eine Kachel hinter der Tür) in der Mitte, am Raumrand begrenzt (wie Kamera.ziel in js/kamera.js)
+    const imBild = (seite) => {
+      const t = tuerOrt(seite, b, h), hinein = SEITEN[SEITEN[seite].gegenueber];
+      const kx = Math.max(0, Math.min(b - SICHT.breite, t.i + hinein.di + 0.5 - SICHT.breite / 2)), ky = Math.max(0, Math.min(h - SICHT.hoehe, t.j + hinein.dj + 0.5 - SICHT.hoehe / 2));
+      return (k) => k.i + 1 > kx - GROSS_SICHT_RAND && k.i < kx + SICHT.breite + GROSS_SICHT_RAND && k.j + 1 > ky - GROSS_SICHT_RAND && k.j < ky + SICHT.hoehe + GROSS_SICHT_RAND;
+    };
+    const alleFrei = freieKacheln(zeilen);
+    const anzahl = Math.max(gegner.length + 1, Math.round(gegner.length * Math.sqrt((b * h) / (RAUM_BREITE * RAUM_HOEHE))));
+    const ausserSicht = (tueren) => { const sichten = tueren.map(imBild); return alleFrei.filter((k) => sichten.every((s) => !s(k))); };
+    const versteckt = [seiten, eingaenge].map(ausserSicht).find((l) => l.length >= anzahl) || ausserSicht(eingaenge.slice(0, 1));
+    const zeichen = gegner.slice();
+    while (zeichen.length < anzahl) zeichen.push(GEGNER_ZEICHEN[ziehGewichtet(gz, gegnerListe)]);
+    for (const c of zeichen) setzeZufaellig(gz, zeilen, versteckt.length > 0 ? versteckt : alleFrei.filter((k) => zeilen[k.j][k.i] === "."), c); // reicht der Platz außer Sicht nicht: irgendwo frei
+    if (gegenstand) setzeZufaellig(gz, zeilen, alleFrei.filter((k) => zeilen[k.j][k.i] === "."), "g");
+    return zeilen;
+  }
 
   // Ein Zufallsgenerator mit Stand: z() liefert eine Zahl in [0, 1) und dreht den Stand weiter; z.stand liest den aktuellen Stand.
   // Das ist die einzige Stelle im Kern mit veränderlichem Zustand (sonst gilt: Zustand rein, neuer Zustand raus):
@@ -4368,17 +4537,18 @@ const Kern = (function () {
 
   // Schritt 2 und 3: Vorlage wählen, zufällig spiegeln, Türen setzen und davor die Tische wegräumen.
   // Liefert ein Feld aus Zeichenlisten (Zeilen als Arrays), damit einzelne Kacheln änderbar sind.
+  // vorlagen: Auswahl der Grundrisse (große Räume #82: GROSSE_VORLAGEN, dort ohne Form).
   // form (#81): eine Schablone aus RAUMFORMEN oder null (dann die gezogene alte Vorlage). Gezogen wird in beiden Fällen gleich oft (Vorlage, zwei Spiegelungen);
   // schließt die Form eine der Türseiten aus, gilt die erste erlaubte Lage nach der gezogenen (waagrecht, senkrecht, beides umgedreht).
-  function raumAusVorlage(z, seiten, form) {
-    const vorlage = RAUMVORLAGEN[zahl(z, RAUMVORLAGEN.length)];
+  function raumAusVorlage(z, seiten, form, vorlagen = RAUMVORLAGEN) {
+    const vorlage = vorlagen[zahl(z, vorlagen.length)];
     let lage = { w: z() < 0.5, s: z() < 0.5 };
     if (form) lage = [lage, { w: !lage.w, s: lage.s }, { w: lage.w, s: !lage.s }, { w: !lage.w, s: !lage.s }].find((l) => formErlaubt(form, seiten, l));
     let zeilen = (form ? form.kacheln : vorlage).map((zeile) => zeile.split(""));
     if (lage.w) zeilen = zeilen.map((zeile) => zeile.reverse());
     if (lage.s) zeilen = zeilen.reverse();
     for (const seite of seiten) {
-      const t = TUER_ORT[seite];
+      const t = tuerOrt(seite, zeilen[0].length, zeilen.length);
       zeilen[t.j][t.i] = "T";
       for (let j = t.j - TUER_FREI; j <= t.j + TUER_FREI; j++) {
         for (let i = t.i - TUER_FREI; i <= t.i + TUER_FREI; i++) {
@@ -4441,7 +4611,7 @@ const Kern = (function () {
 
   // Jede Tür muss von jeder anderen im Raum erreichbar sein (Breitensuche wie die Gegner); sonst werden die Tische weggeräumt.
   function tuerenVerbunden(zeilen) {
-    const raum = { breite: RAUM_BREITE, hoehe: RAUM_HOEHE, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
+    const raum = { breite: zeilen[0].length, hoehe: zeilen.length, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
     const tueren = [];
     zeilen.forEach((zeile, j) => zeile.forEach((c, i) => { if (c === "T") tueren.push({ i, j }); }));
     return tueren.every((t) => wegZu(raum, tueren[0], t) !== null);
@@ -4449,9 +4619,9 @@ const Kern = (function () {
 
   // Die Treppe ('t') kommt auf die freie Kachel, die der Raummitte am nächsten liegt und von der Tür aus erreichbar ist (ohne Zufall).
   function setzeTreppe(zeilen, frei, zeichen = "t") {
-    const raum = { breite: RAUM_BREITE, hoehe: RAUM_HOEHE, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
+    const raum = { breite: zeilen[0].length, hoehe: zeilen.length, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
     const tuer = [].concat(...zeilen.map((zeile, j) => zeile.map((c, i) => (c === "T" ? { i, j } : null)))).find(Boolean);
-    const mitte = (k) => laengeXY(k.i - RAUM_BREITE / 2 + 0.5, k.j - RAUM_HOEHE / 2 + 0.5);
+    const mitte = (k) => laengeXY(k.i - raum.breite / 2 + 0.5, k.j - raum.hoehe / 2 + 0.5);
     const geordnet = frei.slice().sort((a, b) => mitte(a) - mitte(b) || a.j - b.j || a.i - b.i);
     const ort = geordnet.find((k) => wegZu(raum, tuer, k) !== null) || geordnet[0];
     if (ort) zeilen[ort.j][ort.i] = zeichen;
@@ -4471,10 +4641,10 @@ const Kern = (function () {
   // (sonst unter die Uhr). Eine obere Tür des Raums bleibt: sie ist im Kampf zu wie alle, die Uhr hängt davor.
   function setzeAusgang(zeilen, seiten, zeichen = "B", statisch = false) { // zeichen: das Zeichen des Endgegners der Schule (siehe ZEICHEN_ZU_GEGNER)
     const frei = ausgangSeite(seiten, statisch);
-    const ort = frei ? TUER_ORT[frei] : { i: 3, j: 0 };
+    const ort = frei ? tuerOrt(frei, zeilen[0].length, zeilen.length) : { i: 3, j: 0 };
     const seite = frei || "N";
     const hinein = SEITEN[SEITEN[seite].gegenueber];
-    const glocke = statisch ? { i: TUER_ORT.N.i, j: 1 } : { i: ort.i + hinein.di * AUSGANG_ABSTAND, j: ort.j + hinein.dj * AUSGANG_ABSTAND };
+    const glocke = statisch ? { i: tuerOrt("N", zeilen[0].length, zeilen.length).i, j: 1 } : { i: ort.i + hinein.di * AUSGANG_ABSTAND, j: ort.j + hinein.dj * AUSGANG_ABSTAND };
     zeilen[ort.j][ort.i] = "X";
     for (let j = ort.j - TUER_FREI; j <= ort.j + TUER_FREI; j++) {
       for (let i = ort.i - TUER_FREI; i <= ort.i + TUER_FREI; i++) if (zeilen[j] && zeilen[j][i] === "o") zeilen[j][i] = ".";
@@ -4511,6 +4681,7 @@ const Kern = (function () {
     const kioskNr = kioskraumNr(stand, orte.length, treppe, schatzNr); // #45
     const zf = zieher((stand ^ FORM_SALZ) | 0); // Raumformen (#81): eigener Zieher, damit die übrigen Ziehungen bleiben, wie sie waren
     const endgegnerStatisch = !!GEGNERTYPEN[schuleDaten(schule).endgegner].statisch;
+    const grossNrn = grosseRaumNrn(stand, orte.length, [treppe, schatzNr, kioskNr]); // #82
     const definition = orte.map((ort, n) => {
       // Seiten dieses Raums, an denen ein verbundener Nachbar liegt: dort kommt eine Tür hin
       const seiten = Object.keys(SEITEN).filter((s) => {
@@ -4541,6 +4712,11 @@ const Kern = (function () {
       if (n === treppe && ebene > 0) setzeTreppe(zeilen, frei); // im Erdgeschoss gibt es keine Treppe
       if (n === schatzNr) machSchatzraum(zeilen); // #43: leer, mit Podest
       if (n === kioskNr) machKiosk(zeilen, 3 + Math.floor(zufallszahl((stand ^ (KIOSK_SALZ + 3)) | 0).wert * 2)); // #45: leer, mit 3 oder 4 Warenplätzen
+      if (grossNrn.has(n)) { // #82: großer Raum statt des normalen; Eingang = Tür zum Nachbarn, der dem Start näher liegt
+        const eingaenge = seiten.filter((s) => abstand.get(nr(ort.x + SEITEN[s].di, ort.y + SEITEN[s].dj)) === abstand.get(n) - 1);
+        const gegner = [].concat(...zeilen).filter((c) => ZEICHEN_ZU_GEGNER[c]);
+        zeilen = grosserRaum(zufallszahl((stand ^ (GROSS_SALZ + 7919 * n)) | 0).stand, seiten, eingaenge, gegner, gegenstaende > 0, gegnerListe);
+      }
       const typ = n === kioskNr ? "kiosk" : n === schatzNr ? "schatz" : n === 0 ? "start" : n === treppe ? (ebene > 0 ? "treppe" : "ausgang") : gegenstaende > 0 ? "gegenstand" : "normal";
       return { gitter: ort, kacheln: zeilen.map((zeile) => zeile.join("")), typ };
     });
@@ -4702,6 +4878,8 @@ const Kern = (function () {
     bossSeiten, // bossSeiten(stockwerk) -> Seiten des aktuellen Raums mit Tür zum Endgegner (#87)
     RAUMFORMEN, // Raumformen (#81): [{ name, breite, hoehe, ohne, passt, kacheln }], Grundriss-Schablonen mit Innenwänden
     ZEICHEN_ZU_GEGNER, // Zeichen im Raum -> Gegnertyp (fürs Testen: welche Zeichen sind Gegner?)
+    GROSSE_VORLAGEN, // große Räume (#82): 40 × 12, 20 × 24, 30 × 18
+    SICHT, // so viele Kacheln zeigt der Bildschirm (#82): { breite: 20, hoehe: 12 }; größere Räume scrollen (js/kamera.js)
     tuerSeiten, // tuerSeiten(kacheln) -> Seiten mit Tür, z. B. ["N", "O"]
 
     tick(zustand, eingaben) {

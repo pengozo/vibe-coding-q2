@@ -82,6 +82,9 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 56 | #81 Raumformen | Große Wandblöcke sahen in Sport und Informatik aus wie ein Schachbrett: jede Wandkachel nahm ihre eigene Variante (Mauer-Ersatzbild neben der normalen Wand) | Browser-Test (Bildschirmfoto) | beim Spielen in Schule 2 |
 | 57 | #81 | Mit den neuen Räumen knallten im Gleichlauf-Lauf „Flächen, Knetmine“ nur noch 2 Minen: der Koop-Test hätte die Minen kaum noch geprüft | Tests (ganze Suite, Kennzahlen) | unbemerkte Lücke im Gleichlauf-Test |
 | 58 | #81 + PR #86 | Mit den neuen Wandbildern hatten Wandblöcke und Seitenwände dunkle Streifen: Beim Verlängern der Blöcke wurde die blaue Oberkante der Bilder mitkopiert | Sichtprüfung im Browser nach dem Zusammenführen | gestreifte Wände in allen Räumen |
+| 59 | #82 Große Räume | Gegner im großen Raum standen nur außer Sicht der *ersten* Tür zum Start hin; bei Schleifen im Stockwerk betrat man den Raum oft durch eine andere Tür und hatte die Gegner sofort im Bild | Tests (TDD, alle Eingänge geprüft) | beim Spielen, selten |
+| 60 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
+| 61 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

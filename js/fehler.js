@@ -12,6 +12,7 @@ const Fehler = (function () {
     Speicher: ["laden", "speichern", "loeschen"],
     Bilder: ["holen"],
     Zeichnen: ["zeichne", "anpassen"],
+    Kamera: ["ziel", "zuWelt"], // #82
   };
 
   // Fehlende Teile als Liste von Namen (leer = alles da). globaleWerte: Name -> Objekt, zum Testen ersetzbar.
