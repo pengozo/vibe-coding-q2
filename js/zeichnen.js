@@ -10,7 +10,7 @@ const Zeichnen = {
   SOCKEL_VORN: 20,  // unterste Randwand: Höhe der Vorderseite in px
   // Wandbild (32×32): ab Bildzeile WAND_VORN beginnt die Vorderseite, die Bildzeilen WAND_FLAECHE sind reine Oberseite ohne Kante (#81, Wandblöcke).
   WAND_VORN: 20,
-  WAND_FLAECHE: [7, 18],
+  WAND_FLAECHE: [10, 19],
 
   // Maße der Figur in px (vom Fußpunkt aus nach oben)
   KOERPER_OBEN: 32,   // Oberkante des Körpers

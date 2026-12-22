@@ -81,6 +81,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 55 | #80 Entfernen | Nach dem Entfernen des Löschpapier-Fliegers blieb ein Text-Test rot: er verlangte mindestens 18 Level-up-Karten, es sind nur noch 17 (das Spiel selbst lief) | Tests (ganze Suite) | beim nächsten Push, Ursache erst zu suchen |
 | 56 | #81 Raumformen | Große Wandblöcke sahen in Sport und Informatik aus wie ein Schachbrett: jede Wandkachel nahm ihre eigene Variante (Mauer-Ersatzbild neben der normalen Wand) | Browser-Test (Bildschirmfoto) | beim Spielen in Schule 2 |
 | 57 | #81 | Mit den neuen Räumen knallten im Gleichlauf-Lauf „Flächen, Knetmine“ nur noch 2 Minen: der Koop-Test hätte die Minen kaum noch geprüft | Tests (ganze Suite, Kennzahlen) | unbemerkte Lücke im Gleichlauf-Test |
+| 58 | #81 + PR #86 | Mit den neuen Wandbildern hatten Wandblöcke und Seitenwände dunkle Streifen: Beim Verlängern der Blöcke wurde die blaue Oberkante der Bilder mitkopiert | Sichtprüfung im Browser nach dem Zusammenführen | gestreifte Wände in allen Räumen |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
