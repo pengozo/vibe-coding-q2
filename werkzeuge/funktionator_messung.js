@@ -6,9 +6,8 @@ const Kern = require("../js/kern.js");
 const { hoechstwerte } = require("../test/hilfen.js");
 
 const F = Kern.FUNKTIONATOR, T = Kern.GEGNERTYPEN.funktionator, NAMEN = Object.keys(T.phasen);
-const RAUM = Kern.FUNKTIONATOR_RAUM, MITTE = { x: RAUM[0].length / 2, y: RAUM.length / 2 }, R = 0.3;
-const FREI = [];
-RAUM.forEach((zeile, j) => [...zeile].forEach((c, i) => { if (!"#oTX".includes(c)) FREI.push({ x: i + 0.5, y: j + 0.5 }); }));
+const RAUM = Kern.FUNKTIONATOR_RAUM, R = 0.3;
+const freiIn = (raum) => { const frei = []; raum.forEach((zeile, j) => [...zeile].forEach((c, i) => { if (!"#oTX".includes(c)) frei.push({ x: i + 0.5, y: j + 0.5 }); })); return frei; };
 const KREIS = F.ringRadius + F.zahlRadius + R;
 const strecke = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0; return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy); };
 const kurvenAbstand = (p, kurven) => { let b = Infinity; for (const z of kurven) for (let k = 1; k < z.length; k++) b = Math.min(b, strecke(p, z[k - 1], z[k])); return b; };
@@ -32,9 +31,12 @@ function profil(name) {
   return { wurfSchaden: (s.wurfSchaden + h.wurfSchaden) / 2, schlagSchaden: (s.schlagSchaden + h.schlagSchaden) / 2, abklingWurf: Math.round((s.abklingWurf + h.abklingWurf) / 2), tempo: s.tempo + 0.01 };
 }
 
-function kampf(seed, anzahl, name, reaktion) {
+// raum: Kacheln des Bossraums (Standard: der Testraum); ohne Startfeld 'S' stehen die Figuren unten in der Mitte.
+function kampf(seed, anzahl, name, reaktion, raum = RAUM) {
   const schule = Kern.SCHULEN.length - 1;
-  let z = Kern.neuesSpiel(seed, { phase: "spiel", raum: RAUM, spielerAnzahl: Math.min(2, anzahl), schule });
+  if (!raum.some((zeile) => zeile.includes("S"))) raum = raum.map((zeile, j) => (j === raum.length - 3 ? zeile.slice(0, 9) + "S" + zeile.slice(10) : zeile));
+  const FREI = freiIn(raum);
+  let z = Kern.neuesSpiel(seed, { phase: "spiel", raum, spielerAnzahl: Math.min(2, anzahl), schule, ebene: 0 });
   let spieler = z.spieler.map((s) => ({ ...s, ...profil(name), herzen: 6, herzenMax: 6 }));
   while (spieler.length < anzahl) spieler = spieler.concat([{ ...spieler[1], x: spieler[1].x + spieler.length - 1 }]);
   z = { ...z, ruhe: 0, spieler };

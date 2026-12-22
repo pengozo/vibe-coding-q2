@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "DCFBD0BA";
+const FESTER_CODE = "DC5625FC";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -157,7 +157,9 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Glocke, Finale").kenn.alarm > 100, "Glocke im Finale");
   assert.ok(laeufe.some((l) => l.maxGeschosse > 20), "die Glocke wirft Geschosse");
   assert.ok(summe("freischaltung") >= 1, "eine Freischaltung");
-  assert.ok(lauf("Glocke, Sieg").kenn.sieg >= 1, "ein Sieg (am Ausgang der Schule 3)");
+  assert.ok(lauf("Glocke, Sieg").kenn.sieg >= 1, "ein Sieg (am Ausgang des Mathe-Finales, #97)");
+  assert.ok(lauf("Schulwechsel 3 zum Finale").kenn.schulwechsel >= 1 && lauf("Schulwechsel 3 zum Finale").kenn.sieg === 0, "von Schule 3 ins Mathe-Finale, kein Sieg (#97)");
+  assert.ok(lauf("Mathe-Finale, EG").raumwechsel >= 1, "Räume im Mathe-Finale (#97)");
   assert.ok(lauf("Schulwechsel").kenn.schulwechsel >= 1 && lauf("Schulwechsel").kenn.sieg === 0, "der Wechsel von Schule 1 in Schule 2, kein Sieg");
   assert.ok(lauf("Schulwechsel").raumwechsel >= 1 && /Ebene 2/.test(lauf("Schulwechsel").ende), "danach geht der Lauf in Schule 2 weiter (Räume, 2. OG)");
   assert.equal(lauf("Glocke, Sieg").kenn.schulwechsel, 0, "der Neustart nach dem Sieg zählt nicht als Wechsel");

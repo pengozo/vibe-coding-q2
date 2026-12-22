@@ -399,6 +399,7 @@ const Kern = (function () {
     funktionator: { name: "Der Funktionator", muster: "funktionator", endgegner: true, leben: FUNKTIONATOR.hp, mindestSekunden: 24, koopFaktor: FUNKTIONATOR.koopFaktor, tempo: FUNKTIONATOR.tempo,
                     radius: FUNKTIONATOR.radius, schaden: FUNKTIONATOR.schaden, farbe: "#2f8f5b", bild: "boss/funktionator", bildGroesse: 96, erfahrung: 20,
                     schutzDauer: FUNKTIONATOR.unverwundbarTicks, balkenOben: true, beute: "grafikrechner",
+                    obenFrei: true, // Mathe-Finale (#97): Phase 1 läuft oben im Raum; der Bossraum hat darum oben weder Tür noch Ausgang, er steht oben auf der Bahn (siehe erzeugeStockwerk, setzeAusgang)
                     phasen: {
                       geraden: { name: "Geraden und Parabeln", farbe: "#3fbf5a", abschnitt: "gruen", folge: ["gerade", "parabel"], bahn: true, bild: "boss/funktionator" },
                       teleport: { name: "Teleport: sin, 1/x, x\u00b3", unter: FUNKTIONATOR.phasenGrenzen[0], farbe: "#f2c230", abschnitt: "gelb", folge: ["sinus", "hyperbel", "ableitung"],
@@ -420,7 +421,7 @@ const Kern = (function () {
   // 'B' = Endgegner, kommt nur im Ausgangsraum vor (der Generator setzt keine zufälligen 'B').
   const ZEICHEN_ZU_GEGNER = { v: "vokabelheft", k: "kopierer", w: "kolben", a: "spitzer", e: "beamer", u: "basketball", f: "farbtopf", B: "schulglocke", n: "notenblatt", r: "reagenzglas", b: "buecherstapel" };
   ZEICHEN_ZU_GEGNER.U = "turmuhr"; // 'U' = Endgegner von Schule 3 (#76): die Turmuhr sitzt in der oberen Wand (siehe setzeAusgang)
-  ZEICHEN_ZU_GEGNER.F = "funktionator"; // 'F' = Endgegner „Der Funktionator“ (#85), bisher nur im Testraum FUNKTIONATOR_RAUM
+  ZEICHEN_ZU_GEGNER.F = "funktionator"; // 'F' = Endgegner „Der Funktionator“ (#85): im Mathe-Finale (#97, siehe SCHULEN) und im Testraum FUNKTIONATOR_RAUM
   ZEICHEN_ZU_GEGNER.M = "ballmaschine"; // 'M' = Endgegner von Schule 2 (#33), steht nur im Ausgangsraum von Schule 2 (siehe SCHULEN und setzeAusgang)
 
   // Begleiter (#63): Helfer, die der Figur folgen oder um sie kreisen. Jede Figur hat ihre eigenen (Felder der Figur: banknachbar, maskottchen = Treffer, die es noch hält,
@@ -967,7 +968,7 @@ const Kern = (function () {
     // Seit #74 hat der Run drei Schulen: "schule2" gilt, sobald Schule 3 erreicht ist; "schule3" erst beim Sieg des Runs (Phase sieg).
     schule1: { erfuellt: (z) => (z.schule || 0) >= 1, text: () => "Schaffe Schule 1" },
     schule2: { erfuellt: (z) => (z.schule || 0) >= 2 || z.phase === "sieg", text: () => "Schaffe Schule 2" },
-    schule3: { erfuellt: (z) => z.phase === "sieg", text: () => "Schaffe Schule 3" },
+    schule3: { erfuellt: (z) => (z.schule || 0) >= 3 || z.phase === "sieg", text: () => "Schaffe Schule 3" }, // #97: nach Schule 3 kommt das Mathe-Finale; erreicht = geschafft
     sieg: { erfuellt: (z) => z.phase === "sieg", text: () => "Gewinne einen Run" },
   };
   const bedingungText = (f) => (BEDINGUNGEN[f.bedingung] ? BEDINGUNGEN[f.bedingung].text(f) : f.bedingung);
@@ -4458,7 +4459,8 @@ const Kern = (function () {
   // Statistik und neuFreigeschaltet laufen weiter. Die Meldung nennt Schule, Thema und Stockwerk.
   function schulWechsel(zustand) {
     const schule = (zustand.schule || 0) + 1;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene: OBERSTE_EBENE, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    const ebene = schuleDaten(schule).ersteEbene !== undefined ? schuleDaten(schule).ersteEbene : OBERSTE_EBENE; // #97: das Mathe-Finale beginnt (und endet) im EG
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text: SCHULEN[schule].name + " – " + THEMEN[neu.stockwerk.thema].name + " – " + ebenenName(neu.ebene), ticksRest: MELDUNG_DAUER } };
   }
 
@@ -4508,6 +4510,9 @@ const Kern = (function () {
               farben: { boden: "#2a9d8f", wand: "#5fc4b6", akzent: "#4ff0d0" } },
     bibliothek: { name: "Bibliothek", gegner: { buecherstapel: 4, notenblatt: 1, reagenzglas: 1, spitzer: 2, kopierer: 2, vokabelheft: 1 },
                   farben: { boden: "#7a2e3c", wand: "#a85868", akzent: "#ff7a90" } },
+    // Thema des Mathe-Finales (#97): Tafelgrün mit Kreide-Akzent; Gegner aus allen Schulen, vor allem Spitzer und Bücherstapel.
+    funktionen: { name: "Funktionen", gegner: { spitzer: 3, buecherstapel: 2, kopierer: 2, reagenzglas: 1, notenblatt: 1, kolben: 1 },
+                  farben: { boden: "#2e5444", wand: "#4f7a66", akzent: "#d8f08a" } },
   };
   // Ebene (Index; 0 = Erdgeschoss) -> Schlüssel in THEMEN. Das oberste Stockwerk (Ebene 2) ist zugleich das Standardthema.
   // Feste Zuordnung statt Zufall: das Thema ist am Stockwerk ablesbar, und jeder Test kennt es ohne den Seed zu kennen.
@@ -4526,6 +4531,9 @@ const Kern = (function () {
     { name: "Schule 2", themen: ["sport", "kunst", "informatik"], faktoren: { leben: 1.5, tempo: 1.2, gegnerPlus: 2, endgegnerLeben: 1.5 }, eliteAnteil: 0.25, endgegner: "ballmaschine" },
     // Schule 3 (#74): schwerer als Schule 2; Endgegner ist die Turmuhr (#76), statisch in der oberen Wand des Ausgangsraums.
     { name: "Schule 3", themen: ["musik", "chemie", "bibliothek"], faktoren: { leben: 2, tempo: 1.35, gegnerPlus: 3, endgegnerLeben: 2 }, eliteAnteil: 0.4, endgegner: "turmuhr" },
+    // Mathe-Finale (#97): kurzes letztes Level nach Schule 3 mit nur einem Stockwerk ("ersteEbene": 0, das EG mit dem Ausgangsraum) und dem Funktionator;
+    // Werte wie Schule 3 (die Gegner im EG sind dort schon die stärksten). Sein Ausgang ist der Sieg.
+    { name: "Mathe-Finale", themen: ["funktionen", "funktionen", "funktionen"], ersteEbene: 0, faktoren: { leben: 2, tempo: 1.35, gegnerPlus: 3, endgegnerLeben: 2 }, eliteAnteil: 0.4, endgegner: "funktionator" },
   ];
   const schuleDaten = (schule) => SCHULEN[schule || 0] || SCHULEN[0];
   const ebenenName = (ebene) => (ebene > 0 ? ebene + ". OG" : "EG");
@@ -5192,12 +5200,14 @@ const Kern = (function () {
   }
   // statisch (Turmuhr, #76): der Endgegner sitzt in der oberen Wand (Mitte, in der ersten Reihe des Raums) statt vor der Tür; die Ausgangstür kommt dann nie nach oben
   // (sonst unter die Uhr). Eine obere Tür des Raums bleibt: sie ist im Kampf zu wie alle, die Uhr hängt davor.
-  function setzeAusgang(zeilen, seiten, zeichen = "B", statisch = false) { // zeichen: das Zeichen des Endgegners der Schule (siehe ZEICHEN_ZU_GEGNER)
-    const frei = ausgangSeite(seiten, statisch);
+  // obenFrei (Funktionator, #97): Ausgang nie oben, der Endgegner steht oben in der Mitte auf seiner Bahn (Zeile FUNKTIONATOR.bahnY, wie im Testraum).
+  function setzeAusgang(zeilen, seiten, zeichen = "B", statisch = false, obenFrei = false) { // zeichen: das Zeichen des Endgegners der Schule (siehe ZEICHEN_ZU_GEGNER)
+    const frei = ausgangSeite(seiten, statisch || obenFrei);
     const ort = frei ? tuerOrt(frei, zeilen[0].length, zeilen.length) : { i: 3, j: 0 };
     const seite = frei || "N";
     const hinein = SEITEN[SEITEN[seite].gegenueber];
-    const glocke = statisch ? { i: tuerOrt("N", zeilen[0].length, zeilen.length).i, j: 1 } : { i: ort.i + hinein.di * AUSGANG_ABSTAND, j: ort.j + hinein.dj * AUSGANG_ABSTAND };
+    const oben = tuerOrt("N", zeilen[0].length, zeilen.length).i;
+    const glocke = statisch ? { i: oben, j: 1 } : obenFrei ? { i: oben, j: FUNKTIONATOR.bahnY } : { i: ort.i + hinein.di * AUSGANG_ABSTAND, j: ort.j + hinein.dj * AUSGANG_ABSTAND };
     zeilen[ort.j][ort.i] = "X";
     for (let j = ort.j - TUER_FREI; j <= ort.j + TUER_FREI; j++) {
       for (let i = ort.i - TUER_FREI; i <= ort.i + TUER_FREI; i++) if (zeilen[j] && zeilen[j][i] === "o") zeilen[j][i] = ".";
@@ -5229,11 +5239,15 @@ const Kern = (function () {
         schlange.push(b);
       }
     }
-    const treppe = [...abstand.keys()].reduce((beste, k) => (abstand.get(k) > abstand.get(beste) ? k : beste), 0);
+    const endgegnerTyp = GEGNERTYPEN[schuleDaten(schule).endgegner];
+    // #97: Braucht der Endgegner den oberen Rand (obenFrei), wird im EG der weiteste Raum ohne Tür oben der Ausgangsraum (gibt es keinen: wie sonst der weiteste)
+    const obenZu = (k) => !kanten.has(kante(k, nr(orte[k].x, orte[k].y - 1)));
+    const kandidaten = endgegnerTyp.obenFrei && ebene <= 0 && [...abstand.keys()].some((k) => k > 0 && obenZu(k)) ? [...abstand.keys()].filter((k) => k > 0 && obenZu(k)) : [...abstand.keys()];
+    const treppe = kandidaten.reduce((beste, k) => (abstand.get(k) > abstand.get(beste) ? k : beste), kandidaten[0]);
     const schatzNr = schatzraumNr(stand, orte.length, treppe); // #43
     const kioskNr = kioskraumNr(stand, orte.length, treppe, schatzNr); // #45
     const zf = zieher((stand ^ FORM_SALZ) | 0); // Raumformen (#81): eigener Zieher, damit die übrigen Ziehungen bleiben, wie sie waren
-    const endgegnerStatisch = !!GEGNERTYPEN[schuleDaten(schule).endgegner].statisch;
+    const endgegnerStatisch = !!endgegnerTyp.statisch, obenFrei = !!endgegnerTyp.obenFrei;
     const grossNrn = grosseRaumNrn(stand, orte.length, [treppe, schatzNr, kioskNr]); // #82
     const definition = orte.map((ort, n) => {
       // Seiten dieses Raums, an denen ein verbundener Nachbar liegt: dort kommt eine Tür hin
@@ -5243,11 +5257,11 @@ const Kern = (function () {
       });
       const istAusgang = n === treppe && ebene <= 0;
       // Raumart für die Form: der Bossraum nur mit freier Seite für den Ausgang (sonst säße die Ausgangstür im Notfallplatz oben links, in einer Form evtl. in der Wand)
-      const art = istAusgang ? (ausgangSeite(seiten, endgegnerStatisch) ? "boss" : null) : n === kioskNr ? "kiosk" : n === schatzNr ? "schatz" : "kampf";
+      const art = istAusgang ? (ausgangSeite(seiten, endgegnerStatisch || obenFrei) && !obenFrei ? "boss" : null) : n === kioskNr ? "kiosk" : n === schatzNr ? "schatz" : "kampf"; // obenFrei: ohne Form, ein leeres Rechteck wie der Testraum
       let zeilen = raumAusVorlage(z, seiten, waehleForm(zf, art, seiten));
       if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
       if (istAusgang) zeilen = zeilen.map((zeile, j) => zeile.map((c, i) => (c === "o" && j > 0 && j < zeilen.length - 1 && i > 0 && i < zeile.length - 1 ? "." : c))); // Bossraum leer: keine Tische (die Glocke bleibt nie hängen, Ausweichen ist ehrlich)
-      const glockenort = istAusgang ? setzeAusgang(zeilen, seiten, GEGNER_ZEICHEN[schuleDaten(schule).endgegner], endgegnerStatisch) : null;
+      const glockenort = istAusgang ? setzeAusgang(zeilen, seiten, GEGNER_ZEICHEN[schuleDaten(schule).endgegner], endgegnerStatisch, obenFrei) : null;
       const frei = freieKacheln(zeilen).filter((k) => !glockenort || Math.max(Math.abs(k.i - glockenort.i), Math.abs(k.j - glockenort.j)) > GLOCKE_FREI);
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
       else if (!istAusgang) { // im Ausgangsraum wartet nur die Glocke

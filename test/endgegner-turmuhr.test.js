@@ -5,7 +5,7 @@ const { test, assert, Kern, bossRaum, hoechstwerte, SEEDS } = require("./hilfen.
 const TYP = "turmuhr";
 const T = Kern.GEGNERTYPEN[TYP];
 const NAMEN = Object.keys(T.phasen);
-const SCHULE = 2; // Schule 3 (die letzte)
+const SCHULE = 2; // Schule 3 (die letzte Schule vor dem Mathe-Finale, #97)
 const BOSS_U = bossRaum([3, 8, "S"], [10, 1, "U"], [19, 5, "X"]); // 'U' = Turmuhr (Endgegner von Schule 3), oben in der Mitte
 
 const kampf = (spielerAnzahl = 1, herzen = 99999, raum = BOSS_U) => {
@@ -27,7 +27,8 @@ const offen = (z) => mitUhr(z, { stufe: "offen", stufeTicks: 100000, schutz: 0, 
 test("Wenn Schule 3 gelesen wird, dann ist ihr Endgegner die Turmuhr", () => {
   assert.equal(Kern.SCHULEN[SCHULE].endgegner, TYP);
   assert.ok(T.endgegner && T.statisch && T.name === "Turmuhr");
-  assert.equal(Kern.SCHULEN.length - 1, SCHULE, "Schule 3 ist die letzte");
+  assert.equal(Kern.SCHULEN[SCHULE].name, "Schule 3");
+  assert.equal(Kern.SCHULEN[SCHULE + 1].name, "Mathe-Finale", "danach kommt nur noch das Mathe-Finale (#97)");
 });
 
 test("Wenn der Datensatz gelesen wird, dann hat die Turmuhr drei Phasen (Grenzen 50 % und 20 %), Vorwarnungen von mindestens 0,8 s und Mindestdauer wie die anderen Endgegner", () => {
@@ -292,7 +293,7 @@ test("Wenn die Figur die Uhr berührt, dann macht das keinen Schaden (nur Strahl
 });
 
 // ---- Ende ----
-test("Wenn die Turmuhr besiegt ist, dann verschwinden ihre Helfer, die Türen öffnen, und wer durch den Ausgang geht, gewinnt: Schulschluss (Phase sieg)", () => {
+test("Wenn die Turmuhr besiegt ist, dann verschwinden ihre Helfer, die Türen öffnen, und wer durch den Ausgang geht, kommt ins Mathe-Finale (#97)", () => {
   let z = offen(stelle(inPhase(kampf(1), 2), 17.5, 5.5)); // letzte Phase, damit kein Phasenwechsel die Klappe schließt
   z = { ...mitUhr(z, { leben: 1 }), gegner: mitUhr(z, { leben: 1 }).gegner.concat([{ id: 9, typ: "zahnrad", x: 5.5, y: 8.5, leben: 5, blinken: 0, richtung: { x: 1, y: 0 } }]) };
   z = Kern.tick(z, [{ werfen: true, schlagen: true, ziel: { x: 10.5, y: 1.5 } }]);
@@ -302,8 +303,9 @@ test("Wenn die Turmuhr besiegt ist, dann verschwinden ihre Helfer, die Türen ö
   assert.equal(z.raum.tuerenZu, false);
   for (let n = 0; n < 5 && z.phase === "levelup"; n++) z = Kern.tick(z, [{ wahl: 0 }]); // Stufenaufstieg durch die Erfahrung des Endgegners
   z = { ...z, spieler: z.spieler.map((s) => ({ ...s, x: 18.5, y: 5.5 })) };
-  for (let t = 0; t < 60 && z.phase === "spiel"; t++) z = Kern.tick(z, [{ rechts: true }]);
-  assert.equal(z.phase, "sieg");
+  for (let t = 0; t < 60 && z.phase === "spiel" && z.schule === SCHULE; t++) z = Kern.tick(z, [{ rechts: true }]);
+  assert.equal(z.phase, "spiel");
+  assert.equal(z.schule, SCHULE + 1, "Mathe-Finale");
 });
 
 // ---- Koop und Gleichlauf ----

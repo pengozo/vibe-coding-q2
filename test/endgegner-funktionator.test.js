@@ -61,8 +61,8 @@ test("Wenn der Datensatz gelesen wird, dann stehen alle Werte als Konstanten in 
   assert.deepEqual(NAMEN.map((n) => T.phasen[n].abschnitt), ["gruen", "gelb", "rot"]);
 });
 
-test("Wenn die Schulen gelesen werden, dann kommt der Funktionator in keiner vor (nur im Testraum index.html#funktionator)", () => {
-  assert.ok(Kern.SCHULEN.every((s) => s.endgegner !== TYP));
+test("Wenn die Schulen gelesen werden, dann kommt der Funktionator nur im Mathe-Finale vor (#97; dazu im Testraum index.html#funktionator)", () => {
+  assert.deepEqual(Kern.SCHULEN.filter((s) => s.endgegner === TYP).map((s) => s.name), ["Mathe-Finale"]);
   for (const seed of SEEDS.slice(0, 30)) {
     for (const schule of [0, 1, 2]) assert.ok(!Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0, schule }).stockwerk.raeume.some((r) => r.kacheln.join("").includes("F")));
   }

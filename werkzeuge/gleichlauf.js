@@ -59,9 +59,11 @@ var Gleichlauf = (function () {
     { name: "Glocke, Spirale", seed: 6, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.2 },
     { name: "Glocke, Alarm", seed: 7, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.6 },
     { name: "Glocke, Finale", seed: 10, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.1, herzen: 99 },
-    { name: "Glocke, Sieg", seed: 8, ticks: 3000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99, schule: 2 }, // schule 2 = Schule 3: ihr Ausgang ist der Sieg
+    { name: "Glocke, Sieg", seed: 8, ticks: 3000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99, schule: 3 }, // schule 3 = Mathe-Finale (#97): sein Ausgang ist der Sieg
     { name: "Schulwechsel", seed: 11, ticks: 4000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99 }, // Schule 1: Ausgang -> Schule 2 (ein erzeugtes Stockwerk, der Lauf geht dort weiter)
     { name: "Schulwechsel 2 zu 3", seed: 33, ticks: 4000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99, schule: 1 }, // #74: Ausgang von Schule 2 -> Schule 3 (kein Sieg)
+    { name: "Schulwechsel 3 zum Finale", seed: 34, ticks: 4000, spieler: 2, raum: SIEGRAUM, glockeLeben: 0.003, herzen: 99, schule: 2 }, // #97: Ausgang von Schule 3 -> Mathe-Finale (EG, kein Sieg)
+    { name: "Mathe-Finale, EG", seed: 35, ticks: 4000, spieler: 2, schule: 3, ebene: 0, herzen: 99 }, // #97: erzeugtes Stockwerk des Finales (Thema Funktionen, Bossraum mit dem Funktionator)
     { name: "Schule 3, Etage 1", seed: 31, ticks: 4000, spieler: 2, schule: 2, herzen: 99 }, // #74: Schule 3 (Musik, Chemie, Bibliothek), mehr und verstärkte Gegner
     { name: "Schule 3, Etage 2", seed: 32, ticks: 4000, spieler: 2, schule: 2, ebene: 1, herzen: 99 },
     { name: "Schule 2, Etage 1", seed: 12, ticks: 4000, spieler: 2, schule: 1, herzen: 99 }, // Schule 2: verstärkte Gegner (Elite), geteilte Hefte
