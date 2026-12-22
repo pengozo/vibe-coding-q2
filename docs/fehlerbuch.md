@@ -86,6 +86,11 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 60 | #82 Große Räume | Die erste Chance (19 %) machte über 21 % der Kampfräume groß – mehr als „jeder 5. bis 6.“ | Tests (Messung über 300 Seeds) | Balance, spät |
 | 61 | #82 Große Räume | Der erste Gleichlauf-Lauf im großen Raum prüfte nichts: die Bots liefen gleich wieder zur nächsten Tür zurück und kamen nie über x = 20 hinaus | Kennzahl im Gleichlauf-Test | nie (falsche Sicherheit) |
 | 62 | #84 Koop auf der Lernplattform | Beitreten mit Code ging im Rahmen der Plattform nicht: das Menü wartete auf das Absenden des Formulars, und im Sandbox-iframe (ohne allow-forms) schickt der Browser dieses Ereignis gar nicht. Lobby erstellen ging, also sah alles fertig aus | Browser-Test (zwei Firefox, Nachbildung der Plattform-Einbettung) | erst im Unterricht auf der Selbstlernseite |
+| 63 | #88 Turmuhr | In Räumen mit Innenwänden (Kreuz, Nischen) verdeckten die Wände Warnlinie und Strahl: im Seitenarm wäre der Zeiger ohne sichtbare Warnung aus der Wand gekommen – die Regel-Tests waren trotzdem grün, denn im Kern war er angekündigt | Browser-Test (Bildschirmfoto) | „Da war doch nichts!“ |
+| 64 | #88 | Das neue, größere Bild der Uhr verdeckte die Glockenschatten am Fuß der Uhr, genau dort, wo Nahkämpfer stehen | Browser-Test (Bildschirmfoto) | wie 63 |
+| 65 | #88 | Die Kugeln des Stundenschlags waren golden und sahen aus wie Münzen: man wäre hineingelaufen, um sie einzusammeln | Browser-Test (Bildschirmfoto) | beim ersten Spielen |
+| 66 | #88 | Der erste Entwurf ließ die Zahnräder schneller zur Figur ziehen. Fast alle Treffer des guten Bots kamen dann von ihnen statt vom Zeiger; zurückgenommen | Messbot (Treffer nach Ursache gezählt) | „unfair“, Ursache schwer zu benennen |
+| 67 | #76 | Die Zahnrad-Warnung an der Tür dauerte nur 0,67 s, versprochen sind jetzt überall mindestens 0,7 s | Test auf alle Ankündigungszeiten | nie bemerkt |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

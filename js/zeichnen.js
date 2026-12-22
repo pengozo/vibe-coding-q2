@@ -184,6 +184,7 @@ const Zeichnen = {
       }
     }
     while (naechster < sortiert.length) sortiert[naechster++].zeichne(); // außerhalb des Raums, zur Sicherheit
+    for (const e of gegner) if (Kern.GEGNERTYPEN[e.typ].statisch) this.uhrUeberWand(ctx, e, raum); // Zeiger der Turmuhr auch auf den Innenwänden (#88)
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
@@ -797,6 +798,11 @@ const Zeichnen = {
       ctx.fillRect(nx + r * 0.5, ny - r * 1.6, 2, r * 1.9 + 3);
       return;
     }
+    if (g.von === "gegner" && g.muster === "stunde") { // Stundenschlag der Turmuhr (#88): rote Kugel mit hellem und dunklem Rand (nicht golden: das wären Münzen)
+      const nx = Math.round(p.x), ny = Math.round(p.y - this.GESCHOSS_HOEHE);
+      for (const [farbe, radius] of [["#101018", r + 6], ["#ffffff", r + 4], ["#e8283c", r + 2], ["#ffd84a", r * 0.45]]) { ctx.fillStyle = farbe; ctx.beginPath(); ctx.arc(nx, ny, radius, 0, Math.PI * 2); ctx.fill(); }
+      return;
+    }
     if (g.von === "gegner") { // Gegner-Geschoss: Papierflieger, der in Flugrichtung zeigt (sonst ein rotes Viereck)
       const flieger = this.fliegerMit(g.muster);
       ctx.save();
@@ -1203,7 +1209,7 @@ const Zeichnen = {
   // Nach einem Treffer blinkt er: jedes zweite Bild als weiße Fläche.
   gegner(ctx, e) {
     const typ = Kern.GEGNERTYPEN[e.typ];
-    if (typ.statisch) { this.turmuhr(ctx, e, typ); return; } // Turmuhr (#76): ganz aus Code-Formen
+    if (typ.statisch) { this.turmuhr(ctx, e, typ); return; } // Turmuhr (#76, #88): eigene Zeichnung mit Klappe
     const m = this.merkerGegner[e.id] || (this.merkerGegner[e.id] = { x: e.x, y: e.y, weg: 0 });
     m.weg += Math.hypot(e.x - m.x, e.y - m.y);
     m.x = e.x;
@@ -1552,24 +1558,115 @@ const Zeichnen = {
     flaeche("#fff1a8", 1, 5, 2, 1);
   },
 
-  // === Turmuhr (#76): Endgegner von Schule 3, ganz aus Code-Formen (Bild: boss/turmuhr.png, fehlt es, bleibt es bei dieser Zeichnung) ===
+  // === Turmuhr (#76, #88): Endgegner von Schule 3. Bild je Phase und Zeigerstellung (Bilder.uhrBildName); fehlt es, zeichnet turmuhrForm die Uhr aus Code-Formen ===
   // Große Uhr mit Rahmen in der oberen Wand. Klappe zu (e.schutz > 0): zwei Stahlplatten mit Nieten und Schloss decken das Ziffernblatt, kein Treffer wirkt.
-  // Klappe offen: helles Ziffernblatt mit rotem Mittelpunkt, ein goldener Ring pulsiert (hier trifft man). Die Platten gleiten in 10 Ticks auf und zu.
+  // Klappe offen: freies Ziffernblatt mit Augen, ein goldener Ring pulsiert (hier trifft man). Die Platten gleiten in 10 Ticks auf und zu.
   turmuhr(ctx, e, typ) {
     const p = this.bildschirm(e.x, e.y);
-    const cx = p.x, cy = p.y + 2, R = 62; // Mitte etwas unter dem Rand des Raums: die ganze Uhr bleibt sichtbar
+    const cx = Math.round(p.x), cy = Math.round(p.y) + 2; // Mitte etwas unter dem Rand des Raums: die ganze Uhr bleibt sichtbar
     const phase = typ.phasen[e.phase] || typ.phasen[Object.keys(typ.phasen)[0]];
     const offen = !(e.schutz > 0);
     const rest = e.stufeTicks === undefined ? 0 : e.stufeTicks;
     const auf = offen ? Math.max(0, Math.min(1, (phase.offen - rest) / 10, rest / 10)) : 0; // 0 zu, 1 ganz offen
     const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
+    const haende = (e.angriff && e.angriff.haende) || []; // die Zeiger zeigen dorthin, wohin der Strahl zeigt
+    const bild = Bilder.holen(Bilder.uhrBildName(e.phase, haende[0] ? haende[0].a : null, this.jetzt)) || Bilder.holen("turmuhr");
+    const R = bild ? 54 : 62; // Radius des Ziffernblatts, das die Klappe deckt
     ctx.save();
     ctx.lineWidth = 4;
     ctx.strokeStyle = "#101018";
     ctx.fillStyle = "rgba(0,0,0,0.45)"; // Schatten unter der Uhr
     ctx.beginPath();
-    ctx.ellipse(cx, cy + R + 10, R * 0.9, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + (bild ? 88 : R + 10), bild ? 88 : R * 0.9, 10, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (bild) {
+      const sk = this.SKALIERUNG;
+      ctx.drawImage(bild, cx - 48 * sk, cy - 49 * sk, bild.width * sk, bild.height * sk); // die Mitte des Ziffernblatts liegt im Bild bei (48, 49)
+      if (blinkt) { ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.beginPath(); ctx.arc(cx, cy, R + 12, 0, Math.PI * 2); ctx.fill(); } // Treffer: weißer Schein (ohne Filter, für Safari)
+    } else this.turmuhrForm(ctx, e, typ, phase, cx, cy, R, haende, blinkt);
+    if (offen && auf > 0) { // offen: goldener Ring pulsiert
+      ctx.globalAlpha = auf * (0.55 + 0.45 * Math.abs(Math.sin(this.jetzt / 7)));
+      for (const [farbe, breite] of [["#101018", 13], ["#ffe45a", 8]]) {
+        ctx.strokeStyle = farbe;
+        ctx.lineWidth = breite;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R + 18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    const zu = 1 - auf; // Klappe: zwei Halbplatten, beim Öffnen rutschen sie nach links und rechts hinaus
+    if (zu > 0.02) this.turmuhrKlappe(ctx, cx, cy, R, zu, blinkt);
+    if (bild) { // das große Bild verdeckt den Boden vor der Uhr: Schatten und Zeiger dort noch einmal darüber, sonst sähe man am Fuß der Uhr die Gefahr nicht
+      ctx.beginPath();
+      ctx.rect(cx - 96, cy - 98, 192, 192);
+      ctx.clip();
+      for (const b of e.glocken || []) this.uhrGlocke(ctx, b, typ);
+      for (const h of haende) this.zeigerStrahl(ctx, e, h, typ, R + 26);
+    }
+    ctx.restore();
+  },
+
+  // Der Zeiger geht durch Innenwände (Raumformen, #81) und wäre dort verdeckt: halb durchsichtig noch einmal auf die Wände gezeichnet, damit man ihn auch in einer Nische kommen sieht.
+  uhrUeberWand(ctx, e, raum) {
+    const typ = Kern.GEGNERTYPEN[e.typ], haende = (e.angriff && e.angriff.haende) || [];
+    if (haende.length === 0) return;
+    ctx.save();
+    ctx.beginPath();
+    let waende = 0;
+    for (let j = 1; j < raum.hoehe - 1; j++) for (let i = 1; i < raum.breite - 1; i++) {
+      if (raum.kacheln[j][i] !== "#") continue;
+      const p = this.bildschirm(i, j);
+      ctx.rect(p.x, p.y - this.WAND_H, this.KACHEL_B, this.KACHEL_H + this.WAND_H);
+      waende++;
+    }
+    if (waende > 0) {
+      ctx.clip();
+      ctx.globalAlpha = 0.6;
+      for (const h of haende) this.zeigerStrahl(ctx, e, h, typ, 100);
+    }
+    ctx.restore();
+  },
+
+  // Die Klappe vor dem Ziffernblatt: zwei Halbplatten; zu: 1 ganz geschlossen (mit Nieten, Balken und Schloss) bis 0 offen.
+  turmuhrKlappe(ctx, cx, cy, R, zu, blinkt) {
+    const dx = (1 - zu) * (R + 20);
+    for (const seite of [-1, 1]) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(seite < 0 ? cx - R - 20 - dx : cx + dx, cy - R - 20, R + 20, 2 * R + 40);
+      ctx.clip();
+      ctx.fillStyle = blinkt ? "#dfe5ef" : "#59606e";
+      ctx.beginPath();
+      ctx.arc(cx + seite * dx, cy, R - 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#101018";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.clip();
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.fillRect(cx + seite * dx - R, cy - R + 10, 2 * R, 14);
+      ctx.restore();
+    }
+    if (zu <= 0.9) return;
+    ctx.fillStyle = "#2b2f3a"; // Nieten, Querbalken und Schloss
+    ctx.fillRect(cx - R + 6, cy - 7, 2 * R - 12, 14);
+    ctx.fillStyle = "#c9ced8";
+    for (const [a, b] of [[-0.6, -0.55], [0.6, -0.55], [-0.6, 0.55], [0.6, 0.55], [0, -0.78], [0, 0.78]]) { ctx.beginPath(); ctx.arc(cx + a * R, cy + b * R, 5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = "#ffd84a";
+    ctx.fillRect(cx - 14, cy - 12, 28, 24);
+    ctx.strokeStyle = "#101018";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(cx - 14, cy - 12, 28, 24);
+    ctx.beginPath();
+    ctx.arc(cx, cy - 12, 9, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillStyle = "#101018";
+    ctx.fillRect(cx - 2, cy - 4, 4, 9);
+  },
+
+  // Die Uhr aus Code-Formen (ohne Bild): Mauerwerk, Rahmen in der Farbe der Phase, Ziffernblatt, Zeiger und rote Mitte.
+  turmuhrForm(ctx, e, typ, phase, cx, cy, R, haende, blinkt) {
     ctx.fillStyle = "#6b4e12"; // Mauerwerk-Rahmen
     ctx.fillRect(cx - R - 18, cy - R - 14, 2 * R + 36, 2 * R * 0.72);
     ctx.strokeRect(cx - R - 18, cy - R - 14, 2 * R + 36, 2 * R * 0.72);
@@ -1593,10 +1690,9 @@ const Zeichnen = {
       ctx.lineTo(cx + Math.sin(a) * (R - (lang ? 24 : 18)), cy - Math.cos(a) * (R - (lang ? 24 : 18)));
       ctx.stroke();
     }
-    const haende = (e.angriff && e.angriff.haende) || []; // die Zeiger zeigen dorthin, wohin der Strahl zeigt, sonst auf zwölf und sechs
     const zeiger = (a, laenge, breite) => { ctx.lineWidth = breite; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * laenge, cy + Math.sin(a) * laenge); ctx.stroke(); };
     ctx.strokeStyle = "#101018";
-    zeiger(haende[0] ? haende[0].a : -Math.PI / 2, R - 14, 7);
+    zeiger(haende[0] ? haende[0].a : -Math.PI / 2, R - 14, 7); // ohne Strahl auf zwölf und sechs
     if (haende[1] || e.phase !== Object.keys(typ.phasen)[0]) zeiger(haende[1] ? haende[1].a : Math.PI / 2, R * 0.55, 9); // zweiter Zeiger ab Phase 2
     ctx.fillStyle = "#c0392b"; // Mitte: die Schwachstelle
     ctx.beginPath();
@@ -1605,96 +1701,12 @@ const Zeichnen = {
     ctx.lineWidth = 3;
     ctx.strokeStyle = "#101018";
     ctx.stroke();
-    if (offen && auf > 0) { // offen: goldener Ring pulsiert
-      ctx.globalAlpha = auf * (0.55 + 0.45 * Math.abs(Math.sin(this.jetzt / 7)));
-      ctx.strokeStyle = "#ffd84a";
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R + 14, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-    const zu = 1 - auf; // Klappe: zwei Halbplatten, beim Öffnen rutschen sie nach links und rechts hinaus
-    if (zu > 0.02) {
-      const dx = (1 - zu) * (R + 20);
-      for (const seite of [-1, 1]) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(seite < 0 ? cx - R - 20 + (seite * dx) : cx + seite * dx, cy - R - 20, R + 20, 2 * R + 40);
-        ctx.clip();
-        ctx.fillStyle = blinkt ? "#dfe5ef" : "#59606e";
-        ctx.beginPath();
-        ctx.arc(cx + seite * dx, cy, R - 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#101018";
-        ctx.lineWidth = 4;
-        ctx.stroke();
-        ctx.fillStyle = "rgba(255,255,255,0.18)";
-        ctx.fillRect(cx + seite * dx - R, cy - R + 10, 2 * R, 14);
-        ctx.restore();
-      }
-      if (zu > 0.9) { // Nieten, Querbalken und Schloss
-        ctx.fillStyle = "#2b2f3a";
-        ctx.fillRect(cx - R + 6, cy - 7, 2 * R - 12, 14);
-        ctx.fillStyle = "#c9ced8";
-        for (const [dx2, dy2] of [[-0.6, -0.55], [0.6, -0.55], [-0.6, 0.55], [0.6, 0.55], [0, -0.78], [0, 0.78]]) { ctx.beginPath(); ctx.arc(cx + dx2 * R, cy + dy2 * R, 5, 0, Math.PI * 2); ctx.fill(); }
-        ctx.fillStyle = "#ffd84a";
-        ctx.fillRect(cx - 14, cy - 12, 28, 24);
-        ctx.strokeStyle = "#101018";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(cx - 14, cy - 12, 28, 24);
-        ctx.beginPath();
-        ctx.arc(cx, cy - 12, 9, Math.PI, 0);
-        ctx.stroke();
-        ctx.fillStyle = "#101018";
-        ctx.fillRect(cx - 2, cy - 4, 4, 9);
-      }
-    }
-    ctx.restore();
   },
 
-  // Gefahren der Turmuhr auf dem Boden: Schatten der Glocken (wächst, rot blinkend kurz vor dem Schlag, dann Schlag mit Ring), Warnlinie und Strahl der Zeiger,
-  // Warnung an der Seitentür vor einem Zahnrad. Alles liegt unter den Figuren.
+  // Gefahren der Turmuhr auf dem Boden: Schatten der Glocken (wächst, rot blinkend kurz vor dem Schlag, dann Schlag mit Ring), Warnlinie (mit Pfeilen in
+  // Drehrichtung) und Strahl der Zeiger, Pfeile vor einem Stundenschlag, Warnung an der Seitentür vor einem Zahnrad. Alles liegt unter den Figuren.
   turmuhrBoden(ctx, e, typ) {
-    for (const b of e.glocken || []) {
-      if (b.vor > 0) {
-        const anteil = 1 - b.vor / typ.glockenVorlauf; // 0 bis 1
-        const rot = b.vor < 16 && Math.floor(b.vor / 3) % 2 === 0;
-        this.flaeche(ctx, b, typ.glockenRadius, "rgba(0,0,0," + (0.12 + 0.4 * anteil).toFixed(2) + ")", rot ? "rgba(255,70,70,0.95)" : "rgba(255,210,60,0.85)", true); // Zielring (fertige Größe)
-        this.flaeche(ctx, b, typ.glockenRadius * (0.25 + 0.75 * anteil), "rgba(20,10,0," + (0.2 + 0.5 * anteil).toFixed(2) + ")", "rgba(0,0,0,0)", false); // wachsender Schatten
-        if (b.vor <= 12) { // das Gewicht fällt von oben herab
-          const q = this.bildschirm(b.x, b.y);
-          const y = q.y - 22 - b.vor * 22;
-          ctx.save();
-          ctx.fillStyle = "#59606e";
-          ctx.strokeStyle = "#101018";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(q.x - 14, y - 22); ctx.lineTo(q.x + 14, y - 22); ctx.lineTo(q.x + 20, y); ctx.lineTo(q.x - 20, y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-      } else {
-        const q = this.bildschirm(b.x, b.y);
-        this.flaeche(ctx, b, typ.glockenRadius, "rgba(255,230,120," + (0.35 + 0.5 * b.rest / typ.glockenDauer).toFixed(2) + ")", "rgba(255,255,255,0.95)", false);
-        ctx.save(); // Glocke, die schlägt
-        ctx.fillStyle = "#d4a017";
-        ctx.strokeStyle = "#101018";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(q.x - 22, q.y + 4); ctx.quadraticCurveTo(q.x - 20, q.y - 30, q.x, q.y - 32); ctx.quadraticCurveTo(q.x + 20, q.y - 30, q.x + 22, q.y + 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(q.x, q.y + 8, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
+    for (const b of e.glocken || []) this.uhrGlocke(ctx, b, typ);
     for (const t of e.tuer || []) { // Seitentür: roter Schein und Kreis am Ort des Zahnrads
       const raum = this.raumJetzt;
       const x = t.seite === "W" ? 1.5 : (raum ? raum.breite : 20) - 1.5, y = (raum ? raum.hoehe : 12) / 2 + 0.5;
@@ -1705,25 +1717,100 @@ const Zeichnen = {
       ctx.restore();
       this.helferKreis(ctx, { x, y }, t.ticks, typ.tuerVorlauf);
     }
-    for (const h of (e.angriff && e.angriff.haende) || []) {
-      const a = this.bildschirm(e.x, e.y);
-      const b = this.bildschirm(e.x + Math.cos(h.a) * h.laenge, e.y + Math.sin(h.a) * h.laenge);
-      ctx.save();
-      ctx.lineCap = "round";
-      if (h.vor > 0) { // dünne Warnlinie, blinkt, je näher der Strahl kommt, desto heller
-        ctx.strokeStyle = Math.floor(h.vor / 5) % 2 === 0 ? "rgba(255,70,70,0.95)" : "rgba(255,230,120,0.95)";
+    for (const r of e.ringe || []) this.stundenschlag(ctx, e, r, typ);
+    for (const h of (e.angriff && e.angriff.haende) || []) this.zeigerStrahl(ctx, e, h, typ);
+  },
+
+  // Eine Glocke der Turmuhr: Zielring und wachsender Schatten, kurz davor das fallende Gewicht, dann der Schlag.
+  uhrGlocke(ctx, b, typ) {
+    if (b.vor > 0) {
+      const anteil = 1 - b.vor / typ.glockenVorlauf; // 0 bis 1
+      const rot = b.vor < 16 && Math.floor(b.vor / 3) % 2 === 0;
+      this.flaeche(ctx, b, typ.glockenRadius, "rgba(0,0,0," + (0.12 + 0.4 * anteil).toFixed(2) + ")", rot ? "rgba(255,70,70,0.95)" : "rgba(255,210,60,0.85)", true); // Zielring (fertige Größe)
+      this.flaeche(ctx, b, typ.glockenRadius * (0.25 + 0.75 * anteil), "rgba(20,10,0," + (0.2 + 0.5 * anteil).toFixed(2) + ")", "rgba(0,0,0,0)", false); // wachsender Schatten
+      if (b.vor <= 12) { // das Gewicht fällt von oben herab
+        const q = this.bildschirm(b.x, b.y);
+        const y = q.y - 22 - b.vor * 22;
+        ctx.save();
+        ctx.fillStyle = "#59606e";
+        ctx.strokeStyle = "#101018";
         ctx.lineWidth = 3;
-        ctx.setLineDash([10, 8]);
-      } else { // Strahl: Schein in der Breite der Gefahrenzone, heller Kern
-        ctx.strokeStyle = "rgba(255,60,60,0.35)";
-        ctx.lineWidth = 2 * (typ.zeigerRadius + 0.2) * this.KACHEL_B; // so breit wie die Gefahrenzone samt Figur
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        ctx.strokeStyle = "#fff1a8";
-        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(q.x - 14, y - 22); ctx.lineTo(q.x + 14, y - 22); ctx.lineTo(q.x + 20, y); ctx.lineTo(q.x - 20, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    } else {
+      const q = this.bildschirm(b.x, b.y);
+      this.flaeche(ctx, b, typ.glockenRadius, "rgba(255,230,120," + (0.35 + 0.5 * b.rest / typ.glockenDauer).toFixed(2) + ")", "rgba(255,255,255,0.95)", false);
+      ctx.save(); // Glocke, die schlägt
+      ctx.fillStyle = "#d4a017";
+      ctx.strokeStyle = "#101018";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(q.x - 22, q.y + 4); ctx.quadraticCurveTo(q.x - 20, q.y - 30, q.x, q.y - 32); ctx.quadraticCurveTo(q.x + 20, q.y - 30, q.x + 22, q.y + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(q.x, q.y + 8, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
+  },
+
+  // Angekündigter Stundenschlag (#88): je Geschoss ein Pfeil rund um die Uhr, der wächst und am Ende rot blinkt; wo keine Pfeile sind, ist die Lücke.
+  stundenschlag(ctx, e, r, typ) {
+    const anteil = 1 - r.vor / typ.ringVorlauf, rot = r.vor < 16 && Math.floor(r.vor / 3) % 2 === 0;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const v of Kern.ringRichtungen(r)) {
+      const a = this.bildschirm(e.x + v.x * 1.75, e.y + v.y * 1.95), b = this.bildschirm(e.x + v.x * (2.0 + 0.7 * anteil), e.y + v.y * (2.2 + 0.7 * anteil));
+      for (const [farbe, breite] of [["#101018", 9], [rot ? "#ff4646" : "#ffd84a", 5]]) {
+        ctx.strokeStyle = farbe;
+        ctx.lineWidth = breite;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  },
+
+  // Ein Zeiger auf dem Boden: vor dem Fegen eine gestrichelte Warnlinie mit Pfeilen in die Drehrichtung, dann der Strahl (so breit wie die Gefahrenzone samt Figur).
+  // abPx: so weit vor der Mitte der Uhr beginnt die Linie (Pixel; für das zweite Zeichnen über der Uhr, damit das Ziffernblatt frei bleibt).
+  zeigerStrahl(ctx, e, h, typ, abPx = 0) {
+    const punkt = (winkel, l) => this.bildschirm(e.x + Math.cos(winkel) * l, e.y + Math.sin(winkel) * l);
+    const linie = (von, bis, farbe, breite) => { ctx.strokeStyle = farbe; ctx.lineWidth = breite; ctx.beginPath(); ctx.moveTo(von.x, von.y); ctx.lineTo(bis.x, bis.y); ctx.stroke(); };
+    const mitte = punkt(h.a, 0), b = punkt(h.a, h.laenge), lang = Math.hypot(b.x - mitte.x, b.y - mitte.y) || 1;
+    const a = { x: mitte.x + (b.x - mitte.x) * abPx / lang, y: mitte.y + (b.y - mitte.y) * abPx / lang };
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (h.vor > 0) {
+      const farbe = Math.floor(h.vor / 5) % 2 === 0 ? "#ff4646" : "#ffe678";
+      linie(a, b, "rgba(16,16,24,0.75)", 9); // dunkler Rand: auf jedem Boden zu sehen
+      ctx.setLineDash([12, 9]);
+      linie(a, b, farbe, 5);
+      ctx.setLineDash([]);
+      const s = h.da < 0 ? -1 : 1;
+      for (let l = 3; l < h.laenge - 0.3; l += 2.2) { // Pfeile: dorthin fegt er gleich
+        const f = punkt(h.a + (s * 0.2) / l, l), m = punkt(h.a + (s * 0.75) / l, l), o = punkt(h.a + (s * 0.4) / l, l - 0.28), u = punkt(h.a + (s * 0.4) / l, l + 0.28);
+        for (const [stil, breite] of [["#101018", 9], [farbe, 5]]) {
+          ctx.strokeStyle = stil;
+          ctx.lineWidth = breite;
+          ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(m.x, m.y); ctx.moveTo(o.x, o.y); ctx.lineTo(m.x, m.y); ctx.lineTo(u.x, u.y); ctx.stroke();
+        }
+      }
+    } else {
+      const breit = 2 * (typ.zeigerRadius + 0.2) * this.KACHEL_B;
+      linie(a, b, "rgba(16,16,24,0.35)", breit + 6);
+      linie(a, b, "rgba(255,60,60,0.55)", breit);
+      linie(a, b, "#101018", 13);
+      linie(a, b, "#fff1a8", 9);
+    }
+    ctx.restore();
   },
 
   // Platzhalter für einen Endgegner ohne Bild (zum Beispiel die Ballmaschine, #33): ein Gerät auf zwei Rädern in der Farbe der Phase, oben ein Trichter mit
