@@ -850,7 +850,8 @@ const Zeichnen = {
     if (s.alarm > 0) teile.push({ text: s.alarmWeg ? "Alarm weg" : "Alarm bereit", farbe: s.alarmWeg ? "#5a5f6e" : "#f2d95c", bild: "alarmfolie" });
     if (teile.length === 0) return;
     const h = 22;
-    let x = 124 + 150 + 12, y = g.hoehe - h - 8 - 30;
+    // Über der Wurfart; mit Aufgeladenem Wurf liegt dazwischen noch dessen Ladebalken (wurfartLeiste, 16 px hoch): dann so viel höher, sonst verdeckt der Balken die Leiste.
+    let x = 124 + 150 + 12, y = g.hoehe - h - 8 - 30 - (s.aufladen > 0 ? 16 : 0);
     ctx.save();
     ctx.font = "bold 15px sans-serif";
     ctx.textAlign = "left";
