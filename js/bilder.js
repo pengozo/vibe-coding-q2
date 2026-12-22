@@ -260,6 +260,17 @@ const Bilder = (function () {
       randdeko: DEKO_JE_THEMA[t].rand.map((k) => ({ name: RANDDEKO[k].name, pfad: "randdeko/" + k, gewicht: 1, w: 32, h: 32 })),
     };
   });
+  // Baby-Deko (#83): nur im Easy Mode, zusätzlich zur Deko des Themas. Gleiche Ordner und Größen wie die übrige Deko (randdeko 32×32, wanddeko 32×32).
+  // form: Name der Code-Form in Zeichnen.babyForm, solange das Bild fehlt (die Babysachen sollen auch ohne Bild zu sehen sein, anders als die übrige Deko).
+  const babyEintrag = (ordner, form, name) => ({ name: name + " (Easy Mode)", pfad: ordner + "/" + form, gewicht: 1, w: 32, h: 32, form });
+  const BABYDEKO = {
+    randdeko: [["schnuller", "Schnuller"], ["babyflasche", "Babyflasche"], ["rassel", "Rassel"], ["bauklotz", "Bauklötze"], ["teddy", "Teddy"],
+               ["kinderwagen", "Kinderwagen"], ["windelpaket", "Windelpaket"], ["quietscheente", "Quietscheentchen"]].map(([f, n]) => babyEintrag("randdeko", f, n)),
+    wanddeko: [["mobile", "Mobile"], ["laetzchen", "Lätzchen am Haken"], ["spieluhr", "Spieluhr"]].map(([f, n]) => babyEintrag("wanddeko", f, n)),
+  };
+  // Alles, was in die Liste „Mehr Abwechslung“ und in die Einzeldatei gehört: die Themen und die Baby-Deko (als eigener Eintrag "baby").
+  const UMGEBUNG_ALLE = { ...UMGEBUNG, baby: { boden: [], wand: [], wanddeko: BABYDEKO.wanddeko, randdeko: BABYDEKO.randdeko } };
+
   // === Besondere Räume (#89): Bereiche mit eigenem Boden, Wand und Möbeln. Reine Optik wie die Umgebung; Kern und Gegnerauswahl wissen nichts davon. ===
   // wanddeko steht oder hängt in der oberen Wand (dort ist wirklich Wand: niemand läuft hindurch), randdeko steht lose am Rand und blockiert nichts (nur Dinge, die nicht wie ein Tisch aussehen),
   // hindernis ersetzt den Tisch 'o' (blockiert). anzahl: [mindestens, höchstens] Wandteile. pflicht: hängt immer, möglichst nah an der Mitte.
@@ -352,15 +363,19 @@ const Bilder = (function () {
     }
     return plan;
   }
-  // Teppich (3 × 2 Kacheln) im Start (unter der Figur), im Kiosk (unter den Waren) und im Schatzraum (unter dem Podest): { pfad, x, y } in Kacheln oder null, wenn kein Platz ist.
+  // Teppiche (3 × 2 Kacheln) im Start (unter der Figur), im Kiosk (unter den Waren) und im Schatzraum (unter jedem Podest, im Koop sind es mehrere, #90):
+  // [{ pfad, x, y }] in Kacheln. Hat einer keinen Platz, liegt keiner (sonst sähe ein Podest anders aus als die übrigen).
   function teppichPlan(typ, kacheln) {
     const art = { start: "S", kiosk: "W", schatz: "P" }[typ];
-    if (!art) return null;
-    const j = kacheln.findIndex((z) => z.includes(art));
-    if (j < 0) return null;
-    const i = Math.floor((kacheln[j].indexOf(art) + kacheln[j].lastIndexOf(art)) / 2);
-    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if ("#oTXt".includes((kacheln[b] && kacheln[b][a]) || "#")) return null;
-    return { pfad: TEPPICHE[typ].pfad, x: i - 1, y: j - 0.5 };
+    const j = art ? kacheln.findIndex((z) => z.includes(art)) : -1;
+    if (j < 0) return [];
+    const orte = typ === "schatz" ? kacheln.flatMap((z, b) => [...z].flatMap((c, a) => (c === art ? [{ i: a, j: b }] : [])))
+      : [{ i: Math.floor((kacheln[j].indexOf(art) + kacheln[j].lastIndexOf(art)) / 2), j }];
+    const frei = (o) => {
+      for (let b = o.j - 1; b <= o.j + 1; b++) for (let a = o.i - 1; a <= o.i + 1; a++) if ("#oTXt".includes((kacheln[b] && kacheln[b][a]) || "#")) return false;
+      return true;
+    };
+    return !orte.every(frei) ? [] : orte.map((o) => ({ pfad: TEPPICHE[typ].pfad, x: o.i - 1, y: o.j - 0.5 }));
   }
 
   // Alle Einträge ohne Doppelte (nach Pfad), in der Reihenfolge Randdeko, Wanddeko, Boden, Wand (die geteilte Deko zuerst: ein Bild gilt für mehrere Themen).
@@ -436,6 +451,20 @@ const Bilder = (function () {
   function randDekoPlan(thema, raumId, kacheln) {
     const u = umgebungFuer(thema);
     if (!u || !kacheln) return [];
+    const orte = randOrte(kacheln);
+    const anzahl = hash(raumId, 6) % 4;
+    const plan = [];
+    for (let k = 0; k < anzahl; k++) {
+      const frei = u.randdeko.filter((e) => !plan.some((p) => p.eintrag === e));
+      const nah = orte.filter((o) => plan.every((p) => Math.max(Math.abs(p.i - o.i), Math.abs(p.j - o.j)) >= 3));
+      if (!frei.length || !nah.length) break;
+      const o = nah[hash(raumId, 7, k) % nah.length];
+      plan.push({ i: o.i, j: o.j, eintrag: frei[hash(raumId, 8, k) % frei.length] });
+    }
+    return plan;
+  }
+  // Felder für Randdeko (siehe randDekoPlan): freier Boden an einer Wand mit freien Nachbarn, Abstand zu Türen, Ausgang, Treppe und Start.
+  function randOrte(kacheln) {
     const zeichen = (i, j) => (kacheln[j] && kacheln[j][i]) || "#";
     // Kacheln ohne Wand am Stück durch (i, j), waagrecht und senkrecht; die kleinere Zahl (Tische zählen nicht als Wand, alte Räume bleiben also, wie sie waren)
     const gangBreite = (i, j) => {
@@ -464,14 +493,36 @@ const Bilder = (function () {
         if (zeichen(i - 1, j) === "#" || zeichen(i + 1, j) === "#" || zeichen(i, j - 1) === "#" || zeichen(i, j + 1) === "#") orte.push({ i, j });
       }
     }
-    const anzahl = hash(raumId, 6) % 4;
-    const plan = [];
+    return orte;
+  }
+  // Baby-Deko (#83, nur Easy Mode): { rand: [{ i, j, eintrag }], wand: [{ i, eintrag }] }, fest aus Raum und Kacheln wie die übrige Deko.
+  // rand: 2 bis 4 Babysachen auf Randfeldern (wie randDekoPlan), mindestens zwei Felder von jeder anderen Deko entfernt (normale Randdeko: rand);
+  // wand: 1 oder 2 Wandteile an der oberen Wand, nie über Türen und nie über oder direkt neben der normalen Wanddeko (wand).
+  // Nie in den linken Ecken (i < BABY_FREI_LINKS, oben und unten je vier Reihen): dort liegen Herzen, Ort und Münzen, im Koop auch die der Mitspieler (#92) darüber.
+  const BABY_FREI_LINKS = 5;
+  function babyDekoPlan(raumId, kacheln, rand, wand) {
+    if (!kacheln || kacheln.length < 2) return { rand: [], wand: [] };
+    const andere = (rand || []).slice(), plan = { rand: [], wand: [] };
+    const orte = randOrte(kacheln).filter((o) => !(o.i < BABY_FREI_LINKS && (o.j <= 4 || o.j >= kacheln.length - 5)));
+    const anzahl = 2 + hash(raumId, 9) % 3;
     for (let k = 0; k < anzahl; k++) {
-      const frei = u.randdeko.filter((e) => !plan.some((p) => p.eintrag === e));
-      const nah = orte.filter((o) => plan.every((p) => Math.max(Math.abs(p.i - o.i), Math.abs(p.j - o.j)) >= 3));
+      const frei = BABYDEKO.randdeko.filter((e) => !plan.rand.some((p) => p.eintrag === e));
+      const nah = orte.filter((o) => andere.concat(plan.rand).every((p) => Math.max(Math.abs(p.i - o.i), Math.abs(p.j - o.j)) >= 2));
       if (!frei.length || !nah.length) break;
-      const o = nah[hash(raumId, 7, k) % nah.length];
-      plan.push({ i: o.i, j: o.j, eintrag: frei[hash(raumId, 8, k) % frei.length] });
+      const o = nah[hash(raumId, 10, k) % nah.length];
+      plan.rand.push({ i: o.i, j: o.j, eintrag: frei[hash(raumId, 11, k) % frei.length] });
+    }
+    const oben = kacheln[0], unten = kacheln[1], belegt = {};
+    (wand || []).forEach((p) => { for (let d = 0; d < p.eintrag.w / 32; d++) belegt[p.i + d] = true; });
+    const wandAnzahl = 1 + hash(raumId, 12) % 2;
+    for (let k = 0; k < wandAnzahl; k++) {
+      const frei = BABYDEKO.wanddeko.filter((e) => !plan.wand.some((p) => p.eintrag === e));
+      const stellen = [];
+      for (let i = BABY_FREI_LINKS; i < oben.length - 1; i++) if (!belegt[i - 1] && !belegt[i] && !belegt[i + 1] && oben[i] === "#" && unten[i] === ".") stellen.push(i);
+      if (!frei.length || !stellen.length) break;
+      const i = stellen[hash(raumId, 13, k) % stellen.length];
+      belegt[i] = true;
+      plan.wand.push({ i, eintrag: frei[hash(raumId, 14, k) % frei.length] });
     }
     return plan;
   }
@@ -534,10 +585,10 @@ const Bilder = (function () {
     uhrBildName, laufBildName, kugelFarbe, kugelBildName, abgangBildName, ABGANG_BILDER,
     BEREICHE, umgebungFuer, bereichVon, pflichtDeko, hindernisBild, gangPlan, teppichPlan, tuerBild: (nr) => FLUR_TUEREN[nr % FLUR_TUEREN.length].pfad, gangBild: (n) => GANG[n].pfad,
     richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
-    UMGEBUNG, umgebungEintraege, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung, istErsatz,
+    UMGEBUNG, umgebungEintraege, BABYDEKO, UMGEBUNG_ALLE, babyDekoPlan, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung, istErsatz,
     // Pfade aller Bilder, die erst bei Bedarf laden (Umgebung und NACHLADEN; eigen und Platzhalter), für die Einzeldatei: dort werden nur die eingebettet, die es gibt.
     umgebungPfade() {
-      const a = umgebungEintraege(UMGEBUNG).reduce((l, e) => l.concat([ORDNER_EIGEN + e.pfad, ORDNER_PLATZHALTER + e.pfad], e.ersatz ? [ORDNER_PLATZHALTER + e.ersatz] : []), [])
+      const a = umgebungEintraege(UMGEBUNG_ALLE).reduce((l, e) => l.concat([ORDNER_EIGEN + e.pfad, ORDNER_PLATZHALTER + e.pfad], e.ersatz ? [ORDNER_PLATZHALTER + e.ersatz] : []), [])
         .concat(Object.values(NACHLADEN).flatMap((p) => [ORDNER_EIGEN + p, ORDNER_PLATZHALTER + p]));
       return a.filter((x, k) => a.indexOf(x) === k); // ohne Doppelte (zwei Wände teilen sich eine Ersatzkachel)
     },

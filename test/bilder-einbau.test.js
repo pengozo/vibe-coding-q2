@@ -188,12 +188,20 @@ test("Wenn ein Flur Türen hat, dann verbindet die Leitlinie sie: jede Kachel pa
 test("Wenn ein Teppich liegt, dann nur ganz auf dem Boden (kein Teil unter Wand, Tisch oder Tür)", () => {
   const zahl = {};
   for (const z of alleRaeume()) {
-    const t = Bilder.teppichPlan(z.typ, z.raum.kacheln);
-    if (!t) continue;
-    zahl[z.typ] = (zahl[z.typ] || 0) + 1;
-    for (let j = Math.floor(t.y); j < Math.ceil(t.y + 2); j++) for (let i = t.x; i < t.x + 3; i++) assert.ok(!"#oTXt".includes(z.raum.kacheln[j][i]), z.typ);
+    for (const t of Bilder.teppichPlan(z.typ, z.raum.kacheln)) {
+      zahl[z.typ] = (zahl[z.typ] || 0) + 1;
+      for (let j = Math.floor(t.y); j < Math.ceil(t.y + 2); j++) for (let i = t.x; i < t.x + 3; i++) assert.ok(!"#oTXt".includes(z.raum.kacheln[j][i]), z.typ);
+    }
   }
   assert.ok(zahl.start > 10 && zahl.schatz > 10 && zahl.kiosk > 10, JSON.stringify(zahl));
+});
+
+test("Wenn im Schatzraum mehrere Podeste stehen (Koop, #90), dann liegt unter jedem ein eigener Teppich; hat einer keinen Platz, dann liegt keiner", () => {
+  const k = ["##########", "#........#", "#.P...P..#", "#........#", "#........#", "#.P.....P#", "#........#", "##########"];
+  assert.deepEqual(Bilder.teppichPlan("schatz", k).map((t) => [t.x, t.y]), []);
+  const frei = k.map((z) => z.replace(".....P#", "......#"));
+  assert.deepEqual(Bilder.teppichPlan("schatz", frei).map((t) => [t.x, t.y]), [[1, 1.5], [5, 1.5], [1, 4.5]]);
+  assert.deepEqual(Bilder.teppichPlan("normal", k), []);
 });
 
 // ---------- Zeichnen mit Attrappe: Welches Bild kommt auf die Leinwand? ----------

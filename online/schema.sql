@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS `rooms` (
 	`hostVer` text,
 	`hostFrei` text,
 	`guestVer` text,
-	`guestFrei` text
+	`guestFrei` text,
+	`easy` integer DEFAULT 0 NOT NULL
 );
 CREATE INDEX IF NOT EXISTS `age` ON `rooms` (`touched`);

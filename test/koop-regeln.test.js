@@ -196,20 +196,20 @@ const BOSS = ["##########", "#S.......B", "##########"];
 const glocke = (z) => z.gegner.find((g) => g.typ === "schulglocke");
 const BASIS = () => Kern.GEGNERTYPEN.schulglocke;
 
-test("Wenn zwei Figuren den Bossraum betreten, dann hat die Glocke 1,75-mal so viele Leben wie allein (aus dem Datensatz)", () => {
-  assert.equal(BASIS().koopFaktor, 1.75);
+test("Wenn zwei Figuren den Bossraum betreten, dann hat die Glocke 2,5-mal so viele Leben wie allein (1,25 je Figur, #90) (aus dem Datensatz)", () => {
+  assert.equal(BASIS().koopFaktor, 1.25);
   const koop = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, raum: BOSS });
-  assert.equal(glocke(koop).leben, BASIS().leben * BASIS().koopFaktor);
-  assert.equal(glocke(koop).lebenMax, BASIS().leben * BASIS().koopFaktor);
+  assert.equal(glocke(koop).leben, BASIS().leben * BASIS().koopFaktor * 2);
+  assert.equal(glocke(koop).lebenMax, BASIS().leben * BASIS().koopFaktor * 2);
   const allein = Kern.neuesSpiel(1, { phase: "spiel", raum: BOSS });
   assert.equal(glocke(allein).leben, BASIS().leben);
   assert.equal("lebenMax" in glocke(allein), false, "allein bleibt der Gegner unverändert");
 });
 
-test("Wenn zwei Figuren durch eine Tür in den Bossraum gehen, dann hat die Glocke auch dort koopFaktor-mal so viele Leben", () => {
+test("Wenn zwei Figuren durch eine Tür in den Bossraum gehen, dann hat die Glocke auch dort 2 × koopFaktor-mal so viele Leben", () => {
   let z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, stockwerk: ZWEI_RAEUME });
   const neu = Kern.tick(anTuer(z), [{}, {}]);
-  assert.equal(glocke(neu).leben, BASIS().leben * BASIS().koopFaktor);
+  assert.equal(glocke(neu).leben, BASIS().leben * BASIS().koopFaktor * 2);
   const allein = Kern.tick({ ...Kern.neuesSpiel(1, { phase: "spiel", stockwerk: ZWEI_RAEUME }), spieler: [{ ...Kern.neuesSpiel(1, { phase: "spiel", stockwerk: ZWEI_RAEUME }).spieler[0], x: 9.5, y: 1.5 }] }, [{}]);
   assert.equal(glocke(allein).leben, BASIS().leben);
 });
@@ -219,7 +219,7 @@ test("Wenn die Glocke im Koop mehr Leben hat, dann beziehen sich die Phasengrenz
   const mitLeben = (z, leben) => ({ ...z, ruhe: 0, gegner: z.gegner.map((g) => ({ ...g, leben })) });
   const koop = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 2, raum: BOSS });
   const allein = Kern.neuesSpiel(1, { phase: "spiel", raum: BOSS });
-  const max = T.leben * T.koopFaktor;
+  const max = T.leben * T.koopFaktor * 2;
   const N = Object.keys(T.phasen), grenze = (k) => T.phasen[N[k]].unter; // Phasen und Grenzen aus dem Datensatz
   for (let k = 1; k < N.length; k++) {
     assert.equal(glocke(Kern.tick(mitLeben(koop, max * grenze(k) - 1), [{}, {}])).phase, N[k], "Koop unter der Grenze " + k);

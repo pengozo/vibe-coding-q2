@@ -19,6 +19,7 @@ const Eingabe = {
     let bestaetigen = false; // Enter oder Leertaste wurde gedrückt und ist noch nicht abgeholt
     let wahl = null; // Taste 1/2/3 oder Klick auf eine Wahlkarte (0, 1, 2); gilt nur für einen Tick
     let figurenwahl = false; // Taste F oder Knopf nach dem Run (#48): zurück zum Titel mit der Figurenwahl; gilt nur für einen Tick
+    let easyUmschalten = false; // Taste E oder Tippen auf den Schalter „Easy Mode“ auf dem Titel (#83); gilt nur für einen Tick
     let figurWechsel = 0; // Pfeil links (-1) / rechts (+1) auf dem Titelbildschirm: Figur wechseln (#35); gilt nur für einen Tick
     let klick = null; // letzter Klick (Spielkoordinaten), noch nicht abgeholt: ob er einer Wahlkarte gilt, entscheidet `eingaben` mit dem Zustand, für den es die Eingabe erzeugt
     const geklickt = { werfen: false, schlagen: false }; // auch ein sehr kurzer Klick zählt für den nächsten Tick
@@ -38,6 +39,7 @@ const Eingabe = {
       if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) rolle = true; // Ausweichrolle (#53)
       if (e.code === "KeyQ" && !e.repeat) notfall = true; // Notfallknopf (#58)
       if (e.code === "KeyF" && !e.repeat) figurenwahl = true; // nach dem Run: zurück zur Figurenwahl (#48)
+      if (e.code === "KeyE" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) easyUmschalten = true; // Titel: Easy Mode an/aus (#83); sonst tut E nichts
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
         if (e.code === "Space" && !e.repeat) aktiv = true; // auf dem Titel startet sie das Spiel (bestaetigen), im Lauf löst sie die Fähigkeit aus (Kern)
@@ -169,7 +171,9 @@ const Eingabe = {
         const drin = (r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h;
         const treffer = zustand.phase === "titel" ? Zeichnen.figurwahlRechtecke().findIndex(drin) : -1;
         const knopf = zustand.phase !== "titel" && zustand.sperre === 0 && drin(Zeichnen.figurenwahlKnopf(zustand.raum));
-        if (treffer >= 0 || knopf) {
+        const easyKnopf = zustand.phase === "titel" && drin(Zeichnen.easyKnopf(zustand.raum)); // #83: Schalter „Easy Mode“ schaltet um und startet nicht
+        if (easyKnopf) easyUmschalten = true;
+        if (treffer >= 0 || knopf || easyKnopf) {
           figurNr = treffer + 1;
           wahlKnopf = knopf;
           geklickt.werfen = geklickt.schlagen = gedrueckt.werfen = gedrueckt.schlagen = false;
@@ -193,6 +197,8 @@ const Eingabe = {
       if (wechsel) e.figur = wechsel;
       if (figurNr > 0) e.figurNr = figurNr;
       if (figurenwahl || wahlKnopf) e.figurenwahl = true;
+      if (easyUmschalten && zustand && zustand.phase === "titel") e.easyUmschalten = true; // #83
+      easyUmschalten = false;
       figurenwahl = false;
       wahl = null;
       tippZiel = null;

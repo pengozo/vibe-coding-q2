@@ -144,7 +144,13 @@ var Gleichlauf = (function () {
     { name: "Schule 3, Bibliothek", seed: 78, ticks: 4000, spieler: 2, schule: 2, herzen: 99 }, // #75: erzeugtes Stockwerk der Schule 3 (Bibliothek, oberstes Stockwerk) mit verstärkten Gegnern
     { name: "Schule 3, Chemie", seed: 79, ticks: 4000, spieler: 2, schule: 2, ebene: 1, herzen: 99 },
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 },
-    { name: "Große Räume", seed: 82, ticks: 5000, spieler: 2, stockwerk: GROSSSTOCKWERK, herzen: 99 } // #82: Raumwechsel in große Räume, Kämpfe, Geschosse und Gegner im ganzen Raum
+    { name: "Große Räume", seed: 82, ticks: 5000, spieler: 2, stockwerk: GROSSSTOCKWERK, herzen: 99 }, // #82: Raumwechsel in große Räume, Kämpfe, Geschosse und Gegner im ganzen Raum
+    { name: "Easy Mode, Etage", seed: 88, ticks: 4000, spieler: 2, schule: 1, modus: "easy" }, // #83: halbe Herzen je Treffer, weniger Gegner, langsamere Geschosse (ohne viele Herzen)
+    { name: "Easy Mode, Glocke", seed: 84, ticks: 3000, spieler: 2, raum: BOSSRAUM, modus: "easy", glockeLeben: 0.6 }, // #83: Endgegner mit weniger Leben, langsamere Muster
+    { name: "Drei Figuren, Etage", seed: 95, ticks: 4000, spieler: 3, schule: 1, herzen: 99 }, // #95: dreimal so viele Gegner (Drittel-Anteile bei Erfahrung und Drops), je Figur ein Gegenstand
+    { name: "Vier Figuren, Etage", seed: 106, ticks: 4000, spieler: 4, schule: 2, ebene: 1, herzen: 99 }, // #95: Obergrenze je Raum, der Rest über Leben
+    { name: "Vier Figuren, Schatzraum", seed: 202, ticks: 3000, spieler: 4, stockwerk: SCHATZSTOCKWERK, schule: 1, herzen: 99 }, // #90, #95: vier Podeste, je Figur ein Schatz
+    { name: "Vier Figuren, Glocke", seed: 98, ticks: 3000, spieler: 4, raum: BOSSRAUM, herzen: 99, glockeLeben: 0.6 } // #95: Endgegner mit fünffachem Leben gegen vier Ziele
   ];
 
   // Ein Bot-Lauf. Eingaben nur aus Zustand und eigenem Zufall. Liefert Code (Hash über den Zustand alle 100 Ticks) und Kennzahlen.
@@ -155,22 +161,25 @@ var Gleichlauf = (function () {
     if (def.ebene !== undefined) opt.ebene = def.ebene;
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
+    if (def.modus) opt.modus = def.modus; // #83: Easy Mode
     if (def.vereint) opt.freigeschaltet = Kern.vereinigt(def.vereint[0], def.vereint[1]);
     if (def.figur && def.figur.indexOf(6) >= 0 && !opt.freigeschaltet) opt.freigeschaltet = ["nerd"]; // #78: der Nerd ist gesperrt, der Lauf schaltet ihn frei
     var eins = Kern.neuesSpiel(def.seed, opt);
-    if (def.figur) { opt.figur = def.figur; opt.spielerAnzahl = def.spieler; } else if (def.spieler > 1) opt.spieler = [eins.spieler[0], eins.spieler[0]];
+    if (def.figur) { opt.figur = def.figur; opt.spielerAnzahl = def.spieler; } else if (def.spieler > 1) opt.spieler = Array.from({ length: def.spieler }, function () { return eins.spieler[0]; });
     var zustand = Kern.neuesSpiel(def.seed, opt);
     if (def.glockeLeben) zustand = Object.assign({}, zustand, { gegner: zustand.gegner.map(function (g) { return Kern.GEGNERTYPEN[g.typ].endgegner ? Object.assign({}, g, { leben: Math.floor(g.leben * def.glockeLeben) }) : g; }) });
     if (def.herzen) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, { herzen: def.herzen, herzenMax: def.herzen }); }) });
     if (def.aktiv) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s, k) { var t = def.aktiv[k % def.aktiv.length]; return Object.assign({}, s, { aktiv: t, ladung: Kern.AKTIVE[t].ladung }); }) });
     if (def.felder) zustand = Object.assign({}, zustand, { spieler: zustand.spieler.map(function (s) { return Object.assign({}, s, def.felder); }) });
-    var richtung = [{}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
+    var richtung = [{}, {}, {}, {}], h = 2166136261, raumwechsel = 0, vorher = zustand, geschosse = 0;
     var kenn = { ebenenwechsel: 0, levelup: 0, treffer: 0, spitzer: 0, alarm: 0, ball: 0, netz: 0, freischaltung: 0, elite: 0, geteilt: 0, strahl: 0, rollen: 0, lachen: 0, schulwechsel: 0, rausch: 0, rueckstoss: 0, aktiv: 0, streifen: 0, sieg: 0, vorbei: 0, neustart: 0, durchschlag: 0, magnet: 0, fundstueck: 0, schatz: 0, aufgehoben: 0, markiert: 0, klebt: 0, lenkt: 0, haftet: 0, synergie: 0, muenzen: 0, kauf: 0, blinkt: 0, beute: 0, rolle: 0, bumerang: 0, kreisel: 0, schwebe: 0, lade: 0, fern: 0, sparbruch: 0, doppelt: 0, sprung: 0, extra: 0, trommel: 0, gong: 0, energie: 0, crash: 0, teilen: 0, zonen: 0, brennt: 0, fest: 0, strahlen: 0, gezogen: 0, gefroren: 0, flieht: 0, wirr: 0, versteckt: 0, sprint: 0, rempelt: 0, gekippt: 0, knappt: 0, gleiten: 0 }; // wie oft kam das vor (Ticks bei spitzer und alarm)
     kenn.marke = 0; kenn.attrappe = 0; kenn.schild = 0; kenn.automat = 0; kenn.schwarm = 0; kenn.koeder = 0; // #68
     kenn.knall = 0; kenn.blitz = 0; kenn.klecks = 0; kenn.spritzer = 0; kenn.mine = 0; // #57
     kenn.stern = 0; kenn.metro = 0; kenn.pose = 0; kenn.fleiss = 0; // #64
     kenn.schutzbruch = 0; kenn.notbrot = 0; kenn.rettung = 0; // #65 (notbrot: Notfall-Pausenbrot; kenn.notfall zählt den Notfallknopf aus #58)
     kenn.team = 0; kenn.konfetti = 0; // #69
+    kenn.maxGegner = 0; kenn.gesperrt = 0; kenn.anteil = 0; // #90, #95: meiste Gegner zugleich; Ticks mit der Meldung, dass ein Schatz für jemand anderen bleibt; Ticks mit Gegnern, die sich den Anteil eines Gegners teilen
+    kenn.halbesHerz = 0; // #83: Ticks, in denen eine Figur ein halbes Herz hat (Easy Mode)
     kenn.noten = 0; kenn.warnen = 0; kenn.pfuetze = 0; kenn.schatten = 0; kenn.kippt = 0; // #75: Noten unterwegs, Reagenzglas warnt, Pfütze liegt (aktiv), Schatten des Stapels, Stapel kippt
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.parade = 0; // #58
@@ -321,6 +330,10 @@ var Gleichlauf = (function () {
         if (zustand.spieler.some(weit)) kenn.grossFigur++;
         if (zustand.gegner.some(weit) && zustand.geschosse.some(weit)) kenn.grossWeit++;
       }
+      if (zustand.spieler.some(function (s) { return s.herzen % 1 !== 0; })) kenn.halbesHerz++; // #83
+      if (zustand.gegner.length > kenn.maxGegner) kenn.maxGegner = zustand.gegner.length; // #95
+      if (zustand.gegner.some(function (g) { return g.anteil < 1; })) kenn.anteil++;
+      if (zustand.meldung && /Schatz für jede/.test(zustand.meldung.text)) kenn.gesperrt++; // #90
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

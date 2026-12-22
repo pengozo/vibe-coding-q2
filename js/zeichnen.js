@@ -205,6 +205,7 @@ const Zeichnen = {
     this.herzen(ctx, spieler[meine] || spieler[0]);
     this.muenzenAnzeige(ctx, zustand); // Münzstand je Figur (#45)
     this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
+    if (zustand.modus === "easy" && zustand.phase !== "titel") this.easyAbzeichen(ctx); // #83
     this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
     this.rolleLeiste(ctx, spieler[meine] || spieler[0], g); // Abklingzeit der Ausweichrolle (#53)
     this.rueckstossLeiste(ctx, spieler[meine] || spieler[0], g, zustand); // Rückstoß des Schlags bereit? (#89)
@@ -224,7 +225,8 @@ const Zeichnen = {
   werteUebersicht(ctx, zustand, huelle) {
     if (!huelle || !huelle.werte || (zustand.phase !== "spiel" && zustand.phase !== "pause")) return;
     const g = this.groesse(zustand.raum);
-    const alle = Werte.alle(zustand);
+    const jede = Werte.alle(zustand), nurIch = jede.length > 2 ? this.meineFigur(huelle) : null; // #95: ab drei Figuren ist nur für die eigene Platz
+    const alle = nurIch === null ? jede : [jede[nurIch] || jede[0]];
     const koop = alle.length > 1;
     const rand = 24;
     const breite = (g.breite - 3 * rand) / alle.length - (alle.length - 1) * 0;
@@ -233,7 +235,7 @@ const Zeichnen = {
     ctx.fillRect(0, 0, g.breite, g.hoehe);
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    const farben = ["#ffd866", "#7fd4ff"];
+    const farben = this.FIGUR_FARBEN;
     // Synergien (#44, #67, #70): wirkende mit Zutaten und Wirkung (zwei Zeilen), die übrigen nur mit Namen, SYN_JE_ZEILE je Zeile (sonst wird die Schrift im Koop zu klein)
     const SYN_JE_ZEILE = 5;
     const synZeilen = (w) => {
@@ -285,7 +287,7 @@ const Zeichnen = {
         for (const [text, art] of spalte) {
           let px = art === "kopf" ? gross * 1.3 : art === "eintrag" || art === "aus" ? gross * 0.8 : gross;
           ctx.font = (art === "eintrag" || art === "aus" ? "" : "bold ") + Math.round(px) + "px sans-serif";
-          ctx.fillStyle = art === "kopf" ? farben[k] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : art === "aus" ? "#6f7788" : "#ffffff"; // aus: Synergie, die (noch) nicht wirkt
+          ctx.fillStyle = art === "kopf" ? farben[nurIch === null ? k : nurIch] : art === "titel" ? "#9aa3b5" : art === "eintrag" ? "#e6e9f0" : art === "aus" ? "#6f7788" : "#ffffff"; // aus: Synergie, die (noch) nicht wirkt
           while (ctx.measureText(text).width > sb && px > 10) { px -= 1; ctx.font = (art === "eintrag" || art === "aus" ? "" : "bold ") + Math.round(px) + "px sans-serif"; }
           y += px * 0.75;
           ctx.fillText(text, sx, y);
@@ -416,20 +418,21 @@ const Zeichnen = {
     const bereich = Bilder.bereichVon ? Bilder.bereichVon(zustand) : null; // besonderer Raum (#89): Flur, Mensa, Sternwarte, Werkstatt, Sanitätsraum
     const thema = bereich || (st && st.thema);
     if (!thema || !Bilder.umgebungFuer || !Bilder.umgebungFuer(thema) || !raum) return null;
-    const id = Bilder.raumKennung(zustand), c = this.umgCache;
-    if (c && c.kacheln === raum.kacheln && c.thema === thema && c.id === id) return c;
-    const rand = {};
-    Bilder.randDekoPlan(thema, id, raum.kacheln).forEach((d) => { (rand[d.j] = rand[d.j] || []).push(d); });
+    const id = Bilder.raumKennung(zustand), c = this.umgCache, easy = zustand.modus === "easy";
+    if (c && c.kacheln === raum.kacheln && c.thema === thema && c.id === id && c.easy === easy) return c;
+    const rand = {}, randPlan = Bilder.randDekoPlan(thema, id, raum.kacheln), wandPlan = Bilder.wandDekoPlan(thema, id, raum.kacheln, bereich ? Bilder.pflichtDeko(bereich, zustand) : null);
+    const baby = easy && Bilder.babyDekoPlan ? Bilder.babyDekoPlan(id, raum.kacheln, randPlan, wandPlan) : { rand: [], wand: [] }; // #83: Babysachen nur im Easy Mode
+    randPlan.concat(baby.rand).forEach((d) => { (rand[d.j] = rand[d.j] || []).push(d); });
     const typ = bereich ? st.raeume[st.aktuell].typ : null;
-    return (this.umgCache = { kacheln: raum.kacheln, thema, id, bereich, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln, bereich ? Bilder.pflichtDeko(bereich, zustand) : null), rand,
-      gang: bereich === "flur" ? Bilder.gangPlan(raum.kacheln) : {}, teppich: Bilder.teppichPlan(typ, raum.kacheln) });
+    return (this.umgCache = { kacheln: raum.kacheln, thema, id, easy, bereich, wand: wandPlan.concat(baby.wand), rand,
+      gang: bereich === "flur" ? Bilder.gangPlan(raum.kacheln) : {}, teppiche: Bilder.teppichPlan(typ, raum.kacheln) });
   },
   // Teppich (#89) auf dem Boden: 96×48 Bildpixel = 3 × 2 Kacheln, liegt in der Zwischen-Leinwand des Bodens.
   teppich(ctx) {
-    const t = this.umg && this.umg.teppich;
-    if (!t) return;
-    const p = this.bildschirm(t.x, t.y);
-    this.umgBild(t.pfad, ctx, p.x, p.y);
+    for (const t of (this.umg && this.umg.teppiche) || []) {
+      const p = this.bildschirm(t.x, t.y);
+      this.umgBild(t.pfad, ctx, p.x, p.y);
+    }
   },
   // Tisch 'o' (blockiert): im besonderen Raum ein passendes Möbel, im Fachraum manchmal ein Tisch mit Heft (#89); fehlt das Bild, der einfache Tisch.
   hindernis(ctx, i, j) {
@@ -473,14 +476,14 @@ const Zeichnen = {
   wandDeko(ctx) {
     for (const d of this.umg.wand) {
       const p = this.bildschirm(d.i, 0);
-      this.umgBild(d.eintrag.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
+      if (!this.umgBild(d.eintrag.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG) && d.eintrag.form) this.babyForm(ctx, d.eintrag.form, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG); // #83: Code-Form, bis das Bild da ist
     }
   },
   // Randteile (Blumentopf, Regal …) der Zeile j: stehen mit der Unterkante auf ihrer Bodenkachel, Figuren und Gegner kommen danach darüber.
   randDeko(ctx, j) {
     for (const d of this.umg.rand[j] || []) {
       const p = this.bildschirm(d.i, d.j);
-      this.umgBild(d.eintrag.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG);
+      if (!this.umgBild(d.eintrag.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG) && d.eintrag.form) this.babyForm(ctx, d.eintrag.form, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG); // #83: Code-Form, bis das Bild da ist
     }
   },
 
@@ -499,6 +502,106 @@ const Zeichnen = {
     if (naht.unten) ctx.drawImage(b, 0, f[0], b.width, f[1] - f[0], X, Y + v * s, w, (b.height - v) * s);
     else ctx.drawImage(b, 0, v, b.width, b.height - v, X, Y + v * s, w, (b.height - v) * s);
     return true;
+  },
+
+  // Babysachen (#83, Easy Mode) als Code-Formen, solange ihr Bild fehlt: in einem Kasten von 32×32 Bildpixeln (mal SKALIERUNG) ab (x, y), wie das Bild.
+  // Rand: unten steht das Ding auf dem Boden; Wand: es hängt an der Wand (Wandfläche oben im Kasten). Pastellfarben, dunkler Rand, damit es am Beamer gut zu sehen ist.
+  // massstab (wahlfrei): Größe eines Bildpixels in px (Standard SKALIERUNG), z. B. kleiner für das Abzeichen im HUD.
+  babyForm(ctx, form, x, y, massstab) {
+    const R = "#3b3046"; // Rand
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(massstab || this.SKALIERUNG, massstab || this.SKALIERUNG);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = R;
+    ctx.lineJoin = "round";
+    const kreis = (cx, cy, r, farbe) => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = farbe; ctx.fill(); ctx.stroke(); };
+    const eck = (ex, ey, b, h, r, farbe) => { ctx.beginPath(); ctx.roundRect(ex, ey, b, h, r); ctx.fillStyle = farbe; ctx.fill(); ctx.stroke(); };
+    const schatten = (cx, b) => { ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.beginPath(); ctx.ellipse(cx, 30, b, 2, 0, 0, Math.PI * 2); ctx.fill(); };
+    if (form === "schnuller") { // Ring unten, Schild in der Mitte, Nippel oben
+      schatten(16, 11);
+      ctx.lineWidth = 2.4; ctx.strokeStyle = "#f28ab2"; ctx.beginPath(); ctx.arc(16, 24, 4.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = R;
+      ctx.beginPath(); ctx.ellipse(16, 18, 10, 4.5, 0, 0, Math.PI * 2); ctx.fillStyle = "#8fd3f4"; ctx.fill(); ctx.stroke();
+      kreis(16, 18, 1.6, "#ffffff");
+      ctx.beginPath(); ctx.moveTo(13, 15); ctx.quadraticCurveTo(12, 7, 16, 7); ctx.quadraticCurveTo(20, 7, 19, 15); ctx.closePath(); ctx.fillStyle = "#f6dca6"; ctx.fill(); ctx.stroke();
+    } else if (form === "babyflasche") { // Flasche mit Milch, Ring und Sauger
+      schatten(16, 8);
+      eck(10, 13, 12, 16, 3, "#ffffff");
+      ctx.fillStyle = "#fff6e0"; ctx.fillRect(11, 19, 10, 9);
+      ctx.strokeStyle = "#8fa3c0"; ctx.beginPath(); for (const ly of [17, 20, 23, 26]) { ctx.moveTo(18, ly); ctx.lineTo(21, ly); } ctx.stroke();
+      ctx.strokeStyle = R;
+      eck(9, 10, 14, 4, 1.5, "#8fd3f4");
+      ctx.beginPath(); ctx.moveTo(13, 10); ctx.quadraticCurveTo(13, 3, 16, 3); ctx.quadraticCurveTo(19, 3, 19, 10); ctx.closePath(); ctx.fillStyle = "#f6dca6"; ctx.fill(); ctx.stroke();
+    } else if (form === "rassel") { // Griff schräg, runder Kopf mit Punkten
+      schatten(16, 10);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = R; ctx.beginPath(); ctx.moveTo(9, 28); ctx.lineTo(17, 17); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#ffd36b"; ctx.beginPath(); ctx.moveTo(9, 28); ctx.lineTo(17, 17); ctx.stroke();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = R;
+      kreis(9, 28, 2.4, "#f28ab2");
+      kreis(20, 12, 7.5, "#f28ab2");
+      for (const [px, py] of [[17, 10], [22, 9], [21, 15], [17, 14]]) { ctx.beginPath(); ctx.arc(px, py, 1.2, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill(); }
+    } else if (form === "bauklotz") { // drei Klötze mit A, B, C
+      schatten(16, 13);
+      ctx.font = "bold 6px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      for (const [bx, by, farbe, b] of [[4, 20, "#f28ab2", "A"], [17, 20, "#8fd3f4", "B"], [10.5, 9, "#ffd36b", "C"]]) {
+        eck(bx, by, 11, 10, 1, farbe);
+        ctx.fillStyle = R; ctx.fillText(b, bx + 5.5, by + 5.5);
+      }
+    } else if (form === "teddy") { // brauner Bär: Ohren, Kopf, Bauch, Schnauze
+      schatten(16, 11);
+      kreis(16, 23, 7.5, "#b9824f");
+      kreis(16, 24, 4, "#e6c29a");
+      kreis(9.5, 7, 3, "#b9824f"); kreis(22.5, 7, 3, "#b9824f");
+      kreis(16, 12, 7, "#b9824f");
+      kreis(16, 14.5, 3, "#e6c29a");
+      ctx.fillStyle = R;
+      for (const ax of [13, 19]) { ctx.beginPath(); ctx.arc(ax, 10.5, 1, 0, Math.PI * 2); ctx.fill(); }
+      ctx.beginPath(); ctx.arc(16, 13.6, 1, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#f28ab2"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(12, 18.5); ctx.lineTo(20, 18.5); ctx.stroke(); // Halsschleife
+    } else if (form === "kinderwagen") { // Wanne, Verdeck, Griff, zwei Räder
+      schatten(16, 13);
+      ctx.beginPath(); ctx.moveTo(4, 14); ctx.lineTo(27, 14); ctx.quadraticCurveTo(27, 24, 16, 24); ctx.quadraticCurveTo(4, 24, 4, 14); ctx.closePath(); ctx.fillStyle = "#8fd3f4"; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(5, 14); ctx.quadraticCurveTo(6, 4, 16, 4); ctx.lineTo(16, 14); ctx.closePath(); ctx.fillStyle = "#f28ab2"; ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(27, 14); ctx.lineTo(30, 7); ctx.stroke();
+      ctx.lineWidth = 1.2;
+      kreis(9, 27, 3, "#ffffff"); kreis(23, 27, 3, "#ffffff");
+    } else if (form === "windelpaket") { // Paket mit Band und Herz
+      schatten(16, 12);
+      eck(5, 8, 22, 21, 2, "#cfe8ff");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(5.6, 13, 20.8, 6);
+      ctx.fillStyle = "#f28ab2"; ctx.beginPath(); ctx.moveTo(16, 26); ctx.bezierCurveTo(10, 22, 12, 19, 16, 22); ctx.bezierCurveTo(20, 19, 22, 22, 16, 26); ctx.fill();
+      ctx.font = "bold 4.5px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = R; ctx.fillText("WINDELN", 16, 16.2);
+    } else if (form === "quietscheente") { // gelbe Ente mit Schnabel
+      schatten(15, 11);
+      ctx.beginPath(); ctx.ellipse(14, 23, 10, 6, 0, 0, Math.PI * 2); ctx.fillStyle = "#ffd84a"; ctx.fill(); ctx.stroke();
+      kreis(20, 13, 5.5, "#ffd84a");
+      ctx.beginPath(); ctx.moveTo(25, 12.5); ctx.lineTo(30, 14); ctx.lineTo(25, 16); ctx.closePath(); ctx.fillStyle = "#f39a3c"; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = R; ctx.beginPath(); ctx.arc(21, 11.5, 1, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#e0b020"; ctx.beginPath(); ctx.moveTo(8, 21); ctx.quadraticCurveTo(13, 25, 18, 21); ctx.stroke(); // Flügel
+    } else if (form === "mobile") { // Wand: Stab an einer Schnur, darunter Stern, Mond und Wolke
+      ctx.beginPath(); ctx.moveTo(16, 1); ctx.lineTo(16, 5); ctx.moveTo(4, 5); ctx.lineTo(28, 5); ctx.stroke();
+      ctx.strokeStyle = "rgba(59,48,70,0.7)"; ctx.beginPath(); for (const [sx, sl] of [[6, 13], [16, 18], [26, 12]]) { ctx.moveTo(sx, 5); ctx.lineTo(sx, sl); } ctx.stroke();
+      ctx.strokeStyle = R;
+      const stern = (cx, cy, r, farbe) => { ctx.beginPath(); for (let k = 0; k < 10; k++) { const w = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r; ctx.lineTo(cx + Math.cos(w) * rr, cy + Math.sin(w) * rr); } ctx.closePath(); ctx.fillStyle = farbe; ctx.fill(); ctx.stroke(); };
+      stern(6, 16, 4, "#ffd84a");
+      ctx.beginPath(); ctx.arc(16, 22, 4.5, Math.PI * 0.3, Math.PI * 1.7); ctx.arc(18.5, 21, 3.6, Math.PI * 1.55, Math.PI * 0.45, true); ctx.closePath(); ctx.fillStyle = "#f6dca6"; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(24, 15, 2.5, Math.PI, 0); ctx.arc(28, 15, 2.2, Math.PI * 1.2, Math.PI * 0.5); ctx.lineTo(23, 17.5); ctx.arc(23, 15.5, 2, Math.PI * 0.5, Math.PI * 1.3); ctx.closePath(); ctx.fillStyle = "#8fd3f4"; ctx.fill(); ctx.stroke();
+    } else if (form === "laetzchen") { // Wand: Lätzchen an einem Haken
+      kreis(16, 3, 1.5, "#9aa1b0");
+      ctx.beginPath(); ctx.moveTo(12, 6); ctx.quadraticCurveTo(16, 10, 20, 6);
+      ctx.lineTo(25, 9); ctx.quadraticCurveTo(26, 24, 16, 25); ctx.quadraticCurveTo(6, 24, 7, 9); ctx.closePath(); ctx.fillStyle = "#f9b8d0"; ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#ffffff"; ctx.setLineDash([1.5, 1.5]); ctx.beginPath(); ctx.moveTo(9, 11); ctx.quadraticCurveTo(10, 22, 16, 22.5); ctx.quadraticCurveTo(22, 22, 23, 11); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#ffd84a"; ctx.beginPath(); ctx.moveTo(16, 19); ctx.bezierCurveTo(11, 15, 13, 12, 16, 14.5); ctx.bezierCurveTo(19, 12, 21, 15, 16, 19); ctx.fill();
+    } else if (form === "spieluhr") { // Wand: Spieluhr-Kästchen auf einem Brett, Kurbel und Noten
+      ctx.fillStyle = "#8a5a35"; ctx.fillRect(4, 22, 24, 2.5); ctx.strokeRect(4, 22, 24, 2.5);
+      eck(8, 11, 16, 11, 2, "#8fd3f4");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(10, 14, 12, 3);
+      ctx.beginPath(); ctx.moveTo(24, 16); ctx.lineTo(27, 16); ctx.lineTo(27, 13); ctx.stroke();
+      kreis(27, 12.5, 1.2, "#f28ab2");
+      ctx.fillStyle = R; ctx.font = "bold 7px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("\u266A", 10, 6); ctx.fillText("\u266B", 19, 4);
+    }
+    ctx.restore();
   },
 
   // Quader auf einer Kachel: Oberseite (um WAND_H nach oben versetzt) + Vorderseite.
@@ -2677,7 +2780,7 @@ const Zeichnen = {
   // Münzstand (#45) unten links, je Figur eine Zeile (im Koop in der Farbe der Figur); nur im Spiel sichtbar, wenn jemand Münzen hat oder im Kiosk steht.
   muenzenAnzeige(ctx, zustand) {
     const g = this.groesse(zustand.raum);
-    const farben = ["#ffd866", "#7fd4ff"];
+    const farben = this.FIGUR_FARBEN;
     ctx.save();
     ctx.font = "bold 22px sans-serif";
     ctx.textAlign = "left";
@@ -3033,10 +3136,21 @@ const Zeichnen = {
   herzen(ctx, s) {
     if (!s || s.herzenMax === undefined) return;
     for (let k = 0; k < s.herzenMax; k++) {
-      const name = k < s.herzen ? "herz" : "herz-leer";
+      const voll = k + 1 <= s.herzen, halb = !voll && k < s.herzen; // halbes Herz (#83: im Easy Mode kostet ein Treffer ein halbes)
       const x = 8 + k * (16 * this.SKALIERUNG + 4);
+      if (halb) {
+        if (!this.bild(ctx, "herz-leer", x, 8)) { ctx.fillStyle = "#4a3a52"; ctx.beginPath(); ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2); ctx.fill(); }
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, 0, 8 * this.SKALIERUNG, 8 + 16 * this.SKALIERUNG + 8); // linke Hälfte voll
+        ctx.clip();
+        if (!this.bild(ctx, "herz", x, 8)) { ctx.fillStyle = "#d9344a"; ctx.beginPath(); ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+        continue;
+      }
+      const name = voll ? "herz" : "herz-leer";
       if (this.bild(ctx, name, x, 8)) continue;
-      ctx.fillStyle = k < s.herzen ? "#d9344a" : "#4a3a52";
+      ctx.fillStyle = voll ? "#d9344a" : "#4a3a52";
       ctx.beginPath();
       ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2);
       ctx.fill();
@@ -3303,7 +3417,8 @@ const Zeichnen = {
 
   // Randhinweise (#82): Liegt eine Figur außerhalb des Bildes (ein Bildschirm: jede Figur; online: der Mitspieler), zeigt ein Pfeil in ihrer Farbe
   // am Bildrand, wo sie ist; ein schießender Gegner außerhalb des Bildes bekommt einen kleinen roten Keil. In Räumen bis 20 × 12 gibt es beides nie.
-  FIGUR_FARBEN: ["#ffd866", "#7fd4ff"],
+  // Farben der Figuren 1 bis 4 (#95): Gelb, Hellblau, Grün, Pink; sie unterscheiden sich auch in der Helligkeit (Rot bleibt den Gegnern).
+  FIGUR_FARBEN: ["#ffd866", "#7fd4ff", "#3fc46b", "#ff7ad9"],
   randHinweise(ctx, zustand, huelle) {
     if (typeof Kamera === "undefined" || (zustand.raum.breite <= this.SICHT.breite && zustand.raum.hoehe <= this.SICHT.hoehe)) return;
     if (zustand.phase === "titel") return;
@@ -3391,7 +3506,7 @@ const Zeichnen = {
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 44px sans-serif";
-      ctx.fillText("Mitspieler wählt noch …", g.breite / 2, g.hoehe / 2);
+      ctx.fillText(zustand.spieler.length > 2 ? "Die anderen wählen noch …" : "Mitspieler wählt noch …", g.breite / 2, g.hoehe / 2);
       const rest = Kern.wahlRest(zustand);
       if (rest !== null) {
         ctx.font = "28px sans-serif";
@@ -3524,6 +3639,49 @@ const Zeichnen = {
     return Array.from({ length: Kern.AUSSEHEN_ANZAHL }, (_, k) => ({ x: 26 + k * 207, y: 92, b: 197, h: 296 }));
   },
 
+  // Schalter „Easy Mode“ auf dem Titel (#83), oben rechts neben dem Titel (Rechteck in px, auch für das Antippen; Taste E schaltet ebenso).
+  easyKnopf() {
+    return { x: 846, y: 8, b: 214, h: 44 };
+  },
+  easySchalterZeichnen(ctx, zustand, touch) {
+    const r = this.easyKnopf(), an = zustand.modus === "easy";
+    ctx.save();
+    ctx.fillStyle = an ? "#f9b8d0" : "rgba(255,255,255,0.08)";
+    ctx.strokeStyle = an ? "#ffffff" : "#6b7080";
+    ctx.lineWidth = an ? 4 : 2;
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.b, r.h, 12);
+    ctx.fill();
+    ctx.stroke();
+    this.babyForm(ctx, "schnuller", r.x + 6, r.y + 4, 1.15);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = an ? "#3b3046" : "#cfd3dc";
+    const text = (touch ? "" : "E: ") + "Easy Mode " + (an ? "an" : "aus");
+    for (let px = 20; px >= 14; px--) { ctx.font = "bold " + px + "px sans-serif"; if (ctx.measureText(text).width <= r.b - 46 - 12) break; } // je nach Schriftart breiter: im Knopf bleiben
+    ctx.fillText(text, r.x + 46, r.y + r.h / 2 + 1);
+    ctx.restore();
+  },
+  // Abzeichen „Easy“ mit Schnuller im HUD (#83), rechts neben dem Erfahrungsbalken.
+  easyAbzeichen(ctx) {
+    const x = 8 + 276 + 8, y = 8 + 16 * this.SKALIERUNG + 6, b = 82, h = 22;
+    ctx.save();
+    ctx.fillStyle = "#f9b8d0";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, b, h, 11);
+    ctx.fill();
+    ctx.stroke();
+    this.babyForm(ctx, "schnuller", x + 3, y - 1, 0.75);
+    ctx.fillStyle = "#3b3046";
+    ctx.font = "bold 16px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Easy", x + 30, y + h / 2 + 1);
+    ctx.restore();
+  },
+
   // Knopf "Figur wählen" nach dem Run (Rechteck in px; auch ein Tastendruck F geht zurück zur Wahl).
   figurenwahlKnopf(raum) {
     const g = this.groesse(raum);
@@ -3550,11 +3708,12 @@ const Zeichnen = {
     return this.charakterMerk;
   },
   // Die vier Balken einer Figur: Anteil 0 bis 1 gegen den besten Wert aller Figuren (bei Herzen und Tempo mit etwas Luft), Beschriftung und Zahl
-  charakterBalken(nr) {
+  // easy (#83): im Easy Mode steht bei den Herzen „+2“ dabei (nicht beim Nerd: er bleibt bei 1 Herz).
+  charakterBalken(nr, easy) {
     const alle = this.charakterWerte(), w = alle[nr - 1];
     const hoechst = (f) => Math.max(...alle.map((a) => a[f]));
     return [
-      { name: "Herzen", anteil: w.herzenMax / hoechst("herzenMax"), text: String(w.herzenMax) },
+      { name: "Herzen", anteil: w.herzenMax / hoechst("herzenMax"), text: String(w.herzenMax) + (easy && !Kern.CHARAKTERE[nr - 1].werte.herzenFest ? "+" + Kern.EASY.herzenPlus : "") },
       { name: "Tempo", anteil: w.tempo / hoechst("tempo"), text: Werte.zahl(w.tempo) },
       { name: "Wurf", anteil: w.dpsWurf / hoechst("dpsWurf"), text: Werte.zahl(w.dpsWurf) },
       { name: "Schlag", anteil: w.dpsSchlag / hoechst("dpsSchlag"), text: Werte.zahl(w.dpsSchlag) },
@@ -3564,7 +3723,7 @@ const Zeichnen = {
   // Titel mit Figurenwahl (#48): oben der Titel, darunter sechs Karten mit Vorschau und Balken, darunter Stärke, Schwäche und Besonderheit der gewählten Figur,
   // die Freischaltungen in einer Zeile und der Hinweis zum Starten. Im Koop zeigt jede Karte, wer sie hat (Spieler 1 gelb, Spieler 2 blau).
   auswahlBildschirm(ctx, zustand, huelle, touch, g) {
-    const farben = ["#ffd866", "#7fd4ff"];
+    const farben = this.FIGUR_FARBEN;
     const mitte = g.breite / 2;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -3574,6 +3733,7 @@ const Zeichnen = {
     ctx.font = "bold 22px sans-serif";
     ctx.fillStyle = "#cfd3dc";
     ctx.fillText("Flucht aus der Schule \u2013 wähle deine Figur", mitte, 72);
+    this.easySchalterZeichnen(ctx, zustand, touch); // #83
     const werte = this.charakterWerte();
     const mehrere = zustand.spieler.length > 1;
     const freiFiguren = (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []);
@@ -3666,7 +3826,7 @@ const Zeichnen = {
         ctx.fillText(Kern.bedingungText(c.freischaltung), mx, r.y + 240);
         return;
       }
-      this.charakterBalken(nr).forEach((b, z) => {
+      this.charakterBalken(nr, zustand.modus === "easy").forEach((b, z) => {
         const y = r.y + 178 + z * 28;
         ctx.textAlign = "left";
         ctx.fillStyle = "#cfd3dc";
@@ -3712,7 +3872,7 @@ const Zeichnen = {
     ctx.font = (frage ? "bold " : "") + "16px sans-serif";
     ctx.fillStyle = frage ? "#ff8a80" : "#9aa1b0";
     ctx.fillText(frage ? (touch ? "Wirklich alles löschen? Knopf noch einmal tippen" : "Wirklich alles löschen? R noch einmal drücken (Enter: nein, starten)")
-                       : (touch ? "Zurücksetzen: Knopf oben links" : "\u2190 \u2192 oder A D: Figur wählen \u00B7 R: Freischaltungen zurücksetzen"), mitte, 558);
+                       : (touch ? "Easy Mode: Schalter oben rechts \u00B7 Zurücksetzen: Knopf oben links" : "\u2190 \u2192 oder A D: Figur wählen \u00B7 E: Easy Mode \u00B7 R: Freischaltungen zurücksetzen"), mitte, 558);
   },
 
   // Höhe der Übersicht in px (Überschrift, je Freischaltung eine Zeile, bei mitHinweis die Zeile zum Zurücksetzen).

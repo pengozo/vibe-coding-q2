@@ -25,6 +25,7 @@
             <h1><img src="titel.png" alt="Schulschluss!" /></h1>
             <h2 class="divided">Wähle deine Figur</h2>
             <div id="roster" role="group" aria-label="Figuren"></div>
+            <button id="easy" type="button" aria-pressed="false" title="Leichter: mehr Herzen, halber Schaden, weniger Gegner. Im Koop bestimmt der Host.">Easy Mode: aus</button>
             <div id="actions" class="buttons">
               <button class="gold" id="create"><span aria-hidden="true">+</span> Lobby erstellen</button>
               <button class="blue" id="joinOpen">
@@ -59,6 +60,7 @@
               <span>+</span>
               <div><img id="p2" alt="" /><b id="name2"></b></div>
             </div>
+            <p id="easyHinweis" hidden>Easy Mode (vom Host gewählt)</p>
             <p id="message" aria-live="polite"></p>
             <div class="buttons">
               <button id="invite" class="blue">Link kopieren</button

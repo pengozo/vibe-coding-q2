@@ -38,7 +38,7 @@ test("Wenn der Datensatz gelesen wird, dann hat die Turmuhr drei Phasen (Grenzen
   for (const n of NAMEN) assert.ok(T.phasen[n].name && /^#[0-9a-f]{6}$/i.test(T.phasen[n].farbe) && T.phasen[n].folge.length >= 2 && T.phasen[n].offen > 0, n);
   assert.ok(T.glockenVorlauf >= 48, "Schatten mindestens 0,8 s vor dem Schlag");
   assert.ok(T.zeigerVorlauf >= 30 && T.tuerVorlauf >= 30, "Linie und Tür-Warnung vor dem Strahl und dem Zahnrad");
-  assert.ok(T.koopFaktor === 1.75 && T.mindestSekunden > 0);
+  assert.ok(T.koopFaktor === 1.25 && T.mindestSekunden > 0);
   assert.ok(Kern.GEGNERTYPEN.zahnrad.nurHelfer, "das Zahnrad ist ein Helfer, in keinem Thema");
   assert.ok(!Object.values(Kern.THEMEN).some((t) => t.gegner.zahnrad));
 });

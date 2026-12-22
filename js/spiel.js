@@ -30,10 +30,10 @@
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
-  const optionen = (freigeschaltet, aussehen) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet, aussehen,
+  const optionen = (freigeschaltet, aussehen, modus) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : undefined, freigeschaltet, aussehen, modus, // #83: Easy Mode
     figur: [0, 1].map((k) => aussehen[k] || k + 1) }); // #48: die gewählte Figur (gespeichert als Aussehen) bringt auch ihre Startwerte mit; ohne Eintrag Figur 1 und im Koop 2 // index.html#muster: Raum mit allen Gegnermustern
   let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
-  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen())); // zuletzt gewählte Figur (#35)
+  let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen(), Speicher.ladenModus())); // zuletzt gewählte Figur (#35) und Modus (#83)
   let dpr = Zeichnen.anpassen(leinwand, zustand.raum);
   // Vollbild (#79): wird die Leinwand größer angezeigt als ihre Spielgröße, mit mehr Pixeln zeichnen (scharf statt hochgezogen).
   let faktor = 1;
@@ -64,7 +64,7 @@
     } else {
       Speicher.loeschen();
       eigene = [];
-      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([], zustand.spieler.map((s) => s.aussehen))); // die Figurwahl bleibt beim Zurücksetzen
+      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([], zustand.spieler.map((s) => s.aussehen), zustand.modus)); // die Figurwahl und der Modus (#83) bleiben beim Zurücksetzen
       huelle.frageZuruecksetzen = false;
     }
     knopfAnzeigen();
@@ -135,6 +135,7 @@
       speichereNeues(vorher, zustand);
       if (ton) ton.abspielen(Ton.ereignisse(vorher, zustand)); // Töne aus dem Vergleich alt/neu (der Kern weiß nichts davon)
       if (zustand.phase === "titel" && zustand.spieler.some((s, k) => s.aussehen !== vorher.spieler[k].aussehen)) Speicher.speichernAussehen(zustand.spieler.map((s) => s.aussehen)); // Figurwahl merken (#35, #48: die Figur ist das Aussehen)
+      if (zustand.phase === "titel" && zustand.modus !== vorher.modus) Speicher.speichernModus(zustand.modus); // Easy Mode merken (#83)
       rest -= TICK_MS;
       ticks++;
     }

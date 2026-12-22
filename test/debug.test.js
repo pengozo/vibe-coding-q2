@@ -158,8 +158,8 @@ function buehne(hash = "") {
   const d = Debug.starten(fenster, leinwand, { seed: () => ++seed, eigene: () => ["radiergummi"] });
   const tick = (e = {}) => { const vorher = zustand; zustand = d.nachTick(vorher, Kern.tick(vorher, [e])); return zustand; };
   tick();
-  // Taste wie im Spiel: D wechselt auf dem Titel die Figur
-  const taste = (code, mehr = {}) => { los("keydown", { code, timeStamp: (zeit += 200), ...mehr }); return tick(code === "KeyD" ? { figur: 1 } : code === "Enter" ? { bestaetigen: true } : {}); };
+  // Taste wie im Spiel: D wechselt auf dem Titel die Figur, E den Easy Mode
+  const taste = (code, mehr = {}) => { los("keydown", { code, timeStamp: (zeit += 200), ...mehr }); return tick(code === "KeyD" ? { figur: 1 } : code === "KeyE" ? { easyUmschalten: true } : code === "Enter" ? { bestaetigen: true } : {}); };
   const wort = (w = "debug") => [...w].forEach((b) => taste("Key" + b.toUpperCase()));
   return { d, tick, taste, wort, los, fenster, z: () => zustand, setze: (z) => { zustand = z; }, warte: (ms) => { zeit += ms; } };
 }
@@ -183,6 +183,29 @@ test("Wenn auf dem Titel „debug“ getippt wird, dann ist er an, die Figur ble
   b.wort();
   assert.equal(b.d.an, false);
   assert.equal(b.z().spieler[0].aussehen, 2);
+});
+
+test("Wenn auf dem Titel „debug“ getippt wird, dann bleibt der Easy Mode, wie er war (E schaltet ihn sonst um); ein E allein schaltet weiter um", () => {
+  for (const modus of ["normal", "easy"]) {
+    const b = buehne();
+    b.setze({ ...b.z(), modus }); b.tick();
+    b.wort();
+    assert.deepEqual([b.d.an, b.z().modus], [true, modus]);
+    b.taste("KeyE");
+    const anders = modus === "easy" ? "normal" : "easy";
+    assert.equal(b.z().modus, anders, "E im Debug-Modus");
+    b.wort();
+    assert.deepEqual([b.d.an, b.z().modus], [false, anders]);
+    b.taste("KeyE");
+    assert.equal(b.z().modus, modus);
+  }
+});
+
+test("Wenn im Easy Mode ein Level im Debug-Modus startet, dann läuft es im Easy Mode", () => {
+  const b = buehne("#debug");
+  b.taste("KeyE"); b.taste("Digit4");
+  const z = b.taste("Enter");
+  assert.deepEqual([z.phase, z.modus, z.schule], ["spiel", "easy", 1]);
 });
 
 test("Wenn das Wort falsch, mit langer Pause, mit Strg oder im laufenden Spiel getippt wird, dann schaltet nichts um; „ddebug“ gilt", () => {

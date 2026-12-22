@@ -7,7 +7,7 @@ Stand: 2026-12-22 (erzeugt mit `node werkzeuge/fehlende_assets.js`)
 | Bilder ganz ohne Datei (Spiel zeichnet nur eine Code-Form) | 0 |
 | Töne und Musik fehlen | 0 |
 | Bilder, die noch KI-Platzhalter sind (optional selbst zeichnen) | 893 |
-| Mehr Abwechslung: Umgebung ohne Bild | 0 |
+| Mehr Abwechslung: Umgebung ohne Bild | 11 |
 | Mehr Abwechslung: nur KI-Ersatzkachel | 0 |
 
 **Formate:** Bilder als PNG mit durchsichtigem Hintergrund, 16×16 oder 32×32 Pixel. Töne als kurze mp3.
@@ -25,7 +25,19 @@ Alles da – danke!
 
 Wanddeko deckt die Wandkachel(n) oben: 32×32 oder 64×32. Randdeko steht auf dem Boden: 32×32.
 
-Alles da – danke!
+| Was | Datei | Größe |
+|---|---|---|
+| Schnuller (Easy Mode) | `grafik/randdeko/schnuller.png` | 32×32 |
+| Babyflasche (Easy Mode) | `grafik/randdeko/babyflasche.png` | 32×32 |
+| Rassel (Easy Mode) | `grafik/randdeko/rassel.png` | 32×32 |
+| Bauklötze (Easy Mode) | `grafik/randdeko/bauklotz.png` | 32×32 |
+| Teddy (Easy Mode) | `grafik/randdeko/teddy.png` | 32×32 |
+| Kinderwagen (Easy Mode) | `grafik/randdeko/kinderwagen.png` | 32×32 |
+| Windelpaket (Easy Mode) | `grafik/randdeko/windelpaket.png` | 32×32 |
+| Quietscheentchen (Easy Mode) | `grafik/randdeko/quietscheente.png` | 32×32 |
+| Mobile (Easy Mode) | `grafik/wanddeko/mobile.png` | 32×32 |
+| Lätzchen am Haken (Easy Mode) | `grafik/wanddeko/laetzchen.png` | 32×32 |
+| Spieluhr (Easy Mode) | `grafik/wanddeko/spieluhr.png` | 32×32 |
 
 ## 4. Mehr Abwechslung (optional): bisher nur KI-Ersatzkachel
 

@@ -206,6 +206,29 @@ test("Wenn beide dieselbe Spielversion haben, dann sieht jede Seite Version und 
   assert.ok(!JSON.stringify(start).includes(a.token));
 });
 
+test("Wenn der Host den Easy Mode wählt, dann sieht der Gast ihn beim Beitreten und Start; der Gast kann ihn nicht ändern (#83)", async (t) => {
+  const send = setup(t);
+  const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [], easy: true });
+  assert.equal(a.easy, 1);
+  const b = await send("join", { code: a.code, skin: 2, ver: "0A1B2C3D", frei: [], easy: false });
+  assert.equal(b.easy, 1, "die Wahl des Gasts zählt nicht");
+  assert.equal((await send("start", a)).easy, 1);
+  assert.equal((await send("sync", b)).easy, 1);
+  const normal = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [] });
+  assert.equal(normal.easy, 0, "ohne Angabe: normal");
+  for (const easy of ["ja", 1, null, {}]) await send("create", { skin: 1, ver: "0A1B2C3D", frei: [], easy }, 400);
+});
+
+test("Wenn beide Rechner mit dem Easy-Mode-Wert der Lobby starten, dann rechnen sie gleich und im Easy Mode (#83)", () => {
+  const start = (easy) => Kern.neuesSpiel(4242, { phase: "spiel", figur: [1, 2], spielerAnzahl: 2, freigeschaltet: [], modus: easy === 1 ? "easy" : "normal" });
+  const host = start(1), gast = start(1);
+  assert.equal(host.modus, "easy");
+  let h = host, g = gast;
+  for (let k = 0; k < 300; k++) { const e = [{ rechts: k % 50 < 25, werfen: k % 4 === 0 }, { unten: k % 40 < 20 }]; h = Kern.tick(h, e); g = Kern.tick(g, e); }
+  assert.equal(JSON.stringify(h), JSON.stringify(g));
+  assert.equal(start(0).modus, "normal");
+});
+
 test("Wenn die Spielversionen verschieden sind, dann startet die Lobby nicht und meldet es klar; nach dem Verlassen des Gasts geht es wieder", async (t) => {
   const send = setup(t);
   const a = await send("create", { skin: 1, ver: "0A1B2C3D", frei: [] });

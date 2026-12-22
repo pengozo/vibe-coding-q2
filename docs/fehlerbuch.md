@@ -96,11 +96,18 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 72 | #89 Vorhandene Bilder | Bei der Ballmaschine waren eigene Papierkugeln je nach Wirkung orange oder pink – so wie ihre Tennisbälle in zwei Phasen. Eigene und gefährliche Kugeln waren kaum zu unterscheiden | Bildschirmfoto, Vergleich aller Bälle | im Bosskampf, als unfairer Treffer |
 | 73 | #89 Vorhandene Bilder | Lose Stühle am Rand sahen aus wie kleine Tische, man konnte aber hindurchlaufen | Bildschirmfoto | beim Spielen, als Verwirrung in Deckung |
 | 74 | #89 Vorhandene Bilder | Die neue Leiste „Stoß bereit“ lag undurchsichtig über dem Spielfeld und verdeckte Gegner unten links; das Treppenbild sprang, sobald eine Figur darunter lief | Durchsicht der Bildschirmfotos, dann Test | beim Spielen |
+| 75 | #95 Bis zu 4 Figuren | Startplätze schräg neben dem Startfeld zählten auch dann als frei, wenn man dort nicht hinlaufen kann: Figur 2 hätte hinter Tischen festgesessen | Tests (ganze Suite) | selten, dann ein Run ohne Mitspieler |
+| 76 | #90 Schatzraum im Koop | Ein zusätzliches Podest stand direkt an der oberen Wand; Wandbild und Anzeigen verdeckten den Schatz | Browser-Test (Bildschirmfoto) | beim Spielen, „wo ist der vierte Schatz?“ |
+| 77 | #90 Gleichlauf | Der neue Lauf im Schatzraum zu viert prüfte die Sperre „ein Schatz je Figur“ gar nicht mehr, nachdem die Podeste verrückt waren | Kennzahl im Gleichlauf-Lauf | nie (falsche Sicherheit) |
+| 78 | #83 Easy Mode | Die Schrift „E: Easy Mode aus“ stieß auf dem Titel an den Rand des Knopfs (je nach Schriftart) | Browser-Test (Bildschirmfoto) | am Beamer |
 | 80 | #94 Debug-Modus | Eine Konstante stand im Kern hinter dem `return`: sie wurde nie gesetzt, jeder Start in Level 2 bis 9 wäre abgestürzt | erster Probelauf mit dem Messbot | beim ersten Klick auf „Level 4“ |
 | 81 | #94 Debug-Modus | Das Abzeichen „DEBUG“ verdeckte die Anzeige „Rolle: Shift“ | Browser-Test (Bildschirmfoto) | beim Spielen |
 | 82 | #94 Debug-Modus | Beim Start in höheren Levels meldete das Spiel alle Synergien der Ausrüstung auf einmal, quer über das Bild und statt des Levelnamens | Browser-Test (Bildschirmfoto) | bei jedem Debug-Start |
 | 83 | #94 Debug-Modus | Beim Start „Endgegner Turmuhr“ stand die Figur oft unsichtbar hinter der Uhr (Tür in der oberen Wand); der Test hatte genau das als Ausnahme erlaubt | Browser-Test (Bildschirmfoto) | beim ersten Start am Endgegner |
 | 84 | #76 Turmuhr | Bei fast jedem dritten Turmuhr-Raum kommt man durch die obere Tür und stand dann unsichtbar hinter der Uhr; seit Schule 3 im Spiel und nie gemeldet | Browser-Test beim Bau des Debug-Modus | „Wo bin ich?“, am ersten Endkampf |
+| 85 | #83 Easy Mode | Babysachen (Spieluhr, Schnuller, Entchen) standen in den linken Raumecken genau unter Herzen, Ortsanzeige und Münzen und waren kaum zu sehen | Browser-Test (Firefox, Bildschirmfoto) | beim Spielen, „wo ist denn die Deko?“ |
+| 86 | #83 Easy Mode | Die Figurenkarten auf dem Titel zeigten im Easy Mode weiter 3 Herzen, obwohl der Run mit 5 beginnt | Browser-Test (Firefox, Bildschirmfoto) | Verwirrung am Beamer |
+| 87 | #89 + #90 + #92 | Nach dem Zusammenführen lag der Teppich der Sternwarte im Koop zwischen den Podesten statt darunter, und ein Podest stand unter den Herzen der Mitspieler | Durchsicht des Codes und Browser-Test (Bildschirmfoto) | beim ersten Schatzraum zu viert |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
