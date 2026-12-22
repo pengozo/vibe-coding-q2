@@ -211,12 +211,29 @@ test("Wenn im Easy Mode ein Level im Debug-Modus startet, dann läuft es im Easy
   assert.deepEqual([z.phase, z.modus, z.schule], ["spiel", "easy", 1]);
 });
 
-test("Wenn das Wort falsch, mit langer Pause, mit Strg oder im laufenden Spiel getippt wird, dann schaltet nichts um; „ddebug“ gilt", () => {
+test("Wenn das Wort falsch, mit langer Pause oder mit Strg getippt wird, dann schaltet nichts um; „ddebug“ gilt", () => {
   let b = buehne(); b.wort("debag"); b.wort("ebug"); assert.equal(b.d.an, false);
   b = buehne(); b.wort("deb"); b.warte(5000); b.wort("ug"); assert.equal(b.d.an, false);
   b = buehne(); b.wort("debu"); b.taste("KeyG", { ctrlKey: true }); assert.equal(b.d.an, false);
-  b = buehne(); b.taste("Enter"); b.wort(); assert.equal(b.d.an, false);
   b = buehne(); b.taste("KeyD"); b.wort(); assert.equal(b.d.an, true); assert.equal(b.z().spieler[0].aussehen, 3, "das erste D war ein echter Wechsel");
+});
+
+test("Wenn im laufenden Spiel „debug“ getippt wird, dann kommt das Titelbild mit der Levelauswahl; Figur und Modus bleiben, normales Laufen ändert nichts", () => {
+  const b = buehne();
+  b.setze({ ...b.z(), modus: "easy" }); b.tick();
+  b.taste("Enter");
+  assert.equal(b.z().phase, "spiel");
+  b.wort("deb"); b.taste("KeyA"); b.wort("dwsad");
+  assert.deepEqual([b.d.an, b.z().phase], [false, "spiel"]);
+  b.wort();
+  assert.deepEqual([b.d.an, b.z().phase, b.z().modus, b.z().spieler[0].aussehen], [true, "titel", "easy", 2]);
+  assert.deepEqual(b.z().freigeschaltet, ["radiergummi"], "nur die eigenen Freischaltungen");
+  b.taste("Digit4");
+  assert.deepEqual([b.taste("Enter").phase, b.z().schule], ["spiel", 1]);
+  b.wort(); // im Debug-Run: anderes Level wählen, der Modus bleibt an
+  assert.deepEqual([b.d.an, b.z().phase, b.d.auswahl.nr], [true, "titel", 4]);
+  b.wort();
+  assert.equal(b.d.an, false);
 });
 
 test("Wenn die Adresse #debug enthält (auch nachträglich), dann ist er an", () => {

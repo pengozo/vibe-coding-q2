@@ -1,5 +1,5 @@
-// Debug-Modus (#94): Levelauswahl zum Testen. Normal ist er aus und unsichtbar. Einschalten: Adresse mit #debug oder auf dem Titelbild das Wort „debug“ tippen
-// (nochmal tippen: aus); er wird nicht gespeichert. Nur im Offline-Spiel (js/spiel.js); das Online-Paket enthält diese Datei nicht.
+// Debug-Modus (#94): Levelauswahl zum Testen. Normal ist er aus und unsichtbar. Einschalten: Adresse mit #debug oder das Wort „debug“ tippen
+// (auf dem Titelbild nochmal: aus; im laufenden Spiel: zurück zum Titelbild mit der Levelauswahl, denn auf der Lernplattform startet schon der erste Klick ins Bild das Spiel); er wird nicht gespeichert. Nur im Offline-Spiel (js/spiel.js); das Online-Paket enthält diese Datei nicht.
 // Was in einem Level zur Ausrüstung gehört, rechnet der Kern (Kern.debugAusruestung); hier stehen nur Schalter, Auswahl und Anzeige.
 const Debug = (function () {
   const K = typeof Kern !== "undefined" ? Kern : require("./kern.js");
@@ -43,7 +43,12 @@ const Debug = (function () {
             d.an = !d.an;
             nr = 0;
             rush = false;
-            nachher = vorWort;
+            if (vorWort && vorWort.phase === "titel") nachher = vorWort;
+          } else { // im Run: abbrechen und zur Levelauswahl
+            if (!d.an) { nr = 0; rush = false; }
+            d.an = true;
+            const s = nachher.spieler[0];
+            return (jetzt = K.neuesSpiel(optionen.seed(), { figur: [s.figur], aussehen: [s.aussehen], freigeschaltet: optionen.eigene(), modus: nachher.modus }));
           }
         }
         if (d.an) nachher = debugSchritt(vorher, nachher);
@@ -75,7 +80,7 @@ const Debug = (function () {
 
     fenster.addEventListener("keydown", (e) => {
       if (e.repeat) return;
-      if (!aufTitel()) { getippt = 0; return; }
+      if (!jetzt) return;
       const jetztZeit = e.timeStamp || 0;
       const passt = !e.ctrlKey && !e.altKey && !e.metaKey;
       if (getippt > 0 && jetztZeit - zeit > TIPP_PAUSE) getippt = 0;
@@ -83,7 +88,7 @@ const Debug = (function () {
       zeit = jetztZeit;
       if (getippt === 1) vorWort = jetzt;
       if (getippt === WORT.length) { getippt = 0; umschalten = true; }
-      if (!d.an || !passt) return;
+      if (!d.an || !passt || !aufTitel()) return;
       const ziffer = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
       if (ziffer) { const k = liste.findIndex((l) => l.nr === Number(ziffer[1]) && !l.boss); if (k >= 0) { nr = k; rush = false; } }
       if (e.code === "Digit0" || e.code === "Numpad0") rush = true; // #96

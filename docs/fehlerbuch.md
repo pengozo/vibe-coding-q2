@@ -136,6 +136,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 136 | #96 | Das Messwerkzeug stellte die Leben-Faktoren für den Vergleich „im Run“ auf 1 und danach nicht zurück: Ohne ausdrücklich angegebene Faktoren maß es den Boss Rush zu leicht | Zwei Zeilen der Ausgabe waren genau gleich | falsche Balance bei der nächsten Messung |
 | 137 | #92 Partner-Herzen | Im Koop lagen die Herzen der Mitspieler genau auf dem Feld der eigenen Fähigkeit: Ladebalken und Herzen waren beide unlesbar. Die Bildschirmfotos zu #92 zeigten nur Figuren ohne Fähigkeit | Bildschirmfoto beim Bau des Boss Rush | sobald jemand im Koop eine Fähigkeit findet |
 | 138 | PR #91 Neue Bilder | Beim Einbau standen am Ausgang zwei Schilder übereinander, und der Kopf des Funktionators stieß in Phase 1 an seinen Lebensbalken; alle Tests waren grün | Bildschirmfoto | beim ersten Endkampf |
+| 139 | #94 Debug-Modus | Auf der Lernplattform ließ er sich nicht einschalten: Der Klick, den das Spiel dort für die Tastatur braucht, startet schon den Run, und im Run galt das Wort nicht. Ein Test hatte genau das sogar festgeschrieben | Browser-Test in der nachgebauten Lernplattform, nach einer Frage der Lehrkraft | beim ersten Versuch |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
