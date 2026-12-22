@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<!-- Prototyp: 15 Raumformen, gezeichnet mit den echten Spielgrafiken. Läuft offline über file:// (Firefox).
+     base: alle Pfade gelten ab dem Wurzelordner des Spiels, damit Bilder.js die Bilder unter grafik/ findet. -->
+<base href="../../">
+<title>Raumformen – Vorschläge</title>
+<style>
+  body { margin: 0; padding: 16px 20px 40px; background: #14161c; color: #cfd3dc; font-family: sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  .kopf { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; margin-bottom: 14px; }
+  .kopf p { margin: 0; font-size: 1rem; color: #9aa3b5; }
+  .kopf label { font-size: 1rem; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 18px; }
+  .karte { background: #1d2029; border: 2px solid #3a4150; border-radius: 10px; padding: 10px; }
+  .karte canvas { display: block; width: 100% !important; height: auto !important; image-rendering: pixelated; background: #000; border-radius: 4px; }
+  .karte h2 { margin: 8px 0 2px; font-size: 1.15rem; color: #fff; }
+  .karte h2 .nr { display: inline-block; min-width: 2em; color: #ffd23f; }
+  .karte p { margin: 4px 0 0; font-size: 0.98rem; line-height: 1.35; }
+  .marken { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .marke { font-size: 0.8rem; padding: 1px 8px; border-radius: 10px; background: #3a4150; color: #fff; }
+  .marke.kampf { background: #8a3b3b; } .marke.schatz { background: #8a6d1f; } .marke.boss { background: #5b3b8a; } .marke.kiosk { background: #2f6b4f; }
+  .marke.tuer { background: #555; }
+</style>
+</head>
+<body>
+<div class="kopf">
+  <h1>Raumformen: 15 Vorschläge</h1>
+  <p>Raster 20 × 12 wie im Spiel; Türen an allen erlaubten Seiten; Gegner nur als Beispiel.</p>
+  <label>Thema:
+    <select id="thema">
+      <option value="">gemischt (Schule 1)</option>
+      <option value="sprachen">Sprachen</option><option value="naturwissenschaften">Naturwissenschaften</option><option value="mathe">Mathe</option>
+      <option value="sport">Sport</option><option value="kunst">Kunst</option><option value="informatik">Informatik</option>
+      <option value="musik">Musik</option><option value="chemie">Chemie</option><option value="bibliothek">Bibliothek</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="hud"> Spielanzeige (Herzen, Karte …)</label>
+</div>
+<div class="raster" id="raster"></div>
+
+<script src="js/kern.js"></script>
+<script src="js/bilder.js"></script>
+<script src="js/textpassen.js"></script>
+<script src="js/werte.js"></script>
+<script src="js/zeichnen.js"></script>
+<script src="prototypen/raumformen/raumformen.js"></script>
+<script src="prototypen/raumformen/ansicht.js"></script>
+</body>
+</html>
