@@ -31,7 +31,7 @@ test("Wenn das EG von Schule 2 erreicht wird, dann ist der Bossraum leer und ent
   for (const seed of SEEDS.slice(0, 80)) {
     const raum = ausgangsraum(seed, SCHULE);
     const innen = raum.kacheln.slice(1, -1).map((zeile) => zeile.slice(1, -1));
-    for (const zeile of innen) assert.match(zeile, /^[.gMTX]*$/, "Seed " + seed + ": nur Boden, Ballmaschine, Gegenstand: " + zeile);
+    for (const zeile of innen) assert.match(zeile, /^[.gMTX#]*$/, "Seed " + seed + ": nur Boden, Ballmaschine, Gegenstand (und Innenwand einer Bossraum-Form, #81): " + zeile);
     assert.equal(raum.kacheln.join("").split("M").length - 1, 1, "genau eine Ballmaschine, Seed " + seed);
     assert.ok(!raum.kacheln.join("").includes("B"), "keine Glocke");
     const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0, schule: SCHULE, raum: mitStart(raum.kacheln) });

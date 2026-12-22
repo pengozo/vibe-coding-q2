@@ -1269,9 +1269,15 @@ const Kern = (function () {
     return kandidaten.length === 0 ? -1 : kandidaten[Math.floor(zufallszahl((stand ^ (SCHATZ_SALZ + 1)) | 0).wert * kandidaten.length)];
   }
 
+  // Räumt Gegner (alle Zeichen aus ZEICHEN_ZU_GEGNER, auch spätere Schulen) und Gegenstände 'g' weg, mit `tische` auch die Tische 'o' (#81: vorher feste Liste ohne n, r, b).
+  function raeumeLeer(zeilen, tische) {
+    const weg = (c) => Object.prototype.hasOwnProperty.call(ZEICHEN_ZU_GEGNER, c) || c === "g" || (tische && c === "o");
+    for (const zeile of zeilen) for (let i = 0; i < zeile.length; i++) if (weg(zeile[i])) zeile[i] = ".";
+  }
+
   // Ein Raum wird zum Schatzraum: keine Gegner, keine Gegenstände, auf der freien Kachel nahe der Mitte das Podest 'P'.
   function machSchatzraum(zeilen) {
-    for (const zeile of zeilen) for (let i = 0; i < zeile.length; i++) if ("vkwaefuMg".includes(zeile[i])) zeile[i] = ".";
+    raeumeLeer(zeilen, false);
     setzeTreppe(zeilen, freieKacheln(zeilen), "P");
   }
 
@@ -1283,7 +1289,7 @@ const Kern = (function () {
 
   // Ein Raum wird zum Schulkiosk: keine Gegner, keine Gegenstände, keine Tische; `anzahl` Warenplätze 'W' (3 oder 4) in einer Reihe in der Raummitte, je zwei Kacheln auseinander.
   function machKiosk(zeilen, anzahl) {
-    for (const zeile of zeilen) for (let i = 0; i < zeile.length; i++) if ("vkwaefuMgo".includes(zeile[i])) zeile[i] = ".";
+    raeumeLeer(zeilen, true);
     const j = Math.floor(zeilen.length / 2);
     for (let k = 0; k < anzahl; k++) zeilen[j][Math.floor(zeilen[j].length / 2) + 2 * k - (anzahl - 1)] = "W";
   }
@@ -4090,6 +4096,230 @@ const Kern = (function () {
     ],
   ];
 
+  // Raumformen (#81, aus prototypen/raumformen): Grundriss-Schablonen mit Innenwänden ('#'). Jede Form hängt ohne Wegräumen zusammen (Test in raumformen.test.js).
+  //   ohne: Türseiten, die die Form in ihrer Grundlage nicht erlaubt (beim Spiegeln wandern sie mit: senkrecht gespiegelt wird aus "N" ein "S").
+  //   passt: Raumarten, für die sie taugt: kampf (Start, normale Räume, Treppenraum), schatz (Podest), kiosk (Warenplätze in Zeile 6 auf Boden), boss (Endgegner steht frei).
+  //   breite/hoehe trägt jede Schablone selbst; der Generator nimmt nur Schablonen, die zur Raumgröße passen.
+  // Eine neue Form ist ein neuer Eintrag hier.
+  function schablone(name, ohne, passt, kacheln) {
+    return { name, breite: kacheln[0].length, hoehe: kacheln.length, ohne, passt, kacheln };
+  }
+  const RAUMFORMEN = [
+    schablone("L-Form", [], ["kampf", "schatz", "kiosk"], [ // 1: Ecke versteckt Gegner hinter dem Knick
+      "####################",
+      "#..........#########",
+      "#..........#########",
+      "#...o......#########",
+      "#..........#########",
+      "#..................#",
+      "#..................#",
+      "#.........o........#",
+      "#..................#",
+      "#....o.............#",
+      "#..................#",
+      "####################",
+    ]),
+    schablone("Doppelraum", [], ["kampf", "kiosk"], [ // 2: zwei Kammern mit einem Durchgang
+      "####################",
+      "#......##..........#",
+      "#......##...o......#",
+      "#......##..........#",
+      "#......##......o...#",
+      "#..................#",
+      "#..................#",
+      "#......##..........#",
+      "#..o...##......o...#",
+      "#......##..........#",
+      "#......##..........#",
+      "####################",
+    ]),
+    schablone("Schulflur", [], ["kampf", "kiosk"], [ // 3: zwei Kacheln breiter Gang mit Nischen
+      "####################",
+      "#########..#########",
+      "#########..#########",
+      "###..####..####..###",
+      "###..####..####..###",
+      "#..................#",
+      "#..................#",
+      "###..####..####..###",
+      "###..####..####..###",
+      "#########..#########",
+      "#########..#########",
+      "####################",
+    ]),
+    schablone("Hufeisen", ["N"], ["kampf", "schatz"], [ // 4: Wandzunge von oben, keine Nordtür
+      "####################",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#..................#",
+      "#....o........o....#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ]),
+    schablone("Ring", [], ["kampf", "schatz"], [ // 5: Innenblock, man läuft im Kreis
+      "####################",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#.....########.....#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ]),
+    schablone("Kreuz", [], ["kampf", "kiosk", "boss"], [ // 6: vier Arme, offene Mitte
+      "####################",
+      "#######......#######",
+      "#######......#######",
+      "#######......#######",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#######......#######",
+      "#######......#######",
+      "#######......#######",
+      "####################",
+    ]),
+    schablone("T-Form", [], ["kampf", "kiosk"], [ // 7: schmaler Stiel, breite Halle
+      "####################",
+      "########....########",
+      "########....########",
+      "########....########",
+      "########....########",
+      "#..................#",
+      "#..................#",
+      "#....o........o....#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ]),
+    schablone("Z-Form", [], ["kampf", "kiosk"], [ // 8: zwei versetzte Kammern
+      "####################",
+      "#...........########",
+      "#...........########",
+      "#....o......########",
+      "#...........########",
+      "#..................#",
+      "#..................#",
+      "########...........#",
+      "########......o....#",
+      "########...........#",
+      "########...........#",
+      "####################",
+    ]),
+    schablone("Säulenhalle", [], ["kampf", "schatz", "kiosk"], [ // 9: viele Säulen als Deckung
+      "####################",
+      "#..................#",
+      "#..#...#....#...#..#",
+      "#..................#",
+      "#....#...##...#....#",
+      "#..................#",
+      "#..................#",
+      "#....#...##...#....#",
+      "#..................#",
+      "#..#...#....#...#..#",
+      "#..................#",
+      "####################",
+    ]),
+    schablone("Zickzack", [], ["kampf", "kiosk"], [ // 10: drei Bahnen übereinander
+      "####################",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "##############.....#",
+      "#..................#",
+      "#..................#",
+      "#.....##############",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ]),
+    schablone("Drei Kammern", [], ["kampf"], [ // 11: zwei versetzte Engstellen
+      "####################",
+      "#....##......##....#",
+      "#............##....#",
+      "#............##....#",
+      "#....##......##....#",
+      "#....##......##....#",
+      "#....##......##....#",
+      "#....##......##....#",
+      "#....##............#",
+      "#....##............#",
+      "#....##......##....#",
+      "####################",
+    ]),
+    schablone("Nischen am Rand", [], ["kampf", "schatz", "kiosk", "boss"], [ // 12: offene Mitte, Buchten am Rand
+      "####################",
+      "#...#..#....#..#...#",
+      "#...#..#....#..#...#",
+      "###..............###",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "###..............###",
+      "#...#..#....#..#...#",
+      "#...#..#....#..#...#",
+      "####################",
+    ]),
+    schablone("Runde Arena", [], ["kampf", "kiosk", "boss"], [ // 13: keine Ecken, viel Platz
+      "####################",
+      "#####..........#####",
+      "###..............###",
+      "##................##",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "#..................#",
+      "##................##",
+      "###..............###",
+      "#####..........#####",
+      "####################",
+    ]),
+    schablone("Labyrinth", [], ["kampf"], [ // 14: kurze Mauerstücke, keine Sackgasse
+      "####################",
+      "#.....#......#.....#",
+      "#.....#......#.....#",
+      "#..####..##..####..#",
+      "#..................#",
+      "#...#..........#...#",
+      "#...#...####...#...#",
+      "#..................#",
+      "#..####..##..####..#",
+      "#.....#......#.....#",
+      "#.....#......#.....#",
+      "####################",
+    ]),
+    schablone("Raum im Raum", [], ["kampf", "schatz"], [ // 15: Kämmerchen mit zwei Eingängen
+      "####################",
+      "#..................#",
+      "#..................#",
+      "#.....#..#####.....#",
+      "#.....#......#.....#",
+      "#.....#......#.....#",
+      "#.....#......#.....#",
+      "#.....#......#.....#",
+      "#.....#####..#.....#",
+      "#..................#",
+      "#..................#",
+      "####################",
+    ]),
+  ];
+  // So oft wird statt einer alten Vorlage eine passende Form genommen (wenn es für Raumart und Türen eine gibt).
+  const FORM_ANTEIL = 0.5;
+  const FORM_SALZ = 0x4b1d9e37; // eigene Abwandlung des Stands: die Ziehungen des Generators bleiben dieselben, mit oder ohne Form
+
   // Türkachel (i, j) je Seite: immer die Mitte des Rands.
   const TUER_ORT = { N: { i: 10, j: 0 }, S: { i: 10, j: RAUM_HOEHE - 1 }, W: { i: 0, j: 6 }, O: { i: RAUM_BREITE - 1, j: 6 } };
 
@@ -4138,10 +4368,15 @@ const Kern = (function () {
 
   // Schritt 2 und 3: Vorlage wählen, zufällig spiegeln, Türen setzen und davor die Tische wegräumen.
   // Liefert ein Feld aus Zeichenlisten (Zeilen als Arrays), damit einzelne Kacheln änderbar sind.
-  function raumAusVorlage(z, seiten) {
-    let zeilen = RAUMVORLAGEN[zahl(z, RAUMVORLAGEN.length)].map((zeile) => zeile.split(""));
-    if (z() < 0.5) zeilen = zeilen.map((zeile) => zeile.reverse());
-    if (z() < 0.5) zeilen = zeilen.reverse();
+  // form (#81): eine Schablone aus RAUMFORMEN oder null (dann die gezogene alte Vorlage). Gezogen wird in beiden Fällen gleich oft (Vorlage, zwei Spiegelungen);
+  // schließt die Form eine der Türseiten aus, gilt die erste erlaubte Lage nach der gezogenen (waagrecht, senkrecht, beides umgedreht).
+  function raumAusVorlage(z, seiten, form) {
+    const vorlage = RAUMVORLAGEN[zahl(z, RAUMVORLAGEN.length)];
+    let lage = { w: z() < 0.5, s: z() < 0.5 };
+    if (form) lage = [lage, { w: !lage.w, s: lage.s }, { w: lage.w, s: !lage.s }, { w: !lage.w, s: !lage.s }].find((l) => formErlaubt(form, seiten, l));
+    let zeilen = (form ? form.kacheln : vorlage).map((zeile) => zeile.split(""));
+    if (lage.w) zeilen = zeilen.map((zeile) => zeile.reverse());
+    if (lage.s) zeilen = zeilen.reverse();
     for (const seite of seiten) {
       const t = TUER_ORT[seite];
       zeilen[t.j][t.i] = "T";
@@ -4152,6 +4387,21 @@ const Kern = (function () {
       }
     }
     return zeilen;
+  }
+
+  // Ausgeschlossene Türseiten einer Form in der Lage { w, s } (w: waagrecht gespiegelt, s: senkrecht); erlaubt, wenn keine davon eine Tür bekommt.
+  const SPIEGEL = { w: { N: "N", S: "S", W: "O", O: "W" }, s: { N: "S", S: "N", W: "W", O: "O" } };
+  function formErlaubt(form, seiten, lage) {
+    return form.ohne.map((x) => (lage.w ? SPIEGEL.w[x] : x)).map((x) => (lage.s ? SPIEGEL.s[x] : x)).every((x) => !seiten.includes(x));
+  }
+  // Form für einen Raum (#81) oder null (alte Vorlage). zf: eigener Zieher des Stockwerks, je Raum genau zwei Ziehungen. art: kampf, schatz, kiosk, boss
+  // oder null (keine Form). In Frage kommen Formen in Raumgröße, die zur Art passen und in mindestens einer Lage alle Türseiten erlauben.
+  function waehleForm(zf, art, seiten) {
+    const wurf = zf(), welche = zf();
+    if (!art || wurf >= FORM_ANTEIL) return null;
+    const lagen = [{ w: false, s: false }, { w: true, s: false }, { w: false, s: true }, { w: true, s: true }];
+    const kandidaten = RAUMFORMEN.filter((f) => f.breite === RAUM_BREITE && f.hoehe === RAUM_HOEHE && f.passt.includes(art) && lagen.some((l) => formErlaubt(f, seiten, l)));
+    return kandidaten.length === 0 ? null : kandidaten[Math.floor(welche * kandidaten.length)];
   }
 
   // Welche Seiten eines Raums haben eine Tür? Aus den Kacheln gelesen, Reihenfolge N, S, W, O (z. B. für die Mini-Karte).
@@ -4205,11 +4455,15 @@ const Kern = (function () {
   // Der ganze Raum ist schon leer (siehe erzeugeStockwerk); die Räumung um beide bleibt als Sicherung. Liefert die Kachel der Glocke { i, j }.
   const AUSGANG_ABSTAND = 3;
   const GLOCKE_FREI = 2; // so viele Kacheln rund um die Glocke bleiben frei von Tischen
+  // Seite der Ausgangstür (oder undefined, wenn keine frei ist).
+  function ausgangSeite(seiten, statisch) {
+    const gegenueber = SEITEN[seiten[0] || "N"].gegenueber;
+    return [gegenueber, "N", "O", "S", "W"].find((seite) => !seiten.includes(seite) && !(statisch && seite === "N"));
+  }
   // statisch (Turmuhr, #76): der Endgegner sitzt in der oberen Wand (Mitte, in der ersten Reihe des Raums) statt vor der Tür; die Ausgangstür kommt dann nie nach oben
   // (sonst unter die Uhr). Eine obere Tür des Raums bleibt: sie ist im Kampf zu wie alle, die Uhr hängt davor.
   function setzeAusgang(zeilen, seiten, zeichen = "B", statisch = false) { // zeichen: das Zeichen des Endgegners der Schule (siehe ZEICHEN_ZU_GEGNER)
-    const gegenueber = SEITEN[seiten[0] || "N"].gegenueber;
-    const frei = [gegenueber, "N", "O", "S", "W"].find((seite) => !seiten.includes(seite) && !(statisch && seite === "N"));
+    const frei = ausgangSeite(seiten, statisch);
     const ort = frei ? TUER_ORT[frei] : { i: 3, j: 0 };
     const seite = frei || "N";
     const hinein = SEITEN[SEITEN[seite].gegenueber];
@@ -4248,17 +4502,21 @@ const Kern = (function () {
     const treppe = [...abstand.keys()].reduce((beste, k) => (abstand.get(k) > abstand.get(beste) ? k : beste), 0);
     const schatzNr = schatzraumNr(stand, orte.length, treppe); // #43
     const kioskNr = kioskraumNr(stand, orte.length, treppe, schatzNr); // #45
+    const zf = zieher((stand ^ FORM_SALZ) | 0); // Raumformen (#81): eigener Zieher, damit die übrigen Ziehungen bleiben, wie sie waren
+    const endgegnerStatisch = !!GEGNERTYPEN[schuleDaten(schule).endgegner].statisch;
     const definition = orte.map((ort, n) => {
       // Seiten dieses Raums, an denen ein verbundener Nachbar liegt: dort kommt eine Tür hin
       const seiten = Object.keys(SEITEN).filter((s) => {
         const b = nr(ort.x + SEITEN[s].di, ort.y + SEITEN[s].dj);
         return b >= 0 && kanten.has(kante(n, b));
       });
-      let zeilen = raumAusVorlage(z, seiten);
-      if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
       const istAusgang = n === treppe && ebene <= 0;
+      // Raumart für die Form: der Bossraum nur mit freier Seite für den Ausgang (sonst säße die Ausgangstür im Notfallplatz oben links, in einer Form evtl. in der Wand)
+      const art = istAusgang ? (ausgangSeite(seiten, endgegnerStatisch) ? "boss" : null) : n === kioskNr ? "kiosk" : n === schatzNr ? "schatz" : "kampf";
+      let zeilen = raumAusVorlage(z, seiten, waehleForm(zf, art, seiten));
+      if (!tuerenVerbunden(zeilen)) zeilen = zeilen.map((zeile) => zeile.map((c) => (c === "o" ? "." : c))); // Sicherung, ohne Zufall
       if (istAusgang) zeilen = zeilen.map((zeile, j) => zeile.map((c, i) => (c === "o" && j > 0 && j < zeilen.length - 1 && i > 0 && i < zeile.length - 1 ? "." : c))); // Bossraum leer: keine Tische (die Glocke bleibt nie hängen, Ausweichen ist ehrlich)
-      const glockenort = istAusgang ? setzeAusgang(zeilen, seiten, GEGNER_ZEICHEN[schuleDaten(schule).endgegner], !!GEGNERTYPEN[schuleDaten(schule).endgegner].statisch) : null;
+      const glockenort = istAusgang ? setzeAusgang(zeilen, seiten, GEGNER_ZEICHEN[schuleDaten(schule).endgegner], endgegnerStatisch) : null;
       const frei = freieKacheln(zeilen).filter((k) => !glockenort || Math.max(Math.abs(k.i - glockenort.i), Math.abs(k.j - glockenort.j)) > GLOCKE_FREI);
       if (n === 0) setzeZufaellig(z, zeilen, frei, "S");
       else if (!istAusgang) { // im Ausgangsraum wartet nur die Glocke
@@ -4434,6 +4692,8 @@ const Kern = (function () {
     zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
     erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
     RAUMVORLAGEN, // die Raumvorlagen (Zeilen aus '#', 'o', '.'), z. B. zum Ansehen oder Testen
+    RAUMFORMEN, // Raumformen (#81): [{ name, breite, hoehe, ohne, passt, kacheln }], Grundriss-Schablonen mit Innenwänden
+    ZEICHEN_ZU_GEGNER, // Zeichen im Raum -> Gegnertyp (fürs Testen: welche Zeichen sind Gegner?)
     tuerSeiten, // tuerSeiten(kacheln) -> Seiten mit Tür, z. B. ["N", "O"]
 
     tick(zustand, eingaben) {

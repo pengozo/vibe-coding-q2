@@ -346,6 +346,7 @@ test("Wenn 300 Seeds erzeugt werden, dann kommen Räume vor, die waagerecht gesp
   let waagerecht = 0, senkrecht = 0;
   for (const seed of SEEDS) {
     for (const r of Kern.erzeugeStockwerk(seed).definition) {
+      if (r.kacheln.slice(1, -1).some((zeile) => zeile.slice(1, -1).includes("#"))) continue; // Raumform mit Innenwänden (#81): Lage und Spiegelung prüft raumformen.test.js
       const treffer = [];
       for (const v of varianten) if (passt(r.kacheln, v)) treffer.push(v);
       if (treffer.length === 0) assert.fail("Raum passt zu keiner Vorlage, Seed " + seed);

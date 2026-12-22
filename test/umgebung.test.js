@@ -172,3 +172,26 @@ test("Wenn eine KI-Ersatzkachel da ist, dann steht der Eintrag mit „KI-Bild, g
   assert.equal(f.length, 1);
   assert.match(Meldung.abwechslungZeilen(f)[0], /^Boden Sport 2 → grafik\/kacheln\/boden-sport-1\.png \(32×32\) – KI-Bild, gern selbst zeichnen$/);
 });
+
+// Breite des Gangs durch (i, j): Kacheln ohne Wand am Stück, waagrecht und senkrecht (Tische zählen nicht als Wand)
+function gangBreite(kacheln, i, j) {
+  const frei = (a, b) => kacheln[b] && kacheln[b][a] !== undefined && kacheln[b][a] !== "#";
+  let w = 1, s = 1;
+  for (let a = i - 1; frei(a, j); a--) w++;
+  for (let a = i + 1; frei(a, j); a++) w++;
+  for (let b = j - 1; frei(i, b); b--) s++;
+  for (let b = j + 1; frei(i, b); b++) s++;
+  return Math.min(w, s);
+}
+
+test("Wenn Randdeko in einem Raum mit Innenwänden (#81) geplant wird, dann stellt sie keinen schmalen Gang zu (mindestens 4 Kacheln ohne Wand, waagrecht und senkrecht)", () => {
+  let gesamt = 0;
+  for (const form of Kern.RAUMFORMEN) for (const thema of Object.keys(Bilder.UMGEBUNG)) for (let n = 0; n < 40; n++) {
+    const kacheln = form.kacheln.map((z, j) => (j === 6 ? "T" + z.slice(1) : z)); // eine Tür links
+    for (const d of Bilder.randDekoPlan(thema, "probe-" + form.name + "-" + n, kacheln)) {
+      gesamt++;
+      assert.ok(gangBreite(kacheln, d.i, d.j) >= 4, form.name + ": Deko bei (" + d.i + ", " + d.j + ") im schmalen Gang");
+    }
+  }
+  assert.ok(gesamt > 300, "Deko geplant: " + gesamt);
+});

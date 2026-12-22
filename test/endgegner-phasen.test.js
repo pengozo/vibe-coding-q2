@@ -4,14 +4,14 @@ const { test, assert, Kern, bossKampf, glocke, mitLeben, ohneRuhe, nurGlocke, DA
 
 const ausgangsraum = (seed, ebene = 0) => Kern.neuesSpiel(seed, { phase: "spiel", ebene }).stockwerk.raeume.find((r) => r.typ === "ausgang");
 
-test("Wenn der Bossraum erzeugt wird, dann liegt innerhalb der Wände weder ein Tisch noch ein anderes festes Hindernis", () => {
+test("Wenn der Bossraum erzeugt wird, dann liegt innerhalb der Wände kein Tisch und kein anderes Hindernis außer den Innenwänden einer Bossraum-Form (#81)", () => {
   let andereMitTisch = 0;
   for (const seed of SEEDS.slice(0, 120)) {
     const z = Kern.neuesSpiel(seed, { phase: "spiel", ebene: 0 });
     for (const raum of z.stockwerk.raeume) {
       const innen = raum.kacheln.slice(1, -1).map((zeile) => zeile.slice(1, -1));
       if (raum.typ === "ausgang") {
-        for (const zeile of innen) assert.match(zeile, /^[.gBTX]*$/, "Seed " + seed + ": im Bossraum nur Boden (und Glocke, Gegenstand): " + zeile);
+        for (const zeile of innen) assert.match(zeile, /^[.gBTX#]*$/, "Seed " + seed + ": im Bossraum nur Boden (und Glocke, Gegenstand, Innenwand der Form; welche Formen, prüft raumformen.test.js): " + zeile);
       } else if (innen.some((zeile) => zeile.includes("o"))) andereMitTisch++;
     }
   }

@@ -259,10 +259,20 @@ const Bilder = (function () {
   }
   // Deko am Rand: [{ i, j, eintrag }], 0 bis 3, auf freiem Boden ('.') an einer Wand, nie neben Gegnern, Gegenständen, Tischen und Start (alle acht Nachbarfelder
   // nur Boden oder Wand) und nie nah an Türen, Ausgang und Treppe (zwei Felder Abstand). Je zwei Teile mindestens drei Felder auseinander.
+  const GANG_MIN = 4; // Randdeko nur, wo waagrecht und senkrecht mindestens so viele Kacheln ohne Wand am Stück liegen (#81)
   function randDekoPlan(thema, raumId, kacheln) {
     const u = UMGEBUNG[thema];
     if (!u || !kacheln) return [];
     const zeichen = (i, j) => (kacheln[j] && kacheln[j][i]) || "#";
+    // Kacheln ohne Wand am Stück durch (i, j), waagrecht und senkrecht; die kleinere Zahl (Tische zählen nicht als Wand, alte Räume bleiben also, wie sie waren)
+    const gangBreite = (i, j) => {
+      let w = 1, s = 1;
+      for (let a = i - 1; zeichen(a, j) !== "#"; a--) w++;
+      for (let a = i + 1; zeichen(a, j) !== "#"; a++) w++;
+      for (let b = j - 1; zeichen(i, b) !== "#"; b--) s++;
+      for (let b = j + 1; zeichen(i, b) !== "#"; b++) s++;
+      return Math.min(w, s);
+    };
     const orte = [];
     for (let j = 1; j < kacheln.length - 1; j++) {
       for (let i = 1; i < kacheln[j].length - 1; i++) {
@@ -277,6 +287,7 @@ const Bilder = (function () {
           }
         }
         if (ok === null) continue;
+        if (gangBreite(i, j) < GANG_MIN) continue; // #81: nie in schmalen Gängen der Raumformen (sähe zugestellt aus)
         if (zeichen(i - 1, j) === "#" || zeichen(i + 1, j) === "#" || zeichen(i, j - 1) === "#" || zeichen(i, j + 1) === "#") orte.push({ i, j });
       }
     }

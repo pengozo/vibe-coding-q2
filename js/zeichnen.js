@@ -8,6 +8,9 @@ const Zeichnen = {
   WAND_H: 16,     // so weit ragt ein 64×64-Bild von Wand/Tisch über die Grundfläche hinaus
   SOCKEL_OBEN: 12,  // unterste Randwand: Höhe der Oberseite in px (niedrig, damit die Figur sichtbar bleibt)
   SOCKEL_VORN: 20,  // unterste Randwand: Höhe der Vorderseite in px
+  // Wandbild (32×32): ab Bildzeile WAND_VORN beginnt die Vorderseite, die Bildzeilen WAND_FLAECHE sind reine Oberseite ohne Kante (#81, Wandblöcke).
+  WAND_VORN: 20,
+  WAND_FLAECHE: [7, 18],
 
   // Maße der Figur in px (vom Fußpunkt aus nach oben)
   KOERPER_OBEN: 32,   // Oberkante des Körpers
@@ -125,7 +128,7 @@ const Zeichnen = {
       for (let i = 0; i < raum.breite; i++) {
         const zeichen = raum.kacheln[j][i];
         const unterste = j === raum.hoehe - 1;
-        if (zeichen === "#") this.block(ctx, i, j, "wand", unterste);
+        if (zeichen === "#") this.block(ctx, i, j, "wand", unterste, this.wandNaht(raum, i, j));
         else if (zeichen === "o") this.block(ctx, i, j, "tisch", false);
         else if (zeichen === "q") this.gekipptesPult(ctx, i, j); // #62
         else if (zeichen === "T") this.block(ctx, i, j, raum.tuerenZu ? "tuer-zu" : "tuer-auf", unterste); // Tür: zu = braun, offen = dunkler Durchgang
@@ -285,12 +288,13 @@ const Zeichnen = {
 
   // Zeichnet (einen Ausschnitt des) Bild(es) ganzzahlig vergrößert. Gibt false zurück, wenn das Bild fehlt.
   // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
-  bild(ctx, name, x, y, von, bis) {
+  bild(ctx, name, x, y, von, bis, naht) {
     let b = Bilder.holen(name);
     if (this.bildLog && !this.bildLog.some((e) => e[1] === name && e[3] === 0)) this.bildLog.push([(n) => Bilder.holen(n), name, b, 0]);
     if (!b) return false;
     const ton = this.themaFarbe(name);
     if (ton) b = this.getoent(name, b, ton);
+    if (naht) return this.wandStuecke(ctx, b, x, y, naht);
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -357,11 +361,12 @@ const Zeichnen = {
     return (this.umgCache = { kacheln: raum.kacheln, thema, id, wand: Bilder.wandDekoPlan(thema, id, raum.kacheln), rand });
   },
   // Bild einer Umgebungs-Datei ohne Themenfarbton (die Bilder gehören schon zum Thema); ohne Bild false. Ausschnitt wie bei `bild`.
-  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton) {
+  umgBild(pfad, ctx, x, y, von, bis, breite, ersatz, ton, naht) {
     let b = Bilder.holenUmgebung(pfad, ersatz);
     if (this.bildLog && !this.bildLog.some((e) => e[1] === pfad && e[3] === 1)) this.bildLog.push([(n) => Bilder.holenUmgebung(n, ersatz), pfad, b, 1]);
     if (!b) return false;
     if (ton && Bilder.istErsatz(pfad, ersatz)) b = this.getoent("umg:" + pfad, b, ton); // KI-Ersatzkachel (#72): in der Themenfarbe wie das Parkett
+    if (naht) return this.wandStuecke(ctx, b, x, y, naht);
     von = von || 0;
     bis = bis || b.height;
     const s = this.SKALIERUNG;
@@ -373,11 +378,12 @@ const Zeichnen = {
     const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j);
     return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG, 0, v.ersatz, this.thema && this.thema.farben.boden);
   },
-  umgWand(ctx, i, j, niedrig) {
+  umgWand(ctx, i, j, niedrig, naht) {
     if (!this.umg) return false;
-    const v = Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
+    // In Wandblöcken (#81) immer die Grundvariante: verschiedene Varianten nebeneinander sähen auf der durchgehenden Oberseite wie ein Schachbrett aus
+    const v = naht ? Bilder.UMGEBUNG[this.umg.thema].wand[0] : Bilder.variante(this.umg.thema, "wand", this.umg.id, i, j), p = this.bildschirm(i, j);
     const ton = this.thema && this.thema.farben.wand;
-    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton);
+    return niedrig ? this.umgBild(v.pfad, ctx, p.x, p.y, 16, 32, 0, v.ersatz, ton) : this.umgBild(v.pfad, ctx, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, 0, v.ersatz, ton, naht);
   },
   // Wandteile (Tafel, Uhr, Fenster …): ein 32×32- oder 64×32-Bild deckt die Wandkachel(n) der oberen Reihe, wie das Wandbild selbst.
   wandDeko(ctx) {
@@ -394,16 +400,41 @@ const Zeichnen = {
     }
   },
 
+  // Wandblock (#81): Liegt über bzw. unter einer Wandkachel wieder Wand, gehören beide zu einem Block (die niedrige unterste Reihe selbst bleibt, wie sie ist).
+  // Dann fällt die Oberkante (oben) bzw. die Vorderseite (unten) weg, sonst sähen Innenwände aus mehreren Kacheln gestreift aus wie Bankreihen. Null = Einzelkachel.
+  wandNaht(raum, i, j) {
+    const oben = j > 0 && raum.kacheln[j - 1][i] === "#";
+    const unten = j < raum.hoehe - 1 && raum.kacheln[j + 1][i] === "#"; // auch über der untersten Randwand: dort beginnt deren Sockel
+    return oben || unten ? { oben, unten } : null;
+  },
+  // Wandbild in zwei Stücken (obere Hälfte bis WAND_VORN, Vorderseite darunter); wo der Block weitergeht, kommt statt Kante bzw. Vorderseite reine Oberseite.
+  wandStuecke(ctx, b, x, y, naht) {
+    const s = this.SKALIERUNG, w = b.width * s, v = this.WAND_VORN, f = this.WAND_FLAECHE, X = Math.round(x), Y = Math.round(y);
+    if (naht.oben) ctx.drawImage(b, 0, f[0], b.width, f[1] - f[0], X, Y, w, v * s);
+    else ctx.drawImage(b, 0, 0, b.width, v, X, Y, w, v * s);
+    if (naht.unten) ctx.drawImage(b, 0, f[0], b.width, f[1] - f[0], X, Y + v * s, w, (b.height - v) * s);
+    else ctx.drawImage(b, 0, v, b.width, b.height - v, X, Y + v * s, w, (b.height - v) * s);
+    return true;
+  },
+
   // Quader auf einer Kachel: Oberseite (um WAND_H nach oben versetzt) + Vorderseite.
   // `niedrig` (unterste Randwand): nur ein schmaler Sockel ohne Versatz, sonst verdeckt er die Figur davor.
-  block(ctx, i, j, art, niedrig) {
-    if (art === "wand" && this.umgWand(ctx, i, j, niedrig)) return;
+  // `naht` (nur Wände, siehe wandNaht): Block geht oben und/oder unten weiter.
+  block(ctx, i, j, art, niedrig, naht) {
+    naht = art === "wand" && !niedrig ? naht || null : null;
+    if (art === "wand" && this.umgWand(ctx, i, j, niedrig, naht)) return;
     const f = art === "wand" && this.thema ? { oben: this.thema.farben.wand, vorn: this.thema.farben.wand, kante: "rgba(0,0,0,0.35)" } : this.farben[art];
     const p = this.bildschirm(i, j);
     // Bild (64×64): unten bündig mit der Grundfläche; die niedrige Randwand zeigt nur die unteren 16 Bildzeilen.
     if (niedrig) {
       if (this.bild(ctx, art, p.x, p.y, 16, 32)) return;
-    } else if (this.bild(ctx, art, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG)) return;
+    } else if (this.bild(ctx, art, p.x, p.y + this.KACHEL_H - 32 * this.SKALIERUNG, 0, 0, naht)) return;
+    if (naht) { // Ersatzform ohne Bild: durchgehende Oberseite, Vorderseite nur am unteren Ende des Blocks
+      ctx.fillStyle = f.oben;
+      ctx.fillRect(p.x, p.y - this.WAND_H, this.KACHEL_B, this.KACHEL_H + (naht.unten ? this.WAND_H : 0));
+      if (!naht.unten) { ctx.fillStyle = f.vorn; ctx.fillRect(p.x, p.y + this.KACHEL_H - this.WAND_H, this.KACHEL_B, this.WAND_H); }
+      return;
+    }
     const hoeheOben = niedrig ? this.SOCKEL_OBEN : this.KACHEL_H;
     const hoeheVorn = niedrig ? this.SOCKEL_VORN : this.WAND_H;
     const yOben = niedrig ? p.y : p.y - this.WAND_H;
