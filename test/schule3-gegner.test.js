@@ -51,7 +51,7 @@ test("Wenn die Themen beschrieben werden, dann hat jedes Thema von Schule 3 sein
 });
 
 const ZEICHEN = { notenblatt: "n", reagenzglas: "r", buecherstapel: "b" };
-const stockwerkZeichen = (z) => z.stockwerk.raeume.flatMap((r) => [...r.kacheln.join("")]);
+const stockwerkZeichen = (z) => z.stockwerk.raeume.filter((r) => !r.ereignis).flatMap( /* Raumereignisse (#104) bringen eigene Gegner mit, siehe ereignisse.test.js */ (r) => [...r.kacheln.join("")]);
 const SEEDS = Array.from({ length: 40 }, (_, k) => k * 7919 + 3);
 
 test("Wenn ein Raum in Schule 3 mit Thema X erzeugt wird, dann kommen die Gegner dieses Themas vor, in Schule 1 und 2 nie", () => {

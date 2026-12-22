@@ -655,3 +655,8 @@ dialog::backdrop {
   color: #f9b8d0;
   font-weight: 800;
 }
+
+#einstellungen {
+  font-size: 1.5rem;
+  line-height: 1;
+}

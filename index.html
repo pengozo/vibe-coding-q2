@@ -74,9 +74,13 @@
   #meldekasten #meld-zu { float: right; margin: 0; padding: 2px 10px; font-size: 1.3rem; line-height: 1.2; }
   #meld-status { min-height: 1.2em; }
   /* Vollbild (#79): Knopf neben dem Meldeknopf; im Vollbild nur Spiel und Touch-Knöpfe, Leinwand so groß wie möglich */
-  .knopfzeile { display: flex; gap: 8px; }
+  .knopfzeile { display: flex; gap: 8px; flex-wrap: wrap; }
   #vollbild-knopf { z-index: 4; margin: 6px 0 0; padding: 6px 12px; font: bold 0.95rem sans-serif; white-space: nowrap;
     color: #fff; background: #3a4150; border: 2px solid #cfd3dc; border-radius: 16px; cursor: pointer; touch-action: manipulation; }
+  .nebenknopf { margin: 6px 0 0; padding: 6px 12px; font: bold 0.95rem sans-serif; white-space: nowrap; color: #fff; background: #3a4150; border: 2px solid #cfd3dc; border-radius: 16px; cursor: pointer; touch-action: manipulation; }
+  .nebenknopf:hover, .nebenknopf:focus-visible { background: #5a6275; }
+  @media (pointer: coarse) { .nebenknopf { padding: 10px 16px; font-size: 1.05rem; } }
+  html.vollbild .nebenknopf { display: none; }
   #vollbild-knopf:hover, #vollbild-knopf:focus-visible { background: #5a6275; }
   #vollbild-knopf[hidden] { display: none; }
   @media (pointer: coarse) { #vollbild-knopf { padding: 10px 16px; font-size: 1.05rem; } }
@@ -99,6 +103,8 @@
 <div class="knopfzeile">
 <button id="meld-knopf" type="button" aria-haspopup="dialog"><span class="lang">Fehler/Wunsch melden</span><span class="kurz">Melden</span></button>
 <button id="vollbild-knopf" type="button" hidden>Vollbild</button>
+<button id="lauf-knopf" class="nebenknopf" type="button">Tageslauf / Seed</button>
+<button id="einstellungen-knopf" class="nebenknopf" type="button">Einstellungen</button>
 </div>
 </div>
 <div id="seitenleiste">
@@ -137,23 +143,27 @@
 </div>
 <button id="zuruecksetzen" type="button">Zurücksetzen</button>
 <p>WASD: laufen · Linksklick: werfen · Rechtsklick: schlagen · 1·2·3: Karte wählen · Esc: Pause · Leertaste: Fähigkeit · Shift: Rolle · Tab halten: Werte · Enter: starten · E: Easy Mode (Titel) · M: Ton aus · , .: Musik leiser / lauter · V: Vollbild</p>
-<script src="js/fehler.js?v=20261222-180d23e"></script>
-<script src="js/kern.js?v=20261222-180d23e"></script>
-<script src="js/gleichschritt.js?v=20261222-180d23e"></script>
-<script src="js/kamera.js?v=20261222-180d23e"></script>
-<script src="js/eingabe.js?v=20261222-180d23e"></script>
-<script src="js/speicher.js?v=20261222-180d23e"></script>
-<script src="js/filme.js?v=20261222-180d23e"></script>
-<script src="js/bewegung.js?v=20261222-180d23e"></script>
-<script src="js/bilder.js?v=20261222-180d23e"></script>
-<script src="js/textpassen.js?v=20261222-180d23e"></script>
-<script src="js/werte.js?v=20261222-180d23e"></script>
-<script src="js/zeichnen.js?v=20261222-180d23e"></script>
-<script src="js/ton.js?v=20261222-180d23e"></script>
-<script src="js/musik.js?v=20261222-180d23e"></script>
-<script src="js/meldung.js?v=20261222-180d23e"></script>
-<script src="js/debug.js?v=20261222-180d23e"></script>
-<script src="js/vollbild.js?v=20261222-180d23e"></script>
-<script src="js/spiel.js?v=20261222-180d23e"></script>
+<script src="js/fehler.js?v=20261222-3fea532"></script>
+<script src="js/kern.js?v=20261222-3fea532"></script>
+<script src="js/gleichschritt.js?v=20261222-3fea532"></script>
+<script src="js/kamera.js?v=20261222-3fea532"></script>
+<script src="js/einstellungen.js?v=20261222-3fea532"></script>
+<script src="js/lauf.js?v=20261222-3fea532"></script>
+<script src="js/eingabe.js?v=20261222-3fea532"></script>
+<script src="js/speicher.js?v=20261222-3fea532"></script>
+<script src="js/filme.js?v=20261222-3fea532"></script>
+<script src="js/bewegung.js?v=20261222-3fea532"></script>
+<script src="js/bilder.js?v=20261222-3fea532"></script>
+<script src="js/textpassen.js?v=20261222-3fea532"></script>
+<script src="js/werte.js?v=20261222-3fea532"></script>
+<script src="js/wucht.js?v=20261222-3fea532"></script>
+<script src="js/ereignisse.js?v=20261222-3fea532"></script>
+<script src="js/zeichnen.js?v=20261222-3fea532"></script>
+<script src="js/ton.js?v=20261222-3fea532"></script>
+<script src="js/musik.js?v=20261222-3fea532"></script>
+<script src="js/meldung.js?v=20261222-3fea532"></script>
+<script src="js/debug.js?v=20261222-3fea532"></script>
+<script src="js/vollbild.js?v=20261222-3fea532"></script>
+<script src="js/spiel.js?v=20261222-3fea532"></script>
 </body>
 </html>

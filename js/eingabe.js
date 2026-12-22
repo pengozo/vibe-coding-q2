@@ -3,7 +3,8 @@ const Eingabe = {
   // Beginnt auf Fenster und Leinwand zu lauschen; liefert eine Funktion, die pro Aufruf
   // das aktuelle Eingaben-Array gibt: [ { oben, unten, links, rechts, ziel, werfen, schlagen, pause, bestaetigen, aktiv, rolle, notfall, wahl } ]
   starten(fenster, leinwand, ich = 0) {
-    const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts" };
+    const spieltasten = { KeyW: "oben", KeyS: "unten", KeyA: "links", KeyD: "rechts", "Aktion:werfen": "werfen", "Aktion:schlagen": "schlagen" };
+    const belegt = (code) => (typeof Einstellungen !== "undefined" ? Einstellungen.uebersetze(code) : code); // #106: eigene Tasten -> Standardtasten, nur für Spielaktionen
     const gedrueckt = { oben: false, unten: false, links: false, rechts: false, werfen: false, schlagen: false };
     // Ziel, Tippziel und Zeiger sind Punkte auf dem Bildschirm (Spielkoordinaten ohne Kamera); erst beim Abholen kommt der Kameraversatz
     // des zuletzt gezeichneten Bildes dazu (#82): Zieht die Kamera weiter, während die Maus still steht, zielt die Figur auf den Punkt, der jetzt darunter liegt.
@@ -27,8 +28,9 @@ const Eingabe = {
 
     // Merkt sich für eine Spieltaste, ob sie gedrückt (true) oder losgelassen (false) ist.
     function taste(e, wert) {
-      const richtung = spieltasten[e.code];
+      const richtung = spieltasten[belegt(e.code)];
       if (!richtung) return;
+      if (wert && e.repeat && (richtung === "werfen" || richtung === "schlagen")) return; // nach der Wahlphase feuert eine gehaltene Taste nicht von selbst weiter
       gedrueckt[richtung] = wert;
       e.preventDefault();
     }
@@ -37,16 +39,17 @@ const Eingabe = {
       const ziffer = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
       if (ziffer !== undefined && !e.repeat) wahl = ziffer;
       if (["ArrowLeft", "ArrowRight", "KeyA", "KeyD"].includes(e.code) && !e.repeat) figurWechsel = e.code === "ArrowLeft" || e.code === "KeyA" ? -1 : 1; // Titel: Figur wählen (A/D wie beim Laufen)
-      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) rolle = true; // Ausweichrolle (#53)
-      if (e.code === "KeyQ" && !e.repeat) notfall = true; // Notfallknopf (#58)
+      const code = belegt(e.code);
+      if ((code === "ShiftLeft" || code === "ShiftRight") && !e.repeat) rolle = true; // Ausweichrolle (#53)
+      if (code === "KeyQ" && !e.repeat) notfall = true; // Notfallknopf (#58)
       if (e.code === "KeyF" && !e.repeat) figurenwahl = true; // nach dem Run: zurück zur Figurenwahl (#48)
       if (e.code === "KeyB" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) bossRush = true; // Sieg-Bildschirm: Boss Rush (#96); sonst tut B nichts
       if (e.code === "KeyE" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) easyUmschalten = true; // Titel: Easy Mode an/aus (#83); sonst tut E nichts
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
-        if (e.code === "Space" && !e.repeat) aktiv = true; // auf dem Titel startet sie das Spiel (bestaetigen), im Lauf löst sie die Fähigkeit aus (Kern)
         e.preventDefault(); // Leertaste soll die Seite nicht scrollen
       }
+      if (code === "Space") { if (!e.repeat) aktiv = true; e.preventDefault(); } // Leertaste (oder die eigene Taste): auf dem Titel startet sie das Spiel (bestaetigen), im Lauf löst sie die Fähigkeit aus (Kern)
       taste(e, true);
     });
     fenster.addEventListener("keyup", (e) => taste(e, false));
@@ -225,6 +228,7 @@ const Eingabe = {
       e.schlagen = e.schlagen || geklickt.schlagen;
       pause = bestaetigen = aktiv = rolle = notfall = false; // Esc, Enter und Leertaste zählen nur für einen Tick
       geklickt.werfen = geklickt.schlagen = false;
+      if (Zeichnen.abgangLaeuft && zustand && zustand.phase === "spiel") return [{ ziel: e.ziel, zeiger: e.zeiger, pause: e.pause }]; // die Figur geht gerade die Treppe hinunter (#89)
       return [e];
     };
   },

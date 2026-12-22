@@ -141,6 +141,11 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 141 | #101 Animationen | Die Tennisbälle im Korb der Ballmaschine waren verschobene Bildspalten und sahen kaputt aus; die Glocke bekam nur einen Glanz über das alte, schräg gezogene Bild | Entwürfe (Lehrkraft) | jeder Ball einzeln mit Naht, Glocke als Modell neu gebaut, das um seine Aufhängung schwingt |
 | 142 | #101 Animationen | Der neue Boden erschien nie: Der Boden-Zwischenspeicher merkte nicht, dass der Bildstreifen erst später ankommt; alle Tests waren grün | Bildschirmfoto | Streifen steht jetzt im Protokoll des Zwischenspeichers, eigener Test |
 | 143 | #101 Animationen | Die Bildstreifen wären in der Liste „Noch KI-Bilder“ aufgetaucht, als sollte die Klasse sie malen | Bildschirmfoto | zählen dort nicht mit |
+| 144 | #107 Treppe | Die Animation lief erst, wenn man schon im neuen Stockwerk stand, und zeigte eine viel größere Treppe als die im Raum | beim Spielen (Lehrkraft) | Figur geht die echte Treppe im alten Raum hinunter, dann Blende, dann das neue Stockwerk |
+| 145 | #108 Räume | In Kiosk und Schatzraum standen Wände direkt neben der Ware | beim Spielen (Lehrkraft) | nur noch offene Formen, Test misst den Abstand zur Wand |
+| 146 | #104 Ereignisse | Das Sonnenlicht der Fenster und der Vertretungsplan lagen über Spinden, Türen oder im Leeren neben L-Räumen | Bildschirmfoto | nur an freien Wandstellen, Licht nur auf dem Boden |
+| 147 | #103 Seed | Als Formular hätte die Seed-Eingabe auf der Lernplattform nichts getan (ihr Rahmen schickt keine Formulare ab) | Durchsicht | Knopf und Enter-Taste, im gleichen Rahmen geprüft |
+| 148 | #107 Treppe | Beim Einbau blieb ein Zeichenzustand ungesichert offen: jede weitere Zeichnung wäre verschoben | Durchsicht | Abbruch vor dem Sichern |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -200,3 +205,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Fähigkeitskarten (PR #99), 70 Bilder (PR #91) | 91 von 93 | 1709 | 112 + 7 beim Spielen | > 200 |
 | 22.12. Debug-Modus im Spiel (#94), Wände von allen Seiten (#100) | 91 von 93 | 1716 | 113 + 8 beim Spielen | > 200 |
 | 22.12. Animationen (#101) | 92 von 94 | 1724 | 115 + 9 beim Spielen | > 200 |
+| 22.12. Wucht, Tageslauf, Ereignisse, Messung, Einstellungen (#102 bis #106), Treppe und Räume (#107, #108) | 99 von 101 | 1753 | 118 + 11 beim Spielen | > 200 |

@@ -112,8 +112,6 @@ const Bilder = (function () {
   NACHLADEN["herz-halb"] = "hud/herz-halb.png";
   NACHLADEN["hud-schnuller"] = "hud/schnuller.png";
   for (const r of ["", "-rechts", "-unten-rechts", "-unten", "-unten-links", "-links", "-oben-links", "-oben", "-oben-rechts"]) NACHLADEN["funktionator" + r] = "boss/funktionator" + r + ".png";
-  NACHLADEN["abgang-hinten"] = "treppen/abgang-hinten.png";
-  NACHLADEN["abgang-vorne"] = "treppen/abgang-vorne.png";
 
   // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 6, Richtung oben/unten/links/rechts,
   // Bild 0 bis 3; dazu die Vorschau "spieler-<n>[-power].png"

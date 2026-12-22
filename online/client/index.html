@@ -17,6 +17,7 @@
               <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" />
               <path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14" />
             </svg></button
+          ><button id="einstellungen" aria-label="Einstellungen" title="Einstellungen">⚙</button
           ><button id="help" aria-label="Spielanleitung">?</button>
         </div>
         <section id="board" aria-label="Spielmenü">
@@ -36,6 +37,7 @@
               </button>
             </div>
             <button id="solo" class="txt">Alleine spielen</button>
+            <button id="laufWahl" class="txt" type="button">Tageslauf oder eigener Seed</button>
             <form id="joinForm" hidden>
               <div class="buttons">
                 <input
@@ -70,6 +72,7 @@
       <section id="game" hidden>
         <div class="gamebar">
           <span id="you"></span><span id="status" role="status"></span><button id="werte">Werte</button
+          ><button id="einstellungenSpiel" aria-label="Einstellungen" title="Einstellungen">⚙</button
           ><button id="vollbild-knopf" hidden>Vollbild</button
           ><button id="exit">Verlassen</button>
         </div>
@@ -108,6 +111,14 @@
           werfen.
         </p>
         <p><b>M</b> schaltet den Ton aus, <b>,</b> und <b>.</b> machen die Musik leiser und lauter.</p>
+        <p>
+          Unter <b>⚙</b> belegt ihr Tasten neu und stellt weniger Bewegung oder Gefahren mit Muster ein. Im
+          <b>Tageslauf</b> spielen alle am selben Tag dieselbe Schule.
+        </p>
+        <p>
+          Am Ende eines Laufs zählt der Schulserver anonym mit, wo er endet, wie lange er dauert und mit welcher
+          Figur. Keine Namen, keine Adresse, keine Uhrzeit. Abschalten: ⚙ → Mitzählen.
+        </p>
         <button class="gold" id="closeHelp">Verstanden</button>
       </dialog>
       <dialog id="abbruch" aria-labelledby="abbruchTitel">

@@ -60,6 +60,9 @@ const Ton = (function () {
       if ((s.muenzen || 0) > (v.muenzen || 0)) da.add("muenze"); // #45: Münze aufgehoben
       if ((s.muenzen || 0) < (v.muenzen || 0)) da.add("kauf"); // #45: im Kiosk gekauft
     }
+    const e = nachher.ereignis, a = vorher.ereignis; // Raumereignis (#104): beginnt (Glocke, Sicherung fällt, Durchsage) oder ist geschafft
+    if (e && e.stufe === "laeuft" && !(a && a.stufe === "laeuft")) da.add({ feueralarm: "glocke", stromausfall: "klappe", gewischt: "klebepfuetze" }[e.art] || "note");
+    if (e && a && e.stufe === "geschafft" && a.stufe === "laeuft") da.add("kauf");
     const gleicherRaum = vorher.stockwerk && nachher.stockwerk && vorher.stockwerk.aktuell === nachher.stockwerk.aktuell
       && vorher.ebene === nachher.ebene && vorher.schule === nachher.schule;
     if (gleicherRaum) {

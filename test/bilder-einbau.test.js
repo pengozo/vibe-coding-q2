@@ -17,7 +17,7 @@ const AUSNAHMEN = [
   [/^atlas\.png$/, "Quellbogen"],
   [/^items\/(abfangflieger|loeschpapierFlieger|fangNavi|saugSchwamm)\.png$/, "Gegenstand oder Synergie wurde entfernt (#80)"],
   [/^items\/(abprall|durchschlag|navi-flieger|schutzzeit|xp-magnet)\.png$/, "abgelöst: PR #91 hat für jede dieser Fähigkeiten und Schätze ein eigenes Bild"],
-  [/^treppen\/spieler-/, "abgelöst: die Figur läuft jetzt weich im Code die Treppe hinunter (Zeichnen.abgangBild)"],
+  [/^treppen\//, "abgelöst: die Figur läuft die Treppe im Raum hinunter, bevor das Stockwerk wechselt (Zeichnen.abgangFigur)"],
   [/^items\/(loesungsblatt|reichweite)\.png$/, "aus PR #51: dazu gibt es keinen Gegenstand im Kern"],
 ];
 
@@ -47,7 +47,7 @@ test("Wenn ein Gegenstand im Kern ein Bild nennt und die Datei da ist, dann zeic
 
 test("Wenn eine Einzeldatei gebaut wird, dann nennt umgebungPfade auch alle Bilder zum Nachladen, zuerst das eigene, dann den KI-Platzhalter", () => {
   const pfade = Bilder.umgebungPfade();
-  for (const p of ["film/schulglocke-finale-oben.png", "treppen/abgang-vorne.png", "kampf/papierkugel-rot-7.png", "raum/kiosk.png", "flur/gang-15.png", "raum/teppich-nacht.png"]) {
+  for (const p of ["film/schulglocke-finale-oben.png", "kampf/papierkugel-rot-7.png", "raum/kiosk.png", "flur/gang-15.png", "raum/teppich-nacht.png"]) {
     const eigen = pfade.indexOf("grafik/" + p), ki = pfade.indexOf("grafik/ki-platzhalter/" + p);
     assert.ok(eigen >= 0 && ki > eigen, p);
   }
@@ -276,30 +276,48 @@ test("Wenn die Treppe gesperrt ist, dann zeigt sie das Schloss; wenn sie frei is
   });
 });
 
-test("Wenn es ein Stockwerk tiefer geht, dann läuft die Animation höchstens 1 Sekunde, nur ohne Gegner im Raum, und ändert den Zustand nicht", () => {
-  const oben = Kern.neuesSpiel(4, { ebene: 2, phase: "spiel" }), unten = { ...Kern.neuesSpiel(9, { ebene: 1, phase: "spiel" }), tick: 500 };
+test("Wenn es ein Stockwerk tiefer geht, dann zeigt das Bild erst das alte Stockwerk mit der Figur auf der Treppe, danach das neue", () => {
+  const raum = ["##########", "#S.......#", "#........#", "#.......t#", "##########"];
+  const start = Kern.neuesSpiel(4, { ebene: 2, phase: "spiel", raum }), oben = { ...start, tick: 499, spieler: [{ ...start.spieler[0], x: 8.2, y: 3.4 }] };
+  const unten = { ...Kern.neuesSpiel(9, { ebene: 1, phase: "spiel" }), tick: 500, gegner: [] };
+  const neu = () => { Zeichnen.abgang = Zeichnen.abgangAlt = null; };
   mitBildern(alle, () => {
-    Zeichnen.abgangStand = null;
-    const male = (z) => { const ctx = leinwand(); Zeichnen.treppenAbgang(ctx, z); return ctx.bilder.filter((n) => /^(abgang|spieler)/.test(n)); };
+    neu();
     const vorher = JSON.stringify(unten);
-    assert.deepEqual(male({ ...oben, tick: 499 }), []);
-    const gezeigt = [];
-    for (let t = 0; t < 120; t++) gezeigt.push(male({ ...unten, tick: 500 + t }).join());
-    const n = gezeigt.filter(Boolean).length;
-    assert.ok(n >= 40 && n <= 60, n + " Ticks");
-    assert.match(gezeigt[0], /^abgang-hinten,spieler-1-unten-0,abgang-vorne$/); // die Figur läuft zwischen Treppe und Geländer
-    assert.equal(new Set(gezeigt.filter((g) => g.includes("spieler"))).size, 4, "alle vier Laufbilder");
-    assert.equal(JSON.stringify(unten), vorher);
-    // mit Gegner im Raum: nichts (nie eine Gefahr verdecken)
-    Zeichnen.abgangStand = null;
-    male({ ...oben, tick: 499 });
-    assert.deepEqual(male({ ...unten, gegner: [{ id: 1, typ: "vokabelheft", x: 3, y: 3 }] }), []);
-    // neuer Lauf (wieder ganz oben) und neue Schule: keine Treppe
-    Zeichnen.abgangStand = null;
-    male({ ...unten, ebene: 0 });
-    assert.deepEqual(male({ ...oben, tick: 1 }), []);
+    assert.equal(Zeichnen.abgangSchritt(oben).ebene, 2);
+    const ebenen = [], laeuft = [];
+    for (let t = 0; t < 120; t++) { ebenen.push(Zeichnen.abgangSchritt({ ...unten, tick: 500 + t }).ebene); laeuft.push(Zeichnen.abgangLaeuft); }
+    const n = ebenen.filter((e) => e === 2).length;
+    assert.equal(n, Zeichnen.ABGANG_DAUER);
+    assert.ok(n >= 45 && n <= 75, "gut eine Sekunde: " + n);
+    assert.ok(ebenen.slice(0, n).every((e) => e === 2) && ebenen.slice(n).every((e) => e === 1), "kein Hin und Her");
+    assert.deepEqual(laeuft, ebenen.map((e) => e === 2), "so lange nimmt die Eingabe keine Bewegung an");
+    assert.equal(JSON.stringify(unten), vorher, "der Zustand bleibt, wie er ist");
+    // Gegner im neuen Raum: sofort das neue Stockwerk (nie eine Gefahr verdecken)
+    neu(); Zeichnen.abgangSchritt(oben);
+    assert.equal(Zeichnen.abgangSchritt({ ...unten, gegner: [{ id: 1, typ: "vokabelheft", x: 3, y: 3 }] }).ebene, 1);
+    // im Koop zurückgerechnet (doch nicht auf der Treppe): sofort wieder das Spiel oben
+    neu(); Zeichnen.abgangSchritt(oben); Zeichnen.abgangSchritt(unten);
+    Zeichnen.abgangSchritt({ ...oben, tick: 503 });
+    assert.equal(Zeichnen.abgangLaeuft, false);
+    // neuer Lauf und neue Schule: keine Treppe
+    for (const z of [{ ...oben, tick: 1, ebene: 1 }, { ...unten, schule: 1 }]) { neu(); Zeichnen.abgangSchritt(oben); Zeichnen.abgangSchritt(z); assert.equal(Zeichnen.abgangLaeuft, false); }
   });
-  mitBildern(keins, () => { Zeichnen.abgangStand = null; const ctx = leinwand(); Zeichnen.treppenAbgang(ctx, { ...oben, tick: 499 }); Zeichnen.treppenAbgang(ctx, unten); assert.deepEqual(ctx.bilder, []); });
+  neu();
+});
+
+test("Wenn die Figur die Treppe hinuntergeht, dann sinkt sie Stufe für Stufe und ist vor dem Ende verschwunden", () => {
+  mitBildern(alle, () => {
+    const altV = Zeichnen.versatz, altJ = Zeichnen.jetzt; Zeichnen.versatz = { x: 0, y: 0 };
+    Zeichnen.abgang = { seit: 0, ort: { i: 8, j: 3 } };
+    const hoehen = [];
+    for (let t = 0; t < Zeichnen.ABGANG_DAUER; t++) { Zeichnen.jetzt = t; const ctx = leinwand(); let y = null; ctx.drawImage = (b, x, yy) => { y = yy; }; Zeichnen.abgangFigur(ctx, { x: 8.5, y: 3.3, aussehen: 1 }, 0); hoehen.push(y); }
+    const da = hoehen.filter((y) => y !== null).slice(12);
+    assert.ok(da.every((y, k) => k === 0 || y >= da[k - 1]), "nie wieder hinauf");
+    assert.ok(da[da.length - 1] - da[0] > 60, "ganz hinunter");
+    assert.equal(hoehen[hoehen.length - 1], null);
+    Zeichnen.versatz = altV; Zeichnen.jetzt = altJ; Zeichnen.abgang = null;
+  });
 });
 
 test("Wenn der Rückstoß bereit ist, dann steht das Bild mit Text in der Leiste; sonst die Restzeit", () => {
@@ -318,20 +336,6 @@ test("Wenn eine Figur oder ein Gegner unter der Rückstoß-Leiste steht, dann wi
     assert.equal(deckung(10.9), 0.25);
     assert.equal(deckung(4), 1);
     Zeichnen.versatz = alt;
-  });
-});
-
-test("Wenn während der Treppen-Animation eine Figur darunter läuft, dann springt das Bild nicht, sondern wird durchsichtig", () => {
-  mitBildern(alle, () => {
-    const oben = Kern.neuesSpiel(4, { ebene: 2, phase: "spiel" }), unten = Kern.neuesSpiel(9, { ebene: 1, phase: "spiel" });
-    const g = Zeichnen.groesse(unten.raum), mitte = g.breite / 2 / Zeichnen.KACHEL_B;
-    const male = (tick, y) => { const ctx = leinwand(), orte = [], alpha = []; ctx.drawImage = (b, x, yy) => { orte.push(yy); alpha.push(ctx.globalAlpha); }; Zeichnen.treppenAbgang(ctx, { ...unten, tick, spieler: [{ ...unten.spieler[0], x: mitte, y }] }); return [orte[0], alpha[0]]; };
-    Zeichnen.abgangStand = null;
-    Zeichnen.treppenAbgang(leinwand(), { ...oben, tick: 499 });
-    const [y0, a0] = male(500, 9), [y1, a1] = male(505, 3);
-    assert.equal(y1, y0);
-    assert.equal(a0, 1);
-    assert.ok(a1 <= 0.3);
   });
 });
 

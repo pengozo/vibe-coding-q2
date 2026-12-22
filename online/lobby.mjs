@@ -27,6 +27,7 @@ export const GRENZEN = {
   raeume: 200, // so viele Räume dürfen gleichzeitig offen sein
   erstellenJeMinute: 30, // je Quelle
   beitretenJeMinute: 120, // je Quelle (bremst auch das Raten von Codes)
+  laeufeJeMinute: 120, // je Quelle: gemeldete Laufenden (#105)
   anfragenJe10s: 6000, // je Quelle, alle Aktionen zusammen (Ersatzweg: ca. 13 Anfragen je Sekunde und Person)
 };
 const AUFRAEUMEN_MS = 10_000;
@@ -113,6 +114,12 @@ export async function lobby(request, env, quelle = "?") {
   const { action, code, token, skin, packet, ver, frei, easy, haben, klage, plaetze } = data || {};
   // Nur das Abmelden darf als text/plain kommen: ohne Vorabfrage (CORS), damit es auch beim Schließen der Seite noch ankommt. Es braucht den geheimen Zugang.
   if (!art.includes("application/json") && action !== "leave") return error("Ungültiges Format.");
+  // Anonym mitzählen (#105, zaehler.mjs): nur Summen; ohne Zähler (Worker, Tests) passiert nichts. Die Quelle bremst nur, sie wird nicht gespeichert.
+  if (action === "lauf") {
+    const jetzt = env.jetzt ? env.jetzt() : Date.now();
+    if (!erlaubt("lauf", quelle, { ...GRENZEN, ...env.GRENZEN }.laeufeJeMinute, 60_000, jetzt)) return error("Zu viele Anfragen. Bitte kurz warten.", 429);
+    return result({ ok: !!env.ZAEHLER && env.ZAEHLER.zaehle(data.lauf, jetzt) });
+  }
   const db = env.DB;
   if (!db) return error("Lobby nicht verfügbar.", 503);
   const now = env.jetzt ? env.jetzt() : Date.now();

@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "4946F641";
+const FESTER_CODE = "C84F0E9C";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -176,6 +176,12 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(lauf("Schule 2, Etage 1").kenn.elite > 100, "verstärkte Gegner im Raum (Schule 2)");
   assert.ok(lauf("Schule 2, Etage 2").kenn.geteilt > 10, "kleine Hefte nach dem Teilen, über mehrere Ticks: " + lauf("Schule 2, Etage 2").kenn.geteilt);
   assert.ok(lauf("Neue Gegner").kenn.strahl > 10, "Strahl des Beamers");
+  for (const name of ["Stromausfall", "Feueralarm", "Vertretung", "Frisch gewischt", "Hitzefrei"]) { // #104
+    const k = lauf("Ereignis, " + name).kenn;
+    assert.ok(k.ereignis > 200 && k.ereignisGeschafft === 1, name + ": " + JSON.stringify([k.ereignis, k.ereignisGeschafft]));
+  }
+  assert.ok(lauf("Ereignis, Frisch gewischt").kenn.rutscht > 200, "Rutschen auf nassem Boden (#104)");
+  assert.ok(lauf("Eigener Seed").raumwechsel > 10, "Lauf mit eigenem Seed (#103)");
   assert.ok(lauf("Neue Gegner").kenn.rollen > 10, "Basketball rollt");
   assert.ok(lauf("Neue Gegner").kenn.lachen > 10, "Lachen des Farbtopfs");
   assert.ok(lauf("Schule 3, Notenblätter").kenn.noten > 10, "Noten des Notenblatts im Takt (#75)");

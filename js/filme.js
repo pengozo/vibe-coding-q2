@@ -41,8 +41,6 @@ const FILME = {
   "tafel-mathe": {"n": 40, "ms": 80, "b": 64, "h": 32},
   "tafel-labor": {"n": 16, "ms": 85, "b": 64, "h": 32},
   "tafel-sprachen": {"n": 28, "ms": 70, "b": 64, "h": 32},
-  "abgang-hinten": {"n": 24, "ms": 70, "b": 64, "h": 64},
-  "abgang-vorne": {"n": 18, "ms": 70, "b": 64, "h": 64},
   "herz-halb": {"n": 16, "ms": 75, "b": 18, "h": 18, "rand": 1},
   "herz-leer": {"n": 14, "ms": 70, "b": 18, "h": 18, "rand": 1},
   "preisschild": {"n": 24, "ms": 70, "b": 18, "h": 18, "rand": 1},

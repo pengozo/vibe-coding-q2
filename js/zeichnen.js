@@ -92,6 +92,7 @@ const Zeichnen = {
 
   // Zeichnet den ganzen Zustand. `dpr` ist der Pixel-Faktor aus `anpassen`.
   zeichne(ctx, zustand, dpr, huelle) {
+    zustand = this.abgangSchritt(zustand); // Treppe (#89): bis die Figur unten ist, das alte Stockwerk
     const { raum, spieler } = zustand;
     const geschosse = zustand.geschosse || [];
     const gegenstaende = zustand.gegenstaende || [];
@@ -107,6 +108,9 @@ const Zeichnen = {
     const k = this.kameraSchritt(zustand, huelle), d = this.dpr;
     this.versatz = { x: Math.round(k.x * this.KACHEL_B * d) / d, y: Math.round(k.y * this.KACHEL_H * d) / d };
     this.kamera = { x: this.versatz.x / this.KACHEL_B, y: this.versatz.y / this.KACHEL_H };
+    this.LICHT = typeof Einstellungen !== "undefined" && Einstellungen.laden().licht === "aus" ? 0 : 0.3; // #106
+    const stoss = this.wuchtSchritt(zustand); // Trefferwucht (#102): Wackeln; das Zielen (kamera) bleibt ruhig
+    this.versatz = { x: this.versatz.x + stoss.x, y: this.versatz.y + stoss.y };
     const sicht = { i0: Math.max(0, Math.floor(this.kamera.x) - 1), i1: Math.min(raum.breite - 1, Math.ceil(this.kamera.x + this.SICHT.breite) + 1),
                     j0: Math.max(0, Math.floor(this.kamera.y) - 1), j1: Math.min(raum.hoehe - 1, Math.ceil(this.kamera.y + this.SICHT.hoehe) + 1) };
     this.inWelt(ctx);
@@ -128,6 +132,9 @@ const Zeichnen = {
       }
     }
 
+    if (typeof Stimmung !== "undefined") Stimmung.boden(this, ctx, zustand); // Raumereignis (#104): nasser Boden, Sonnenflecken, Zettel
+    this.spiegelbilder = []; // Bilder der Figuren und Gegner für die Spiegelung im nächsten Bild
+
     // 1a. Teppich und roter Schein vor der Bosstür (#87), unter allen Gefahrenzeichen
     const bossTueren = this.bossTueren(zustand);
     for (const t of bossTueren) this.bossTeppich(ctx, t, raum.tuerenZu);
@@ -140,7 +147,7 @@ const Zeichnen = {
 
     // 1b2. Gefahrenflächen der neuen Gegner (Lichtkegel des Beamers, Lachen des Farbtopfs, Richtungspfeil des Basketballs) liegen auf dem Boden
     for (const e of gegner) this.gefahrflaechen(ctx, e);
-    for (const pf of zustand.pfuetzen || []) this.pfuetze(ctx, pf); // Pfützen geplatzter Reagenzgläser (#75)
+    for (const pf of zustand.pfuetzen || []) { this.pfuetze(ctx, pf); this.schraffiereKreis(ctx, pf, pf.radius); } // Pfützen geplatzter Reagenzgläser (#75)
 
     // 1c. Helfer-Ankündigung der Glocke: Kreise auf dem Boden, die sich zuziehen, bis die Helfer erscheinen
     for (const e of gegner) {
@@ -165,7 +172,7 @@ const Zeichnen = {
       .concat(spieler.flatMap((s) => Kern.begleiterPunkte(s).map((b) => ({ y: b.y, zeichne: () => this.begleiter(ctx, b) })))) // Begleiter (#63)
       .concat(gegner.map((e) => ({ y: e.y, zeichne: () => this.gegner(ctx, e) })))
       .concat(gegenstaende.map((d) => ({ y: d.y, zeichne: () => this.gegenstand(ctx, d) })))
-      .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => this.geschoss(ctx, g) })))
+      .concat(geschosse.map((g) => ({ y: g.y, zeichne: () => { this.geschoss(ctx, g); this.geschossRing(ctx, g); } })))
       .sort((a, b) => a.y - b.y);
     let naechster = 0;
     for (let j = 0; j < raum.hoehe; j++) {
@@ -190,6 +197,9 @@ const Zeichnen = {
     for (const e of gegner) if (Kern.GEGNERTYPEN[e.typ].statisch) this.uhrUeberWand(ctx, e, raum); // Zeiger der Turmuhr auch auf den Innenwänden (#88)
     for (const d of gegenstaende) if (d.preis !== undefined) this.preisschild(ctx, { ...d, preis: Kern.kioskPreisAnzeige(d.preis, spieler) }); // Preise (#45, #66) nach den Wänden: eine Wand unter dem Regal verdeckte sie sonst (#98)
 
+    this.schnipselZeichnen(ctx); // #102: besiegte Gegner zerfallen
+    if (typeof Stimmung !== "undefined") Stimmung.welt(this, ctx, zustand); // Raumereignis (#104): Dunkelheit, Rauch, Sonnenstrahlen
+
     // 3. Trefferbereiche des Nahkampfs liegen über allem
     for (const s of spieler) this.schlag(ctx, s);
     this.amSchirm(ctx);
@@ -199,7 +209,8 @@ const Zeichnen = {
     this.notfallWirkung(ctx, zustand); // Blitz und Ring des Notfallknopfs (#58)
     // Ab hier fest am Bildschirm (HUD)
     this.amSchirm(ctx);
-    this.treppenAbgang(ctx, zustand); // Stockwerkwechsel (#89): die Figur läuft kurz die Treppe hinunter
+    if (typeof Stimmung !== "undefined") { Stimmung.schirm(this, ctx, zustand); Stimmung.banner(this, ctx, zustand); } // #104: Flimmern, Alarmrand und Uhr, Name des Ereignisses
+    this.abgangBlende(ctx, zustand); // Stockwerkwechsel (#89): Kreisblende
     this.zeitlupeRand(ctx, zustand); // Zeitlupe (#42): blauer Rand
     this.randHinweise(ctx, zustand, huelle); // #82: Pfeile zu Figuren und Hinweise auf schießende Gegner außerhalb des Bildes
     this.phasenAnsage(ctx, zustand);
@@ -222,6 +233,77 @@ const Zeichnen = {
     this.zeichneMeldung(ctx, zustand, huelle); // Titel, Pause, Run vorbei: Abdunklung und Schrift darüber
     this.wahlkarten(ctx, zustand, meine); // Stufenaufstieg: drei Karten zur Wahl
     this.werteUebersicht(ctx, zustand, huelle); // Tab gedrückt (oder Knopf): Werte der Figur(en), das Spiel läuft weiter
+  },
+
+  // === Trefferwucht (#102): Vergleich mit dem zuletzt gezeichneten Zustand (js/wucht.js); alles nur Anzeige ===
+  wuchtSchritt(zustand) {
+    const null_ = { x: 0, y: 0 };
+    if (typeof Wucht === "undefined" || !zustand.stockwerk) return null_;
+    const alt = this.wuchtAlt, tick = zustand.tick || 0;
+    this.wuchtAlt = zustand;
+    if (!alt || Wucht.ort(alt) !== Wucht.ort(zustand) || tick < alt.tick - 60) { this.schnipsel = []; this.wackel = null; this.zerfallen = new Set(); return null_; } // neuer Raum, neuer Lauf
+    const e = Wucht.ereignisse(alt, zustand);
+    for (const g of e.besiegt) {
+      if (this.zerfallen.has(g.id)) continue; // im Koop rechnet das Spiel manchmal kurz zurück: jeder Gegner zerfällt nur einmal
+      this.zerfallen.add(g.id);
+      const typ = Kern.GEGNERTYPEN[g.typ];
+      this.schnipsel.push({ ...g, gross: !!typ.endgegner, seit: tick, bild: Bilder.holen(typ.bild.split("/")[1]), farben: ["#fbf6e4", typ.farbe || "#cfe6f5", "#e9dfc3", "#cfe6f5"] });
+    }
+    this.schnipsel = this.schnipsel.filter((s) => tick >= s.seit && tick - s.seit < Wucht.LEBEN).slice(-14);
+    const art = e.endgegner ? "endgegner" : e.getroffen ? "getroffen" : e.besiegt.length ? "besiegt" : e.schlag ? "schlag" : null;
+    if (art && (!this.wackel || tick >= this.wackel.seit + this.wackel.dauer || Wucht.STAERKE[art][0] > this.wackel.stark)) this.wackel = { seit: tick, stark: Wucht.STAERKE[art][0], dauer: Wucht.STAERKE[art][1] };
+    return this.ruhig() ? null_ : Wucht.wackeln(this.wackel, tick);
+  },
+  ruhig() { return typeof Einstellungen !== "undefined" && Einstellungen.ruhig(); }, // „Weniger Bewegung“ (#106)
+  schnipselZeichnen(ctx) {
+    if (!this.schnipsel || !this.schnipsel.length || this.ruhig()) return;
+    ctx.save();
+    for (const s of this.schnipsel) {
+      const p = this.bildschirm(s.x, s.y);
+      Wucht.schnipsel(s, this.jetzt - s.seit, s.farben).forEach((t, k) => {
+        const x = Math.round((p.x + t.x) / 2) * 2, y = Math.round((p.y + t.y) / 2) * 2;
+        ctx.globalAlpha = Math.max(0, t.alpha);
+        if (k % 2 && s.bild && s.bild.width) { // Stück aus dem Bild des Gegners
+          const m = s.bild.width / 32, q = Math.max(2, Math.round(t.h / 2 * m));
+          ctx.drawImage(s.bild, Math.round((9 + 14 * Wucht.streu(k, s.id)) * m), Math.round((9 + 16 * Wucht.streu(s.id, k)) * m), q, q, x, y, t.b + 2, t.h + 2);
+        } else { ctx.fillStyle = "rgba(16,16,24,0.55)"; ctx.fillRect(x, y + 2, t.b, t.h); ctx.fillStyle = t.farbe; ctx.fillRect(x, y, t.b, t.h); }
+      });
+    }
+    ctx.restore();
+  },
+
+  // === Gefahren mit Muster (#106): Schraffur und Ringe, damit Gefahr nicht nur an der Farbe hängt ===
+  mitMuster() { return typeof Einstellungen !== "undefined" && Einstellungen.laden().muster; },
+  gefahrMuster(ctx) {
+    if (this.musterStoff) return this.musterStoff;
+    const k = document.createElement("canvas"), g = k.getContext("2d");
+    k.width = k.height = 16;
+    for (const [farbe, breite] of [["rgba(10,10,20,0.9)", 6], ["rgba(255,255,255,0.95)", 2.5]]) { g.strokeStyle = farbe; g.lineWidth = breite; g.beginPath(); for (const v of [-16, 0, 16]) { g.moveTo(v - 2, 18); g.lineTo(v + 18, -2); } g.stroke(); }
+    return (this.musterStoff = ctx.createPattern(k, "repeat"));
+  },
+  // Schraffiert den aktuellen Pfad (nach dem Füllen) bzw. einen Kreis um einen Spielpunkt
+  schraffiere(ctx) {
+    if (!this.mitMuster()) return;
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = this.gefahrMuster(ctx);
+    ctx.fill();
+    ctx.restore();
+  },
+  schraffiereKreis(ctx, ort, r) {
+    if (!this.mitMuster()) return;
+    const p = this.bildschirm(ort.x, ort.y);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r * this.KACHEL_B, r * this.KACHEL_H, 0, 0, Math.PI * 2);
+    this.schraffiere(ctx);
+  },
+  // Ring um ein Gegnergeschoss: schwarz-weiß, auf jedem Boden zu sehen
+  geschossRing(ctx, g) {
+    if (g.von !== "gegner" || !this.mitMuster()) return;
+    const p = this.bildschirm(g.x, g.y), r = Math.max(9, g.radius * this.KACHEL_B + 6);
+    ctx.save();
+    for (const [farbe, breite] of [["#101018", 6], ["#ffffff", 2.5]]) { ctx.strokeStyle = farbe; ctx.lineWidth = breite; ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.restore();
   },
 
   // Werte-Übersicht (#41): dunkle, halbtransparente Fläche über dem Spielfeld, solange huelle.werte gilt (nur im Spiel und in der Pause).
@@ -384,7 +466,7 @@ const Zeichnen = {
   film(name, versatz, grund) { return Bilder.filmName ? Bilder.filmName(name, this.zeitMs() + (versatz || 0), grund || name) : null; },
   filmOder(name, versatz) { return this.film(name, versatz) || name; },
   // Lichtschein: weich und schwach (LICHT), damit Gefahren immer besser zu sehen sind als die Stimmung. farbe = "r,g,b", staerke 0 bis 1.
-  LICHT: 0.3,
+  LICHT: 0.3, // je Bild gesetzt: 0, wenn die Lichteffekte in den Einstellungen aus sind (#106)
   lichtschein(ctx, farbe, x, y, r, staerke) {
     const b = Bilder.bauen && Bilder.bauen("licht:" + farbe + "#", (k) => {
       const g = k.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1307,6 +1389,7 @@ const Zeichnen = {
 
   // Figur: Schatten am Boden (Fußpunkt = x/y), Bild bzw. Körper und Kopf darüber.
   figur(ctx, s, nr) {
+    if (this.abgangLaeuft) { this.abgangFigur(ctx, s, nr); return; }
     ctx.save();
     if (s.unverwundbar > 0 && Math.floor(s.unverwundbar / 4) % 2 === 0) ctx.globalAlpha = 0.35; // blinkt nach einem Treffer
     if (s.herzen <= 0 && this.geist(ctx, s, nr)) { ctx.restore(); return; }
@@ -1359,7 +1442,7 @@ const Zeichnen = {
     const teile = [];
     if (s.notfallMax > 0) {
       const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
-      teile.push({ text: "Notfall " + Kern.notfallVorrat(s, schule) + (touch ? "" : " (Q)"), farbe: Kern.notfallVorrat(s, schule) > 0 ? "#e0403c" : "#5a5f6e", bild: "notfallknopf" });
+      teile.push({ text: "Notfall " + Kern.notfallVorrat(s, schule) + (touch ? "" : " (" + this.taste("notfall", "Q") + ")"), farbe: Kern.notfallVorrat(s, schule) > 0 ? "#e0403c" : "#5a5f6e", bild: "notfallknopf" });
     }
     if (s.umschlag > 0) teile.push({ text: s.umschlagWeg ? "Umschlag weg" : "Umschlag bereit", farbe: s.umschlagWeg ? "#5a5f6e" : "#6fa8e8", bild: "schutzumschlag" });
     if (s.alarm > 0) teile.push({ text: s.alarmWeg ? "Alarm weg" : "Alarm bereit", farbe: s.alarmWeg ? "#5a5f6e" : "#f2d95c", bild: "alarmfolie" });
@@ -1475,7 +1558,7 @@ const Zeichnen = {
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = bereit ? "#1a1c24" : "#ffffff";
-    ctx.fillText(rollt ? "Rolle!" : bereit ? (touch ? "Rolle bereit" : "Rolle: Shift") : "Rolle " + Math.ceil(warten / Kern.TICKS_PRO_SEKUNDE * 10) / 10 + " s", x + 8, y + h / 2 + 1);
+    ctx.fillText(rollt ? "Rolle!" : bereit ? (touch ? "Rolle bereit" : "Rolle: " + this.taste("rolle", "Shift")) : "Rolle " + Math.ceil(warten / Kern.TICKS_PRO_SEKUNDE * 10) / 10 + " s", x + 8, y + h / 2 + 1);
     ctx.restore();
   },
 
@@ -1641,6 +1724,7 @@ const Zeichnen = {
     }
     const tief = Math.round(s * Bewegung.kopf(m.weg, this.SCHRITT_LAENGE, this.jetzt, steht)); // Bildschirmpunkte, 0 bis 2
     const nach = steht ? 0 : Math.round(Math.sin((m.weg / this.SCHRITT_LAENGE) * Math.PI / 2 - 0.9)); // Haare: ein Bildschirmpunkt hin und her
+    if (this.spiegelbilder) this.spiegelbilder.push({ bild, x, y, b: 32 * s, h: 32 * s, fuss: y + (32 - this.FIGUR_FUSS) * s });
     if (!steht) this.laufStaub(ctx, m, x + 16 * s, y + 30 * s, richtung);
     ctx.drawImage(bild, 0, 17, 32, 15, x, y + 17 * s, 32 * s, 15 * s);
     ctx.drawImage(bild, 0, 5, 32, 13, x, y + 5 * s + tief, 32 * s, 13 * s);
@@ -1765,6 +1849,7 @@ const Zeichnen = {
     if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
     const quelle = Bilder.holen(bildName), sk = this.SKALIERUNG, fuss = p.y + this.FIGUR_FUSS * sk;
     const bx = p.x - (film ? quelle.width * sk : gr) / 2, by = fuss - (film ? (quelle.height - (quelle.unten || 0)) * sk : gr);
+    if (quelle && klein === 1 && this.spiegelbilder) this.spiegelbilder.push({ bild: quelle, x: bx, y: by, b: film ? quelle.width * sk : gr, h: film ? quelle.height * sk : gr, fuss: p.y });
     if (quelle && !typ.endgegner && hatFilm) { // Federn beim Laufen, Atmen im Stand; der Basketball prellt
       const f = film && basis === "basketball" ? { hoch: Bewegung.prellen(this.zeitMs() + (e.id || 0) * 137), sx: 1, sy: 1 } : Bewegung.federn(m.weg, this.SCHRITT_LAENGE, this.jetzt + (e.id || 0) * 31, !m.lauf);
       ctx.translate(p.x, fuss - f.hoch * sk); ctx.scale(f.sx, f.sy); ctx.translate(-p.x, -fuss);
@@ -2009,6 +2094,7 @@ const Zeichnen = {
       const blinkt = Math.floor((e.phaseTicks || 0) / 5) % 2 === 0;
       this.flaeche(ctx, e.zone, typ.zoneRadius, strahl ? "rgba(255, 250, 200, 0.85)" : "rgba(255, 220, 80, " + (0.12 + 0.3 * fuell).toFixed(2) + ")",
         strahl ? "rgba(255, 255, 255, 0.95)" : blinkt ? "rgba(255, 70, 70, 0.9)" : "rgba(255, 210, 60, 0.8)", false);
+      this.schraffiereKreis(ctx, e.zone, typ.zoneRadius);
     }
     if (e.typ === "farbtopf" && e.lachen) {
       for (const l of e.lachen) {
@@ -2023,12 +2109,14 @@ const Zeichnen = {
           this.bild(ctx, "farblache-1", q.x - gr / 2, q.y - gr / 2);
           ctx.restore();
         } else this.flaeche(ctx, l, typ.lachenRadius, l.rest < 40 && Math.floor(l.rest / 4) % 2 === 0 ? "rgba(255, 90, 160, 0.3)" : "rgba(255, 90, 160, 0.6)", "rgba(255, 216, 74, 0.9)", false);
+        this.schraffiereKreis(ctx, l, typ.lachenRadius);
       }
     }
     if (e.typ === "buecherstapel" && e.linien && (e.phase === "zielen" || e.phase === "kippen")) this.kippLinien(ctx, e, typ);
     if (e.typ === "reagenzglas" && e.phase === "warnen") { // Warnring: so groß wird die Pfütze, blinkt bis zum Platzen
       this.flaeche(ctx, e, typ.pfuetzeRadius, "rgba(150, 255, 90, " + (0.05 + 0.2 * (1 - (e.phaseTicks || 0) / typ.warnDauer)).toFixed(2) + ")",
         Math.floor((e.phaseTicks || 0) / 4) % 2 === 0 ? "rgba(255, 70, 70, 0.9)" : "rgba(230, 255, 120, 0.9)", true);
+      this.schraffiereKreis(ctx, e, typ.pfuetzeRadius);
     }
     if (e.typ === "basketball" && e.phase === "wackeln" && e.richtung) {
       const a = this.bildschirm(e.x, e.y);
@@ -2078,6 +2166,7 @@ const Zeichnen = {
       ctx.strokeStyle = kippt ? "rgba(255, 60, 60, 0.75)" : "rgba(20, 10, 30, " + (0.25 + 0.3 * fuell).toFixed(2) + ")";
       ctx.lineWidth = typ.kippRadius * 2 * this.KACHEL_H;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      if (this.mitMuster()) { ctx.strokeStyle = this.gefahrMuster(ctx); ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1; }
       ctx.strokeStyle = kippt ? "rgba(255, 230, 200, 0.95)" : blinkt ? "rgba(255, 70, 70, 0.9)" : "rgba(255, 210, 60, 0.8)";
       ctx.lineWidth = 3;
       ctx.setLineDash(kippt ? [] : [10, 8]);
@@ -2406,6 +2495,7 @@ const Zeichnen = {
       const breit = 2 * (typ.zeigerRadius + 0.2) * this.KACHEL_B;
       linie(a, b, "rgba(16,16,24,0.35)", breit + 6);
       linie(a, b, "rgba(255,60,60,0.55)", breit);
+      if (this.mitMuster()) { ctx.globalAlpha = 0.6; linie(a, b, this.gefahrMuster(ctx), breit); ctx.globalAlpha = 1; }
       linie(a, b, "#101018", 13);
       linie(a, b, "#fff1a8", 9);
     }
@@ -2481,6 +2571,7 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r * this.KACHEL_B, r * this.KACHEL_H, 0, 0, Math.PI * 2);
     ctx.fill();
+    this.schraffiere(ctx);
     ctx.stroke();
     ctx.restore();
   },
@@ -3270,6 +3361,7 @@ const Zeichnen = {
     ctx.closePath();
     ctx.fillStyle = blinkt ? "rgba(255, 60, 60, 0.38)" : "rgba(255, 200, 60, 0.28)";
     ctx.fill();
+    this.schraffiere(ctx);
     ctx.strokeStyle = blinkt ? "rgba(255, 60, 60, 0.8)" : "rgba(255, 200, 60, 0.6)";
     ctx.lineWidth = 2;
     ctx.stroke();
@@ -3747,8 +3839,8 @@ const Zeichnen = {
     const p = this.bildschirm(i, j);
     const gesperrt = !!(zustand && zustand.raum && zustand.raum.tuerenZu);
     const hoehe = 24 * this.SKALIERUNG; // sichtbare Höhe des Bildinhalts
-    this.abgangVorladen(zustand);
     if (gesperrt && this.bild(ctx, "treppe-gesperrt", p.x, p.y, 4, 28)) return; // Schloss (#89)
+    if (this.abgangLaeuft && this.bild(ctx, "treppe-leer", p.x, p.y, 4, 28)) return; // die Figur geht gerade hinunter: ohne Pfeil und Leuchtrahmen
     ctx.save();
     if (gesperrt) ctx.globalAlpha = 0.5;
     const ohnePfeil = !gesperrt && zustand && Math.floor((zustand.tick || 0) / 20) % 3 === 2; // frei: der Pfeil blinkt (#89)
@@ -3793,50 +3885,74 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Stockwerkwechsel (#89), reine Anzeige: Ist die Ebene seit dem letzten Bild um eins gesunken, läuft jede Figur in einem kleinen Bild die Treppe hinunter
-  // (ABGANG_DAUER Ticks). Das Spiel läuft dabei weiter. Der neue Startraum hat keine Gegner; stünde doch einer da, bleibt die Animation weg.
-  ABGANG_DAUER: 54,
-  treppenAbgang(ctx, zustand) {
-    const alt = this.abgangStand, tick = zustand.tick || 0;
-    const neu = this.abgangStand = { schule: zustand.schule || 0, ebene: zustand.ebene, seit: alt ? alt.seit : null, y: alt ? alt.y : null };
-    if (!alt || alt.schule !== neu.schule || alt.ebene !== neu.ebene) neu.seit = alt && alt.schule === neu.schule && neu.ebene === alt.ebene - 1 ? tick : null;
-    if (neu.seit === null) return;
-    const alter = (tick - neu.seit) / this.ABGANG_DAUER;
-    if (alter < 0 || alter >= 1 || (zustand.gegner || []).length > 0 || zustand.phase === "titel") { neu.seit = null; return; }
-    const g = this.groesse(zustand.raum), gr = 64 * this.SKALIERUNG, da = zustand.spieler.map((s, k) => ({ s, k })).filter((e) => !e.s.raus), n = da.length;
-    const breite = n * gr + (n - 1) * 16, x0 = g.breite / 2 - breite / 2;
-    if (neu.seit === tick || neu.y == null) neu.y = this.figurUnter(zustand, x0, 84, breite, gr) ? g.hoehe - gr - 90 : 84; // oben unter der Meldung; steht dort eine Figur, dann unten – einmal gewählt, damit das Bild nicht springt
-    const y0 = neu.y;
+  // === Treppe hinunter (#89, überarbeitet) ===
+  // Der Kern wechselt das Stockwerk in dem Tick, in dem eine Figur auf die Treppe tritt. Die Anzeige zeigt danach noch das ALTE Stockwerk: Die Figur geht zur Treppe und
+  // Stufe für Stufe hinunter (dieselbe Treppe in derselben Größe wie sonst), eine Kreisblende schließt sich. Erst dann erscheint das neue Stockwerk (Blende öffnet sich um die Figur).
+  // Solange (abgangLaeuft) nimmt die Eingabe keine Bewegung an; der neue Startraum hat keine Gegner (stünde doch einer da, entfällt die Animation).
+  ABGANG_DAUER: 58,
+  ABGANG_AUF: 22, // Ticks, in denen sich die Blende im neuen Stockwerk öffnet (da läuft man schon)
+  abgangLaeuft: false,
+  // Liefert den Zustand, der jetzt gezeichnet wird: im Abgang der alte, sonst der echte
+  abgangSchritt(zustand) {
+    const alt = this.abgangAlt, tick = zustand.tick || 0, a = this.abgang, ruhe = (zustand.gegner || []).length === 0 && zustand.phase !== "titel";
+    this.abgangAlt = zustand;
+    this.abgangLaeuft = false;
+    if (alt && alt.raum && ruhe && (alt.schule || 0) === (zustand.schule || 0) && zustand.ebene === alt.ebene - 1 && tick >= alt.tick && tick - alt.tick < 60) {
+      const ort = this.treppenOrt(alt);
+      if (ort) this.abgang = { alt, ort, seit: tick, schule: zustand.schule || 0, ebene: zustand.ebene };
+    } else if (a && (!ruhe || tick < a.seit || tick >= a.seit + this.ABGANG_DAUER + this.ABGANG_AUF || (zustand.schule || 0) !== a.schule || zustand.ebene !== a.ebene)) this.abgang = null;
+    const n = this.abgang;
+    if (!n || tick - n.seit >= this.ABGANG_DAUER) return zustand;
+    this.abgangLaeuft = true;
+    return { ...n.alt, tick, phase: zustand.phase, meldung: zustand.meldung, gegner: [], geschosse: [], knalle: [] }; // die Meldung nennt schon das neue Stockwerk
+  },
+  // Treppe, auf der eine Figur steht (sonst die erste im Raum); { i, j } oder null
+  treppenOrt(zustand) {
+    const k = zustand.raum.kacheln;
+    const s = zustand.spieler.find((f) => !f.raus && k[Math.floor(f.y)] && k[Math.floor(f.y)][Math.floor(f.x)] === "t");
+    if (s) return { i: Math.floor(s.x), j: Math.floor(s.y) };
+    const j = k.findIndex((zeile) => zeile.includes("t"));
+    return j < 0 ? null : { i: k[j].indexOf("t"), j };
+  },
+  // Figur im Abgang: geht zur obersten Stufe, dann hinunter; vorn verdeckt das Geländer sie, unten wird es dunkel. Wer weit weg ist (Koop), blendet aus.
+  abgangFigur(ctx, s, nr) {
+    const a = this.abgang, alter = this.jetzt - a.seit - (nr || 0) * 5, p = this.bildschirm(a.ort.i, a.ort.j), hier = this.bildschirm(s.x, s.y), sk = this.SKALIERUNG;
+    const weit = Math.hypot(s.x - a.ort.i - 0.5, s.y - a.ort.j - 0.5) > 3, hin = Bewegung.weich(alter / 12), u = Math.max(0, Math.min(1, (alter - 10) / 34));
+    const x = weit ? hier.x : hier.x + (p.x + this.KACHEL_B / 2 - hier.x) * hin, oben = weit ? hier.y : hier.y + (p.y + 14 - hier.y) * hin;
+    const stufe = u * 6, tief = weit ? 0 : (Math.floor(stufe) + Bewegung.weich((stufe % 1) * 1.7)) * 15; // Stufe für Stufe
+    if (u >= 1 && !weit) return;
+    const aussehen = s.aussehen || ((nr || 0) % 2 + 1), lauf = "-unten-" + (Math.floor(Math.max(0, alter) / 5) % 4);
+    const name = ["spieler-" + aussehen + (s.rausch > 0 ? "-power" : "") + lauf, "spieler-" + aussehen + lauf].find((n) => Bilder.holen(n)), b = name && Bilder.holen(name);
+    if (!b) return;
+    const dunkel = typeof document === "undefined" || !document.createElement ? 0 : Math.round(Math.max(0, (u - 0.25) / 0.75) * 6) / 6;
     ctx.save();
-    ctx.globalAlpha = Math.min(this.figurUnter(zustand, x0, y0, breite, gr) ? 0.3 : 1, (1 - alter) * 5); // läuft jemand darunter: durchsichtig; am Ende blendet es aus
-    da.forEach(({ s, k }, reihe) => this.abgangBild(ctx, s, k, x0 + reihe * (gr + 16), y0, alter));
+    if (weit) ctx.globalAlpha *= Math.max(0, 1 - alter / 20);
+    if (hin >= 1 && !weit) { ctx.beginPath(); ctx.rect(p.x, p.y - 80, this.KACHEL_B, 80 + 38); ctx.clip(); } // bis zum vorderen Geländer
+    else { ctx.fillStyle = this.farben.schatten; ctx.beginPath(); ctx.ellipse(x, oben, 20, 13, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.drawImage(dunkel ? this.eliteFlaeche(name + "|treppe" + dunkel, b, "#241c32", dunkel * 0.8, false) : b, Math.round(x - 16 * sk), Math.round(oben + tief - 32 * sk + this.FIGUR_FUSS * sk), 32 * sk, 32 * sk);
     ctx.restore();
   },
-  // Eine Figur auf der Treppe (128 × 128 px). Sind ihre Bilder noch nicht geladen: leere Treppe, dazwischen die gewöhnliche Figur, die nach unten verschwindet.
-  abgangBild(ctx, s, nr, x, y, alter) {
-    const aussehen = s.aussehen || (nr % 2 + 1), gr = 64 * this.SKALIERUNG;
-    if (!this.bild(ctx, this.filmOder("abgang-hinten"), x, y)) return;
-    const s2 = this.SKALIERUNG, u = Math.min(1, alter / 0.88), stufe = u * 9, tief = -2 + (Math.floor(stufe) + Bewegung.weich((stufe % 1) * 1.6)) * 5.6; // Stufe für Stufe, weich
-    const lauf = "-unten-" + (Math.floor(alter * 13) % 4), name = ["spieler-" + aussehen + (s.rausch > 0 ? "-power" : "") + lauf, "spieler-" + aussehen + lauf].find((n) => Bilder.holen(n)), b = name && Bilder.holen(name);
-    if (b && u < 1) {
-      const dunkel = typeof document === "undefined" || !document.createElement ? 0 : Math.round(Math.max(0, (u - 0.35) / 0.65) * 6) / 6; // taucht in den Schatten
-      ctx.save();
+  // Kreisblende, über der Spielwelt und unter dem HUD (ctx steht fest am Bildschirm)
+  abgangBlende(ctx, zustand) {
+    const a = this.abgang;
+    if (!a) return;
+    const alter = this.jetzt - a.seit, zu = alter < this.ABGANG_DAUER, g = this.groesse(zustand.raum), v = this.versatz, ruhig = this.ruhig();
+    let mx, my;
+    if (zu) { const p = this.bildschirm(a.ort.i, a.ort.j); mx = p.x + this.KACHEL_B / 2 - v.x; my = p.y + 12 - v.y; }
+    else { const s = zustand.spieler.find((f) => !f.raus) || zustand.spieler[0], p = this.bildschirm(s.x, s.y); mx = p.x - v.x; my = p.y - 24 - v.y; }
+    const u = zu ? Bewegung.weich((alter - 30) / (this.ABGANG_DAUER - 34)) : 1 - Bewegung.weich((alter - this.ABGANG_DAUER) / this.ABGANG_AUF); // 0 offen, 1 zu
+    if (u <= 0) return;
+    ctx.save();
+    ctx.fillStyle = "#0b0a12";
+    if (ruhig) { ctx.globalAlpha = u; ctx.fillRect(0, 0, g.breite, g.hoehe); } // „Weniger Bewegung“: nur abblenden
+    else {
+      const weit = Math.hypot(Math.max(mx, g.breite - mx), Math.max(my, g.hoehe - my));
       ctx.beginPath();
-      ctx.rect(x, y - 16, gr, 57 * s2 + 16);
-      ctx.clip();
-      ctx.fillStyle = "rgba(36,28,50,0.45)";
-      ctx.beginPath();
-      ctx.ellipse(x + gr / 2, y + (tief + 29) * s2, 8 * s2, 2.4 * s2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.drawImage(dunkel ? this.eliteFlaeche(name + "|treppe" + dunkel, b, "#241c32", dunkel * 0.8, false) : b, x + gr / 4, Math.round(y + tief * s2), 32 * s2, 32 * s2);
-      ctx.restore();
+      ctx.rect(0, 0, g.breite, g.hoehe);
+      ctx.arc(mx, my, Math.max(0, weit * (1 - u)), 0, Math.PI * 2, true);
+      ctx.fill("evenodd");
     }
-    this.bild(ctx, this.filmOder("abgang-vorne"), x, y);
-  },
-  // Die Bilder dieser Figuren laden, sobald eine Treppe im Raum ist (dann sind sie beim Wechsel da).
-  abgangVorladen(zustand) {
-    if (!zustand || !zustand.spieler) return;
-    for (const n of ["abgang-hinten", "abgang-vorne"]) { Bilder.holen(n); this.film(n); }
+    ctx.restore();
   },
 
   // Name der Ebene fürs HUD: 2 = "2. OG", 1 = "1. OG", 0 = "EG".
@@ -4177,7 +4293,7 @@ const Zeichnen = {
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#ffd640";
-      ctx.fillText(touch ? "bereit" : "Leertaste", x + gr + 14 + d.ladung * 34, y + gr / 2);
+      ctx.fillText(touch ? "bereit" : this.taste("aktiv", "Leertaste"), x + gr + 14 + d.ladung * 34, y + gr / 2);
     }
     ctx.restore();
   },
@@ -4756,6 +4872,10 @@ const Zeichnen = {
     const neuNamen = this.neuListe(zustand, huelle).map((t) => (Kern.FREISCHALTBAR.find((f) => f.typ === t) || { name: t }).name);
     const neuZeile = neuNamen.length > 0 && (zustand.phase === "vorbei" || zustand.phase === "sieg") ? "Neu freigeschaltet: " + neuNamen.join(", ") : null;
     if (neuZeile) zeilen.splice(zustand.phase === "sieg" ? 2 : 1, 0, [neuZeile, 28]);
+    const lauf = typeof Lauf === "undefined" ? null : Lauf.text(zustand); // #103: Seed zum Abschreiben, dazu das Ergebnis zum Vergleichen
+    if (lauf && zustand.phase === "pause") zeilen.push([lauf, 24]);
+    if (lauf && (zustand.phase === "vorbei" || zustand.phase === "sieg") && !zustand.bossRush)
+      zeilen.splice(1, 0, [lauf + (zustand.phase === "vorbei" ? "  \u00B7  " + Kern.ortText(zustand) + "  \u00B7  " + zustand.statistik.besiegt + " Gegner  \u00B7  " + this.zeitText(zustand.statistik.ticks) : ""), 22]);
     const g = this.groesse(zustand.raum);
     ctx.save();
     ctx.fillStyle = mitUebersicht ? "rgba(8,10,16,0.93)" : "rgba(0,0,0,0.5)";
@@ -4839,6 +4959,8 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  taste(aktion, sonst) { return typeof Einstellungen !== "undefined" ? Einstellungen.taste(aktion) : sonst; }, // Name der belegten Taste (#106)
+
   // Knopf "Figur wählen" nach dem Run (Rechteck in px; auch ein Tastendruck F geht zurück zur Wahl).
   figurenwahlKnopf(raum) {
     const g = this.groesse(raum);
@@ -4888,8 +5010,9 @@ const Zeichnen = {
     ctx.font = "bold 46px sans-serif";
     ctx.fillText("Schulschluss!", mitte, 36);
     ctx.font = "bold 22px sans-serif";
-    ctx.fillStyle = "#cfd3dc";
-    ctx.fillText("Flucht aus der Schule \u2013 wähle deine Figur", mitte, 72);
+    const fest = Kern.festerLauf(zustand.lauf) && typeof Lauf !== "undefined"; // #103: gewählter Lauf
+    ctx.fillStyle = fest ? "#ffd23f" : "#cfd3dc";
+    ctx.fillText((fest ? Lauf.text(zustand) : "Flucht aus der Schule") + " \u2013 wähle deine Figur", mitte, 72);
     this.easySchalterZeichnen(ctx, zustand, touch); // #83
     const werte = this.charakterWerte();
     const mehrere = zustand.spieler.length > 1;

@@ -30,7 +30,8 @@
   const MAX_TICKS_PRO_FRAME = 5; // Nachholen begrenzen (z. B. nach Tab-Wechsel)
 
   // Die Hülle darf die Zeit nutzen, der Kern nicht.
-  const optionen = (freigeschaltet, aussehen, modus) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : location.hash === "#funktionator" ? Kern.FUNKTIONATOR_RAUM : undefined, /* #85: Testraum mit dem Funktionator */ freigeschaltet, aussehen, modus, // #83: Easy Mode
+  const optionen = (freigeschaltet, aussehen, modus, lauf) => ({ raum: location.hash === "#muster" ? Kern.MUSTERRAUM : location.hash === "#funktionator" ? Kern.FUNKTIONATOR_RAUM : undefined, /* #85: Testraum mit dem Funktionator */ freigeschaltet, aussehen, modus, // #83: Easy Mode
+    lauf: lauf || Lauf.zufall(Date.now()), // #103: zufällig, Tageslauf oder eigener Seed
     figur: [0, 1].map((k) => aussehen[k] || k + 1) }); // #48: die gewählte Figur (gespeichert als Aussehen) bringt auch ihre Startwerte mit; ohne Eintrag Figur 1 und im Koop 2 // index.html#muster: Raum mit allen Gegnermustern
   let eigene = Speicher.laden(); // meine Freischaltungen aus dem localStorage (im Koop speichere ich nur diese plus die neu erspielten, #20)
   let zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen(eigene, Speicher.ladenAussehen(), Speicher.ladenModus())); // zuletzt gewählte Figur (#35) und Modus (#83)
@@ -64,7 +65,7 @@
     } else {
       Speicher.loeschen();
       eigene = [];
-      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([], zustand.spieler.map((s) => s.aussehen), zustand.modus)); // die Figurwahl und der Modus (#83) bleiben beim Zurücksetzen
+      zustand = Kern.neuesSpiel(Date.now() % 2147483647, optionen([], zustand.spieler.map((s) => s.aussehen), zustand.modus, Kern.festerLauf(zustand.lauf) ? zustand.lauf : null)); // die Figurwahl und der Modus (#83) bleiben beim Zurücksetzen
       huelle.frageZuruecksetzen = false;
     }
     knopfAnzeigen();
@@ -79,6 +80,15 @@
     else if (["Enter", "NumpadEnter", "Space", "Escape"].includes(e.code)) huelle.frageZuruecksetzen = false;
   });
   if (knopf) knopf.addEventListener("click", zuruecksetzen);
+
+  // Einstellungen (#106) und Lauf wählen (#103): Fenster über dem Spiel; solange eines offen ist, steht das Spiel (siehe schritt)
+  const einstellKnopf = document.getElementById("einstellungen-knopf"), laufKnopf = document.getElementById("lauf-knopf");
+  if (einstellKnopf) einstellKnopf.addEventListener("click", () => Einstellungen.oeffnen());
+  if (laufKnopf) laufKnopf.addEventListener("click", () => Lauf.oeffnen((lauf) => { // auf den Titel mit diesem Lauf: Figur wählen, starten
+    if (debug) debug.an = false; // sonst startete der Debug-Modus sein eigenes Level
+    zustand = Kern.neuesSpiel(lauf.seed, optionen(eigene, zustand.spieler.map((s) => s.aussehen), Speicher.ladenModus(), lauf));
+  }, zustand.phase === "spiel" || zustand.phase === "pause" || zustand.phase === "levelup"));
+  for (const k of [einstellKnopf, laufKnopf]) if (k) for (const n of ["keydown", "keyup"]) k.addEventListener(n, (e) => { if (["Enter", "Space", "NumpadEnter"].includes(e.code)) e.stopPropagation(); }); // der Knopf startet nicht zugleich das Spiel
 
   // Werte-Übersicht (#41): Tab halten zeigt sie (kein Fokuswechsel), Loslassen und Fensterwechsel blenden sie aus; auf dem iPad schaltet der Knopf um.
   window.addEventListener("keydown", (e) => {
@@ -114,6 +124,7 @@
 
   let letzteZeit = null;
   let rest = 0; // Akkumulator in ms
+  const halt = Wucht.neuePause(); // Trefferwucht (#102): bei harten Treffern steht das Bild einen Augenblick
 
   function frame(jetzt) {
     if (Fehler.angehalten) return; // nach einem Fehler steht die Schleife (der Kasten ist sichtbar)
@@ -130,6 +141,7 @@
     if (letzteZeit === null) letzteZeit = jetzt;
     rest += jetzt - letzteZeit;
     letzteZeit = jetzt;
+    if (Einstellungen.offen) rest = 0; // ein Fenster ist offen: das Spiel steht
 
     let ticks = 0;
     while (rest >= TICK_MS && ticks < MAX_TICKS_PRO_FRAME) {
@@ -145,6 +157,7 @@
       if (zustand.phase === "titel" && zustand.modus !== vorher.modus) Speicher.speichernModus(zustand.modus); // Easy Mode merken (#83)
       rest -= TICK_MS;
       ticks++;
+      if (!Einstellungen.ruhig()) { const ms = halt(vorher, zustand, jetzt); if (ms > 0) { rest = -ms; break; } } // #102
     }
     if (rest >= TICK_MS) rest = 0; // Rückstand verwerfen
 

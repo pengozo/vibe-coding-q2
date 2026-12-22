@@ -154,7 +154,7 @@
     $("error").textContent = text;
   }
   function joinMode(on) {
-    $("actions").hidden = $("solo").hidden = on;
+    $("actions").hidden = $("solo").hidden = $("laufWahl").hidden = on;
     $("joinForm").hidden = !on;
     msg("");
     if (on && !$("code").value) $("code").focus();
@@ -188,6 +188,10 @@
   };
   $("joinForm").onsubmit = (e) => e.preventDefault();
   $("solo").onclick = () => begin(null);
+  $("laufWahl").onclick = () => Lauf.oeffnen((lauf) => { // #103: Tageslauf oder eigener Seed, nur allein (im Koop kommt der Seed aus der Lobby)
+    if (!requesting && !room) begin(null, lauf);
+  });
+  $("einstellungen").onclick = $("einstellungenSpiel").onclick = () => Einstellungen.oeffnen();
   $("leave").onclick = () => leave();
   $("exit").onclick = () => leave();
   $("start").onclick = () => {
@@ -551,8 +555,9 @@
   // Start: alle Rechner rufen den Kern mit demselben Seed und denselben Figuren-Nummern auf (Startwerte aus Kern.CHARAKTERE,
   // Startplätze aus dem Kern). Die Hülle verändert den Zustand nicht.
   let freigeschaltetKoop = [];
-  function spawn(seed, figur, modus) {
+  function spawn(seed, figur, modus, lauf) {
     return Kern.neuesSpiel(seed, {
+      lauf, // #103: nur allein, im Koop undefined
       phase: "spiel",
       modus, // #83: allein die eigene Wahl, im Koop die des Hosts (aus der Lobby, auf allen Rechnern gleich)
       figur,
@@ -569,7 +574,7 @@
     $("abbruch").addEventListener("cancel", (e) => e.preventDefault());
     $("abbruch").showModal();
   }
-  function begin(r) {
+  function begin(r, lauf) {
     if (playing) return;
     playing = true;
     tone(880);
@@ -584,7 +589,7 @@
     $("status").textContent = r ? "Koop · " + r.code : "Esc · Pause";
     // Im Koop zählen die Freischaltungen aller Spieler (Host zuerst, dann die Gäste der Reihe nach): auf allen Rechnern dieselbe Liste aus denselben Angaben der Lobby.
     if (r) freigeschaltetKoop = r.spieler.reduce((l, s) => Kern.vereinigt(l, fremdeFrei(s.frei)), []);
-    let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins, (r ? r.easy === 1 : easy) ? "easy" : "normal");
+    let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins, (r ? r.easy === 1 : easy) ? "easy" : "normal", r ? undefined : lauf || Lauf.zufall(Date.now()));
     let dpr = Zeichnen.anpassen(canvas, z.raum);
     canvas.style.setProperty("--ratio", String(canvas.width / canvas.height));
     if (typeof Vollbild !== "undefined") {
@@ -664,11 +669,13 @@
       });
       return (shown = { ...state, spieler });
     }
+    const halt = Wucht.neuePause(); // Trefferwucht (#102)
     let last = 0,
       acc = 0,
       own = frei.laden(),
       prevNew = 0,
       gehoert = z,
+      gezaehlt = z,
       bestzeit = null, // Boss Rush (#96)
       beendet = false;
     function animate(now) {
@@ -676,6 +683,7 @@
       if (r && last && now - last > 1000) r.lief = now; // das eigene Fenster war im Hintergrund: das zählt nicht als Stillstand der anderen
       acc += last ? Math.min(100, now - last) : 0;
       last = now;
+      if (!sim && Einstellungen.offen) acc = 0; // allein steht das Spiel, solange ein Fenster offen ist
       let n = 0;
       while (acc >= 1000 / 60 && n++ < 6) {
         if (sim) {
@@ -684,7 +692,12 @@
             break;
           }
           r.lief = now;
-        } else z = Kern.tick(z, [read(z)]);
+        } else {
+          const vorher = z;
+          z = Kern.tick(z, [read(z)]);
+          const ms = Einstellungen.ruhig() ? 0 : halt(vorher, z, now);
+          if (ms > 0) { acc = -ms; break; } // #102: bei harten Treffern steht das Bild einen Augenblick (nur allein)
+        }
         acc -= 1000 / 60;
       }
       if (sim) {
@@ -709,6 +722,12 @@
         frei.speichern(own);
       }
       prevNew = stable.neuFreigeschaltet.length;
+      // Anonym mitzählen (#105): Ende des Laufs, im Koop nur der Host, nur wenn erlaubt; ein Fehler stört das Spiel nicht
+      if (role === 0 && gezaehlt !== stable) {
+        const lauf = Messung.bericht(gezaehlt, stable, BUILD);
+        if (lauf && Einstellungen.laden().zaehlen) api("lauf", { lauf }).catch(() => {});
+        gezaehlt = stable;
+      }
       // Boss Rush geschafft (#96): einmal mit der Bestzeit vergleichen, erst auf dem bestätigten Stand. Es zählt die Zahl der Personen bei Beginn.
       if (!stable.bossRush?.fertig) bestzeit = null;
       else if (!bestzeit) bestzeit = Speicher.merkeBossRush(stable.modus, stable.bossRush.figuren, stable.bossRush.ticks);

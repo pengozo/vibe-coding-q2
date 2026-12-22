@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { baue, dist } from "./build.mjs";
 import { createDB } from "./sqlite.mjs";
 import { lobby } from "./lobby.mjs";
+import { oeffne } from "./zaehler.mjs";
 import { corsKoepfe, vorabfrage } from "./cors.mjs";
 
 const types = {
@@ -71,7 +72,13 @@ export function erstelleServer(env = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   baue();
-  const server = erstelleServer();
+  let ZAEHLER; // anonyme Zähler (#105); geht die Datei nicht auf, läuft das Spiel ohne
+  try {
+    ZAEHLER = oeffne(process.env.MESSUNG || undefined);
+  } catch (e) {
+    console.error("Mitzählen nicht möglich: " + e.message);
+  }
+  const server = erstelleServer({ ZAEHLER });
   server.listen(Number(process.env.PORT || 8787), process.env.HOST || "127.0.0.1", () => {
     console.log("Schulschluss auf http://" + server.address().address + ":" + server.address().port + "/");
   });

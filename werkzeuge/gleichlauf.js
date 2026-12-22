@@ -29,10 +29,19 @@ var Gleichlauf = (function () {
   var NEUERAUM = ["####################", "#..................#", "#...e.........u....#", "#..................#", "#.......oo.........#", "#..S....oo...f.....#", "#..................#", "#...u.........e....#", "#..................#", "#.......f..........#", "#..................#", "####################"];
 
   // Zwei Räume für den Schatzraum (#43): links der Start mit zwei Heften (die Tür öffnet, wenn sie besiegt sind), rechts der Schatzraum mit Podest 'P'
+  var SCHATZSTOCKWERK_START = { gitter: { x: 0, y: 0 }, kacheln: ["####################", "#..................#", "#...v..............#", "#..S...........v...T", "#..................#", "#..................#", "#..................#", "####################"] };
   var SCHATZSTOCKWERK = [
-    { gitter: { x: 0, y: 0 }, kacheln: ["####################", "#..................#", "#...v..............#", "#..S...........v...T", "#..................#", "#..................#", "#..................#", "####################"] },
+    SCHATZSTOCKWERK_START,
     { gitter: { x: 1, y: 0 }, typ: "schatz", kacheln: ["####################", "#..................#", "#..................#", "TP.................#", "#..................#", "#..................#", "#..................#", "####################"] }
   ];
+
+  // Raumereignisse (#104): links der Start mit zwei Heften, rechts ein Raum mit dem Ereignis
+  function ereignisStockwerk(ereignis) {
+    return [
+      SCHATZSTOCKWERK_START,
+      { gitter: { x: 1, y: 0 }, ereignis: ereignis, kacheln: ["####################", "#..................#", "#......v......k....#", "T..................#", "#.......oo....w....#", "#..................#", "#......v......a....#", "####################"] }
+    ];
+  }
 
   // Schulkiosk (#45): ein Raum mit vier Warenplätzen 'W' (die Waren legt der Kern beim Aufbau hin), die Figur steht mitten unter ihnen
   var KIOSKRAUM = ["####################", "#..................#", "#..................#", "#.....W.W.W.W......#", "#........S.........#", "#..................#", "#..................#", "####################"];
@@ -73,7 +82,7 @@ var Gleichlauf = (function () {
     { name: "Schule 3, Etage 1", seed: 31, ticks: 4000, spieler: 2, schule: 2, herzen: 99 }, // #74: Schule 3 (Musik, Chemie, Bibliothek), mehr und verstärkte Gegner
     { name: "Schule 3, Etage 2", seed: 32, ticks: 4000, spieler: 2, schule: 2, ebene: 1, herzen: 99 },
     { name: "Schule 2, Etage 1", seed: 12, ticks: 4000, spieler: 2, schule: 1, herzen: 99 }, // Schule 2: verstärkte Gegner (Elite), geteilte Hefte
-    { name: "Schule 2, Etage 2", seed: 23, ticks: 4000, spieler: 2, schule: 1, herzen: 99 },
+    { name: "Schule 2, Etage 2", seed: 32, ticks: 4000, spieler: 2, schule: 1, herzen: 99 },
     { name: "Neue Gegner", seed: 12, ticks: 3000, spieler: 2, raum: NEUERAUM, schule: 1, herzen: 99 }, // Schule 2 (schule 1): Beamer, Basketball, Farbtopf
     { name: "Schule 2, Etage", seed: 13, ticks: 4000, spieler: 2, schule: 1, herzen: 99 }, // erzeugtes Stockwerk der Schule 2 mit den neuen Gegnern
     { name: "Ballmaschine", seed: 12, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, herzen: 99 },
@@ -129,7 +138,7 @@ var Gleichlauf = (function () {
     { name: "Flächen im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { wurfart: "wasserbombe", kreisel: 1, rueck: 1 } }, // #57: Flächenschaden gegen den Endgegner, auch aus dem Kreisel und nach hinten
     { name: "Wirtschaft, Kiosk", seed: 66, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 6, felder: { muenzen: 12, herzen: 2, muenzPlus: 1, rabatt: 20, sparschwein: 1 } }, // #66: Kioskgutschein (Preise gesenkt), Sparschwein (verliert beim ersten Kauf die Herzen), Klassenkasse
     { name: "Wirtschaft, Etage", seed: 67, ticks: 4000, spieler: 2, schule: 1, herzen: 99, felder: { muenzPlus: 1, glueck: 1, plan: 1 } }, // #66: doppelte Münzen, Glücksfeder (seltene Drops häufiger), Schulplan (nur Anzeige)
-    { name: "Serien, Etage", seed: 66, ticks: 4000, spieler: 2, schule: 1, herzen: 8, felder: { sternchen: 1, metronom: 1, siegerpose: 1, fleiss: 1, muenzen: 0 } }, // #64: Sternchenheft, Metronom, Siegerpose, Fleißkärtchen mit Rausch und Treffern
+    { name: "Serien, Etage", seed: 61, ticks: 4000, spieler: 2, schule: 1, herzen: 8, felder: { sternchen: 1, metronom: 1, siegerpose: 1, fleiss: 1, muenzen: 0 } }, // #64: Sternchenheft, Metronom, Siegerpose, Fleißkärtchen mit Rausch und Treffern
     { name: "Serien im Bossraum", seed: 65, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { sternchen: 1, metronom: 1, siegerpose: 1, fleiss: 1 } }, // #64: Helfer fallen, Glocke lebt
     { name: "Aktiv I, Schleichweg und Extraaufgabe", seed: 51, ticks: 3000, spieler: 2, herzen: 99, aktiv: ["schleichweg", "extraaufgabe"] }, // #59: Sprung auf freie Kachel, Mehrschaden bis Raumende
     { name: "Aktiv I, Trommel und Wundertüte", seed: 52, ticks: 4000, spieler: 2, herzen: 99, aktiv: ["lostrommel", "wundertuete"], felder: { erfahrung: 40 } }, // #59: neue Kartenauswahl beim Level-up, zufälliger Effekt
@@ -168,6 +177,12 @@ var Gleichlauf = (function () {
     { name: "Vier Figuren, Glocke", seed: 98, ticks: 3000, spieler: 4, raum: BOSSRAUM, herzen: 99, glockeLeben: 0.6 }, // #95: Endgegner mit fünffachem Leben gegen vier Ziele
     { name: "Vier Figuren, Kiosk und Aussteiger", seed: 114, ticks: 4000, spieler: 4, stockwerk: KIOSKSTOCKWERK, schule: 1, herzen: 99, felder: { muenzen: 30, herzen: 20 }, raus: { 1500: 1, 2500: 0 } }, // #98: mehr Ware ab drei Figuren; Figur 2 und später die erste Figur (der Host) steigen aus
     { name: "Boss Rush", seed: 96, ticks: 9000, spieler: 2, herzen: 99, bossRush: 0.03, felder: { wurfSchaden: 3, schlagSchaden: 6 } }, // #96: vom Sieg-Bildschirm durch alle vier Endgegner (mit wenig Leben), Heilung, Belohnung, Pause, Ergebnis
+    { name: "Ereignis, Stromausfall", seed: 104, ticks: 2500, spieler: 2, herzen: 99, stockwerk: ereignisStockwerk({ art: "stromausfall" }) }, // #104
+    { name: "Ereignis, Feueralarm", seed: 105, ticks: 3500, spieler: 2, herzen: 99, stockwerk: ereignisStockwerk({ art: "feueralarm" }) },
+    { name: "Ereignis, Vertretung", seed: 106, ticks: 2500, spieler: 2, herzen: 99, stockwerk: ereignisStockwerk({ art: "vertretung", fach: "naturwissenschaften" }) },
+    { name: "Ereignis, Frisch gewischt", seed: 107, ticks: 2500, spieler: 2, herzen: 99, stockwerk: ereignisStockwerk({ art: "gewischt" }) },
+    { name: "Ereignis, Hitzefrei", seed: 108, ticks: 2500, spieler: 2, herzen: 99, stockwerk: ereignisStockwerk({ art: "hitzefrei" }) },
+    { name: "Eigener Seed", seed: 109, ticks: 4000, spieler: 2, herzen: 99, lauf: { seed: 4711, art: "eigen", name: "4711" } }, // #103
     { name: "Vier Figuren, Boss Rush im Easy Mode", seed: 97, ticks: 6000, spieler: 4, modus: "easy", herzen: 2, bossRush: 0.05, felder: { wurfSchaden: 3, schlagSchaden: 6 }, raus: { 1500: 1 } } // #96: vier Belohnungen, Figur 2 steigt mitten darin aus, wer am Boden liegt, steht nach dem Kampf auf; am Ende Niederlage und Neustart
   ];
 
@@ -180,6 +195,7 @@ var Gleichlauf = (function () {
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
     if (def.modus) opt.modus = def.modus; // #83: Easy Mode
+    if (def.lauf) opt.lauf = def.lauf; // #103
     if (def.vereint) opt.freigeschaltet = Kern.vereinigt(def.vereint[0], def.vereint[1]);
     if (def.figur && def.figur.indexOf(6) >= 0 && !opt.freigeschaltet) opt.freigeschaltet = ["nerd"]; // #78: der Nerd ist gesperrt, der Lauf schaltet ihn frei
     var eins = Kern.neuesSpiel(def.seed, opt);
@@ -210,6 +226,7 @@ var Gleichlauf = (function () {
     kenn.fnWarn = 0; kenn.fnLaser = 0; kenn.fnPhase2 = 0; kenn.fnSchutz = 0; // #85: Funktionator (Ticks mit Warnlinie, mit Laser, in Phase 2, unverwundbar)
     kenn.fnTeleport = 0; kenn.fnSprung = 0; kenn.fnKern = 0; kenn.fnHelfer = 0; kenn.fnRing = 0; kenn.fnPaar = 0; kenn.fnKnall = 0; kenn.fnDoppelt = 0; kenn.fnWelle = 0; // #97: Zielort sichtbar, Sprünge, Kern, Plus/Geteilt, Zahlenkreis, zwei Funktionen, Explosion, doppelter Schaden, Flieger auf der Welle
     kenn.rushKaempfe = 0; kenn.rushPause = 0; kenn.rushWahl = 0; kenn.rushFertig = 0; kenn.rushAufstehen = 0; // #96: begonnene Kämpfe, Ticks zwischen den Kämpfen, Ticks der Belohnung, Ergebnis erreicht, nach dem Kampf aufgestanden
+    kenn.ereignis = 0; kenn.ereignisGeschafft = 0; kenn.ereignisVerpasst = 0; kenn.rutscht = 0; // #104: Ticks im laufenden Ereignis, geschafft, verpasst, Ticks mit Schwung auf nassem Boden
     kenn.uhrZeiger = 0; kenn.uhrZwei = 0; kenn.uhrGlocke = 0; kenn.uhrSchlag = 0; kenn.uhrRad = 0; kenn.uhrOffen = 0; // #76: Turmuhr (Ticks mit Strahl, mit zwei Zeigern, mit Schatten, mit schlagender Glocke, mit Zahnrad, mit offener Klappe)
     for (var t = 0; t < def.ticks; t++) {
       var ein = [];
@@ -260,6 +277,11 @@ var Gleichlauf = (function () {
       if (def.vereint && zustand.gegenstaende.some(function (g) { return zustand.freigeschaltet.indexOf(g.typ) >= 0; })) kenn.vereintImRaum++;
       if (zustand.gegner.some(function (g) { return g.typ === "spitzer"; })) kenn.spitzer++;
       if (zustand.gegner.some(function (g) { return g.elite; })) kenn.elite++; // Ticks mit verstärktem Gegner im Raum
+      if (zustand.ereignis) {
+        if (zustand.ereignis.stufe === "laeuft") kenn.ereignis++;
+        else if (zustand.ereignis.seit === 0) kenn[zustand.ereignis.stufe === "geschafft" ? "ereignisGeschafft" : "ereignisVerpasst"]++;
+        if (zustand.spieler.some(function (s) { return s.rutschX || s.rutschY; })) kenn.rutscht++;
+      }
       if (zustand.gegner.some(function (g) { return g.klein; })) kenn.geteilt++; // Ticks mit kleinen Heften (nach dem Teilen)
       if (zustand.gegner.some(function (g) { return g.typ === "schulglocke" && g.phase !== Object.keys(Kern.GEGNERTYPEN.schulglocke.phasen)[0]; })) kenn.alarm++; // ab der zweiten Phase
       if (zustand.gegner.some(function (g) { return g.typ === "beamer" && g.phase === "strahl"; })) kenn.strahl++;

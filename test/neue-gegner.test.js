@@ -49,7 +49,7 @@ test("Wenn die Themen beschrieben werden, dann haben nur die der Schule 2 die ne
 });
 
 const ZEICHEN = { beamer: "e", basketball: "u", farbtopf: "f" };
-const stockwerkZeichen = (z) => z.stockwerk.raeume.flatMap((r) => [...r.kacheln.join("")]);
+const stockwerkZeichen = (z) => z.stockwerk.raeume.filter((r) => !r.ereignis).flatMap( /* Raumereignisse (#104) bringen eigene Gegner mit, siehe ereignisse.test.js */ (r) => [...r.kacheln.join("")]);
 const SEEDS = Array.from({ length: 40 }, (_, k) => k * 7919 + 3);
 
 test("Wenn Schule 2 erzeugt wird, dann kommen alle drei neuen Typen vor (über viele Seeds und Ebenen), in Schule 1 nie", () => {

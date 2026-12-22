@@ -267,7 +267,8 @@ const mitTreppe = (raum, ebene) => Kern.neuesSpiel(5, { raum, phase: "spiel", eb
 const aufTreppe = (z) => ({ ...z, spieler: z.spieler.map((s) => ({ ...s, x: 8.5, y: 1.5 })) });
 const alleKacheln = (z) => z.stockwerk.raeume.flatMap((r, nr) => [...r.kacheln.join("")].map((c) => ({ c, nr })));
 
-const gegnerZeichen = (z) => z.stockwerk.raeume.flatMap((r) => [...r.kacheln.join("")].filter((c) => "vkwaeuf".includes(c)));
+// ohne Räume mit Ereignis (#104): Vertretungsstunde und Hitzefrei bringen eigene Gegner mit
+const gegnerZeichen = (z) => z.stockwerk.raeume.filter((r) => !r.ereignis).flatMap((r) => [...r.kacheln.join("")].filter((c) => "vkwaeuf".includes(c)));
 const mitTestthema = (thema, fn) => {
   const alt = Kern.THEMA_JE_EBENE.slice();
   Kern.THEMEN.testthema = thema;

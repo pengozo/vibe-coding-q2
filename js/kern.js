@@ -1365,6 +1365,134 @@ const Kern = (function () {
     });
   }
 
+  // === Fester Lauf (#103): Tageslauf und eigener Seed ===
+  // zustand.lauf = { seed, art: "zufall" | "tag" | "eigen", name } (nur wenn optionen.lauf angegeben ist; Online-Koop und Tests ohne diese Angabe laufen wie immer).
+  // Mit Lauf hängt alles, was man vorfindet (Stockwerke, Rauminhalte, Karten je Stufe), nur am Seed und am Ort, nicht daran, wie viel vorher gewürfelt wurde:
+  // Zwei Personen mit demselben Seed finden dasselbe, auch wenn sie verschieden kämpfen. "tag" und "eigen" sind fest: Der Neustart wiederholt sie,
+  // und alle Gegenstände sind im Spiel, auch noch nicht freigeschaltete (sonst fände jede Person etwas anderes).
+  const LAUF_SEEDS = 1000000; // Seeds der Zufallsläufe: höchstens sechs Ziffern, damit man sie abtippen kann
+  function gueltigerLauf(lauf) {
+    if (!lauf || !Number.isInteger(lauf.seed)) return null;
+    const art = ["tag", "eigen"].includes(lauf.art) ? lauf.art : "zufall";
+    return { seed: lauf.seed & 0x7fffffff, art, name: typeof lauf.name === "string" && lauf.name ? lauf.name.slice(0, 24) : String(lauf.seed & 0x7fffffff) };
+  }
+  const festerLauf = (lauf) => !!lauf && lauf.art !== "zufall";
+  // Zufallsstand für einen Ort im Lauf: teile = Zahlen, z. B. (2, schule, ebene, raum)
+  function laufStand(lauf, ...teile) {
+    let stand = lauf.seed | 0;
+    for (const n of teile) { const z = zufallszahl(stand ^ Math.imul(n + 1, 0x9e3779b1)); stand = z.stand ^ Math.floor(z.wert * 0x7fffffff); }
+    return stand & 0x7fffffff;
+  }
+  // Der nächste Zufallsstand für ein neues Stockwerk oder eine neue Schule; im Lauf setzt neuesSpiel ihn aus dem Ort.
+  const laufWeiter = (zustand) => (zustand.lauf ? { lauf: zustand.lauf } : {});
+  // Freischaltungen, aus denen gezogen wird
+  const pool = (zustand) => (festerLauf(zustand.lauf) ? FREISCHALTBAR.map((f) => f.typ) : zustand.freigeschaltet);
+  // Karten beim Aufstieg (Einzelspiel): im Lauf hängt die Ziehung an der Stufe
+  function aufstiegImLauf(zustand, spieler, stand) {
+    if (!zustand.lauf) return aufstieg(spieler, stand, pool(zustand), zustand.schule || 0);
+    const a = aufstieg(spieler, laufStand(zustand.lauf, 3, spieler[0].stufe, spieler[0].trommel ? 1 : 0), pool(zustand), zustand.schule || 0);
+    return a && { ...a, zufall: stand };
+  }
+
+  // === Raumereignisse (#104) ===
+  // Höchstens ein gewöhnlicher Raum je Stockwerk bekommt ein Ereignis: raeume[n].ereignis = { art, fach? }. Beim ersten Betreten wird daraus zustand.ereignis:
+  // { art, fach?, stufe: "laeuft" | "geschafft" | "verpasst", rest (Feueralarm: Restticks), seit (Ticks seit der letzten Stufe) }, sonst null. Die Grafik steht in js/ereignisse.js.
+  //   stromausfall  nur dunkel (Anzeige); Belohnung Münzen          feueralarm  Belohnung nur, wenn der Raum rechtzeitig leer ist
+  //   vertretung    Gegner aus einem anderen Fach; mehr Erfahrung    gewischt    alle rutschen nach; Belohnung ein Apfel
+  //   hitzefrei     Gegner und ihre Geschosse langsamer, dafür mehr Gegner; Belohnung Münzen
+  const EREIGNIS_SALZ = 0x47d1b3a9;
+  const EREIGNISSE = {
+    stromausfall: { name: "Stromausfall", text: "Stromausfall! Nur dein Licht hilft.", muenzen: 4 },
+    feueralarm: { name: "Feueralarm", text: "Feueralarm! Räume den Raum rechtzeitig.", zeit: 1800, zeitJeGegner: 120, frei: 5, truhe: true }, // zeit: 30 s; ab dem sechsten Gegner 2 s je Gegner mehr
+    vertretung: { name: "Vertretungsstunde", text: "Vertretungsstunde", erfahrung: 1.5 },
+    gewischt: { name: "Frisch gewischt", text: "Frisch gewischt! Vorsicht, rutschig.", halt: 0.9, apfel: true }, // halt: so viel der Bewegung bleibt je Tick erhalten
+    hitzefrei: { name: "Hitzefrei", text: "Hitzefrei! Alle Gegner sind träge.", mehr: 0.4, pauseJede: 3, muenzen: 4 }, // jeden dritten Tick stehen Gegner und ihre Geschosse
+  };
+  const EREIGNIS_CHANCE = 0.75;
+  // Legt das Ereignis eines Stockwerks fest und passt die Kacheln des Raums an. Eigener Zieher: die übrigen Ziehungen bleiben, wie sie sind. Oben in Schule 1 (erstes Level) gibt es keins.
+  function mitEreignis(definition, stand, ebene, thema, schule) {
+    if (schule === 0 && ebene >= OBERSTE_EBENE) return definition;
+    const z = zieher((stand ^ EREIGNIS_SALZ) | 0);
+    if (z() >= EREIGNIS_CHANCE) return definition;
+    const gegnerIn = (r) => [].concat(...r.kacheln.map((zeile) => [...zeile])).filter((c) => ZEICHEN_ZU_GEGNER[c]).length;
+    const plaetze = definition.map((r, n) => n).filter((n) => ["normal", "gegenstand"].includes(definition[n].typ) && definition[n].kacheln[0].length <= RAUM_BREITE && definition[n].kacheln.length <= RAUM_HOEHE && gegnerIn(definition[n]) >= 2);
+    if (plaetze.length === 0) return definition;
+    const nr = plaetze[zahl(z, plaetze.length)], art = Object.keys(EREIGNISSE)[zahl(z, Object.keys(EREIGNISSE).length)];
+    let zeilen = definition[nr].kacheln.map((zeile) => [...zeile]);
+    const ereignis = { art };
+    if (art === "vertretung") { // jeder zweite Gegner kommt aus einem anderen Fach (dieser oder der nächsten Schule), möglichst einer, den es hier sonst nicht gibt
+      const hier = THEMEN[thema].gegner;
+      const faecher = [...new Set([].concat(...SCHULEN.slice(0, Math.min(3, schule + 2)).map((s) => s.themen)))].filter((f) => f !== thema && Object.keys(THEMEN[f].gegner).some((g) => !hier[g]));
+      ereignis.fach = faecher[zahl(z, faecher.length)];
+      const fremd = Object.fromEntries(Object.entries(THEMEN[ereignis.fach].gegner).filter(([g]) => !hier[g]));
+      let k = 0;
+      zeilen = zeilen.map((zeile) => zeile.map((c) => (ZEICHEN_ZU_GEGNER[c] && k++ % 2 === 0 ? GEGNER_ZEICHEN[ziehGewichtet(z, fremd)] : c)));
+    }
+    if (art === "hitzefrei") {
+      const frei = freieKacheln(zeilen);
+      for (let k = Math.ceil(gegnerIn(definition[nr]) * EREIGNISSE.hitzefrei.mehr); k > 0; k--) setzeZufaellig(z, zeilen, frei, GEGNER_ZEICHEN[ziehGewichtet(z, THEMEN[thema].gegner)]);
+    }
+    return definition.map((r, n) => (n === nr ? { ...r, kacheln: zeilen.map((zeile) => zeile.join("")), ereignis } : r));
+  }
+  // Der Beginn beim ersten Betreten; anzahl: Gegner im Raum
+  function ereignisStart(e, anzahl) {
+    if (!e || anzahl === 0) return null;
+    const E = EREIGNISSE[e.art];
+    return { ...e, stufe: "laeuft", seit: 0, ...(E.zeit ? { rest: E.zeit + Math.max(0, anzahl - E.frei) * E.zeitJeGegner, zeit: E.zeit + Math.max(0, anzahl - E.frei) * E.zeitJeGegner } : {}) };
+  }
+  const ereignisText = (e) => EREIGNISSE[e.art].text + (e.fach ? ": " + THEMEN[e.fach].name + "!" : "");
+  const laeuft = (zustand, art) => !!zustand.ereignis && zustand.ereignis.art === art && zustand.ereignis.stufe === "laeuft";
+  // Frisch gewischt: Die Bewegung dieses Ticks (vor -> nach) wirkt nur nach und nach; was noch an Schwung da ist, schiebt weiter. Nie durch Wände (schiebe).
+  function rutsche(raum, vor, nach, radius) {
+    const H = EREIGNISSE.gewischt.halt, rx = (vor.rutschX || 0) * H + (nach.x - vor.x) * (1 - H), ry = (vor.rutschY || 0) * H + (nach.y - vor.y) * (1 - H);
+    let p = schiebe(raum, vor.x, vor.y, radius, rx, 0);
+    p = schiebe(raum, p.x, p.y, radius, 0, ry);
+    return { ...nach, x: p.x, y: p.y, rutschX: p.x - vor.x, rutschY: p.y - vor.y };
+  }
+  // Gegner rutschen ebenso, aber nicht mitten im Angriff oder beim Zurückstoßen (schneller als ihr Lauftempo): Angekündigte Bahnen bleiben, wie sie angezeigt sind.
+  function rutscheGegner(raum, vorher, nachher) {
+    const alt = new Map(vorher.map((g) => [g.id, g]));
+    return nachher.map((g) => {
+      const v = alt.get(g.id), typ = GEGNERTYPEN[g.typ];
+      if (!v || typ.endgegner || g.verankert || g.rueckstoss) return g;
+      if (laengeXY(g.x - v.x, g.y - v.y) > (typ.tempo || 0.03) * 1.8) return { ...g, rutschX: 0, rutschY: 0 };
+      return rutsche(raum, v, g, typ.radius);
+    });
+  }
+  // Belohnung, wenn der Raum geschafft ist: je Figur etwas, auf freien Kacheln nahe der Raummitte. Liefert die neuen Gegenstände (ohne id).
+  function ereignisBeute(raum, e, stand, spieler, frei, belegt) {
+    const E = EREIGNISSE[e.art], orte = [], mx = raum.breite / 2, my = raum.hoehe / 2;
+    raum.kacheln.forEach((zeile, j) => [...zeile].forEach((c, i) => { if ((c === "." || ZEICHEN_ZU_GEGNER[c]) && !belegt.some((d) => Math.floor(d.x) === i && Math.floor(d.y) === j)) orte.push({ i, j }); }));
+    const eng = (o) => (ohneWand(raum.kacheln, o) ? 0 : 1);
+    orte.sort((a, b) => eng(a) - eng(b) || laengeXY(a.i + 0.5 - mx, a.j + 0.5 - my) - laengeXY(b.i + 0.5 - mx, b.j + 0.5 - my) || a.j - b.j || a.i - b.i);
+    const neu = [], lege = (d) => { const o = orte.shift(); if (o) neu.push({ ...d, x: o.i + 0.5, y: o.j + 0.5 }); };
+    for (const s of dabei(spieler)) {
+      if (E.truhe) { const g = zufallsTyp((stand ^ EREIGNIS_SALZ) | 0, [s], frei); stand = g.stand; lege({ typ: g.typ }); }
+      if (E.apfel) lege({ typ: "apfel" });
+      for (let k = 0; k < (E.muenzen || 0); k++) lege({ typ: "muenze", wert: 1 });
+    }
+    return neu;
+  }
+  // Vertretungsstunde: besiegte Gegner bringen mehr Erfahrung
+  function ereignisErfahrung(zustand, vorher, nachher) {
+    if (!laeuft(zustand, "vertretung")) return nachher;
+    return nachher.map((s, k) => (s.erfahrung === vorher[k].erfahrung ? s : { ...s, erfahrung: glatt(vorher[k].erfahrung + (s.erfahrung - vorher[k].erfahrung) * EREIGNISSE.vertretung.erfahrung) }));
+  }
+  // Schritt am Ende des Ticks: Uhr des Feueralarms, geschafft oder verpasst. zustand: vor dem Tick, neu: danach.
+  function ereignisSchritt(zustand, neu) {
+    const e = neu.ereignis;
+    if (!e) return neu;
+    if (e.stufe !== "laeuft") return { ...neu, ereignis: { ...e, seit: e.seit + 1 } };
+    if (zustand.gegner.length > 0 && neu.gegner.length === 0) {
+      const beute = ereignisBeute(neu.raum, e, neu.zufall, neu.spieler, pool(neu), neu.gegenstaende).map((d, k) => ({ id: neu.naechsteGegenstandId + k, ...d }));
+      return { ...neu, gegenstaende: neu.gegenstaende.concat(beute), naechsteGegenstandId: neu.naechsteGegenstandId + beute.length, ereignis: { ...e, stufe: "geschafft", seit: 0 },
+               meldung: { text: EREIGNISSE[e.art].name + " geschafft!" + (EREIGNISSE[e.art].erfahrung ? " Mehr Erfahrung verdient." : ""), ticksRest: MELDUNG_DAUER } };
+    }
+    if (e.rest === undefined || neu.ruhe > 0) return { ...neu, ereignis: { ...e, seit: e.seit + 1 } };
+    if (e.rest <= 1) return { ...neu, ereignis: { ...e, rest: 0, stufe: "verpasst", seit: 0 }, meldung: { text: "Zu spät: Die Truhe ist weg.", ticksRest: MELDUNG_DAUER } };
+    return { ...neu, ereignis: { ...e, rest: e.rest - 1, seit: e.seit + 1 } };
+  }
+
   // Der Zufall dreht sich weiter (einfacher Zufallsgenerator); gleicher Stand -> gleicher nächster Stand.
   function naechsterZufall(zufall) {
     return (Math.imul(zufall, 1103515245) + 12345) & 0x7fffffff;
@@ -2779,7 +2907,7 @@ const Kern = (function () {
       if (art) gegenstaende = gegenstaende.concat([{ id: id++, ...art, x: g.x, y: g.y }]);
       if (GEGNERTYPEN[g.typ].endgegner) { // #52: Beute zusätzlich zu den Münzen (eigenes Salz, der Zufallsstand läuft nicht weiter)
         for (const b of beuteFuerAlle(raum, g, zustand.spieler, gegenstaende)) gegenstaende = gegenstaende.concat([{ id: id++, ...b }]); // #97: feste Beute (Grafikrechner)
-        for (const b of endgegnerBeute(raum, g, stand, zustand.spieler, zustand.freigeschaltet, gegenstaende)) gegenstaende = gegenstaende.concat([{ id: id++, ...b }]);
+        for (const b of endgegnerBeute(raum, g, stand, zustand.spieler, pool(zustand), gegenstaende)) gegenstaende = gegenstaende.concat([{ id: id++, ...b }]);
       }
     }
     return { gegenstaende, naechsteGegenstandId: id, zufall: stand };
@@ -3063,7 +3191,7 @@ const Kern = (function () {
     const wahl = e && e.wahl;
     if (!Number.isInteger(wahl) || wahl < 0 || wahl >= zustand.auswahl.length) return { ...zustand };
     const spieler = zustand.spieler.map((s, nr) => (nr === zustand.wahlSpieler ? wende(zustand.auswahl[wahl], s, FAEHIGKEITEN) : s));
-    const weiter = aufstieg(spieler, zustand.zufall, zustand.freigeschaltet, zustand.schule || 0);
+    const weiter = aufstiegImLauf(zustand, spieler, zustand.zufall);
     if (weiter && weiter.auswahl) return { ...zustand, ...weiter };
     return { ...zustand, spieler: weiter ? weiter.spieler : spieler, zufall: weiter ? weiter.zufall : zustand.zufall, phase: "spiel", auswahl: null, wahlSpieler: null };
   }
@@ -4735,7 +4863,7 @@ const Kern = (function () {
     const ziel = raeume[nr].besucht ? raeume[nr] : { ...raeume[nr], kacheln: koopKiosk(koopKacheln(raeume[nr].kacheln, figuren), figuren) }; // #90: je Figur ein Podest; #98: mehr Ware
     let gegner = [];
     let gegenstaende = ziel.gegenstaende;
-    let zufall = zustand.zufall;
+    let zufall = zustand.lauf && !ziel.besucht ? laufStand(zustand.lauf, 2, zustand.schule || 0, zustand.ebene, nr) : zustand.zufall; // #103
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
@@ -4743,14 +4871,16 @@ const Kern = (function () {
       gegner = koopGegner(roh.gegner, ziel.kacheln, figuren, zufall, zustand.ebene, zustand.schule).map((g) => ({ ...g, id: g.id + naechsteId })); // #90
       if (hatFluch(zustand.spieler)) gegner = fluchGegner(gegner); // #65: Nachsitzen-Zettel
       zufall = roh.stand;
-      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, team, zustand.freigeschaltet, zustand.schule);
-      gegenstaende = koopGegenstaende(neu.gegenstaende, ziel.kacheln, figuren, zufall, team, zustand.freigeschaltet, gegner, nr).map((d) => ({ ...d, id: d.id + naechsteGegenstandId })); // #90
+      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, team, pool(zustand), zustand.schule);
+      gegenstaende = koopGegenstaende(neu.gegenstaende, ziel.kacheln, figuren, zufall, team, pool(zustand), gegner, nr).map((d) => ({ ...d, id: d.id + naechsteGegenstandId })); // #90
       zufall = neu.stand;
       naechsteId += gegner.length;
       naechsteGegenstandId += gegenstaende.length;
     }
     raeume[nr] = { ...ziel, besucht: true, gegenstaende };
+    const ereignis = ziel.besucht ? null : ereignisStart(ziel.ereignis, gegner.length); // #104
     return {
+      ereignis, ...(ereignis ? { meldung: { text: ereignisText(ereignis), ticksRest: MELDUNG_DAUER } } : {}),
       raum: { breite: ziel.kacheln[0].length, hoehe: ziel.kacheln.length, kacheln: ziel.kacheln, tuerenZu: gegner.length > 0 },
       stockwerk: { ...zustand.stockwerk, aktuell: nr, raeume }, // Thema und Zufalls-Kennzeichen bleiben
       gegner, gegenstaende, zufall, naechsteGegenstandId, naechsteId,
@@ -4789,7 +4919,7 @@ const Kern = (function () {
       const uhr = da.besucht ? undefined : gegnerImRaum(da.kacheln, 1).find((g) => GEGNERTYPEN[g.typ].statisch); // hängt vor der oberen Tür: wer dort hereinkommt, stünde unsichtbar dahinter und beginnt weiter vorn
       const ort = { x: ziel.x, y: uhr && laengeXY(ziel.x - uhr.x, ziel.y - uhr.y) < UHR_ABSTAND ? uhr.y + UHR_ABSTAND : ziel.y }; // für alle Figuren
       const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende, ort);
-      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ort.x, y: ort.y, schlag: null })) };
+      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ort.x, y: ort.y, schlag: null, ...(f.rutschX || f.rutschY ? { rutschX: 0, rutschY: 0 } : {}) })) };
     }
     return null;
   }
@@ -4808,7 +4938,7 @@ const Kern = (function () {
   function schulWechsel(zustand) {
     const schule = (zustand.schule || 0) + 1;
     const ebene = schuleDaten(schule).ersteEbene !== undefined ? schuleDaten(schule).ersteEbene : OBERSTE_EBENE; // #97: das Mathe-Finale beginnt (und endet) im EG
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus, ...laufWeiter(zustand) });
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text: SCHULEN[schule].name + " – " + THEMEN[neu.stockwerk.thema].name + " – " + ebenenName(neu.ebene), ticksRest: MELDUNG_DAUER } };
   }
 
@@ -5007,14 +5137,15 @@ const Kern = (function () {
 
   // Raumformen (#81, aus prototypen/raumformen): Grundriss-Schablonen mit Innenwänden ('#'). Jede Form hängt ohne Wegräumen zusammen (Test in raumformen.test.js).
   //   ohne: Türseiten, die die Form in ihrer Grundlage nicht erlaubt (beim Spiegeln wandern sie mit: senkrecht gespiegelt wird aus "N" ein "S").
-  //   passt: Raumarten, für die sie taugt: kampf (Start, normale Räume, Treppenraum), schatz (Podest), kiosk (Warenplätze in Zeile 6 auf Boden), boss (Endgegner steht frei).
+  //   passt: Raumarten, für die sie taugt: kampf (Start, normale Räume, Treppenraum), schatz (Podest), kiosk (Warenplätze), boss (Endgegner steht frei).
+  //   Schatzraum und Kiosk nehmen nur Formen ohne Wände in der Mitte und nahe der Ware: Dort will man sich umsehen, nicht um Ecken laufen (Wunsch der Lehrkraft).
   //   breite/hoehe trägt jede Schablone selbst; der Generator nimmt nur Schablonen, die zur Raumgröße passen.
   // Eine neue Form ist ein neuer Eintrag hier.
   function schablone(name, ohne, passt, kacheln) {
     return { name, breite: kacheln[0].length, hoehe: kacheln.length, ohne, passt, kacheln };
   }
   const RAUMFORMEN = [
-    schablone("L-Form", [], ["kampf", "schatz", "kiosk"], [ // 1: Ecke versteckt Gegner hinter dem Knick
+    schablone("L-Form", [], ["kampf"], [ // 1: Ecke versteckt Gegner hinter dem Knick
       "####################",
       "#..........#########",
       "#..........#########",
@@ -5028,7 +5159,7 @@ const Kern = (function () {
       "#..................#",
       "####################",
     ]),
-    schablone("Doppelraum", [], ["kampf", "kiosk"], [ // 2: zwei Kammern mit einem Durchgang
+    schablone("Doppelraum", [], ["kampf"], [ // 2: zwei Kammern mit einem Durchgang
       "####################",
       "#......##..........#",
       "#......##...o......#",
@@ -5042,7 +5173,7 @@ const Kern = (function () {
       "#......##..........#",
       "####################",
     ]),
-    schablone("Schulflur", [], ["kampf", "kiosk"], [ // 3: zwei Kacheln breiter Gang mit Nischen
+    schablone("Schulflur", [], ["kampf"], [ // 3: zwei Kacheln breiter Gang mit Nischen
       "####################",
       "#########..#########",
       "#########..#########",
@@ -5056,7 +5187,7 @@ const Kern = (function () {
       "#########..#########",
       "####################",
     ]),
-    schablone("Hufeisen", ["N"], ["kampf", "schatz"], [ // 4: Wandzunge von oben, keine Nordtür
+    schablone("Hufeisen", ["N"], ["kampf"], [ // 4: Wandzunge von oben, keine Nordtür
       "####################",
       "#.....########.....#",
       "#.....########.....#",
@@ -5070,7 +5201,7 @@ const Kern = (function () {
       "#..................#",
       "####################",
     ]),
-    schablone("Ring", [], ["kampf", "schatz"], [ // 5: Innenblock, man läuft im Kreis
+    schablone("Ring", [], ["kampf"], [ // 5: Innenblock, man läuft im Kreis
       "####################",
       "#..................#",
       "#..................#",
@@ -5084,7 +5215,7 @@ const Kern = (function () {
       "#..................#",
       "####################",
     ]),
-    schablone("Kreuz", [], ["kampf", "kiosk", "boss"], [ // 6: vier Arme, offene Mitte
+    schablone("Kreuz", [], ["kampf", "boss"], [ // 6: vier Arme, offene Mitte
       "####################",
       "#######......#######",
       "#######......#######",
@@ -5098,7 +5229,7 @@ const Kern = (function () {
       "#######......#######",
       "####################",
     ]),
-    schablone("T-Form", [], ["kampf", "kiosk"], [ // 7: schmaler Stiel, breite Halle
+    schablone("T-Form", [], ["kampf"], [ // 7: schmaler Stiel, breite Halle
       "####################",
       "########....########",
       "########....########",
@@ -5112,7 +5243,7 @@ const Kern = (function () {
       "#..................#",
       "####################",
     ]),
-    schablone("Z-Form", [], ["kampf", "kiosk"], [ // 8: zwei versetzte Kammern
+    schablone("Z-Form", [], ["kampf"], [ // 8: zwei versetzte Kammern
       "####################",
       "#...........########",
       "#...........########",
@@ -5126,7 +5257,7 @@ const Kern = (function () {
       "########...........#",
       "####################",
     ]),
-    schablone("Säulenhalle", [], ["kampf", "schatz", "kiosk"], [ // 9: viele Säulen als Deckung
+    schablone("Säulenhalle", [], ["kampf"], [ // 9: viele Säulen als Deckung
       "####################",
       "#..................#",
       "#..#...#....#...#..#",
@@ -5140,7 +5271,7 @@ const Kern = (function () {
       "#..................#",
       "####################",
     ]),
-    schablone("Zickzack", [], ["kampf", "kiosk"], [ // 10: drei Bahnen übereinander
+    schablone("Zickzack", [], ["kampf"], [ // 10: drei Bahnen übereinander
       "####################",
       "#..................#",
       "#..................#",
@@ -5168,7 +5299,7 @@ const Kern = (function () {
       "#....##......##....#",
       "####################",
     ]),
-    schablone("Nischen am Rand", [], ["kampf", "schatz", "kiosk", "boss"], [ // 12: offene Mitte, Buchten am Rand
+    schablone("Nischen am Rand", [], ["kampf", "boss"], [ // 12: offene Mitte, Buchten am Rand
       "####################",
       "#...#..#....#..#...#",
       "#...#..#....#..#...#",
@@ -5182,7 +5313,7 @@ const Kern = (function () {
       "#...#..#....#..#...#",
       "####################",
     ]),
-    schablone("Runde Arena", [], ["kampf", "kiosk", "boss"], [ // 13: keine Ecken, viel Platz
+    schablone("Runde Arena", [], ["kampf", "schatz", "kiosk", "boss"], [ // 13: keine Ecken, viel Platz
       "####################",
       "#####..........#####",
       "###..............###",
@@ -5210,7 +5341,7 @@ const Kern = (function () {
       "#.....#......#.....#",
       "####################",
     ]),
-    schablone("Raum im Raum", [], ["kampf", "schatz"], [ // 15: Kämmerchen mit zwei Eingängen
+    schablone("Raum im Raum", [], ["kampf"], [ // 15: Kämmerchen mit zwei Eingängen
       "####################",
       "#..................#",
       "#..................#",
@@ -5402,7 +5533,7 @@ const Kern = (function () {
     const zeichen = gegner.slice();
     while (zeichen.length < anzahl) zeichen.push(GEGNER_ZEICHEN[ziehGewichtet(gz, gegnerListe)]);
     for (const c of zeichen) setzeZufaellig(gz, zeilen, versteckt.length > 0 ? versteckt : alleFrei.filter((k) => zeilen[k.j][k.i] === "."), c); // reicht der Platz außer Sicht nicht: irgendwo frei
-    if (gegenstand) setzeZufaellig(gz, zeilen, alleFrei.filter((k) => zeilen[k.j][k.i] === "."), "g");
+    if (gegenstand) setzeDing(gz, zeilen, alleFrei.filter((k) => zeilen[k.j][k.i] === "."));
     return zeilen;
   }
 
@@ -5523,6 +5654,17 @@ const Kern = (function () {
     zeilen[j][i] = zeichen;
   }
 
+  // Keine Wand auf den acht Nachbarkacheln?
+  const ohneWand = (zeilen, { i, j }) => [-1, 0, 1].every((dj) => [-1, 0, 1].every((di) => (zeilen[j + dj] || [])[i + di] !== "#"));
+  // Ein Gegenstand 'g' liegt frei im Raum, nicht an einer Wand; nur wenn es keine solche Kachel gibt (enger Flur), irgendwo. Gezogen wird immer gleich oft.
+  function setzeDing(z, zeilen, frei) {
+    const offen = frei.filter((k) => ohneWand(zeilen, k)), liste = offen.length ? offen : frei;
+    if (liste.length === 0) return;
+    const ort = liste[zahl(z, liste.length)];
+    frei.splice(frei.indexOf(ort), 1);
+    zeilen[ort.j][ort.i] = "g";
+  }
+
   // Jede Tür muss von jeder anderen im Raum erreichbar sein (Breitensuche wie die Gegner); sonst werden die Tische weggeräumt.
   function tuerenVerbunden(zeilen) {
     const raum = { breite: zeilen[0].length, hoehe: zeilen.length, kacheln: zeilen.map((zeile) => zeile.join("")), tuerenZu: false };
@@ -5628,7 +5770,7 @@ const Kern = (function () {
       // Im Startraum liegt mit Chance 1/2 ein Gegenstand, in jedem anderen mit Chance 1/3; höchstens einer je Raum
       const wuerfel = zahl(z, n === 0 ? 2 : 3);
       const gegenstaende = wuerfel === 0 ? 1 : 0;
-      for (let k = 0; k < gegenstaende; k++) setzeZufaellig(z, zeilen, frei, "g");
+      for (let k = 0; k < gegenstaende; k++) setzeDing(z, zeilen, frei);
       if (n === treppe && ebene > 0) setzeTreppe(zeilen, frei); // im Erdgeschoss gibt es keine Treppe
       if (n === schatzNr) machSchatzraum(zeilen); // #43: leer, mit Podest
       if (n === kioskNr) machKiosk(zeilen, 3 + Math.floor(zufallszahl((stand ^ (KIOSK_SALZ + 3)) | 0).wert * 2)); // #45: leer, mit 3 oder 4 Warenplätzen
@@ -5640,12 +5782,12 @@ const Kern = (function () {
       const typ = n === kioskNr ? "kiosk" : n === schatzNr ? "schatz" : n === 0 ? "start" : n === treppe ? (ebene > 0 ? "treppe" : "ausgang") : gegenstaende > 0 ? "gegenstand" : "normal";
       return { gitter: ort, kacheln: zeilen.map((zeile) => zeile.join("")), typ };
     });
-    return { definition, stand: z.stand };
+    return { definition: mitEreignis(definition, stand, ebene, thema, schule), stand: z.stand };
   }
 
   // Die Definition des Stockwerks (ohne Spielstand), z. B. für einen Neustart.
   function stockwerkDefinition(stockwerk) {
-    return stockwerk.raeume.map((r) => ({ gitter: r.gitter, kacheln: r.kacheln, typ: r.typ }));
+    return stockwerk.raeume.map((r) => ({ gitter: r.gitter, kacheln: r.kacheln, typ: r.typ, ...(r.ereignis ? { ereignis: r.ereignis } : {}) }));
   }
 
   // Steht eine lebende Figur auf der Treppe 't' eines leeren Raums (und liegt noch ein Stockwerk darunter)? Dann geht es eine
@@ -5655,7 +5797,7 @@ const Kern = (function () {
     if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule: zustand.schule || 0, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule: zustand.schule || 0, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus, ...laufWeiter(zustand) });
     const thema = THEMEN[neu.stockwerk.thema].name;
     const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
@@ -5673,11 +5815,13 @@ const Kern = (function () {
   // optionen.level: Debug-Modus (#94): Start in diesem Level mit simulierter Ausrüstung (siehe debugSpiel ganz unten); { bossRush: true } startet den Boss Rush (#96)
   function neuesSpiel(seed, optionen) {
     if (optionen && optionen.level) return optionen.level.bossRush ? debugBossRush(seed, optionen) : debugSpiel(seed, optionen);
+    const lauf = gueltigerLauf(optionen && optionen.lauf); // #103
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
     const ebene = optionen && optionen.ebene !== undefined ? optionen.ebene : OBERSTE_EBENE;
     const schule = optionen && optionen.schule ? optionen.schule : 0;
     const thema = (optionen && optionen.thema) || (fest ? STANDARD_THEMA : schuleDaten(schule).themen[ebene] || STANDARD_THEMA);
+    if (lauf) seed = laufStand(lauf, 1, schule, ebene);
     const erzeugt = fest ? null : erzeugeStockwerk(seed | 0, ebene, thema, schule);
     const definition = fest || erzeugt.definition;
     const startNr = Math.max(0, definition.findIndex((r) => r.kacheln.some((zeile) => zeile.includes("S"))));
@@ -5710,10 +5854,12 @@ const Kern = (function () {
     kacheln = koopKacheln(kacheln, team); // Koop (#90); im erzeugten Stockwerk ist der Startraum ohne Gegner und ohne Podest, da kommen nur die Gegenstände der übrigen Figuren dazu
     const gegner = koopGegner(roh.gegner, kacheln, team, roh.stand, ebene, schule);
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
-    const inRaum = gegenstaendeImRaum(kacheln, roh.stand, team, freigeschaltet);
-    inRaum.gegenstaende = koopGegenstaende(inRaum.gegenstaende, kacheln, team, roh.stand, team, freigeschaltet, gegner, startNr);
-    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: n === startNr ? kacheln.slice() : r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
+    const ziehbar = pool({ lauf, freigeschaltet });
+    const inRaum = gegenstaendeImRaum(kacheln, roh.stand, team, ziehbar);
+    inRaum.gegenstaende = koopGegenstaende(inRaum.gegenstaende, kacheln, team, roh.stand, team, ziehbar, gegner, startNr);
+    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: n === startNr ? kacheln.slice() : r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null, ...(r.ereignis ? { ereignis: r.ereignis } : {}) }));
     return {
+      ...(lauf ? { lauf } : {}), // #103
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
       modus, // #83: "normal" oder "easy" (Werte in EASY); bleibt über Stockwerk, Schule und Neustart
       tick: 0,
@@ -5740,6 +5886,7 @@ const Kern = (function () {
       knalle: [], // Knalle und Blitze (#57), nur Darstellung: { art, x, y, radius | x2, y2, rest }
       objekte: [], // Raum-Objekte (#68): { art: marke | attrappe | schild | automat, typ, x, y, rest, figur }
       zeitlupe: 0, // Stoppuhr (#42): Restticks, in denen Gegner und ihre Geschosse halb so schnell sind
+      ereignis: null, // Raumereignis (#104)
       ruhe: 0, // Ticks, die die Gegner nach dem Betreten eines Raums noch warten (zählt herunter)
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
@@ -5881,6 +6028,8 @@ const Kern = (function () {
     gegenstaendeImRaum, // gegenstaendeImRaum(kacheln, stand, spieler, frei) -> { gegenstaende, stand } (fürs Testen, #47)
 
     neuesSpiel,
+    LAUF_SEEDS, laufStand, festerLauf, // Tageslauf und eigener Seed (#103)
+    EREIGNISSE, ereignisText, // Raumereignisse (#104)
     debugLevel, debugAusruestung, ausbauArt, // Debug-Modus (#94): Levelliste, simulierte Ausrüstung, Art eines Ausbaus ("schaden", "leben", "rest")
     zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
     erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
@@ -5920,7 +6069,9 @@ const Kern = (function () {
         const phase = (eingaben || []).some((e) => e && e.figurenwahl) ? "titel" : "spiel";
         const modus = zustand.modus; // #83: der Modus bleibt beim Neustart
         const raus = zustand.spieler.some((s) => s.raus) ? { raus: zustand.spieler.map((s) => !!s.raus) } : {}; // #98
-        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus, ...raus } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus, ...raus });
+        const naechster = naechsterZufall(zustand.zufall);
+        const lauf = !zustand.lauf ? {} : { lauf: festerLauf(zustand.lauf) ? zustand.lauf : { seed: naechster % LAUF_SEEDS, art: "zufall" } }; // #103: ein fester Lauf beginnt von vorn
+        return neuesSpiel(naechster, zustand.stockwerk.zufaellig ? { ...lauf, phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus, ...raus } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus, ...raus });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
@@ -5932,8 +6083,9 @@ const Kern = (function () {
       // 1c. Notfallknopf (#58): eigene Taste löscht alle gegnerischen Geschosse
       zustand = notfallSchritt(zustand, eingaben);
       // 2. Spieler bewegen
+      const nass = laeuft(zustand, "gewischt"), glatterBoden = (nach, vor) => (nass && !(nach.rolle > 0) && !(nach.sprint > 0) ? rutsche(zustand.raum, vor, nach, vor.radius) : nach); // #104
       // (Wer 0 Herzen hat, ist ausgeschieden: keine Bewegung, kein Wurf, kein Schlag.)
-      let spieler = zustand.spieler.map((s, nr) => (lebt(s) && !(s.still > 0) ? bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]) : s)); // #68: wer hinter dem Aktenordner steht (still), bewegt sich nicht
+      let spieler = zustand.spieler.map((s, nr) => (lebt(s) && !(s.still > 0) ? glatterBoden(bewegeOderRolle(zustand.raum, s, eingaben && eingaben[nr]), s) : s)); // #68: wer hinter dem Aktenordner steht (still), bewegt sich nicht
       const gekippt = pultKippen(zustand.raum, spieler); // #62
       if (gekippt !== zustand.raum) zustand = { ...zustand, raum: gekippt };
       spieler = spieler.map((s) => umschlagLadeSchritt(begleiterSchritt(s, zustand.tick))); // 2b. Begleiter (#63): Positionspuffer, Stand des Radiergummis
@@ -5970,12 +6122,13 @@ const Kern = (function () {
       geschosse = obj.geschosse;
       // 4. Gegner bewegen
       const ruhe = zustand.ruhe || 0; // solange die Ankunfts-Ruhe läuft, tun die Gegner nichts
-      const lahm = (zustand.zeitlupe || 0) > 0 && zustand.tick % 2 === 1; // Stoppuhr (#42): jeden zweiten Tick tun Gegner und ihre Geschosse nichts
+      const lahm = ((zustand.zeitlupe || 0) > 0 && zustand.tick % 2 === 1) || (laeuft(zustand, "hitzefrei") && zustand.tick % EREIGNISSE.hitzefrei.pauseJede === 0); // Stoppuhr (#42): jeden zweiten Tick tun Gegner und ihre Geschosse nichts; Hitzefrei (#104): jeden dritten
       const verbuendet = obj.gegner.some((g) => g.team > 0); // Klassensprecher (#69): Verbündete bewegt teamSchritt, nicht die Gegnerbewegung
       const feinde = verbuendet ? obj.gegner.filter((g) => !(g.team > 0)) : obj.gegner;
       const gegnerSchritt = ruhe > 0 || lahm
         ? { gegner: feinde.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
         : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule, obj.koeder, istEasy(zustand)); // #68: Attrappe als Ziel
+      if (nass && !lahm && ruhe === 0) gegnerSchritt.gegner = rutscheGegner(zustand.raum, feinde, gegnerSchritt.gegner); // #104
       const pfuetzen = (zustand.pfuetzen || []).map((p) => (p.vor > 0 ? { ...p, vor: p.vor - 1 } : { ...p, rest: p.rest - 1 })).filter((p) => p.rest > 0).concat(gegnerSchritt.pfuetzen || []); // Pfützen (#75): erst Vorlauf, dann Schaden, dann weg
       const gegner = markierSchritt(verbuendet ? teamSchritt(zustand.raum, obj.gegner, gegnerSchritt.gegner, spieler, zustand.tick, ruhe > 0 || lahm) : gegnerSchritt.gegner); // Textmarker (#43)
       const easy = istEasy(zustand); // #83: Easy Mode (Werte in EASY)
@@ -6019,7 +6172,7 @@ const Kern = (function () {
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, beute), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum, easy ? EASY.schaden : 1); // #69: Verbündete (Klassensprecher) berühren nicht
+      spieler = beruehrung(ereignisErfahrung(zustand, gesammelt.spieler, erfahrungVerteilen(gesammelt.spieler, beute)), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum, easy ? EASY.schaden : 1); // #69: Verbündete (Klassensprecher) berühren nicht
       const bruch = bruchSchritt(spieler, fund.geschosse); // #65: kaputter Schutzpunkt: alle gegnerischen Geschosse weg
       spieler = bruch.spieler;
       // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus (nach dem Federmäppchen: hat das die Geschosse schon gelöscht, bleibt die Ladung)
@@ -6031,7 +6184,7 @@ const Kern = (function () {
       const synergie = synergienMelden(spieler, gesammelt.meldung); // #44
       spieler = synergie.spieler;
       const vorbei = spieler.every((s) => !lebt(s));
-      const stufe = vorbei ? null : aufstieg(spieler, fallen.zufall, zustand.freigeschaltet, zustand.schule || 0);
+      const stufe = vorbei ? null : aufstiegImLauf(zustand, spieler, fallen.zufall);
       if (stufe) spieler = stufe.spieler;
       const phase = vorbei ? "vorbei" : stufe && stufe.auswahl ? "levelup" : zustand.phase;
       const sperre = vorbei ? VORBEI_SPERRE : zustand.sperre;
@@ -6039,13 +6192,14 @@ const Kern = (function () {
       const zu = lebende.length > 0 && !zustand.raum.schluessel; // mit dem Hausmeisterschlüssel (#42) bleiben die Türen dieses Raums offen
       const raum = zustand.raum.tuerenZu === zu ? zustand.raum : { ...zustand.raum, tuerenZu: zu };
       const statistik = { ticks: zustand.statistik.ticks + 1, besiegt: zustand.statistik.besiegt + beute.length };
-      const neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: alarm.ausgeloest ? loescheGeschosse(bruch.geschosse) : bruch.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
+      let neu = { ...zustand, phase, sperre, statistik, tick: zustand.tick + 1, ruhe: Math.max(0, ruhe - 1), raum, spieler, geschosse: alarm.ausgeloest ? loescheGeschosse(bruch.geschosse) : bruch.geschosse, gegner: lebende, naechsteId: gegnerSchritt.naechsteId + kleine.length,
                     gegenstaende: gesammelt.gegenstaende, naechsteGegenstandId: gesammelt.naechsteGegenstandId,
                     pfuetzen, zonen: boden.zonen, objekte: obj.objekte, knalle: knalleWeiter(zustand.knalle, flug.knalle.concat(obj.knalle)), strahlen: boden.strahlen, zeitlupe: Math.max(0, (zustand.zeitlupe || 0) - 1), zufall: stufe ? stufe.zufall : fallen.zufall,
                     meldung: rausch.begonnen ? { text: "Power-Rausch!", ticksRest: MELDUNG_DAUER } : synergie.meldung,
                     auswahl: stufe ? stufe.auswahl : zustand.auswahl, wahlSpieler: stufe ? stufe.wahlSpieler : zustand.wahlSpieler,
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
       if (neu.bossRush) return bossRushSchritt(neu); // #96
+      neu = ereignisSchritt(zustand, neu); // #104
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
       return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
   }

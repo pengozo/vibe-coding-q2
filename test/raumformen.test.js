@@ -104,14 +104,31 @@ test("Wenn eine Form eine Tür ausschließt, dann liegt dort (in derselben Lage)
   }
 });
 
-test("Wenn eine Form für den Kiosk taugt, dann liegen die Warenplätze (3 oder 4 in Zeile 6) in jeder Lage auf Boden", () => {
-  const kiosk = Kern.RAUMFORMEN.filter((f) => f.passt.includes("kiosk"));
-  assert.deepEqual(Kern.RAUMFORMEN.filter((f) => !f.passt.includes("kiosk")).map((f) => f.name).sort(),
-    ["Drei Kammern", "Hufeisen", "Labyrinth", "Raum im Raum", "Ring"].sort());
-  for (const f of kiosk) for (const lage of LAGEN) {
-    const z = inLage(f.kacheln, lage);
-    for (const n of [3, 4]) for (let k = 0; k < n; k++) assert.notEqual(z[6][10 + 2 * k - (n - 1)], "#", f.name + " " + n + " Waren");
+test("Wenn ein Raum Kiosk oder Schatzraum ist, dann steht im Umkreis von zwei Kacheln um Ware und Podest keine Innenwand, auch zu viert", () => {
+  let kiosk = 0, schatz = 0;
+  for (const seed of SEEDS) for (const ebene of [2, 0]) for (const spielerAnzahl of [1, 4]) {
+    for (const r of Kern.neuesSpiel(seed, { phase: "spiel", ebene, schule: 1, spielerAnzahl }).stockwerk.raeume) {
+      if (r.typ !== "kiosk" && r.typ !== "schatz") continue;
+      if (r.typ === "kiosk") kiosk++; else schatz++;
+      const k = r.kacheln;
+      k.forEach((zeile, j) => [...zeile].forEach((c, i) => {
+        if (c !== "W" && c !== "P") return;
+        for (let b = Math.max(1, j - 2); b <= Math.min(k.length - 2, j + 2); b++) for (let a = Math.max(1, i - 2); a <= Math.min(zeile.length - 2, i + 2); a++) assert.notEqual(k[b][a], "#", `Seed ${seed}, ${r.typ}: Wand neben ${i},${j}`);
+      }));
+      assert.ok(k.slice(3, 9).every((zeile) => !zeile.slice(3, 17).includes("#")), `Seed ${seed}, ${r.typ}: Wand in der Mitte`);
+    }
   }
+  assert.ok(kiosk > 100 && schatz > 100);
+});
+
+test("Wenn in einem Raum ein Gegenstand liegt, dann nicht direkt an einer Wand (außer im engen Schulflur und Labyrinth, wo es kaum anders geht)", () => {
+  let gesamt = 0, eng = 0;
+  for (const r of alleRaeume()) r.kacheln.forEach((zeile, j) => [...zeile].forEach((c, i) => {
+    if (c !== "g") return;
+    gesamt++;
+    if ([-1, 0, 1].some((b) => [-1, 0, 1].some((a) => r.kacheln[j + b][i + a] === "#"))) { eng++; assert.ok(r.form && ["Schulflur", "Labyrinth"].includes(r.form[0].form.name), r.wo + ": " + (r.form ? r.form[0].form.name : "Vorlage")); }
+  }));
+  assert.ok(gesamt > 200 && eng < gesamt * 0.1, eng + " von " + gesamt);
 });
 
 test("Wenn eine Form Bossraum sein darf, dann nur Kreuz, Nischen am Rand und Runde Arena, und vor jeder Seite steht der Endgegner frei", () => {
