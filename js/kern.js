@@ -3952,6 +3952,7 @@ const Kern = (function () {
   // alle Figuren erscheinen im Nachbarraum an der Tür gegenüber, Geschosse und Schläge verschwinden.
   // Liefert den neuen Zustand oder null (kein Wechsel).
   // Koop: Wer am Boden liegt, steht dabei mit `aufstehen` wieder auf.
+  const UHR_ABSTAND = 3; // Kacheln vor einem Endgegner in der oberen Wand (Turmuhr), an denen man nach der oberen Tür erscheint
   function raumWechsel(zustand) {
     if (zustand.raum.tuerenZu) return null;
     for (const s of zustand.spieler.filter(lebt)) {
@@ -3961,7 +3962,9 @@ const Kern = (function () {
       const ziel = tuerZiel(zustand.stockwerk, zustand.raum, i, j);
       if (!ziel) continue;
       const neu = betreteRaum(zustand, ziel.raum, zustand.gegenstaende);
-      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ziel.x, y: ziel.y, schlag: null })) };
+      const uhr = neu.gegner.find((g) => GEGNERTYPEN[g.typ].statisch); // hängt vor der oberen Tür: wer dort hereinkommt, stünde unsichtbar dahinter und beginnt weiter vorn
+      const y = uhr && laengeXY(ziel.x - uhr.x, ziel.y - uhr.y) < UHR_ABSTAND ? uhr.y + UHR_ABSTAND : ziel.y;
+      return { ...zustand, ...neu, geschosse: [], spieler: zustand.spieler.map((f) => ({ ...aufstehen(f), x: ziel.x, y, schlag: null })) };
     }
     return null;
   }
@@ -4823,7 +4826,9 @@ const Kern = (function () {
   // optionen.spielerAnzahl: 1 (Standard) oder 2 (Koop): so viele neue Figuren am Start
   // optionen.figur: [n, ...] Figur je neuer Spieler (1 bis 5, Datensatz CHARAKTERE): Aussehen UND Startwerte (#48); ohne Angabe gelten die Standardwerte (Feld figur 0)
   // optionen.aussehen: [a, ...] Aussehen je neuer Figur (1 bis 5; fehlt es oder ist es ungültig: Figur 1 hat 1, Figur 2 hat 2)
+  // optionen.level: Debug-Modus (#94): Start in diesem Level mit simulierter Ausrüstung (siehe debugSpiel ganz unten)
   function neuesSpiel(seed, optionen) {
+    if (optionen && optionen.level) return debugSpiel(seed, optionen);
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
     const ebene = optionen && optionen.ebene !== undefined ? optionen.ebene : OBERSTE_EBENE;
@@ -4946,6 +4951,7 @@ const Kern = (function () {
     gegenstaendeImRaum, // gegenstaendeImRaum(kacheln, stand, spieler, frei) -> { gegenstaende, stand } (fürs Testen, #47)
 
     neuesSpiel,
+    debugLevel, debugAusruestung, ausbauArt, // Debug-Modus (#94): Levelliste, simulierte Ausrüstung, Art eines Ausbaus ("schaden", "leben", "rest")
     zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
     erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
     RAUMVORLAGEN, // die Raumvorlagen (Zeilen aus '#', 'o', '.'), z. B. zum Ansehen oder Testen
@@ -5099,6 +5105,122 @@ const Kern = (function () {
                     ...(stufe && stufe.gewaehlt ? { gewaehlt: stufe.auswahl ? stufe.gewaehlt : null, wahlTicks: 0 } : {}) };
       // 10. Raumwechsel durch eine offene Tür (nicht, wenn gerade eine Wahl oder das Ende ansteht)
       return (phase === "spiel" && (ausgangDurchschritten(neu) || raumWechsel(neu) || stockwerkWechsel(neu, !zustand.raum.tuerenZu))) || neu;
+  }
+
+  // === Debug-Modus: Levelauswahl und simulierte Ausrüstung (#94) ===
+  // Nur mit optionen.level in neuesSpiel erreichbar (Hülle: js/debug.js); ein normaler Run und der Online-Koop kommen hier nie vorbei.
+
+  // Alle Startpunkte aus SCHULEN: je Schule die Stockwerke von oben nach unten (Level 1, 2, 3 ...), dann ihr Endgegner (boss: true, nr = Level seines Erdgeschosses).
+  function debugLevel() {
+    return SCHULEN.flatMap((d, schule) => {
+      const erstes = schule * (OBERSTE_EBENE + 1) + 1;
+      return Array.from({ length: OBERSTE_EBENE + 1 }, (_, k) => ({ nr: erstes + k, schule, ebene: OBERSTE_EBENE - k, boss: false,
+        name: "Level " + (erstes + k) + " – " + d.name + ", " + ebenenName(OBERSTE_EBENE - k) + ", " + THEMEN[d.themen[OBERSTE_EBENE - k]].name }))
+        .concat([{ nr: erstes + OBERSTE_EBENE, schule, ebene: 0, boss: true, name: "Endgegner – " + d.name + ", " + GEGNERTYPEN[d.endgegner].name }]);
+    });
+  }
+  // level: Nummer oder Eintrag aus debugLevel; null, wenn es das Level nicht gibt
+  function debugZiel(level) {
+    return debugLevel().find((l) => (level && typeof level === "object" ? l.nr === level.nr && l.boss === !!level.boss : l.nr === level && !l.boss)) || null;
+  }
+
+  // Wozu dient ein Ausbau (Fähigkeit, Gegenstand, Schatz)? Nach den Feldern seiner Wirkung: "leben" = überleben und ausweichen, "rest" = Sammeln und Aufladen, sonst "schaden".
+  function ausbauArt(typ) {
+    const felder = Object.keys((FAEHIGKEITEN[typ] || GEGENSTAENDE[typ] || SCHAETZE[typ]).wirkung);
+    const hat = (liste) => felder.some((f) => liste.includes(f));
+    if (hat(["herzen", "herzenMax", "schutzPlus", "schutz", "alarm", "parade", "umschlag", "notfallMax", "gleit", "pult", "maskottchen", "radierkreis", "entschuldigung", "notfall", "siegerpose"])) return "leben";
+    if (hat(["wurfSchaden", "schlagSchaden"])) return "schaden";
+    if (hat(["tempo"])) return "leben";
+    return hat(["magnet", "knappe", "muenzPlus", "rabatt", "glueck", "plan", "fleiss"]) ? "rest" : "schaden";
+  }
+
+  // Die Figur `figur` (1 bis AUSSEHEN_ANZAHL) so, wie sie typischerweise in `level` ankommt: Stufe, Fähigkeiten, ein Schatz je Stockwerk, Gegenstände, aktiver Gegenstand,
+  // Münzen, volle Herzen. Nichts davon ist von Hand geschätzt: Der Weg dorthin wird ohne Kampf durchgerechnet, mit denselben Funktionen und Zahlen wie im Spiel. Jedes frühere
+  // Stockwerk wird erzeugt; der Anteil `erkundet` der gewöhnlichen Räume gilt als geräumt (Erfahrung, Drops, Gegenstände am Boden), dazu Podest, Kiosk, Treppenraum und Endgegner.
+  // Beim Aufstieg nimmt sie von den drei Karten die der Art, die (Gegenstände und Schätze mitgezählt) im Verhältnis zu `mischung` am meisten fehlt. Ab der zweiten Schule hat sie immer einen aktiven Gegenstand
+  // (in fast allen Bot-Läufen so). Gleicher Seed = gleiche Ausrüstung. optionen: freigeschaltet, modus (wie neuesSpiel). Messwerte: werkzeuge/debug_messen.js.
+  function debugAusruestung(level, seed, figur, optionen) {
+    const erkundet = 0.85, mischung = { schaden: 3, leben: 3, rest: 1 }, salz = 0x4d3b2a19;
+    const ziel = debugZiel(level) || debugZiel(1);
+    const { freigeschaltet, modus } = optionen || {};
+    const basis = neuesSpiel(1, { stockwerk: MINI_STOCKWERK, figur: [figur], aussehen: [figur], freigeschaltet, modus });
+    const frei = basis.freigeschaltet;
+    let s = basis.spieler[0];
+    let stand = zufallszahl((seed ^ salz) | 0).stand;
+    const wuerfel = () => { const z = zufallszahl(stand); stand = z.stand; return z.wert; };
+
+    // Aufheben wie im Spiel (aufheben benutzt wende): der Gegenstand liegt unter der Figur
+    const nimm = (g, schule) => {
+      if (g.typ === "nachsitzenZettel" || (AKTIVE[g.typ] && s.aktiv) || (g.preis !== undefined && s.sparschwein > 0)) return; // Fluch, zweiter aktiver Gegenstand und Kauf mit Sparschwein: bleibt liegen
+      let typ = g.typ;
+      if (SCHAETZE[typ] && SCHAETZE[typ].wurfart && s.wurfart) { // zweite Wurfart: sie würde die erste ersetzen; stattdessen ein anderer Schatz dieser Schule
+        const andere = Object.keys(SCHAETZE).filter((t) => !SCHAETZE[t].wurfart && (SCHAETZE[t].schule || 0) <= schule && !(s.gesammelt[t] > 0));
+        typ = andere[Math.floor(wuerfel() * andere.length)] || typ;
+      }
+      const auf = aufheben([s], [{ ...g, typ, x: s.x, y: s.y }], null);
+      s = seltenWirkung(auf.ausgeloest, auf.spieler, [], []).spieler[0];
+    };
+    const steigAuf = (schule) => {
+      for (let a = aufstieg([s], stand, frei, schule); a; a = aufstieg([s], stand, frei, schule)) {
+        s = a.spieler[0];
+        stand = a.zufall;
+        if (!a.auswahl) continue;
+        const hat = (art) => Object.keys(s.gesammelt).reduce((n, t) => n + (!SELTENE[t] && ausbauArt(t) === art ? s.gesammelt[t] : 0), 0) / mischung[art];
+        s = wende(a.auswahl.reduce((beste, t) => (hat(ausbauArt(t)) < hat(ausbauArt(beste)) ? t : beste)), s, FAEHIGKEITEN);
+      }
+    };
+
+    for (const l of debugLevel().filter((x) => !x.boss && (x.nr < ziel.nr || (ziel.boss && x.nr === ziel.nr)))) {
+      const etage = erzeugeStockwerk(stand, l.ebene, undefined, l.schule);
+      stand = etage.stand;
+      for (const r of etage.definition) {
+        if (r.typ === "ausgang" && l.nr === ziel.nr) continue; // der Endgegner steht noch bevor
+        if ((r.typ === "normal" || r.typ === "gegenstand") && wuerfel() >= erkundet) continue;
+        const raum = { breite: r.kacheln[0].length, hoehe: r.kacheln.length, kacheln: r.kacheln, tuerenZu: false };
+        const da = verstaerke(gegnerImRaum(r.kacheln, 1, l.ebene, l.schule), stand, l.schule);
+        const besiegte = da.gegner.concat(teilung(raum, da.gegner, da.gegner.length));
+        const boden = gegenstaendeImRaum(r.kacheln, da.stand, [s], frei, l.schule);
+        const beute = drops(raum, besiegte, { gegenstaende: boden.gegenstaende, naechsteGegenstandId: boden.gegenstaende.length, zufall: boden.stand, spieler: [s], freigeschaltet: frei });
+        stand = beute.zufall;
+        for (const g of beute.gegenstaende) nimm(g, l.schule);
+        s = erfahrungVerteilen([s], besiegte)[0];
+        steigAuf(l.schule);
+      }
+    }
+    if (ziel.schule > 0 && !s.aktiv) nimm({ id: 0, typ: Object.keys(AKTIVE)[Math.floor(wuerfel() * Object.keys(AKTIVE).length)] }, ziel.schule);
+    s = synergienMelden([s], null).spieler[0]; // die Synergien sind unterwegs schon gemeldet worden (sonst stünde beim Start ihre Meldung statt des Levels da)
+    return { ...s, herzen: s.herzenMax, unverwundbar: 0, ladung: s.aktiv ? AKTIVE[s.aktiv].ladung : 0 };
+  }
+
+  // neuesSpiel mit optionen.level: ein Run, der in diesem Level beginnt. Level 1, ein unbekanntes Level und der Koop (mehrere Figuren) starten wie ohne diese Angabe.
+  function debugSpiel(seed, optionen) {
+    const { level, ...rest } = optionen;
+    const ziel = debugZiel(level);
+    if (!ziel || rest.spielerAnzahl > 1 || (ziel.nr === 1 && !ziel.boss)) return neuesSpiel(seed, rest);
+    const s = debugAusruestung(ziel, seed, (rest.figur && rest.figur[0]) || (rest.aussehen && rest.aussehen[0]) || 1, rest);
+    const z = neuesSpiel(naechsterZufall(seed | 0), { ...rest, raum: undefined, stockwerk: undefined, schule: ziel.schule, ebene: ziel.ebene, spieler: [s] });
+    const mitText = { ...z, meldung: { text: ziel.name, ticksRest: MELDUNG_DAUER } };
+    return ziel.boss ? vorEndgegner(mitText) || mitText : mitText;
+  }
+
+  // Zum Endgegner: Die Figur geht durch die Tür des Nachbarraums, wie im Spiel (raumWechsel). Liefert den neuen Zustand oder null.
+  function vorEndgegner(z) {
+    const boss = z.stockwerk.raeume.findIndex((r) => r.typ === "ausgang");
+    for (let nr = 0; nr < z.stockwerk.raeume.length; nr++) {
+      const kacheln = z.stockwerk.raeume[nr].kacheln;
+      const raum = { breite: kacheln[0].length, hoehe: kacheln.length, kacheln, tuerenZu: false };
+      const stockwerk = { ...z.stockwerk, aktuell: nr, raeume: z.stockwerk.raeume.map((r, n) => (n === nr ? { ...r, besucht: true } : r)) };
+      for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) {
+        const ziel = kacheln[j][i] === "T" && nr !== boss ? tuerZiel(stockwerk, raum, i, j) : null;
+        if (!ziel || ziel.raum !== boss) continue;
+        const da = raumWechsel({ ...z, raum, stockwerk, gegner: [], gegenstaende: [], spieler: z.spieler.map((s) => ({ ...s, x: i + 0.5, y: j + 0.5 })) });
+        // Wer durch die obere Tür kommt, stünde unter der Turmuhr und wäre nicht zu sehen: dann nahe der Raummitte beginnen
+        const verdeckt = da.gegner.some((g) => laengeXY(g.x - ziel.x, g.y - ziel.y) < 2.5);
+        const k = verdeckt ? naechsteBodenkachel(da.raum.kacheln, { i: Math.floor(da.raum.breite / 2), j: Math.floor(da.raum.hoehe * 0.6) }) : null;
+        return k ? { ...da, spieler: da.spieler.map((s) => ({ ...s, x: k.i + 0.5, y: k.j + 0.5 })) } : da;
+      }
+    }
+    return null;
   }
 })();
 

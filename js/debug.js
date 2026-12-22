@@ -1,0 +1,142 @@
+// Debug-Modus (#94): Levelauswahl zum Testen. Normal ist er aus und unsichtbar. Einschalten: Adresse mit #debug oder auf dem Titelbild das Wort „debug“ tippen
+// (nochmal tippen: aus); er wird nicht gespeichert. Nur im Offline-Spiel (js/spiel.js); das Online-Paket enthält diese Datei nicht.
+// Was in einem Level zur Ausrüstung gehört, rechnet der Kern (Kern.debugAusruestung); hier stehen nur Schalter, Auswahl und Anzeige.
+const Debug = (function () {
+  const K = typeof Kern !== "undefined" ? Kern : require("./kern.js");
+  const WORT = ["KeyD", "KeyE", "KeyB", "KeyU", "KeyG"];
+  const TIPP_PAUSE = 2000; // ms, die zwischen zwei Buchstaben höchstens vergehen dürfen
+  const BREITE = 1280, RAND = 26, LUECKE = 10, GRUPPE = 26; // px (Spielbild)
+
+  // Knöpfe der Levelauswahl (Rechtecke in px, Reihenfolge wie Kern.debugLevel): eine Reihe unter den Figurkarten, zwischen zwei Schulen etwas mehr Abstand.
+  function rechtecke(liste) {
+    const schulen = liste.length ? liste[liste.length - 1].schule : 0;
+    const b = (BREITE - 2 * RAND - (liste.length - 1 - schulen) * LUECKE - schulen * GRUPPE) / Math.max(1, liste.length);
+    let x = RAND;
+    return liste.map((l, k) => {
+      if (k > 0) x += b + (l.schule !== liste[k - 1].schule ? GRUPPE : LUECKE);
+      return { x, y: 426, b, h: 62 };
+    });
+  }
+
+  // optionen: seed() -> neuer Seed, eigene() -> meine gespeicherten Freischaltungen (für den normalen Titel nach einem Debug-Run)
+  function starten(fenster, leinwand, optionen) {
+    const liste = K.debugLevel();
+    let nr = 0; // markiertes Level (Stelle in liste)
+    let jetzt = null; // Zustand nach dem letzten Tick
+    let getippt = 0, zeit = 0; // so viele Buchstaben des Worts sind richtig getippt, wann war der letzte
+    let vorWort = null; // der Titel, bevor das Wort begann: D (nächste Figur) und E (Easy Mode) haben dort schon eine Bedeutung
+    let umschalten = false;
+    const inAdresse = () => ((fenster.location && fenster.location.hash) || "").toLowerCase() === "#debug";
+    const aufTitel = () => !!jetzt && jetzt.phase === "titel";
+
+    const d = {
+      an: inAdresse(),
+      get auswahl() { return liste[nr]; },
+
+      // Nach jedem Kern.tick: liefert den Zustand, mit dem es weitergeht. Aus: genau der Zustand des Kerns.
+      nachTick(vorher, nachher) {
+        if (umschalten) {
+          umschalten = false;
+          if (nachher.phase === "titel") {
+            d.an = !d.an;
+            nr = 0;
+            nachher = vorWort;
+          }
+        }
+        if (d.an) nachher = debugSchritt(vorher, nachher);
+        return (jetzt = nachher);
+      },
+
+      // Über das fertige Spielbild: auf dem Titel die Levelauswahl, sonst das Abzeichen.
+      zeichne(ctx, zustand, dpr) {
+        if (!d.an) return;
+        ctx.save();
+        ctx.setTransform(dpr || 1, 0, 0, dpr || 1, 0, 0);
+        ctx.textBaseline = "middle";
+        if (zustand.phase === "titel") auswahlZeichnen(ctx); else abzeichen(ctx);
+        ctx.restore();
+      },
+    };
+
+    function debugSchritt(vorher, nachher) {
+      const ende = vorher.phase === "vorbei" || vorher.phase === "sieg";
+      const s = nachher.spieler[0];
+      const wie = { figur: [s.figur], aussehen: [s.aussehen], freigeschaltet: optionen.eigene(), modus: nachher.modus };
+      if (nachher.phase === "spiel" && (vorher.phase === "titel" || ende)) return K.neuesSpiel(optionen.seed(), { ...wie, phase: "spiel", level: liste[nr] }); // nach dem Run: dasselbe Level, neue Ausrüstung
+      if (nachher.phase === "titel" && ende) return K.neuesSpiel(optionen.seed(), wie); // nichts aus dem Debug-Run bleibt übrig
+      return nachher.neuFreigeschaltet && nachher.neuFreigeschaltet.length > 0 ? { ...nachher, neuFreigeschaltet: [] } : nachher; // keine Freischaltungen (die Hülle speichert nur, was hier steht)
+    }
+
+    fenster.addEventListener("keydown", (e) => {
+      if (e.repeat) return;
+      if (!aufTitel()) { getippt = 0; return; }
+      const jetztZeit = e.timeStamp || 0;
+      const passt = !e.ctrlKey && !e.altKey && !e.metaKey;
+      if (getippt > 0 && jetztZeit - zeit > TIPP_PAUSE) getippt = 0;
+      getippt = !passt ? 0 : e.code === WORT[getippt] ? getippt + 1 : e.code === WORT[0] ? 1 : 0;
+      zeit = jetztZeit;
+      if (getippt === 1) vorWort = jetzt;
+      if (getippt === WORT.length) { getippt = 0; umschalten = true; }
+      if (!d.an || !passt) return;
+      const ziffer = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (ziffer) { const k = liste.findIndex((l) => l.nr === Number(ziffer[1]) && !l.boss); if (k >= 0) nr = k; }
+      if (e.code === "ArrowUp" || e.code === "ArrowDown") {
+        nr = (nr + (e.code === "ArrowDown" ? 1 : liste.length - 1)) % liste.length;
+        e.preventDefault(); // die Seite soll nicht scrollen
+      }
+    });
+    fenster.addEventListener("hashchange", () => { if (inAdresse()) d.an = true; });
+    // Klick oder Tippen auf einen Knopf markiert das Level; derselbe Klick startet das Spiel (wie überall auf dem Titel außer auf den Figurkarten).
+    leinwand.addEventListener("pointerdown", (e) => {
+      if (!d.an || !aufTitel()) return;
+      const rand = leinwand.getBoundingClientRect(), massstab = parseFloat(leinwand.style.width) / rand.width;
+      const x = (e.clientX - rand.left) * massstab, y = (e.clientY - rand.top) * massstab;
+      const k = rechtecke(liste).findIndex((r) => x >= r.x && x <= r.x + r.b && y >= r.y && y <= r.y + r.h);
+      if (k >= 0) nr = k;
+    });
+
+    function auswahlZeichnen(ctx) {
+      ctx.fillStyle = "#1a1206";
+      ctx.fillRect(0, 392, BREITE, 102); // deckt Stärke, Schwäche und Besonderheit zu
+      ctx.fillStyle = "#ff9d2e";
+      ctx.fillRect(0, 392, BREITE, 3);
+      ctx.fillRect(0, 491, BREITE, 3);
+      ctx.textAlign = "center";
+      ctx.font = "bold 17px sans-serif";
+      ctx.fillText("DEBUG – Level anklicken oder 1–9 / ↑ ↓ und Enter. Ausrüstung kommt dazu, es wird nichts gespeichert. „debug“ tippen: aus", BREITE / 2, 410);
+      rechtecke(liste).forEach((r, k) => {
+        const l = liste[k], an = k === nr, mx = r.x + r.b / 2;
+        ctx.fillStyle = an ? "#ff9d2e" : l.boss ? "#5a1f24" : "#3a4150";
+        ctx.strokeStyle = an ? "#ffffff" : l.boss ? "#e0606a" : "#cfd3dc";
+        ctx.lineWidth = an ? 4 : 2;
+        ctx.beginPath();
+        ctx.roundRect(r.x, r.y, r.b, r.h, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = an ? "#14161c" : "#ffffff";
+        ctx.font = "bold " + (l.boss ? 17 : 22) + "px sans-serif";
+        ctx.fillText(l.boss ? "Endgegner" : "Level " + l.nr, mx, r.y + 22, r.b - 8);
+        ctx.font = "15px sans-serif";
+        ctx.fillText(l.boss ? K.GEGNERTYPEN[K.SCHULEN[l.schule].endgegner].name : "S" + (l.schule + 1) + " · " + (l.ebene > 0 ? l.ebene + ". OG" : "EG"), mx, r.y + 45, r.b - 8);
+      });
+    }
+
+    function abzeichen(ctx) {
+      const x = BREITE - 62, y = 576 - 64; // unten rechts vor der Seitenwand, über dem Lebensbalken des Endgegners: dort steht sonst nichts
+      ctx.fillStyle = "#ff9d2e";
+      ctx.beginPath();
+      ctx.roundRect(x, y, 60, 22, 6);
+      ctx.fill();
+      ctx.fillStyle = "#14161c";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("DEBUG", x + 30, y + 12);
+    }
+
+    return d;
+  }
+
+  return { starten, rechtecke };
+})();
+
+if (typeof module !== "undefined") module.exports = Debug;

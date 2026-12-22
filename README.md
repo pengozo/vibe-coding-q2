@@ -5,6 +5,11 @@ Der Kurs entscheidet, was gebaut wird, die KI schreibt den Code.
 
 Das Spiel startet offline über `index.html`. Zu zweit über das Netz: siehe [online/README.md](online/README.md) (eigener kleiner Server, nicht Teil des Offline-Spiels).
 
+**Zum Testen (Debug-Modus):** Auf dem Titelbild das Wort `debug` tippen oder die Adresse mit `#debug` öffnen (`index.html#debug`).
+Dann erscheint die Levelauswahl: Level 1 bis 9 (3 Schulen × 3 Stockwerke) und die drei Endgegner. Anklicken startet, oder Ziffer bzw. ↑ ↓ und Enter.
+Die Figur bekommt eine zufällige Ausrüstung, wie sie bis dahin üblich ist. Es wird nichts gespeichert. Nochmal `debug` tippen: aus.
+Auf der Lernplattform vorher einmal ins Spielbild klicken; ohne Tastatur (iPad) geht es nur über die Adresse.
+
 Der Weg folgt den Skills von Matt Pocock (https://github.com/mattpocock/skills):
 
 1. `/grill-me` – die KI fragt uns aus, bis klar ist, was die App können soll
