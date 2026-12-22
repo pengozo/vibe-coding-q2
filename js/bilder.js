@@ -113,6 +113,13 @@ const Bilder = (function () {
   NACHLADEN["hud-schnuller"] = "hud/schnuller.png";
   for (const r of ["", "-rechts", "-unten-rechts", "-unten", "-unten-links", "-links", "-oben-links", "-oben", "-oben-rechts"]) NACHLADEN["funktionator" + r] = "boss/funktionator" + r + ".png";
 
+  for (const n of ["klasse", "titel", "sieg"]) NACHLADEN["menue-" + n] = "menue/" + n + ".png"; // Klassenzimmer, Schriftzug, Schule im Abendlicht (#110)
+  // Begleiter (#109): laufen mit, vier Richtungen, vier Laufbilder; der Banknachbar hat dazu eine Wurfpose
+  for (const r of ["unten", "oben", "links", "rechts"]) {
+    for (const k of [0, 1, 2, 3, "wurf"]) NACHLADEN["banknachbar-" + r + "-" + k] = "figuren/banknachbar-" + r + "-" + k + ".png";
+    for (const k of [0, 1, 2, 3]) NACHLADEN["maskottchen-" + r + "-" + k] = "figuren/maskottchen-" + r + "-" + k + ".png";
+  }
+
   // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 6, Richtung oben/unten/links/rechts,
   // Bild 0 bis 3; dazu die Vorschau "spieler-<n>[-power].png"
   for (const nr of [1, 2, 3, 4, 5, 6]) {
@@ -301,6 +308,23 @@ const Bilder = (function () {
     u.boden = [14, 14, 1, 1].map((g, k) => ({ ...deko("Boden " + u.name + " " + (k + 1), "kacheln/boden-" + b + "-" + k), gewicht: g }));
     u.wand = [9, 5, 1].map((g, k) => ({ ...deko("Wand " + u.name + " " + (k + 1), "kacheln/wand-" + b + "-" + k), gewicht: g }));
   }
+  // Bossräume (#111): eigene Wände und Wanddeko, dazu ein großer Boden über den ganzen Raum (boss/raumboden-<typ>, Zeichnen.bossBoden); darunter liegt der Boden des Themas.
+  // Der Funktionator behält den Boden des Mathe-Finales, auf dem sein Koordinatensystem steht.
+  const W = (name, datei, w) => deko(name, "wanddeko/" + datei, w);
+  const BOSSRAEUME = {
+    schulglocke: { name: "Aula der Schulglocke", grund: "mathe", anzahl: [3, 4], wanddeko: [W("Glockenreihe", "boss-glocken", 64), W("Stundenplan", "boss-stundenplan"), W("Lautsprecher", "boss-lautsprecher"), M.uhr], randdeko: [M.pflanze] },
+    ballmaschine: { name: "Tennishalle der Ballmaschine", grund: "sport", anzahl: [3, 4], wanddeko: [W("Anzeigetafel", "anzeigetafel", 64), W("Gekreuzte Schläger", "boss-schlaeger"), W("Pokale", "boss-pokale", 64), W("Wimpel", "wimpel", 64)], randdeko: [] },
+    turmuhr: { name: "Uhrwerk der Turmuhr", grund: "musik", anzahl: [2, 4], wanddeko: [W("Zahnräder", "boss-zahnraeder", 64), W("Pendeluhr", "boss-pendeluhr"), M.uhr], randdeko: [] },
+    funktionator: { name: "Rechenzentrum des Funktionators", grund: "funktionen", anzahl: [2, 3], wanddeko: [W("Schirm mit Kurven", "boss-kurven", 64), W("Schaltkasten", "boss-schaltkasten"), W("Formeln", "formeln-tafel", 64)], randdeko: [] },
+  };
+  for (const b in BOSSRAEUME) {
+    const u = BOSSRAEUME[b];
+    u.boden = UMGEBUNG[u.grund].boden;
+    u.wand = [9, 5, 1].map((g, k) => ({ ...deko("Wand " + u.name + " " + (k + 1), "kacheln/wand-boss-" + b + "-" + k), gewicht: g }));
+    BEREICHE["boss-" + b] = Object.assign(u, { hindernis: [M.heft] });
+    if (b !== "funktionator") NACHLADEN["raumboden-" + b] = "boss/raumboden-" + b + ".png";
+  }
+  NACHLADEN.hof = "menue/hof.png"; // Bäume, Bänke … auf dem Schulhof neben den Räumen
   const TITEL = {}; // Name in der Tabelle -> lesbarer Name für die Liste im Spiel
   Object.values(BEREICHE).flatMap((u) => u.boden.concat(u.wand, u.wanddeko, u.randdeko, u.hindernis, u.pflicht || [])).concat(M.wegweiser, M.heft, FLUR_TUEREN, GANG, Object.values(TEPPICHE))
     .forEach((e) => { NACHLADEN["umg:" + e.pfad] = e.pfad + ".png"; TITEL["umg:" + e.pfad] = e.name; });
@@ -311,6 +335,10 @@ const Bilder = (function () {
   function bereichVon(zustand) {
     const st = zustand && zustand.stockwerk, raum = st && st.raeume && st.raeume[st.aktuell];
     if (!raum) return null;
+    if (raum.typ === "ausgang" && zustand.raum) { // Bossraum (#111): der Endgegner der Schule bestimmt ihn, auch wenn er schon besiegt ist
+      const schule = (typeof Kern !== "undefined" ? Kern : require("./kern.js")).SCHULEN[zustand.schule || 0];
+      return schule && BOSSRAEUME[schule.endgegner] ? "boss-" + schule.endgegner : null;
+    }
     if (raum.typ !== "normal" && raum.typ !== "gegenstand") return BEREICH_JE_TYP[raum.typ] || null;
     return ["werkstatt", "sanitaet"][raumKennung(zustand) % 7] || null; // zwei von sieben Raumkennungen
   }
@@ -589,6 +617,7 @@ const Bilder = (function () {
   "automat planetarium".split(" ").forEach((n) => { UMGEBUNG_FILM["raum/" + n] = n; });
   // Bodenkachel (i, j) aus dem großen Muster eines Themas (js/filme.js: boden-<thema>), oder null
   function bodenMuster(thema, pfad, i, j) {
+    if (BEREICHE[thema] && BEREICHE[thema].grund) thema = BEREICHE[thema].grund;
     const f = FILMDATEN["boden-" + thema];
     return f ? filmBild("boden-" + thema, (((j % f.gross) + f.gross) % f.gross) * f.gross + (((i % f.gross) + f.gross) % f.gross), "umg:" + pfad) : null;
   }

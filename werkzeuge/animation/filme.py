@@ -37,7 +37,7 @@ DIREKT = {
     "blumentopf": ("randdeko/blumentopf", {}), "globus": ("randdeko/globus", {}), "serverschrank": ("randdeko/serverschrank", {}), "rechnerwagen": ("randdeko/rechnerwagen", {}), "laborwagen": ("randdeko/laborwagen", {}),
     "uhr": ("wanddeko/uhr", {}), "fenster": ("wanddeko/fenster", {}), "wimpel": ("wanddeko/wimpel", {}), "bildschirmwand": ("wanddeko/bildschirmwand", {}), "anzeigetafel": ("wanddeko/anzeigetafel", {}),
     "tafel-mathe": ("tafeln/tafel-mathe", {}), "tafel-labor": ("tafeln/tafel-labor", {}), "tafel-sprachen": ("tafeln/tafel-sprachen", {}),
-    "abgang-hinten": ("treppen/abgang-hinten", {}), "abgang-vorne": ("treppen/abgang-vorne", {}),
+    
     "herz-halb": ("hud/herz-halb", {"rand": 1}), "herz-leer": ("hud/herz-leer", {"rand": 1}), "preisschild": ("hud/preisschild", {"rand": 1}), "rueckstoss-bereit": ("hud/rueckstoss-bereit", {"rand": 1}), "hud-schnuller": ("hud/schnuller", {"rand": 1}),
 }
 EINMAL = {"klecks": (1, 14), "schockwelle": (0, 12), "schlag": (0, 8), "herz-leer": (0, 14)}  # läuft einmal durch: nur diese Bilder

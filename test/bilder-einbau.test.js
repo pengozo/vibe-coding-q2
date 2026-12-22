@@ -395,3 +395,22 @@ test("Wenn eine Säurepfütze gezeichnet wird, dann deckt das Bild genau ihre Tr
     }
   } finally { m.zurueck(); }
 });
+
+test("Wenn eine Figur Banknachbar und Maskottchen hat, dann laufen sie als eigene Figuren mit, und der Banknachbar hebt beim Wurf den Arm", () => {
+  mitBildern(alle, () => {
+    const altV = Zeichnen.versatz, altJ = Zeichnen.jetzt; Zeichnen.versatz = { x: 0, y: 0 }; Zeichnen.begleiterStand = {};
+    const male = (t, b, schuss) => { Zeichnen.jetzt = t; const ctx = leinwand(); Zeichnen.begleiter(ctx, b, {}, 0, schuss || []); return ctx.bilder.join(); };
+    const N = (x, y) => ({ art: "banknachbar", x, y }), M = (x, y) => ({ art: "klassenmaskottchen", x, y });
+    assert.equal(male(0, N(5, 5)), "banknachbar-unten-0", "steht");
+    const lauf = new Set(); for (let t = 1; t < 30; t++) lauf.add(male(t, N(5 - t * 0.08, 5)));
+    assert.deepEqual([...lauf].sort(), [0, 1, 2, 3].map((k) => "banknachbar-links-" + k), "läuft nach links");
+    assert.equal(male(60, N(5 - 29 * 0.08, 5)), "banknachbar-links-0", "bleibt stehen und schaut weiter nach links");
+    const schuss = [{ figur: 0, x: 2.68, y: 5.3, vx: 0, vy: 0.2 }];
+    assert.equal(male(61, N(2.68, 5), schuss), "banknachbar-unten-wurf");
+    assert.equal(male(80, N(2.68, 5)), "banknachbar-links-0");
+    assert.equal(male(81, N(2.68, 5), [{ ...schuss[0], figur: 1 }]), "banknachbar-links-0", "fremder Wurf");
+    male(0, M(3, 3)); assert.match(male(1, M(3, 2.9)), /^maskottchen-oben-/);
+    assert.match(male(2, { art: "radiergummikreis", x: 1, y: 1 }), /radiergummi/);
+    Zeichnen.versatz = altV; Zeichnen.jetzt = altJ; Zeichnen.begleiterStand = {};
+  });
+});

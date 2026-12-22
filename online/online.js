@@ -601,8 +601,7 @@
     }
     canvas.focus();
     const input = Eingabe.starten(window, canvas, role);
-    let replay = false,
-      werte = false;
+    let werte = false;
     const zeiger = [];
     $("werte").onclick = () => {
       werte = !werte;
@@ -620,17 +619,9 @@
     window.addEventListener("blur", () => {
       werte = false;
     });
-    $("again").onclick = () => {
-      replay = true;
-      canvas.focus();
-    };
     function read(state) {
       const e = input(state)[0];
       zeiger[role] = e.zeiger;
-      if (replay) {
-        e.bestaetigen = true;
-        replay = false;
-      }
       return e;
     }
     if (r) {
@@ -734,8 +725,6 @@
       if (ton && gehoert !== z) ton.abspielen(Ton.ereignisse(gehoert, z)); // Töne aus dem Vergleich alt/neu (angezeigter Stand: sofort hörbar)
       gehoert = z;
       if (musik) musik.schritt(z, now);
-      const hide = !(z.phase === "vorbei" || z.phase === "sieg") || z.sperre > 0 || Zeichnen.bossRushAngebot(z); // auf dem Sieg-Bildschirm stehen die Knöpfe im Bild (#96)
-      if ($("again").hidden !== hide) $("again").hidden = hide;
       Zeichnen.zeichne(ctx, sim ? view(z, now) : z, dpr, { meineFigur: role, zeiger, werte, eigene: own, bestzeit });
       requestAnimationFrame(animate);
     }

@@ -277,7 +277,7 @@ const Stimmung = (function () {
         ctx.globalAlpha = s;
         ctx.fillStyle = "rgba(20,10,16,0.88)"; ctx.fillRect(x, y, 184, 50);
         ctx.strokeStyle = eng && Math.floor(t / 8) % 2 ? "#ffffff" : "#ff5a46"; ctx.lineWidth = 3; ctx.strokeRect(x, y, 184, 50);
-        ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = eng ? "#ff8a78" : "#ffffff"; ctx.font = "bold 24px sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = eng ? "#ff8a78" : "#ffffff"; ctx.font = Rahmen.schrift(20);
         ctx.fillText("Alarm 0:" + String(sek).padStart(2, "0"), g.breite / 2, y + 19);
         ctx.fillStyle = "#4a2028"; ctx.fillRect(x + 12, y + 36, 160, 6);
         ctx.fillStyle = eng ? "#ff5a46" : "#ffb04a"; ctx.fillRect(x + 12, y + 36, Math.round(160 * e.rest / e.zeit), 6);
@@ -310,7 +310,7 @@ const Stimmung = (function () {
     ctx.save();
     ctx.globalAlpha = Math.min(1, e.seit / 8, (120 - e.seit) / 25);
     ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.lineWidth = 10; ctx.strokeStyle = "#101018";
-    ctx.font = "bold 46px sans-serif"; ctx.strokeText(Kern.EREIGNISSE[e.art].name + "!", g.breite / 2, y); ctx.fillStyle = farbe; ctx.fillText(Kern.EREIGNISSE[e.art].name + "!", g.breite / 2, y);
+    ctx.font = Rahmen.schrift(50); ctx.strokeText(Kern.EREIGNISSE[e.art].name + "!", g.breite / 2, y); ctx.fillStyle = farbe; ctx.fillText(Kern.EREIGNISSE[e.art].name + "!", g.breite / 2, y);
     ctx.restore();
   }
 

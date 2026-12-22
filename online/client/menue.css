@@ -447,11 +447,6 @@ dialog::backdrop {
   color: #b5d3d5;
   text-align: center;
 }
-#again {
-  position: fixed;
-  bottom: 10%;
-  z-index: 5;
-}
 .pad {
   display: none;
   touch-action: none;
