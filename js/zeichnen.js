@@ -86,6 +86,10 @@ const Zeichnen = {
       }
     }
 
+    // 1a. Teppich und roter Schein vor der Bosstür (#87), unter allen Gefahrenzeichen
+    const bossTueren = this.bossTueren(zustand);
+    for (const t of bossTueren) this.bossTeppich(ctx, t, raum.tuerenZu);
+
     // 1b. Zielstreifen der Ansturm-Gegner liegen auf dem Boden, unter allen Figuren (Trefferblitz und Bild verdecken sie nicht)
     for (const e of gegner) {
       const a = this.anlaufVon(e);
@@ -132,6 +136,7 @@ const Zeichnen = {
         else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste);
       }
       if (this.umg) { if (j === 0) this.wandDeko(ctx); this.randDeko(ctx, j); } // Deko (#71): Wandteile nach der oberen Wand, Randteile vor den Figuren ihrer Zeile
+      for (const t of bossTueren) if (t.j === j) this.bossTuer(ctx, t, raum.tuerenZu); // Bosstür (#87): nach Wänden und Deko ihrer Zeile, ihre Säulen ragen über die Nachbarkacheln
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
         sortiert[naechster++].zeichne();
       }
@@ -1729,6 +1734,143 @@ const Zeichnen = {
     ctx.restore();
   },
 
+  // Bosstür (#87), nur Anzeige: Türkacheln, hinter denen der Endgegner wartet: [{ i, j, seite }].
+  bossTueren(zustand) {
+    const raum = zustand.raum, aus = [];
+    if (!zustand.stockwerk) return aus;
+    for (const seite of Kern.bossSeiten(zustand.stockwerk)) {
+      for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) {
+        if (raum.kacheln[j][i] !== "T") continue;
+        if (seite === "N" ? j === 0 : seite === "S" ? j === raum.hoehe - 1 : seite === "W" ? i === 0 : i === raum.breite - 1) aus.push({ i, j, seite });
+      }
+    }
+    return aus;
+  },
+
+  // Roter Teppich mit Goldkante von der Bosstür in den Raum, dazu ein roter Schein auf dem Boden (pulsiert, wenn die Tür offen ist).
+  bossTeppich(ctx, t, zu) {
+    const p = this.bildschirm(t.i, t.j), B = this.KACHEL_B, H = this.KACHEL_H;
+    const quer = t.seite === "W" || t.seite === "O", lang = quer ? 2 * B : 2 * H, breit = quer ? 36 : 48;
+    const mx = p.x + B / 2, my = p.y + H / 2;
+    const r = quer ? { x: t.seite === "W" ? p.x + B : p.x - lang, y: my - breit / 2, b: lang, h: breit }
+      : { x: mx - breit / 2, y: t.seite === "N" ? p.y + H : p.y - lang, b: breit, h: lang };
+    ctx.save();
+    ctx.fillStyle = "#6e1423";
+    ctx.fillRect(r.x, r.y, r.b, r.h);
+    ctx.fillStyle = "#9c1f32";
+    ctx.fillRect(r.x + (quer ? 0 : 8), r.y + (quer ? 8 : 0), r.b - (quer ? 0 : 16), r.h - (quer ? 16 : 0));
+    ctx.fillStyle = "#e0a93a"; // Goldkanten an den langen Seiten, Fransen am Ende
+    if (quer) {
+      ctx.fillRect(r.x, r.y + 4, r.b, 2); ctx.fillRect(r.x, r.y + r.h - 6, r.b, 2);
+      for (let k = 2; k < r.h; k += 6) ctx.fillRect(t.seite === "W" ? r.x + r.b : r.x - 4, r.y + k, 4, 2);
+    } else {
+      ctx.fillRect(r.x + 4, r.y, 2, r.h); ctx.fillRect(r.x + r.b - 6, r.y, 2, r.h);
+      for (let k = 2; k < r.b; k += 6) ctx.fillRect(r.x + k, t.seite === "N" ? r.y + r.h : r.y - 4, 2, 4);
+    }
+    const puls = zu ? 0.16 : 0.34 + 0.12 * Math.sin(this.jetzt / 14);
+    const sx = quer ? (t.seite === "W" ? p.x + B : p.x) : mx, sy = quer ? my : (t.seite === "N" ? p.y + H : p.y);
+    const g = ctx.createRadialGradient(sx, sy, 6, sx, sy, 130);
+    g.addColorStop(0, "rgba(255,60,40," + puls + ")");
+    g.addColorStop(1, "rgba(255,60,40,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); // Halbkreis, nur in den Raum hinein
+    if (t.seite === "N") ctx.rect(sx - 130, sy, 260, 130);
+    else if (t.seite === "S") ctx.rect(sx - 130, sy - 130, 260, 130);
+    else ctx.rect(t.seite === "W" ? sx : sx - 130, sy - 130, 130, 260);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  // Totenkopf mit Hörnern, Mitte (x, y), Breite etwa 2 * r. augen: Farbe der Augen.
+  bossSchaedel(ctx, x, y, r, augen) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(r / 10, r / 10);
+    ctx.fillStyle = "#e0a93a"; // Hörner
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 6, -7); ctx.quadraticCurveTo(s * 15, -7, s * 14, -17); ctx.quadraticCurveTo(s * 9, -13, s * 2, -10);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "#f2ead6";
+    ctx.beginPath(); ctx.arc(0, -2, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-5, 4, 10, 7);
+    ctx.fillStyle = "#1a0d14"; // Augenhöhlen, Nase, Zähne
+    ctx.beginPath(); ctx.arc(-3.8, -1, 3, 0, Math.PI * 2); ctx.arc(3.8, -1, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-1, 3, 2, 2.5);
+    ctx.fillRect(-2.4, 7, 1, 4); ctx.fillRect(1.4, 7, 1, 4);
+    ctx.fillStyle = augen;
+    ctx.beginPath(); ctx.arc(-3.8, -1, 1.6, 0, Math.PI * 2); ctx.arc(3.8, -1, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
+
+  // Die Bosstür: dunkles Eisenportal mit Goldrahmen, Totenkopf und Schild "BOSS" zwischen zwei Säulen mit Feuerschalen.
+  // zu: Flügel mit Nieten und Riegel, Augen glimmen; offen: rot glühender Durchgang, Augen leuchten. In der niedrigen unteren Randwand die flache Fassung.
+  bossTuer(ctx, t, zu) {
+    const p = this.bildschirm(t.i, t.j), B = this.KACHEL_B, unten = t.seite === "S", quer = t.seite === "W" || t.seite === "O";
+    const y0 = unten ? p.y : p.y - this.WAND_H, h = unten ? this.SOCKEL_OBEN + this.SOCKEL_VORN : this.KACHEL_H + this.WAND_H;
+    const mx = p.x + B / 2, puls = 0.5 + 0.5 * Math.sin(this.jetzt / 14);
+    const augen = zu ? "#8f2a1e" : puls > 0.5 ? "#ffd640" : "#ff5a30";
+    ctx.save();
+    ctx.fillStyle = "#e0a93a"; // Goldrahmen
+    ctx.fillRect(p.x, y0, B, h);
+    ctx.fillStyle = "#1a0d14";
+    ctx.fillRect(p.x + 3, y0 + 3, B - 6, h - (unten ? 6 : 3));
+    const ix = p.x + 6, iy = y0 + (unten ? 5 : 6), ib = B - 12, ih = h - (unten ? 10 : 6);
+    if (zu) { // zwei Eisenflügel mit Nieten, quer der Riegel
+      ctx.fillStyle = "#3b3546";
+      ctx.fillRect(ix, iy, ib / 2 - 1, ih); ctx.fillRect(ix + ib / 2 + 1, iy, ib / 2 - 1, ih);
+      ctx.fillStyle = "#6a6278";
+      for (const nx of [ix + 3, ix + ib - 6]) for (let ny = iy + 3; ny < iy + ih - 3; ny += 11) ctx.fillRect(nx, ny, 3, 3);
+      if (!unten) {
+        ctx.fillStyle = "#8a6a2a"; ctx.fillRect(ix - 2, iy + ih - 13, ib + 4, 7);
+        ctx.fillStyle = "#e0a93a"; ctx.fillRect(mx - 5, iy + ih - 16, 10, 12);
+        ctx.fillStyle = "#1a0d14"; ctx.fillRect(mx - 1, iy + ih - 12, 2, 5);
+      }
+    } else { // Glut hinter dem offenen Tor
+      const g = ctx.createLinearGradient(0, iy, 0, iy + ih);
+      g.addColorStop(0, "#2a0710"); g.addColorStop(0.55, "#7d1420"); g.addColorStop(1, puls > 0.5 ? "#ff6a30" : "#ec5428");
+      ctx.fillStyle = g;
+      ctx.fillRect(ix, iy, ib, ih);
+    }
+    if (unten) { // niedrige Randwand: kleiner Kopf, Schrift daneben
+      this.bossSchaedel(ctx, p.x + 16, y0 + h / 2 + 2, 7, augen);
+      this.bossSchrift(ctx, p.x + 42, y0 + h / 2 + 1, 12);
+    } else {
+      this.bossSchaedel(ctx, mx, y0 + 34, 11, augen);
+      ctx.fillStyle = "#9c1f32"; ctx.fillRect(mx - 22, y0 + 1, 44, 14);
+      ctx.strokeStyle = "#e0a93a"; ctx.lineWidth = 2; ctx.strokeRect(mx - 22, y0 + 1, 44, 14);
+      this.bossSchrift(ctx, mx, y0 + 8.5, 12);
+    }
+    // Säulen mit Feuerschale links und rechts; in den Seitenwänden liegt daneben schon der Raum, dort bleibt es beim Portal
+    if (!quer) for (const x of [p.x - 18, p.x + B + 2]) this.bossSaeule(ctx, x, y0, h, zu);
+    ctx.restore();
+  },
+
+  bossSchrift(ctx, x, y, px) {
+    ctx.font = "bold " + px + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff2c8";
+    ctx.fillText("BOSS", x, y);
+  },
+
+  // Säule (16 px breit) mit Feuerschale; die Flamme flackert mit dem Tick, bei verschlossener Tür brennt sie kleiner.
+  bossSaeule(ctx, x, y, h, zu) {
+    const oben = y + 16;
+    ctx.fillStyle = "#241a2c"; ctx.fillRect(x, oben, 16, h - 16);
+    ctx.fillStyle = "#4a3f58"; ctx.fillRect(x + 3, oben + 4, 4, h - 24); ctx.fillRect(x + 9, oben + 4, 3, h - 24);
+    ctx.fillStyle = "#e0a93a"; ctx.fillRect(x - 1, oben, 18, 4); ctx.fillRect(x - 1, y + h - 5, 18, 5);
+    const w = Math.sin(this.jetzt / 5 + x), f = (zu ? 8 : 13) + 2 * w;
+    for (const [farbe, k] of [["#e0401c", 1], ["#ff9a2a", 0.68], ["#ffe680", 0.36]]) {
+      ctx.fillStyle = farbe;
+      ctx.beginPath();
+      ctx.moveTo(x + 8 - 7 * k, oben); ctx.quadraticCurveTo(x + 8 - 7 * k, oben - f * k * 0.6, x + 8 + w * 1.5, oben - f * k);
+      ctx.quadraticCurveTo(x + 8 + 7 * k, oben - f * k * 0.6, x + 8 + 7 * k, oben);
+      ctx.closePath(); ctx.fill();
+    }
+  },
+
   // Lebensbalken des Endgegners: in der untersten Randwand (dem niedrigen Sockel unter dem Spielfeld), also über keiner Bodenkachel:
   // Figur, Glocke und Geschosse bleiben sichtbar, und oben bleiben Tür, Meldung, Herzen und Mini-Karte frei. Eine Zeile:
   // links Name und Phase, rechts der Balken. Name, Farbe und Grenzen der Phasen stehen im Datensatz der Glocke (Kern.GEGNERTYPEN.*.phasen),
@@ -2464,12 +2606,16 @@ const Zeichnen = {
         ctx.textBaseline = "middle";
         ctx.fillText("\u20AC", p.x + B / 2, p.y + H / 2 + 1);
       }
-      if ((r.besucht || plan) && (r.typ === "treppe" || r.typ === "ausgang")) { // Treppenraum "▼", Ausgang "A" (erst, wenn besucht)
+      if (r.typ === "ausgang") { // Endgegner: Totenkopf (#87), sobald sein Raum auf der Karte steht (die Bosstür verrät ihn ohnehin)
+        if (nr !== st.aktuell) { ctx.fillStyle = "#7a1424"; ctx.fillRect(p.x + 1.5, p.y + 1.5, B - 3, H - 3); }
+        this.bossSchaedel(ctx, p.x + B / 2, p.y + H / 2 + 1.5, 6.5, "#ff5a30");
+      }
+      if ((r.besucht || plan) && r.typ === "treppe") { // Treppenraum "▼" (erst, wenn besucht)
         ctx.fillStyle = "#1a5c8a";
         ctx.font = "bold 22px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(r.typ === "treppe" ? "\u25BC" : "A", p.x + B / 2, p.y + H / 2 + 1);
+        ctx.fillText("\u25BC", p.x + B / 2, p.y + H / 2 + 1);
       }
     }
     ctx.restore();

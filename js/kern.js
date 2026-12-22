@@ -4164,6 +4164,13 @@ const Kern = (function () {
     return seiten;
   }
 
+  // Auf welchen Seiten des aktuellen Raums führt eine Tür in den Raum des Endgegners (typ "ausgang")? Nur für die Anzeige der Bosstür (#87).
+  function bossSeiten(stockwerk) {
+    const hier = stockwerk && stockwerk.raeume && stockwerk.raeume[stockwerk.aktuell];
+    if (!hier || !hier.gitter) return [];
+    return tuerSeiten(hier.kacheln).filter((s) => stockwerk.raeume.some((r) => r.typ === "ausgang" && r.gitter && r.gitter.x === hier.gitter.x + SEITEN[s].di && r.gitter.y === hier.gitter.y + SEITEN[s].dj));
+  }
+
   // Freie Bodenkacheln (noch '.'), die weit genug von allen Türen entfernt sind.
   function freieKacheln(zeilen) {
     const tueren = [];
@@ -4434,6 +4441,7 @@ const Kern = (function () {
     zuSpeichern, // zuSpeichern(eigene, zustand) -> Liste für den Speicher (eigene + neu erspielte, ohne Mitgebrachtes des Mitspielers)
     erzeugeStockwerk, // Generator: erzeugeStockwerk(stand) -> { definition: [{ gitter, kacheln, typ }], stand }
     RAUMVORLAGEN, // die Raumvorlagen (Zeilen aus '#', 'o', '.'), z. B. zum Ansehen oder Testen
+    bossSeiten, // bossSeiten(stockwerk) -> Seiten des aktuellen Raums mit Tür zum Endgegner (#87)
     tuerSeiten, // tuerSeiten(kacheln) -> Seiten mit Tür, z. B. ["N", "O"]
 
     tick(zustand, eingaben) {
