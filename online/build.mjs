@@ -16,7 +16,7 @@ const root = join(here, "..");
 export const dist = join(here, "dist");
 
 // Reihenfolge wie in index.html (ohne fehler.js und spiel.js: die Online-Hülle ist online.js)
-export const SKRIPTE = ["kern", "gleichschritt", "kamera", "eingabe", "speicher", "bilder", "textpassen", "werte", "zeichnen", "ton", "musik", "vollbild"]
+export const SKRIPTE = ["kern", "gleichschritt", "kamera", "eingabe", "speicher", "filme", "bewegung", "bilder", "textpassen", "werte", "zeichnen", "ton", "musik", "vollbild"]
   .map((n) => "js/" + n + ".js")
   .concat(["online/synchron.js", "online/online.js"]);
 
@@ -87,7 +87,7 @@ function bildpfade() {
       }
     },
   });
-  const umgebung = runInContext(readFileSync(join(root, "js/bilder.js"), "utf8") + "\n;Bilder.umgebungPfade()", kontext);
+  const umgebung = runInContext(readFileSync(join(root, "js/filme.js"), "utf8") + "\n" + readFileSync(join(root, "js/bilder.js"), "utf8") + "\n;Bilder.umgebungPfade()", kontext);
   return { geladen: [...pfade], umgebung: [...umgebung] };
 }
 

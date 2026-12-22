@@ -1,6 +1,7 @@
 // Zeichnen: stellt einen Zustand in 3/4-Sicht (schräg von oben) auf einem Canvas dar.
 // Die Bilder (32×32 bzw. 16×16 Pixel) werden ganzzahlig vergrößert: SKALIERUNG = 2, also 64×64 px pro Bild.
 // Fehlt ein Bild (noch nicht geladen / nicht vorhanden), wird die einfache Form gezeichnet.
+if (typeof Bewegung === "undefined" && typeof require !== "undefined") globalThis.Bewegung = require("./bewegung.js"); // Node (Tests); im Browser lädt index.html das Skript
 const Zeichnen = {
   SKALIERUNG: 2,  // Vergrößerung der Pixel-Art (nur ganze Zahlen, sonst wird es unscharf)
   KACHEL_B: 64,   // Breite einer Kachel in px (32 Bildpixel × 2)
@@ -366,22 +367,62 @@ const Zeichnen = {
   // Ausschnitt: Quellzeilen ab `von` bis `bis` (Standard: ganzes Bild); Ziel: oben links bei (x, y), auf ganze Pixel gerundet.
   bild(ctx, name, x, y, von, bis) {
     let b = Bilder.holen(name);
-    if (this.bildLog && !this.bildLog.some((e) => e[1] === name && e[3] === 0)) this.bildLog.push([(n) => Bilder.holen(n), name, b, 0]);
+    if (this.bildLog && !name.includes("#") && !this.bildLog.some((e) => e[1] === name && e[3] === 0)) this.bildLog.push([(n) => Bilder.holen(n), name, b, 0]);
     if (!b) return false;
     const ton = this.themaFarbe(name);
     if (ton) b = this.getoent(name, b, ton);
     von = von || 0;
     bis = bis || b.height;
-    const s = this.SKALIERUNG;
-    ctx.drawImage(b, 0, von, b.width, bis - von, Math.round(x), Math.round(y), b.width * s, (bis - von) * s);
+    const s = this.SKALIERUNG, rand = (b.rand || 0) * s; // Filmbilder haben manchmal freie Punkte rundum
+    ctx.drawImage(b, 0, von, b.width, bis - von, Math.round(x) - rand, Math.round(y) - rand, b.width * s, (bis - von) * s);
     return true;
+  },
+
+  // === Animationen: Filme aus js/filme.js (Bilder.filmName), Rechenhilfen aus js/bewegung.js. Nur Anzeige. ===
+  zeitMs() { return ((this.jetzt || 0) * 1000) / 60; },
+  // Bildname des Films zur aktuellen Zeit, oder null; grund = Name des Standbilds (selbst gezeichnet: hat Vorrang)
+  film(name, versatz, grund) { return Bilder.filmName ? Bilder.filmName(name, this.zeitMs() + (versatz || 0), grund || name) : null; },
+  filmOder(name, versatz) { return this.film(name, versatz) || name; },
+  // Lichtschein: weich und schwach (LICHT), damit Gefahren immer besser zu sehen sind als die Stimmung. farbe = "r,g,b", staerke 0 bis 1.
+  LICHT: 0.3,
+  lichtschein(ctx, farbe, x, y, r, staerke) {
+    const b = Bilder.bauen && Bilder.bauen("licht:" + farbe + "#", (k) => {
+      const g = k.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, "rgba(" + farbe + ",1)"); g.addColorStop(0.45, "rgba(" + farbe + ",0.36)"); g.addColorStop(1, "rgba(" + farbe + ",0)");
+      k.fillStyle = g; k.fillRect(0, 0, 64, 64);
+    }, 64, 64);
+    if (!b) return;
+    const q = r * (1 + 0.05 * Math.sin((this.jetzt || 0) / 5 + x));
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha *= this.LICHT * staerke;
+    ctx.drawImage(b, x - q, y - q, 2 * q, 2 * q);
+    ctx.restore();
+  },
+  // Lichtstreifen, der ab und zu über einen Gegenstand läuft (schritt 0 bis 7): einmal je Bild und Schritt gebaut
+  glanz(ctx, name, schritt, x, y, gr) {
+    const b = Bilder.holen(name);
+    if (!b || !Bilder.bauen) return;
+    const g = Bilder.bauen("glanz:" + name + "#" + schritt, (k) => {
+      k.fillStyle = "#fffbea";
+      const m = -2 + schritt * (b.width + b.height + 4) / 8;
+      for (let j = 0; j < b.height; j++) k.fillRect(Math.round(m - j), j, 3, 1);
+      k.globalCompositeOperation = "destination-in";
+      k.drawImage(b, 0, 0);
+    }, b.width, b.height);
+    if (!g) return;
+    ctx.save();
+    ctx.globalAlpha *= 0.5;
+    ctx.drawImage(g, Math.round(x), Math.round(y), gr, gr);
+    ctx.restore();
   },
 
   // Boden-Zwischenspeicher (#73): der reine Boden (ohne Treppe, Podest, Regal) wird je Raum einmal in eine Zwischen-Leinwand gezeichnet und dann kopiert.
   // Neu gebaut bei anderem Raum/Thema/Maß/dpr oder wenn sich ein benutztes Bild ändert (nachgeladen). Ohne `document` (Node) wird direkt gezeichnet.
   // g: Größe des ganzen Raums (px); schirm: Größe des Bildschirms; kopiert wird nur der Ausschnitt der Kamera (#82).
   bodenZeichnen(ctx, raum, g, dpr, schirm) {
-    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); this.wandSchatten(ctx, raum); this.teppich(ctx); };
+    const direkt = () => { for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(ctx, i, j); this.spielfeld(ctx, raum); this.wandSchatten(ctx, raum); this.teppich(ctx); };
     if (typeof document === "undefined" || !document.createElement) return direkt();
     const schluessel = [this.umg ? this.umg.thema + "|" + this.umg.id : "-",
       this.thema ? this.thema.farben.boden : "-", g.breite, g.hoehe, dpr].join("|");
@@ -400,6 +441,7 @@ const Zeichnen = {
         this.bildLog = [];
         const bilder = this.bildLog;
         for (let j = 0; j < raum.hoehe; j++) for (let i = 0; i < raum.breite; i++) this.boden(k, i, j);
+        this.spielfeld(k, raum);
         this.wandSchatten(k, raum);
         this.teppich(k);
         this.bildLog = null;
@@ -412,6 +454,24 @@ const Zeichnen = {
     const sx = Math.round(v.x * dpr), sy = Math.round(v.y * dpr);
     const sb = Math.min(c.leinwand.width - sx, Math.round(s.breite * dpr)), sh = Math.min(c.leinwand.height - sy, Math.round(s.hoehe * dpr));
     if (sb > 0 && sh > 0) ctx.drawImage(c.leinwand, sx, sy, sb, sh, 0, 0, sb, sh);
+    ctx.restore();
+  },
+
+  // Sporthalle: aufgemalte Linien (Mittellinie, Anstoßkreis, Seitenlinien) über das ganze Hallenfeld, nur auf dem großen Hallenboden
+  spielfeld(ctx, raum) {
+    if (!this.umg || this.umg.thema !== "sport" || !Bilder.bodenMuster || !Bilder.bodenMuster("sport", "kacheln/boden-sport-0", 0, 0) || raum.breite < 10 || raum.hoehe < 7) return;
+    const s = this.SKALIERUNG, a = this.bildschirm(1.5, 1.5), e = this.bildschirm(raum.breite - 1.5, raum.hoehe - 1.5), mx = (a.x + e.x) / 2, my = (a.y + e.y) / 2;
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = "#fff0c1";
+    ctx.fillRect(a.x, a.y, e.x - a.x, 2 * s); ctx.fillRect(a.x, e.y - 2 * s, e.x - a.x, 2 * s);
+    ctx.fillRect(a.x, a.y + 2 * s, 2 * s, e.y - a.y - 4 * s); ctx.fillRect(e.x - 2 * s, a.y + 2 * s, 2 * s, e.y - a.y - 4 * s);
+    ctx.fillRect(Math.round(mx / s) * s - s, a.y + 2 * s, 2 * s, e.y - a.y - 4 * s);
+    const rx = 1.7 * this.KACHEL_B, ry = 1.7 * this.KACHEL_H;
+    for (let y = -ry; y <= ry; y += s) for (let x = -rx; x <= rx; x += s) { // Kreis aus ganzen Bildpunkten, passend zur Pixelgrafik
+      const d = Math.hypot(x / rx, y / ry);
+      if (d <= 1 && d > 0.955) ctx.fillRect(Math.round((mx + x) / s) * s, Math.round((my + y) / s) * s, s, s);
+    }
     ctx.restore();
   },
 
@@ -470,6 +530,8 @@ const Zeichnen = {
     let b = Bilder.holenUmgebung(pfad, ersatz);
     if (this.bildLog && !this.bildLog.some((e) => e[1] === pfad && e[3] === 1)) this.bildLog.push([(n) => Bilder.holenUmgebung(n, ersatz), pfad, b, 1]);
     if (!b) return false;
+    const film = !this.bildLog && Bilder.UMGEBUNG_FILM && Bilder.UMGEBUNG_FILM[pfad], name = film && this.film(film, Math.round(x) * 53, "umg:" + pfad); // bewegte Deko, jede in ihrem eigenen Takt
+    if (name) b = Bilder.holen(name);
     if (ton && Bilder.istErsatz(pfad, ersatz)) b = this.getoent("umg:" + pfad, b, ton); // KI-Ersatzkachel (#72): in der Themenfarbe wie das Parkett
     von = von || 0;
     bis = bis || b.height;
@@ -481,6 +543,12 @@ const Zeichnen = {
     if (!this.umg) return false;
     const v = Bilder.variante(this.umg.thema, "boden", this.umg.id, i, j), p = this.bildschirm(i, j), gang = this.umg.gang[i + "," + j];
     if (gang && this.umgBild(Bilder.gangBild(gang), ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG)) return true; // Leitlinie im Flur (#89)
+    if (Bilder.bodenMuster) { // großes, nahtloses Bodenmuster (4 × 4 Kacheln); ein selbst gezeichneter Boden hat Vorrang
+      Bilder.holenUmgebung(v.pfad, v.ersatz);
+      const muster = Bilder.bodenMuster(this.umg.thema, v.pfad, i, j), film = "film:boden-" + this.umg.thema;
+      if (this.bildLog && Bilder.FILMDATEN["boden-" + this.umg.thema] && !this.bildLog.some((e) => e[1] === film)) this.bildLog.push([(n) => Bilder.holen(n), film, Bilder.holen(film), 0]); // kommt der Bodenstreifen später an, wird neu gezeichnet
+      if (muster && this.bild(ctx, muster, p.x, p.y)) return true;
+    }
     return this.umgBild(v.pfad, ctx, p.x, p.y, 0, this.KACHEL_H / this.SKALIERUNG, 0, v.ersatz, this.thema && this.thema.farben.boden);
   },
   umgWand(ctx, i, j) {
@@ -769,6 +837,17 @@ const Zeichnen = {
     const halb = (70 * Math.PI) / 180;
     const winkel = basis - halb + 2 * halb * fortschritt;
     const px = Math.round(f.x), py = Math.round(f.y - 20); // Hand der Figur
+    const film = Bilder.filmBild && Bilder.filmBild("linealschwung", Bilder.filmAnteil("linealschwung", fortschritt), "linealschwung-0");
+    if (film) { // acht Bilder: Durchzug mit Schweif, dann klingt er aus; der Griff liegt im Bild bei (10, 34)
+      const b = Bilder.holen(film), s4 = 4;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(px, py);
+      ctx.rotate(basis);
+      ctx.drawImage(b, -6 * s4, -34 * s4, b.width * s4, b.height * s4);
+      ctx.restore();
+      return;
+    }
     const schwung = Bilder.holen("linealschwung-" + Math.min(3, Math.floor(fortschritt * 4))); // vier Bilder mit Schweif, zeigen nach rechts (#89)
     if (schwung) {
       const s5 = 5; // so groß wie bisher das Lineal (5-fach); der Griff liegt im Bild bei (13, 16)
@@ -820,12 +899,13 @@ const Zeichnen = {
     const k = s.schlag;
     const p = this.bildschirm(k.x, k.y);
     const alpha = 0.25 + 0.45 * (k.ticksRest / Kern.SCHLAG_DAUER);
-    const b = Bilder.holen("schlag");
+    const film = Bilder.filmBild && Bilder.filmBild("schlag", Bilder.filmAnteil("schlag", 1 - k.ticksRest / Kern.SCHLAG_DAUER), "schlag");
+    const b = Bilder.holen(film || "schlag");
     if (b) {
       const viertel = Math.abs(k.rx) >= Math.abs(k.ry) ? (k.rx >= 0 ? 0 : 2) : (k.ry >= 0 ? 1 : 3);
       const gr = b.width * this.SKALIERUNG;
       ctx.save();
-      ctx.globalAlpha = Math.min(1, alpha + 0.3);
+      ctx.globalAlpha = film ? 0.9 : Math.min(1, alpha + 0.3);
       ctx.translate(Math.round(p.x), Math.round(p.y - gr / 4)); // Bildmitte etwas über dem Boden
       ctx.rotate((viertel * Math.PI) / 2);
       ctx.drawImage(b, 0, 0, b.width, b.height, -gr / 2, -gr / 2, gr, gr);
@@ -993,6 +1073,8 @@ const Zeichnen = {
       ctx.stroke();
     } else {
       const rx = k.radius * this.KACHEL_B * (1.2 - 0.4 * anteil);
+      const film = k.art === "klecks" && Bilder.filmBild && Bilder.filmBild("klecks", Bilder.filmAnteil("klecks", 1 - anteil), "klecks-0");
+      if (film) { const b = Bilder.holen(film), w = rx * 2.7, h = (w * b.height) / b.width; ctx.drawImage(b, p.x - w / 2, p.y - h * 0.55, w, h); ctx.restore(); return; }
       const klecks = k.art === "klecks" && Bilder.holen("klecks-" + Math.min(2, Math.floor((1 - anteil) * 3))); // PR #91: drei Bilder, der Fleck wächst und zerspritzt
       if (klecks) { ctx.drawImage(klecks, p.x - rx, p.y - rx, 2 * rx, 2 * rx); ctx.restore(); return; }
       ctx.fillStyle = k.art === "farbfleck" ? "rgba(200,240,40,0.45)" : k.art === "klecks" ? "rgba(42,107,208,0.45)" : "rgba(74,168,232,0.45)"; // #67: Farbenfleck in Textmarker-Gelbgrün
@@ -1024,6 +1106,13 @@ const Zeichnen = {
     const r = Math.max(4, g.radius * this.KACHEL_B);
     if (g.flamme) { // Flamme des Bunsenbrenners (#61): orange mit hellem Kern, flackert
       const fl = 1 + 0.2 * Math.sin(this.jetzt * 0.8), h = this.GESCHOSS_HOEHE;
+      const film = this.film("flamme", (g.id || 0) * 97, "flamme-0");
+      if (film) { // 20 × 24 Bildpunkte, Mitte der Flamme bei (10, 15)
+        const b = Bilder.holen(film), k = Math.max(32, r * 3.2) / 16;
+        this.lichtschein(ctx, "255,140,50", p.x, p.y - h, 20 * k, 1);
+        ctx.drawImage(b, Math.round(p.x - 10 * k), Math.round(p.y - h - 15 * k), b.width * k, b.height * k);
+        return;
+      }
       if (this.geschossBild(ctx, "flamme-" + Math.floor(this.jetzt / 4) % 4, p.x, p.y - h, Math.max(32, r * 3.2))) return; // PR #91
       ctx.fillStyle = "#e8402a";
       ctx.beginPath(); ctx.arc(p.x, p.y - h, r * 1.6 * fl, 0, Math.PI * 2); ctx.fill();
@@ -1094,9 +1183,10 @@ const Zeichnen = {
       return;
     }
     const wurfName = g.bombe ? (g.bombe.art === "mine" ? "knetmine" : "wasserbombe") : g.bumerang ? "bumerang" : null; // eigenes Geschossbild (PR #91), sonst das Bild der Wurfart
-    const wurfBild = wurfName && (Bilder.holen("wurf-" + wurfName + (wurfName === "knetmine" ? "-" + (g.bombe.scharf ? Math.floor(this.jetzt / 6) % 2 : 0) : "")) || Bilder.holen("ding-" + wurfName));
+    const wurfFilm = wurfName === "wasserbombe" && this.film("wasserbombe", 0, "wurf-wasserbombe");
+    const wurfBild = wurfFilm ? Bilder.holen(wurfFilm) : wurfName && (Bilder.holen("wurf-" + wurfName + (wurfName === "knetmine" ? "-" + (g.bombe.scharf ? Math.floor(this.jetzt / 6) % 2 : 0) : "")) || Bilder.holen("ding-" + wurfName));
     if (wurfBild) { // Bild der Wurfart (#89); eine scharfe Mine liegt am Boden und blinkt, der Bumerang dreht sich
-      const scharf = g.bombe && g.bombe.scharf, gr = 16 * this.SKALIERUNG;
+      const scharf = g.bombe && g.bombe.scharf, gr = (wurfFilm ? wurfBild.width : 16) * this.SKALIERUNG;
       ctx.save();
       ctx.translate(Math.round(p.x), Math.round(p.y - (scharf ? 6 : this.GESCHOSS_HOEHE)));
       if (scharf && Math.floor(this.jetzt / 6) % 2) { ctx.fillStyle = "rgba(255, 70, 70, 0.75)"; ctx.beginPath(); ctx.ellipse(0, 2, gr * 0.62, gr * 0.5, 0, 0, Math.PI * 2); ctx.fill(); }
@@ -1147,6 +1237,16 @@ const Zeichnen = {
     const bunt = Bilder.holen(Bilder.kugelBildName(farbe, this.jetzt)) || Bilder.holen("papierkugel-" + farbe);
     if (bunt) {
       const gr = Math.round(bunt.width * 1.5 * Math.max(g.gross || 1, g.radius / Kern.GESCHOSS_RADIUS));
+      const wx = (g.vx || 0) * this.KACHEL_B, wy = (g.vy || 0) * this.KACHEL_H, tempo = Math.hypot(wx, wy); // Schweif: blasse, kleiner werdende Nachbilder hinter der Kugel
+      if (tempo > 0) {
+        const alpha = ctx.globalAlpha, zahl = farbe === "gold" || farbe === "orange" ? 4 : 2;
+        for (let n = zahl; n > 0; n--) {
+          const q = gr * (1 - 0.17 * n);
+          ctx.globalAlpha = alpha * (0.36 - 0.075 * n);
+          ctx.drawImage(bunt, Math.round(p.x - (wx / tempo) * gr * 0.36 * n - q / 2), Math.round(p.y - this.GESCHOSS_HOEHE - (wy / tempo) * gr * 0.36 * n - q / 2), q, q);
+        }
+        ctx.globalAlpha = alpha;
+      }
       ctx.drawImage(bunt, Math.round(p.x - gr / 2), Math.round(p.y - this.GESCHOSS_HOEHE - gr / 2), gr, gr);
       return;
     }
@@ -1197,7 +1297,8 @@ const Zeichnen = {
       m.richtung = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "rechts" : "links") : (dy > 0 ? "unten" : "oben");
       m.weg += Math.hypot(dx, dy);
       m.stand = false;
-    } else m.stand = true;
+      m.ruhe = 0;
+    } else { m.stand = true; m.ruhe = (m.ruhe || 0) + 1; }
     m.x = s.x;
     m.y = s.y;
     // Stehen: Standbild (Bild 0) in der letzten Richtung; Laufen: vier Bilder im Wechsel
@@ -1219,7 +1320,7 @@ const Zeichnen = {
   // Schutzumschlag (#58), nur Darstellung: eine durchsichtige blaue Hülle um die Figur, solange sie in diesem Raum noch einen Treffer abfängt.
   umschlagHuelle(ctx, s) {
     const p = this.bildschirm(s.x, s.y), h = 14 * this.SKALIERUNG;
-    const rx = 0.62 * this.KACHEL_B, ry = 0.95 * h + 6, huelle = Bilder.holen("schutzhuelle");
+    const rx = 0.62 * this.KACHEL_B, ry = 0.95 * h + 6, huelle = Bilder.holen(this.filmOder("schutzhuelle"));
     if (huelle) { ctx.drawImage(huelle, p.x - rx - 2, p.y - h - ry - 2, 2 * rx + 4, 2 * ry + 4); return; } // PR #91
     ctx.save();
     ctx.fillStyle = "rgba(111, 168, 232, 0.22)";
@@ -1384,7 +1485,7 @@ const Zeichnen = {
     if (!s || s.herzen <= 0) return;
     const rest = s.rueckstossRest || 0, bereit = rest <= 0;
     const x = 124, h = 22, y = g.hoehe - 2 * h - 16, b = 150;
-    const bild = Bilder.holen("rueckstoss-bereit");
+    const bild = Bilder.holen(this.filmOder("rueckstoss-bereit")), kante = bild ? bild.rand || 0 : 0;
     ctx.save();
     ctx.globalAlpha = zustand && this.figurUnter(zustand, x - 2, y - 2, b + 4, h + 4) ? 0.25 : 1;
     ctx.fillStyle = "rgba(0,0,0,0.55)";
@@ -1393,7 +1494,7 @@ const Zeichnen = {
     ctx.fillRect(x, y, b, h);
     ctx.fillStyle = "#3f6f86";
     if (!bereit) ctx.fillRect(x, y, b * (1 - rest / Kern.RUECKSTOSS.abklingzeit), h);
-    if (bild && bereit) ctx.drawImage(bild, x + 4, y + 3, 16, 16);
+    if (bild && bereit) ctx.drawImage(bild, x + 4 - kante, y + 3 - kante, 16 + 2 * kante, 16 + 2 * kante);
     ctx.font = "bold 15px sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -1437,7 +1538,7 @@ const Zeichnen = {
 
   // Koop (#89): das Geist-Bild schwebt über einem Ring in der Farbe der Figur (so sieht man, wer es ist). false, wenn das Bild fehlt.
   geist(ctx, s, nr) {
-    const b = Bilder.holen("geist");
+    const b = Bilder.holen(this.filmOder("geist", nr * 300));
     if (!b) return false;
     const p = this.bildschirm(s.x, s.y), gr = b.width * this.SKALIERUNG;
     ctx.globalAlpha = 0.85;
@@ -1508,7 +1609,7 @@ const Zeichnen = {
 
     // Bild: unten mittig am Fußpunkt (die freien Zeilen unter den Füßen werden abgezogen)
     const gr = 32 * this.SKALIERUNG;
-    if (this.bild(ctx, bildName, p.x - gr / 2, p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG)) return;
+    if (this.figurBild(ctx, bildName, aussehen, nr || 0, Math.round(p.x - gr / 2), Math.round(p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG))) return;
 
     ctx.fillStyle = f.koerper;
     ctx.strokeStyle = f.koerperRand;
@@ -1525,6 +1626,37 @@ const Zeichnen = {
     ctx.fill();
     ctx.stroke();
     if (aussehen === 6) this.nerdZeichnen(ctx, p, rx); // #78: Code-Form des Nerds (ohne Bild): Pullunder und Brille
+  },
+
+  // Figurbild mit Leben: Der Oberkörper (Bildzeilen 0 bis 17) federt beim Laufen je Schritt und atmet im Stand, die Haare ziehen nach, dazu Blinzeln und Staub an den Füßen.
+  figurBild(ctx, name, aussehen, nr, x, y) {
+    const b = Bilder.holen(name);
+    if (!b) return false;
+    const m = this.merker[nr] || { stand: true, weg: 0 }, s = this.SKALIERUNG, steht = (m.ruhe === undefined ? 1 : m.ruhe) > 3, richtung = name.split("-").slice(-2)[0];
+    let bild = b;
+    const auge = [1, 2, 5].indexOf(aussehen), blick = ["unten", "links", "rechts"].indexOf(richtung);
+    if (steht && auge >= 0 && blick >= 0 && Bilder.filmBild && Bewegung.blinzelt(this.jetzt, nr)) { // Augen zu: eigenes Bild (nur Standbild)
+      const zu = Bilder.filmBild("blinzeln", auge * 6 + (name.includes("-power") ? 3 : 0) + blick, name);
+      if (zu) bild = Bilder.holen(zu);
+    }
+    const tief = Math.round(s * Bewegung.kopf(m.weg, this.SCHRITT_LAENGE, this.jetzt, steht)); // Bildschirmpunkte, 0 bis 2
+    const nach = steht ? 0 : Math.round(Math.sin((m.weg / this.SCHRITT_LAENGE) * Math.PI / 2 - 0.9)); // Haare: ein Bildschirmpunkt hin und her
+    if (!steht) this.laufStaub(ctx, m, x + 16 * s, y + 30 * s, richtung);
+    ctx.drawImage(bild, 0, 17, 32, 15, x, y + 17 * s, 32 * s, 15 * s);
+    ctx.drawImage(bild, 0, 5, 32, 13, x, y + 5 * s + tief, 32 * s, 13 * s);
+    ctx.drawImage(bild, 0, 0, 32, 6, x + nach, y + tief, 32 * s, 6 * s);
+    return true;
+  },
+  // Kleine Staubwolke am hinteren Fuß, kurz nach jedem Schritt (hängt nur am gelaufenen Weg)
+  laufStaub(ctx, m, x, y, richtung) {
+    const u = (m.weg / (2 * this.SCHRITT_LAENGE)) % 1, s = this.SKALIERUNG;
+    if (u > 0.6) return;
+    const seite = Math.floor(m.weg / (2 * this.SCHRITT_LAENGE)) % 2 ? 1 : -1, hinten = richtung === "rechts" ? -1 : richtung === "links" ? 1 : 0;
+    ctx.save();
+    ctx.globalAlpha *= 0.55 * (1 - u / 0.6);
+    ctx.fillStyle = "#b3d4d5";
+    for (let k = 0; k < 3; k++) ctx.fillRect(Math.round(x + (hinten ? hinten * (5 + u * 12 + k * 2.5) : seite * 4 + (k - 1) * (2 + u * 7)) * s), Math.round(y - (u * (3 + 2 * (k % 2))) * s), s, s);
+    ctx.restore();
   },
 
   // Nerd (#78): Pullunder über dem Körper, Brille vor dem Gesicht (nur Formen, bis ein Bild da ist)
@@ -1574,7 +1706,9 @@ const Zeichnen = {
     if (typ.statisch) { this.turmuhr(ctx, e, typ); return; } // Turmuhr (#76, #88): eigene Zeichnung mit Klappe
     if (e.typ === "funktionator") { this.funktionator(ctx, e, typ); return; } // Funktionator (#85): eigenes Bild mit acht Blickrichtungen (PR #91), sonst Code-Formen
     const m = this.merkerGegner[e.id] || (this.merkerGegner[e.id] = { x: e.x, y: e.y, weg: 0 });
-    m.weg += Math.hypot(e.x - m.x, e.y - m.y);
+    const strecke = Math.hypot(e.x - m.x, e.y - m.y);
+    m.weg += strecke;
+    m.lauf = strecke > 0.0005 ? 8 : Math.max(0, (m.lauf || 0) - 1); // läuft er? (kurzes Zögern zählt noch als Laufen)
     m.x = e.x;
     m.y = e.y;
     if ((e.blinken || 0) > (m.blinken || 0) && !(this.jetzt - m.treffer < this.TREFFER_DAUER && this.jetzt >= m.treffer)) m.treffer = this.jetzt; // eben getroffen (#89)
@@ -1600,6 +1734,9 @@ const Zeichnen = {
         : klecks ? "-klecks" : e.abklingzeit > (typ.abklingzeit || 0) - 12 && typ.abklingzeit ? "-schuss" : null;
       bildName = [zustandsBild && basis + zustandsBild, Bilder.laufBildName(basis, m.weg, this.SCHRITT_LAENGE), laufBild && basis + laufBild].filter(Boolean).find((n) => Bilder.holen(n)) || basis;
     }
+    const ohneSchritt = bildName.replace(/-schritt$/, ""), hatFilm = typ.endgegner ? hatPhasenBild : ohneSchritt === basis || bildName === basis; // Zustandsbilder (Anlauf, Sturm, Wackeln) bleiben stehen: sie warnen
+    const film = !hatFilm ? null : e.typ === "ballmaschine" ? this.ballmaschineBild(bildName) : this.film(ohneSchritt, typ.endgegner ? 0 : (e.id || 0) * 137, bildName);
+    if (film) bildName = film;
     const p = this.bildschirm(e.x, e.y);
     const rx = typ.radius * this.KACHEL_B;
     const ry = typ.radius * this.KACHEL_H;
@@ -1626,8 +1763,12 @@ const Zeichnen = {
     ctx.filter = eliteBild ? "none" : blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
-    const bx = p.x - gr / 2, by = p.y - gr + this.FIGUR_FUSS * this.SKALIERUNG;
-    const quelle = Bilder.holen(bildName);
+    const quelle = Bilder.holen(bildName), sk = this.SKALIERUNG, fuss = p.y + this.FIGUR_FUSS * sk;
+    const bx = p.x - (film ? quelle.width * sk : gr) / 2, by = fuss - (film ? (quelle.height - (quelle.unten || 0)) * sk : gr);
+    if (quelle && !typ.endgegner && hatFilm) { // Federn beim Laufen, Atmen im Stand; der Basketball prellt
+      const f = film && basis === "basketball" ? { hoch: Bewegung.prellen(this.zeitMs() + (e.id || 0) * 137), sx: 1, sy: 1 } : Bewegung.federn(m.weg, this.SCHRITT_LAENGE, this.jetzt + (e.id || 0) * 31, !m.lauf);
+      ctx.translate(p.x, fuss - f.hoch * sk); ctx.scale(f.sx, f.sy); ctx.translate(-p.x, -fuss);
+    }
     const einfach = !e.elite && quelle && klein === 1 && schutz === "" && toenung === "" && !(blinkt && typ.endgegner); // nur Umriss (dunkel) oder weiße Fläche (#73)
     if (e.elite && quelle) this.eliteZeichnen(ctx, bildName, quelle, bx, by, blinkt);
     else if (einfach && this.umrissZeichnen(ctx, bildName, quelle, blinkt ? "brightness(0) invert(1) " + umriss : umriss, blinkt, bx, by)) { /* aus dem Zwischenspeicher */ }
@@ -1646,6 +1787,7 @@ const Zeichnen = {
       ctx.fill();
     }
     if (e.elite) this.krone(ctx, p.x, by + 2 * this.SKALIERUNG);
+    if (film && basis === "beamer") { ctx.filter = "none"; this.lichtschein(ctx, "255,235,140", p.x + 6, by + 38, 26, 0.8); } // Schein der Linse
     ctx.restore();
     if (e.schutz > 0) this.schutzschild(ctx, e, p, typ);
     this.trefferBlitz(ctx, this.jetzt - m.treffer, p.x + ((m.treffer * 7) % 5 - 2) * gr / 16, p.y - gr * 0.45);
@@ -1655,11 +1797,30 @@ const Zeichnen = {
     else if (e.bemerktTicks > 0) this.warnzeichen(ctx, e.bemerktTicks, p, typ); // hat die Figur eben bemerkt (#46)
   },
 
+  // Ballmaschine: Gehäuse der Phase und Blickrichtung, dazu der Korb voller einzelner Bälle (Film "ballkorb") und der Ball im Rohr (Film "rohrball").
+  // Der Korb sitzt je Blickrichtung etwas anders (KORB_VERSATZ, Bildpunkte). Liefert den Namen des gebauten Bilds oder null.
+  KORB_VERSATZ: { rechts: -6, "unten-rechts": -4, unten: 0, "unten-links": 6, links: 8, "oben-links": 6, oben: 0, "oben-rechts": -4 },
+  ROHR_ORT: { unten: [24, 48, 17, 17], "unten-rechts": [47, 49, 13, 17], "unten-links": [4, 49, 13, 17] },
+  ballmaschineBild(name) {
+    if (!Bilder.filmBild) return null;
+    const grund = Bilder.holen(name), richtung = Object.keys(this.KORB_VERSATZ).filter((r) => name.endsWith("-" + r)).sort((a, b) => b.length - a.length)[0] || "unten";
+    const nr = Bilder.filmNummer("ballkorb", this.zeitMs()), korb = Bilder.filmBild("ballkorb", nr, name), rohr = Bilder.filmBild("rohrball", nr % 16, name);
+    if (!grund || !korb || !rohr) return null;
+    const voll = "bau:" + name + "#" + nr, dx = this.KORB_VERSATZ[richtung], ort = this.ROHR_ORT[richtung];
+    return Bilder.bauen(voll, (k) => {
+      k.drawImage(Bilder.holen(korb), 10 + dx, 0);
+      k.drawImage(grund, 0, 0, 12 + dx, 14, 0, 10, 12 + dx, 14); // links und rechts neben dem Korb (Griffe, Blitze)
+      k.drawImage(grund, 50 + dx, 0, 14 - dx, 14, 50 + dx, 10, 14 - dx, 14);
+      k.drawImage(grund, 0, 14, 64, 50, 0, 24, 64, 50);
+      if (ort) k.drawImage(Bilder.holen(rohr), ...ort);
+    }, 64, 74) && voll;
+  },
+
   // Kurzer Blitz auf dem getroffenen Gegner (#89): drei Bilder; alter = Ticks seit dem Treffer.
   TREFFER_DAUER: 9,
   trefferBlitz(ctx, alter, x, y) {
     if (!(alter >= 0 && alter < this.TREFFER_DAUER)) return;
-    const b = Bilder.holen("treffer-" + Math.floor(alter / 3));
+    const b = Bilder.holen((Bilder.filmBild && Bilder.filmBild("treffer", Math.floor(alter), "treffer-0")) || "treffer-" + Math.floor(alter / 3));
     if (!b) return;
     const gr = b.width * this.SKALIERUNG;
     ctx.drawImage(b, Math.round(x - gr / 2), Math.round(y - gr / 2), gr, gr);
@@ -1667,7 +1828,7 @@ const Zeichnen = {
 
   // Umriss-Zwischenspeicher (#73): Gegnerbild samt Filter (dunkler Umriss bzw. weiße Fläche) je Bild, Blinken und dpr einmal in eine kleine Leinwand
   // gezeichnet (1 px Rand für den Umriss), danach nur kopiert. Höchstens UMRISS_MAX Einträge. Gibt false zurück, wenn nicht möglich (dann zeichnet der Aufrufer direkt).
-  UMRISS_MAX: 96,
+  UMRISS_MAX: 180, // Filme brauchen je Bild einen Eintrag
   umrissZeichnen(ctx, name, quelle, filter, blinkt, x, y) {
     if (typeof document === "undefined" || !document.createElement) return false;
     const dpr = this.dpr || 1, s = this.SKALIERUNG;
@@ -2002,7 +2163,7 @@ const Zeichnen = {
     const auf = offen ? Math.max(0, Math.min(1, (phase.offen - rest) / 10, rest / 10)) : 0; // 0 zu, 1 ganz offen
     const blinkt = e.blinken > 0 && Math.floor(e.blinken / 2) % 2 === 0;
     const haende = (e.angriff && e.angriff.haende) || []; // die Zeiger zeigen dorthin, wohin der Strahl zeigt
-    const bild = Bilder.holen(Bilder.uhrBildName(e.phase, haende[0] ? haende[0].a : null, this.jetzt)) || Bilder.holen("turmuhr");
+    const bildName = Bilder.uhrBildName(e.phase, haende[0] ? haende[0].a : null, this.jetzt), bild = Bilder.holen(bildName) || Bilder.holen("turmuhr");
     const R = bild ? 54 : 62; // Radius des Ziffernblatts, das die Klappe deckt
     ctx.save();
     ctx.lineWidth = 4;
@@ -2013,7 +2174,13 @@ const Zeichnen = {
     ctx.fill();
     if (bild) {
       const sk = this.SKALIERUNG;
-      ctx.drawImage(bild, cx - 48 * sk, cy - 49 * sk, bild.width * sk, bild.height * sk); // die Mitte des Ziffernblatts liegt im Bild bei (48, 49)
+      const werk = this.film("turmuhr-" + e.phase, 0, bildName); // Zahnräder und Pendel laufen (Bildzeilen ab 54, außerhalb des Zifferblatts); Zifferblatt und Zeiger bleiben, wie sie sind
+      const ohne = werk && Bilder.bauen("bau:" + bildName + "#", (k) => {
+        k.drawImage(bild, 0, 0, 96, 54, 0, 0, 96, 54);
+        for (let y = 54; y < 80; y++) { const h = Math.floor(Math.sqrt(Math.max(0, 33.5 * 33.5 - (y - 46.5) * (y - 46.5)))); if (h) k.drawImage(bild, 48 - h, y, 2 * h, 1, 48 - h, y, 2 * h, 1); }
+      }, 96, 96);
+      ctx.drawImage(ohne || bild, cx - 48 * sk, cy - 49 * sk, bild.width * sk, bild.height * sk); // die Mitte des Ziffernblatts liegt im Bild bei (48, 49)
+      if (ohne) { const w = Bilder.holen(werk); ctx.drawImage(w, cx - 48 * sk, cy + 5 * sk, w.width * sk, w.height * sk); }
       if (blinkt) { ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.beginPath(); ctx.arc(cx, cy, R + 12, 0, Math.PI * 2); ctx.fill(); } // Treffer: weißer Schein (ohne Filter, für Safari)
     } else this.turmuhrForm(ctx, e, typ, phase, cx, cy, R, haende, blinkt);
     if (offen && auf > 0) { // offen: goldener Ring pulsiert
@@ -2347,7 +2514,8 @@ const Zeichnen = {
       ctx.fill();
     }
     const nah = this.naechsteFigurFuer(e), richtung = nah ? Bilder.richtungVon(nah.x - e.x, nah.y - e.y) : null;
-    const bild = (richtung && Bilder.holen("funktionator-" + richtung)) || Bilder.holen("funktionator");
+    const grund = "funktionator-" + (richtung || "unten"), film = this.film(grund, 0, grund); // von vorn: Mund als laufende Kurve, Abtastzeile, Tasten
+    const bild = Bilder.holen(film || grund) || Bilder.holen("funktionator");
     if (bild) { // 96 × 96 Bildpixel, Füße auf dem Boden; so hoch wie die Zeichnung, der Kopf bleibt unter dem Lebensbalken
       const gr = this.FUNKTIONATOR_BILD, x = Math.round(p.x - gr / 2), y = Math.round(p.y - gr + 8 + schweben);
       if (geschuetzt && Math.floor(this.jetzt / 4) % 2 === 0) ctx.globalAlpha *= 0.45;
@@ -2355,7 +2523,7 @@ const Zeichnen = {
       ctx.shadowColor = phase.farbe; ctx.shadowBlur = 16; // Schein in der Farbe der Phase
       ctx.drawImage(bild, x, y, gr, gr);
       ctx.restore();
-      if (blinkt) ctx.drawImage(this.eliteFlaeche("funktionator-" + (richtung || ""), bild, "#ffffff", 0.5, false), x, y, gr, gr); // getroffen: heller
+      if (blinkt) ctx.drawImage(this.eliteFlaeche(film || "funktionator-" + (richtung || ""), bild, "#ffffff", 0.5, false), x, y, gr, gr); // getroffen: heller
       const text = ["f(x)", "f\u2032(x)", "\u222bf dx"][nr]; // Schild an den Füßen: welche Phase
       ctx.font = "italic bold 18px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillStyle = "#1f5a3c"; ctx.strokeStyle = phase.farbe; ctx.lineWidth = 3;
@@ -2899,10 +3067,12 @@ const Zeichnen = {
     const y0 = unten ? p.y : p.y - this.WAND_H, h = unten ? this.SOCKEL_OBEN + this.SOCKEL_VORN : this.KACHEL_H + this.WAND_H;
     const mx = p.x + B / 2, puls = 0.5 + 0.5 * Math.sin(this.jetzt / 14);
     const augen = zu ? "#8f2a1e" : puls > 0.5 ? "#ffd640" : "#ff5a30";
-    const tor = !unten && Bilder.holen(zu ? "bosstuer-zu" : "bosstuer-auf"); // PR #91; in der niedrigen unteren Randwand bleibt die flache Fassung
+    const tor = !unten && Bilder.holen(zu ? "bosstuer-zu" : this.filmOder("bosstuer-auf")); // PR #91; in der niedrigen unteren Randwand bleibt die flache Fassung
     if (tor) {
       ctx.drawImage(tor, p.x, y0, B, h);
       if (!quer) for (const x of [p.x - 32, p.x + B]) { // Feuerschalen links und rechts neben dem Portal, nicht im Gleichtakt
+        const feuer = this.film("feuerschale", x * 7, "feuerschale-0");
+        if (feuer) { const b = Bilder.holen(feuer); ctx.drawImage(b, x - 8, y0 - 8, b.width * 2, b.height * 2); this.lichtschein(ctx, "255,130,50", x + 16, y0 + 18, 58, 1); continue; }
         const schale = Bilder.holen("feuerschale-" + (Math.floor(this.jetzt / 7 + x) % 4 + 4) % 4);
         if (schale) ctx.drawImage(schale, x, y0, 32, 64); else this.bossSaeule(ctx, x + 8, y0, h, zu);
       }
@@ -3334,6 +3504,8 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y - 12, 30 + 4 * Math.sin(t * 4), 26 + 3 * Math.sin(t * 4), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+    const film = Bilder.filmName && Bilder.filmName("funkeln", t * 1000, "funkeln-0");
+    if (film) { const b = Bilder.holen(film); ctx.drawImage(b, Math.round(p.x - 30), Math.round(p.y - 44), b.width * 2, b.height * 2); ctx.restore(); return; }
     const funken = Bilder.holen("funkeln-" + Math.floor(t * 6) % 3); // drei Bilder im Wechsel (#89), an drei Stellen um das Fundstück
     if (funken) {
       for (const [dx, dy] of [[-30, -34], [6, -44], [2, -8]]) ctx.drawImage(funken, Math.round(p.x + dx), Math.round(p.y + dy), 32, 32);
@@ -3373,7 +3545,13 @@ const Zeichnen = {
     ctx.ellipse(p.x, p.y, 12 - schweben, (12 - schweben) * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
     const gr = 16 * this.SKALIERUNG;
-    if (this.bild(ctx, "ding-" + d.typ, p.x - gr / 2, p.y - hoehe - gr / 2)) return; // eigenes Bild (Bilder.DING_BILDER); das Ersatzbild ist nur noch der Rückfall
+    const kurz = typ.bild ? typ.bild.split("/")[1] : "", film = this.film(d.typ, d.id * 211, "ding-" + d.typ) || (!Bilder.holen("ding-" + d.typ) && ["herz", "xp"].includes(kurz) && this.film(kurz, d.id * 211));
+    if (film && this.bild(ctx, film, p.x - gr / 2, p.y - hoehe - gr / 2)) return;
+    if (this.bild(ctx, "ding-" + d.typ, p.x - gr / 2, p.y - hoehe - gr / 2)) { // eigenes Bild (Bilder.DING_BILDER); das Ersatzbild ist nur noch der Rückfall
+      const schritt = Bewegung.glanzSchritt(this.jetzt, d.id);
+      if (schritt !== null) this.glanz(ctx, "ding-" + d.typ, schritt, p.x - gr / 2, p.y - hoehe - gr / 2, gr);
+      return;
+    }
     if (this.ersatzBild(ctx, d.typ, p.x - gr / 2, p.y - hoehe - gr / 2, gr)) return;
     if (this.bild(ctx, typ.bild.split("/")[1], p.x - gr / 2, p.y - hoehe - gr / 2)) return;
     ctx.fillStyle = typ.farbe;
@@ -3400,7 +3578,8 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    const bild = Bilder.holen("muenze-" + ((Math.floor(Date.now() / 130) + d.id) % 4 + 4) % 4); // Drehung in vier Bildern (nur Darstellung)
+    const film = Bilder.filmName && Bilder.filmName("muenze", Date.now() + d.id * 90, "muenze-0"); // 16 Bilder mit sichtbarer Kante
+    const bild = film ? Bilder.holen(film) : Bilder.holen("muenze-" + ((Math.floor(Date.now() / 130) + d.id) % 4 + 4) % 4); // Drehung in vier Bildern (nur Darstellung)
     if (bild) {
       const gr = bild.width * ((d.wert || 1) >= 5 ? 3 : 2); // nur ganze Vergrößerungen (scharf); wertvolle Münzen sind größer
       ctx.drawImage(bild, Math.round(p.x - gr / 2), Math.round(y - gr / 2), gr, gr);
@@ -3438,7 +3617,7 @@ const Zeichnen = {
     ctx.strokeStyle = rot ? "#ffffff" : "#ffd640";
     ctx.lineWidth = 2;
     ctx.strokeRect(p.x - breite / 2, p.y + 14, breite, 28); // Münzzeichen links, Preis rechts
-    if (!this.bild(ctx, "preisschild", p.x - breite / 2 - 2, p.y + 12)) { // Anhänger (#89), sonst eine Münze
+    if (!this.bild(ctx, this.filmOder("preisschild", d.id * 170), p.x - breite / 2 - 2, p.y + 12)) { // Anhänger (#89), sonst eine Münze
       ctx.fillStyle = "#ffd640";
       ctx.beginPath();
       ctx.arc(p.x - breite / 2 + 17, p.y + 28, 9, 0, Math.PI * 2);
@@ -3573,7 +3752,8 @@ const Zeichnen = {
     ctx.save();
     if (gesperrt) ctx.globalAlpha = 0.5;
     const ohnePfeil = !gesperrt && zustand && Math.floor((zustand.tick || 0) / 20) % 3 === 2; // frei: der Pfeil blinkt (#89)
-    if (!(ohnePfeil && this.bild(ctx, "treppe-leer", p.x, p.y, 4, 28)) && !this.bild(ctx, "treppe", p.x, p.y, 4, 28)) {
+    const film = !gesperrt && this.film("treppe"); // frei: der Pfeil wippt, Licht läuft die Stufen hinab
+    if (!(film && this.bild(ctx, film, p.x, p.y, 4, 28)) && !(ohnePfeil && this.bild(ctx, "treppe-leer", p.x, p.y, 4, 28)) && !this.bild(ctx, "treppe", p.x, p.y, 4, 28)) {
       ctx.fillStyle = "#3a3f55";
       ctx.fillRect(p.x, p.y, this.KACHEL_B, this.KACHEL_H);
       ctx.fillStyle = "#222634";
@@ -3635,22 +3815,28 @@ const Zeichnen = {
   // Eine Figur auf der Treppe (128 × 128 px). Sind ihre Bilder noch nicht geladen: leere Treppe, dazwischen die gewöhnliche Figur, die nach unten verschwindet.
   abgangBild(ctx, s, nr, x, y, alter) {
     const aussehen = s.aussehen || (nr % 2 + 1), gr = 64 * this.SKALIERUNG;
-    const fertig = Bilder.holen(Bilder.abgangBildName(aussehen, s.rausch > 0, alter)) || Bilder.holen(Bilder.abgangBildName(aussehen, false, alter));
-    if (fertig) { ctx.drawImage(fertig, Math.round(x), Math.round(y), gr, gr); return; }
-    if (!this.bild(ctx, "abgang-hinten", x, y)) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y - 16, gr, gr * 0.86 + 16);
-    ctx.clip();
-    this.bild(ctx, "spieler-" + aussehen + "-unten-" + Math.floor(alter * 16) % 4, x + gr / 4, y - 10 + alter * gr);
-    ctx.restore();
-    this.bild(ctx, "abgang-vorne", x, y);
+    if (!this.bild(ctx, this.filmOder("abgang-hinten"), x, y)) return;
+    const s2 = this.SKALIERUNG, u = Math.min(1, alter / 0.88), stufe = u * 9, tief = -2 + (Math.floor(stufe) + Bewegung.weich((stufe % 1) * 1.6)) * 5.6; // Stufe für Stufe, weich
+    const lauf = "-unten-" + (Math.floor(alter * 13) % 4), name = ["spieler-" + aussehen + (s.rausch > 0 ? "-power" : "") + lauf, "spieler-" + aussehen + lauf].find((n) => Bilder.holen(n)), b = name && Bilder.holen(name);
+    if (b && u < 1) {
+      const dunkel = typeof document === "undefined" || !document.createElement ? 0 : Math.round(Math.max(0, (u - 0.35) / 0.65) * 6) / 6; // taucht in den Schatten
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y - 16, gr, 57 * s2 + 16);
+      ctx.clip();
+      ctx.fillStyle = "rgba(36,28,50,0.45)";
+      ctx.beginPath();
+      ctx.ellipse(x + gr / 2, y + (tief + 29) * s2, 8 * s2, 2.4 * s2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(dunkel ? this.eliteFlaeche(name + "|treppe" + dunkel, b, "#241c32", dunkel * 0.8, false) : b, x + gr / 4, Math.round(y + tief * s2), 32 * s2, 32 * s2);
+      ctx.restore();
+    }
+    this.bild(ctx, this.filmOder("abgang-vorne"), x, y);
   },
   // Die Bilder dieser Figuren laden, sobald eine Treppe im Raum ist (dann sind sie beim Wechsel da).
   abgangVorladen(zustand) {
     if (!zustand || !zustand.spieler) return;
-    Bilder.holen("abgang-hinten"); Bilder.holen("abgang-vorne");
-    zustand.spieler.forEach((s, nr) => { for (let k = 0; k < Bilder.ABGANG_BILDER; k++) Bilder.holen(Bilder.abgangBildName(s.aussehen || (nr % 2 + 1), s.rausch > 0, k / Bilder.ABGANG_BILDER)); });
+    for (const n of ["abgang-hinten", "abgang-vorne"]) { Bilder.holen(n); this.film(n); }
   },
 
   // Name der Ebene fürs HUD: 2 = "2. OG", 1 = "1. OG", 0 = "EG".
@@ -3831,11 +4017,16 @@ const Zeichnen = {
   // Herzen oben links: volle Herzen, dahinter leere bis zum Höchstwert.
   herzen(ctx, s) {
     if (!s || s.herzenMax === undefined) return;
+    const m = this.herzMerker || (this.herzMerker = { herzen: s.herzen, seit: -1e9, von: 0 });
+    if (s.herzen < m.herzen) { m.seit = this.jetzt; m.von = m.herzen; } // eben ein Herz verloren: es bekommt einen Riss und splittert
+    else if (this.jetzt < m.seit) m.seit = -1e9; // neuer Durchgang
+    m.herzen = s.herzen;
+    const bruch = (this.jetzt - m.seit) / 50;
     for (let k = 0; k < s.herzenMax; k++) {
       const voll = k + 1 <= s.herzen, halb = !voll && k < s.herzen; // halbes Herz (#83: im Easy Mode kostet ein Treffer ein halbes)
       const x = 8 + k * (16 * this.SKALIERUNG + 4);
       if (halb) {
-        if (this.bild(ctx, "herz-halb", x, 8)) continue; // PR #91
+        if (this.bild(ctx, this.filmOder("herz-halb"), x, 8)) continue; // PR #91
         if (!this.bild(ctx, "herz-leer", x, 8)) { ctx.fillStyle = "#4a3a52"; ctx.beginPath(); ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2); ctx.fill(); }
         ctx.save();
         ctx.beginPath();
@@ -3845,7 +4036,8 @@ const Zeichnen = {
         ctx.restore();
         continue;
       }
-      const name = voll ? "herz" : "herz-leer";
+      const riss = !voll && bruch >= 0 && bruch < 1 && k < m.von && Bilder.filmBild ? Bilder.filmBild("herz-leer", Bilder.filmAnteil("herz-leer", bruch), "herz-leer") : null;
+      const name = voll ? "herz" : riss || "herz-leer";
       if (this.bild(ctx, name, x, 8)) continue;
       ctx.fillStyle = voll ? "#d9344a" : "#4a3a52";
       ctx.beginPath();
@@ -4000,8 +4192,13 @@ const Zeichnen = {
       const p = this.bildschirm(s.x, s.y);
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - fortschritt);
-      const welle = d.effekt === "schockwelle" && Bilder.holen("schockwelle-" + Math.min(4, Math.floor(fortschritt * 5)));
-      if (welle) { // fünf Bilder (#89): der Ring wächst bis zum Bildrand, der liegt genau in der Weite der Pfeife
+      const film = d.effekt === "schockwelle" && Bilder.filmBild && Bilder.filmBild("schockwelle", Bilder.filmAnteil("schockwelle", fortschritt), "schockwelle-0");
+      const welle = d.effekt === "schockwelle" && !film && Bilder.holen("schockwelle-" + Math.min(4, Math.floor(fortschritt * 5)));
+      if (film) { // zwölf Bilder: schnell los, sanft auslaufend; der Ring endet bei 34 von 36 Bildpunkten, genau in der Weite der Pfeife
+        const w = (d.weite * this.KACHEL_B * 36) / 34, h = (d.weite * this.KACHEL_H * 36) / 34;
+        ctx.globalAlpha = 1;
+        ctx.drawImage(Bilder.holen(film), p.x - w, p.y - h, 2 * w, 2 * h);
+      } else if (welle) { // fünf Bilder (#89): der Ring wächst bis zum Bildrand, der liegt genau in der Weite der Pfeife
         ctx.globalAlpha = Math.max(0.25, 1 - 0.7 * fortschritt);
         ctx.drawImage(welle, p.x - d.weite * this.KACHEL_B, p.y - d.weite * this.KACHEL_H, 2 * d.weite * this.KACHEL_B, 2 * d.weite * this.KACHEL_H);
       } else if (d.effekt === "schockwelle") {
@@ -4613,7 +4810,7 @@ const Zeichnen = {
     ctx.roundRect(r.x, r.y, r.b, r.h, 12);
     ctx.fill();
     ctx.stroke();
-    if (!this.geschossBild(ctx, "hud-schnuller", r.x + 24, r.y + r.h / 2, 32)) this.babyForm(ctx, "schnuller", r.x + 6, r.y + 4, 1.15);
+    if (!this.geschossBild(ctx, this.filmOder("hud-schnuller"), r.x + 24, r.y + r.h / 2, 36)) this.babyForm(ctx, "schnuller", r.x + 6, r.y + 4, 1.15);
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillStyle = an ? "#3b3046" : "#cfd3dc";
@@ -4633,7 +4830,7 @@ const Zeichnen = {
     ctx.roundRect(x, y, b, h, 11);
     ctx.fill();
     ctx.stroke();
-    if (!this.geschossBild(ctx, "hud-schnuller", x + 16, y + h / 2, 16)) this.babyForm(ctx, "schnuller", x + 3, y - 1, 0.75);
+    if (!this.geschossBild(ctx, this.filmOder("hud-schnuller"), x + 16, y + h / 2, 18)) this.babyForm(ctx, "schnuller", x + 3, y - 1, 0.75);
     ctx.fillStyle = "#3b3046";
     ctx.font = "bold 16px sans-serif";
     ctx.textAlign = "left";

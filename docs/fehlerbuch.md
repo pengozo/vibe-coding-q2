@@ -138,6 +138,9 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 138 | PR #91 Neue Bilder | Beim Einbau standen am Ausgang zwei Schilder übereinander, und der Kopf des Funktionators stieß in Phase 1 an seinen Lebensbalken; alle Tests waren grün | Bildschirmfoto | beim ersten Endkampf |
 | 139 | #94 Debug-Modus | Auf der Lernplattform ließ er sich nicht einschalten: Der Klick, den das Spiel dort für die Tastatur braucht, startet schon den Run, und im Run galt das Wort nicht. Ein Test hatte genau das sogar festgeschrieben | Browser-Test in der nachgebauten Lernplattform, nach einer Frage der Lehrkraft | beim ersten Versuch |
 | 140 | #100 Wände | Seitenwände waren gelbe Flächen ohne Kante, unten stand ein Rest der Vorderseite mit halben Lüftungsgittern, Türen links, rechts und unten sahen aus wie Türen in der oberen Wand (Pfeil nach oben, unten halbiert) | beim Spielen (Lehrkraft) | Mauer von oben mit umlaufender Kante, eigene Türbilder |
+| 141 | #101 Animationen | Die Tennisbälle im Korb der Ballmaschine waren verschobene Bildspalten und sahen kaputt aus; die Glocke bekam nur einen Glanz über das alte, schräg gezogene Bild | Entwürfe (Lehrkraft) | jeder Ball einzeln mit Naht, Glocke als Modell neu gebaut, das um seine Aufhängung schwingt |
+| 142 | #101 Animationen | Der neue Boden erschien nie: Der Boden-Zwischenspeicher merkte nicht, dass der Bildstreifen erst später ankommt; alle Tests waren grün | Bildschirmfoto | Streifen steht jetzt im Protokoll des Zwischenspeichers, eigener Test |
+| 143 | #101 Animationen | Die Bildstreifen wären in der Liste „Noch KI-Bilder“ aufgetaucht, als sollte die Klasse sie malen | Bildschirmfoto | zählen dort nicht mit |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -196,3 +199,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Boss Rush (#96), Partner-Herzen verschoben (#92) | 91 von 93 | 1702 | 111 + 7 beim Spielen | > 200 |
 | 22.12. Fähigkeitskarten (PR #99), 70 Bilder (PR #91) | 91 von 93 | 1709 | 112 + 7 beim Spielen | > 200 |
 | 22.12. Debug-Modus im Spiel (#94), Wände von allen Seiten (#100) | 91 von 93 | 1716 | 113 + 8 beim Spielen | > 200 |
+| 22.12. Animationen (#101) | 92 von 94 | 1724 | 115 + 9 beim Spielen | > 200 |

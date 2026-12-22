@@ -113,7 +113,8 @@ const Meldung = (function () {
     const fehlt = [], kiListe = [];
     (bilder || []).forEach((b) => {
       if (b.quelle === "fehlt") fehlt.push({ name: b.name, pfad: "grafik/" + b.pfad });
-      else if (b.quelle === "ki") { const o = b.pfad.split("/")[0]; ki[o] = (ki[o] || 0) + 1; kiAnzahl++; kiListe.push({ name: b.name, pfad: "grafik/" + b.pfad }); }
+      else if (b.quelle === "ki" && !b.pfad.startsWith("film/")) { // Bildstreifen der Animationen malt niemand von Hand: es zählt das Standbild
+        const o = b.pfad.split("/")[0]; ki[o] = (ki[o] || 0) + 1; kiAnzahl++; kiListe.push({ name: b.name, pfad: "grafik/" + b.pfad }); }
     });
     return { bilder: fehlt, ki, kiAnzahl, kiListe: kiListe.sort((a, b) => (a.pfad < b.pfad ? -1 : a.pfad > b.pfad ? 1 : 0)), toene: (toene || []).filter((t) => t.defekt === true).map((t) => ({ name: t.name, pfad: t.pfad })) };
   }

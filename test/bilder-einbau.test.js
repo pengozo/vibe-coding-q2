@@ -17,6 +17,7 @@ const AUSNAHMEN = [
   [/^atlas\.png$/, "Quellbogen"],
   [/^items\/(abfangflieger|loeschpapierFlieger|fangNavi|saugSchwamm)\.png$/, "Gegenstand oder Synergie wurde entfernt (#80)"],
   [/^items\/(abprall|durchschlag|navi-flieger|schutzzeit|xp-magnet)\.png$/, "abgelöst: PR #91 hat für jede dieser Fähigkeiten und Schätze ein eigenes Bild"],
+  [/^treppen\/spieler-/, "abgelöst: die Figur läuft jetzt weich im Code die Treppe hinunter (Zeichnen.abgangBild)"],
   [/^items\/(loesungsblatt|reichweite)\.png$/, "aus PR #51: dazu gibt es keinen Gegenstand im Kern"],
 ];
 
@@ -46,7 +47,7 @@ test("Wenn ein Gegenstand im Kern ein Bild nennt und die Datei da ist, dann zeic
 
 test("Wenn eine Einzeldatei gebaut wird, dann nennt umgebungPfade auch alle Bilder zum Nachladen, zuerst das eigene, dann den KI-Platzhalter", () => {
   const pfade = Bilder.umgebungPfade();
-  for (const p of ["treppen/spieler-6-power-15.png", "kampf/papierkugel-rot-7.png", "raum/kiosk.png", "flur/gang-15.png", "raum/teppich-nacht.png"]) {
+  for (const p of ["film/schulglocke-finale-oben.png", "treppen/abgang-vorne.png", "kampf/papierkugel-rot-7.png", "raum/kiosk.png", "flur/gang-15.png", "raum/teppich-nacht.png"]) {
     const eigen = pfade.indexOf("grafik/" + p), ki = pfade.indexOf("grafik/ki-platzhalter/" + p);
     assert.ok(eigen >= 0 && ki > eigen, p);
   }
@@ -239,7 +240,8 @@ test("Wenn die Bilder da sind, dann zeichnet die Papierkugel ihr Farbbild und de
     Zeichnen.jetzt = 0; Zeichnen.ballmaschine = null; Zeichnen.figurenJetzt = [{ aussehen: 2 }];
     let ctx = leinwand();
     Zeichnen.geschoss(ctx, { x: 2, y: 2, vx: 1, vy: 0, radius: Kern.GESCHOSS_RADIUS, figur: 0 });
-    assert.match(ctx.bilder.join(), /^papierkugel-rot-\d$/);
+    assert.ok(ctx.bilder.length > 1 && new Set(ctx.bilder).size === 1, "Kugel mit Schweif"); // die Nachbilder sind dasselbe Bild
+    assert.match(ctx.bilder[0], /^papierkugel-rot-\d$/);
   });
   mitBildern((n) => n === "papierkugel", () => { // Farbbild fehlt: die einfache Papierkugel wie bisher
     const ctx = leinwand();
@@ -278,15 +280,15 @@ test("Wenn es ein Stockwerk tiefer geht, dann läuft die Animation höchstens 1 
   const oben = Kern.neuesSpiel(4, { ebene: 2, phase: "spiel" }), unten = { ...Kern.neuesSpiel(9, { ebene: 1, phase: "spiel" }), tick: 500 };
   mitBildern(alle, () => {
     Zeichnen.abgangStand = null;
-    const male = (z) => { const ctx = leinwand(); Zeichnen.treppenAbgang(ctx, z); return ctx.bilder.filter((n) => /^treppen/.test(n)); };
+    const male = (z) => { const ctx = leinwand(); Zeichnen.treppenAbgang(ctx, z); return ctx.bilder.filter((n) => /^(abgang|spieler)/.test(n)); };
     const vorher = JSON.stringify(unten);
     assert.deepEqual(male({ ...oben, tick: 499 }), []);
     const gezeigt = [];
-    for (let t = 0; t < 120; t++) gezeigt.push(male({ ...unten, tick: 500 + t })[0]);
+    for (let t = 0; t < 120; t++) gezeigt.push(male({ ...unten, tick: 500 + t }).join());
     const n = gezeigt.filter(Boolean).length;
     assert.ok(n >= 40 && n <= 60, n + " Ticks");
-    assert.equal(new Set(gezeigt.filter(Boolean)).size, 16);
-    assert.equal(gezeigt[0], "treppen-1-0");
+    assert.match(gezeigt[0], /^abgang-hinten,spieler-1-unten-0,abgang-vorne$/); // die Figur läuft zwischen Treppe und Geländer
+    assert.equal(new Set(gezeigt.filter((g) => g.includes("spieler"))).size, 4, "alle vier Laufbilder");
     assert.equal(JSON.stringify(unten), vorher);
     // mit Gegner im Raum: nichts (nie eine Gefahr verdecken)
     Zeichnen.abgangStand = null;

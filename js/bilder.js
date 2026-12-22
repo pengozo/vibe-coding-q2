@@ -104,9 +104,6 @@ const Bilder = (function () {
     NACHLADEN["papierkugel-" + f] = "kampf/papierkugel-" + f + ".png";
     for (let k = 0; k < 8; k++) NACHLADEN["papierkugel-" + f + "-" + k] = "kampf/papierkugel-" + f + "-" + k + ".png"; // acht Drehstellungen
   }
-  // Stockwerkwechsel: Figur läuft die Treppe hinunter, 16 Bilder; abgang-hinten und -vorne sind dieselbe Treppe ohne Figur (Rückfall)
-  const ABGANG_BILDER = 16;
-  for (const nr of [1, 2, 3, 4, 5, 6]) for (const art of ["", "-power"]) for (let k = 0; k < ABGANG_BILDER; k++) NACHLADEN["treppen-" + nr + art + "-" + k] = "treppen/spieler-" + nr + art + "-" + k + ".png";
   // PR #91: Türen, Geschosse, Flächen, Effekte und der Funktionator (acht Blickrichtungen; das Grundbild ist die Ansicht von unten)
   for (const n of ["bosstuer-zu", "bosstuer-auf", "bossteppich", "ausgang-zu", "ausgang-auf", "warenplatz", "feuerschale-0", "feuerschale-1", "feuerschale-2", "feuerschale-3"]) NACHLADEN[n] = "raum/" + n + ".png";
   for (const n of ["note", "flamme-0", "flamme-1", "flamme-2", "flamme-3", "tropfen", "abgelenkt", "pfuetze-0", "pfuetze-1", "zone-kleber", "zone-kreide", "zone-zirkel", "zielmarke"]) NACHLADEN[n] = "kampf/" + n + ".png";
@@ -208,10 +205,6 @@ const Bilder = (function () {
     return tennis && farbe !== "weiss" ? "blau" : farbe;
   }
   function kugelBildName(farbe, tick) { return "papierkugel-" + farbe + "-" + ((Math.floor(tick / 3) % 8) + 8) % 8; }
-  // Bild der Treppen-Animation: alter = 0 (oben) bis 1 (unten verschwunden)
-  function abgangBildName(aussehen, power, alter) {
-    return "treppen-" + aussehen + (power ? "-power" : "") + "-" + Math.max(0, Math.min(ABGANG_BILDER - 1, Math.floor(alter * ABGANG_BILDER)));
-  }
 
   // === Umgebung (#71): Varianten für Boden und Wand und Deko je Raumthema. Reine Optik, ohne Einfluss auf das Spiel. ===
   // Alles hier ist ein Datensatz: Zeichnen liest ihn zum Malen, Meldung zum Auflisten der noch fehlenden Bilder (neue Einträge erscheinen automatisch).
@@ -542,6 +535,66 @@ const Bilder = (function () {
     return plan;
   }
 
+  // === Filme (Animationen): Bildstreifen aus js/filme.js, "film:<name>" lädt den Streifen, "film:<name>#<k>" ist das k-te Bild daraus.
+  //     Solange ein Streifen fehlt, bleibt das Standbild. Ein selbst gezeichnetes Standbild (grafik/…) hat Vorrang: dann läuft kein Film darüber. ===
+  const FILMDATEN = typeof FILME !== "undefined" ? FILME : typeof require !== "undefined" ? require("./filme.js") : {};
+  for (const n in FILMDATEN) { NACHLADEN["film:" + n] = "film/" + n + ".png"; TITEL["film:" + n] = "Animation " + n; }
+  // Nummer des Bildes nach ms Millisekunden (läuft im Kreis)
+  function filmNummer(name, ms) {
+    const f = FILMDATEN[name];
+    if (!f) return 0;
+    if (!Array.isArray(f.ms)) return ((Math.floor(ms / f.ms) % f.n) + f.n) % f.n;
+    const dauer = f.ms.reduce((a, c) => a + c, 0);
+    let r = ((ms % dauer) + dauer) % dauer, k = 0;
+    while (k < f.n - 1 && r >= f.ms[k]) r -= f.ms[k++];
+    return k;
+  }
+  // Nummer des Bildes in einem Film, der einmal durchläuft (anteil 0 bis 1)
+  const filmAnteil = (name, anteil) => Math.max(0, Math.min(FILMDATEN[name].n - 1, Math.floor(anteil * FILMDATEN[name].n)));
+  // Bildname für `holen`, oder null (kein Film, noch nicht geladen, oder das Standbild `grund` ist selbst gezeichnet)
+  function filmBild(name, nummer, grund) {
+    if (!FILMDATEN[name]) return null;
+    if (!geladen["film:" + name]) { nachladen("film:" + name); return null; }
+    if (grund && quelle[grund] === "eigen" && quelle["film:" + name] !== "eigen") return null;
+    return holenFilm("film:" + name + "#" + nummer) ? "film:" + name + "#" + nummer : null;
+  }
+  const filmName = (name, ms, grund) => filmBild(name, filmNummer(name, ms), grund);
+  // Zusammengesetzte Bilder (Ausschnitte der Streifen, Boss aus mehreren Teilen): jedes einmal bauen, die ältesten fallen weg.
+  const GEBAUT_MAX = 700, gebaut = new Map();
+  function bauen(name, zeichnen, breite, hoehe, mehr) {
+    if (gebaut.has(name)) return gebaut.get(name);
+    if (typeof document === "undefined" || !document.createElement) return null;
+    const b = document.createElement("canvas");
+    b.width = breite; b.height = hoehe;
+    const k = b.getContext && b.getContext("2d");
+    if (!k) return null;
+    k.imageSmoothingEnabled = false;
+    zeichnen(k);
+    gebaut.set(name, Object.assign(b, mehr));
+    if (gebaut.size > GEBAUT_MAX) gebaut.delete(gebaut.keys().next().value);
+    return b;
+  }
+  function holenFilm(voll) {
+    const da = gebaut.get(voll);
+    if (da) return da;
+    const [film, k] = voll.split("#"), f = FILMDATEN[film.slice(5)], streifen = geladen[film];
+    if (!f || !streifen || k === undefined) return null;
+    const spalten = f.gross || f.n; // Bodenmuster: gross × gross Kacheln statt einer Reihe
+    return bauen(voll, (c) => c.drawImage(streifen, (k % spalten) * f.b, Math.floor(k / spalten) * f.h, f.b, f.h, 0, 0, f.b, f.h), f.b, f.h, { rand: f.rand || 0, unten: f.unten || 0 });
+  }
+  // Welche Umgebungsbilder einen Film haben: Pfad (ohne .png) -> Filmname
+  const UMGEBUNG_FILM = {};
+  "blumentopf globus serverschrank rechnerwagen laborwagen".split(" ").forEach((n) => { UMGEBUNG_FILM["randdeko/" + n] = n; });
+  "uhr fenster wimpel bildschirmwand anzeigetafel".split(" ").forEach((n) => { UMGEBUNG_FILM["wanddeko/" + n] = n; });
+  "tafel-mathe tafel-labor tafel-sprachen".split(" ").forEach((n) => { UMGEBUNG_FILM["tafeln/" + n] = n; });
+  "spind-rot spind-gelb tuer-1 tuer-4".split(" ").forEach((n) => { UMGEBUNG_FILM["flur/" + n] = n; });
+  "automat planetarium".split(" ").forEach((n) => { UMGEBUNG_FILM["raum/" + n] = n; });
+  // Bodenkachel (i, j) aus dem großen Muster eines Themas (js/filme.js: boden-<thema>), oder null
+  function bodenMuster(thema, pfad, i, j) {
+    const f = FILMDATEN["boden-" + thema];
+    return f ? filmBild("boden-" + thema, (((j % f.gross) + f.gross) % f.gross) * f.gross + (((i % f.gross) + f.gross) % f.gross), "umg:" + pfad) : null;
+  }
+
   const ORDNER_EIGEN = "grafik/";               // selbst gezeichnet: hat Vorrang
   const ORDNER_PLATZHALTER = "grafik/ki-platzhalter/"; // KI-Platzhalter
 
@@ -590,14 +643,15 @@ const Bilder = (function () {
 
   return {
     // Das Bild zum Namen, oder null (noch nicht geladen / nicht vorhanden).
-    holen(name) { if (!geladen[name]) nachladen(name); return geladen[name] || null; },
+    holen(name) { if (name.includes("#")) return holenFilm(name) || null; if (!geladen[name]) nachladen(name); return geladen[name] || null; },
+    FILMDATEN, UMGEBUNG_FILM, filmNummer, filmAnteil, filmBild, filmName, bauen, bodenMuster,
     // Für den Meldekasten (#54): je Bild Name, Pfad unter grafik/ und Herkunft ("eigen", "ki", "fehlt" oder null = noch offen).
     // Bilder zum Nachladen (#89) bleiben offen, bis das Spiel oder allesAnfragen sie holt.
     uebersicht() {
       return [TABELLE, NACHLADEN].flatMap((t) => Object.keys(t).map((name) => ({ name: TITEL[name] || name, pfad: t[name], quelle: quelle[name] || null })));
     },
     allesAnfragen() { Object.keys(NACHLADEN).forEach(nachladen); }, // für die Liste der KI-Bilder im Meldekasten
-    uhrBildName, laufBildName, kugelFarbe, kugelBildName, abgangBildName, ABGANG_BILDER,
+    uhrBildName, laufBildName, kugelFarbe, kugelBildName,
     BEREICHE, umgebungFuer, bereichVon, pflichtDeko, hindernisBild, gangPlan, teppichPlan, tuerBild: (nr) => FLUR_TUEREN[nr % FLUR_TUEREN.length].pfad, gangBild: (n) => GANG[n].pfad,
     richtungVon, blickRichtung, bossBildName, bossKandidaten, ersterVorhandener, ballBildName, DING_BILDER,
     UMGEBUNG, umgebungEintraege, BABYDEKO, UMGEBUNG_ALLE, babyDekoPlan, hash, raumKennung, variante, wandDekoPlan, randDekoPlan, holenUmgebung, istErsatz,
