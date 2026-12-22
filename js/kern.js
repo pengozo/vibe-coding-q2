@@ -659,27 +659,21 @@ const Kern = (function () {
   });
   // Schutz und Geschoss-Abwehr (#58), Schätze auf dem Podest. Neue Felder der Figur: notfallMax (1: hat den Notfallknopf) und notfallBenutzt (so viele Ladungen sind in diesem Stockwerk
   // schon weg; der Vorrat kommt zurück, wenn ein neues Stockwerk beginnt), umschlag (1: hat den Schutzumschlag) und umschlagWeg (der Umschlag hat in diesem Raum schon einen Treffer abgefangen;
-  // wird beim Betreten eines Raums gelöscht), abfang (1: Abfangflieger).
+  // wird beim Betreten eines Raums gelöscht).
   //   notfallknopf: parameter.vorrat = Ladungen je Stockwerk, Index = Schule (Schule 1: 1, Schule 2: 2). Eigene Taste (Eingabe "notfall", Bit 10): löscht alle gegnerischen Geschosse.
   //   Ohne gegnerisches Geschoss im Raum passiert nichts (die Ladung bleibt).
-  //   abfangflieger: parameter.anzahl = so viele gegnerische Geschosse zerstört jeder Flieger bei Berührung, dann ist er verbraucht.
   Object.assign(SCHAETZE, {
     notfallknopf: { name: "Notfallknopf", beschreibung: "Taste Q löscht alle gegnerischen Geschosse (Vorrat je Stockwerk)", wirkung: { notfallMax: 1 }, maxStufe: 1,
                     parameter: { vorrat: [1, 2] }, bild: "items/notfallknopf", farbe: "#e0403c", freischaltung: null },
     schutzumschlag: { name: "Schutzumschlag", beschreibung: "fängt den ersten Treffer in jedem Raum ab", wirkung: { umschlag: 1 }, maxStufe: 1,
                       bild: "items/schutzumschlag", farbe: "#6fa8e8", freischaltung: null },
-    abfangflieger: { name: "Abfangflieger", beschreibung: "deine Flieger zerstören gegnerische Geschosse bei Berührung", wirkung: { abfang: 1 }, maxStufe: 1,
-                     parameter: { anzahl: 2 }, bild: "items/abfangflieger", farbe: "#8fd0a0", freischaltung: null },
   });
   // Karten zur Geschoss-Abwehr (#58), beim Stufenaufstieg zu wählen. Neue Felder der Figur: alarm (1: Alarmfolie, braucht den Notfallknopf: "braucht" nennt das Feld, das die Figur haben muss,
-  // sonst wird die Karte nicht angeboten) und alarmWeg (in diesem Raum schon ausgelöst), frisst (Stufe des Löschpapier-Fliegers, 1 bis 3), parade (1: Lineal-Parade).
-  //   loeschpapierFlieger: parameter.max[Stufe - 1] = so viele gefressene Geschosse lassen den Flieger wachsen, wachs = Radiuszuwachs je gefressenem Geschoss, plus[Stufe - 1] = Schadenszuwachs dazu.
-  //   Ein Flieger, der frisst, wird nicht verbraucht (anders als der Abfangflieger; hat die Figur beide, gilt das Fressen).
+  // sonst wird die Karte nicht angeboten) und alarmWeg (in diesem Raum schon ausgelöst), parade (1: Lineal-Parade).
+  // Abfangflieger und Löschpapier-Flieger (Geschosse zerstören bzw. fressen) sind entfernt (#80: zu stark); alte Felder "abfang" und "frisst" an einer Figur wirken nicht mehr.
   Object.assign(FAEHIGKEITEN, {
     alarmfolie: { name: "Alarmfolie", beschreibung: "ein Treffer löst einmal je Raum einen Notfallknopf aus", wirkung: { alarm: 1 }, maxStufe: 1, braucht: "notfallMax",
                   bild: "items/alarmfolie", farbe: "#f2d95c", freischaltung: null },
-    loeschpapierFlieger: { name: "Löschpapier-Flieger", beschreibung: "Flieger fressen gegnerische Geschosse und werden größer und stärker", wirkung: { frisst: 1 }, maxStufe: 3,
-                           parameter: { max: [2, 3, 4], wachs: 0.04, plus: [0.25, 0.5, 0.75] }, bild: "items/loeschpapierFlieger", farbe: "#9ab0c8", freischaltung: null },
     linealParade: { name: "Lineal-Parade", beschreibung: "dein Schlag dreht gegnerische Geschosse um: sie schaden dann Gegnern", wirkung: { parade: 1 }, maxStufe: 1,
                     bild: "items/linealParade", farbe: "#c9a96a", freischaltung: null },
   });
@@ -745,17 +739,12 @@ const Kern = (function () {
                     wert: { bossTakt: 120, bossFest: 30 },
                     zutaten: [{ eineVon: [{ feld: "aktiv", ist: "tintenfleck", name: "Tintenfleck" }, { feld: "aktiv", ist: "kreidestaub", name: "Kreidestaub" }], name: "Tintenfleck oder Kreidestaub" },
                               { feld: "klebt", name: "Kaugummi" }] },
-    fangNavi: { name: "Fang-Navi", beschreibung: "Abfangflieger lenken auch auf gegnerische Geschosse", endgegner: "wirkt", bild: "items/fangNavi",
-                zutaten: [{ feld: "abfang", name: "Abfangflieger" }, { feld: "lenkt", name: "Navi-Flieger" }] },
     // "Lineal-Parade + Navi (und Gummischleuder)": nötig sind Parade und Navi (zurückgeschlagene Geschosse suchen Gegner); mit der Gummischleuder (Feld "abprall") prallen sie außerdem ab.
     paradeNavi: { name: "Parade-Navi", beschreibung: "Zurückgeschlagene Geschosse suchen Gegner (mit Gummischleuder prallen sie ab)", endgegner: "wirkt", bild: "items/paradeNavi",
                   zutaten: [{ feld: "parade", name: "Lineal-Parade" }, { feld: "lenkt", name: "Navi-Flieger" }] },
     // "Klingel" = die Geschoss-Löschung des Notfallknopfs: sie stößt zusätzlich alle Gegner in der Weite der Trillerpfeife weg.
     alarmwelle: { name: "Alarmwelle", beschreibung: "Der Notfallknopf stößt Gegner zusätzlich weg", endgegner: "nicht", bild: "items/alarmwelle",
                   zutaten: [{ feld: "notfallMax", name: "Notfallknopf" }, { feld: "aktiv", ist: "trillerpfeife", name: "Trillerpfeife" }] },
-    saugSchwamm: { name: "Saug-Schwamm", beschreibung: "Jedes gefressene Geschoss gibt dem Flieger einen Durchschlag mehr (höchstens 3)", endgegner: "wirkt", bild: "items/saugSchwamm",
-                   wert: { max: 3 }, // max: höchstens so viele Durchschläge kommen je Flieger dazu (Deckel, damit ein Flieger nicht durch alles geht)
-                   zutaten: [{ feld: "frisst", name: "Löschpapier-Flieger" }, { feld: "durchschlag", name: "Tafelschwamm" }] },
     konfettiFoto: { name: "Konfetti-Foto", beschreibung: "Unter Doppelwurf fliegt jeder Konfetti-Flieger doppelt", endgegner: "wirkt", bild: "items/konfettiFoto",
                     zutaten: [{ feld: "konfetti", name: "Konfetti-Ring" }, { feld: "aktiv", ist: "klassenfoto", name: "Klassenfoto" }] },
     // #70: Synergien mit aktiven Gegenständen
@@ -2018,7 +2007,7 @@ const Kern = (function () {
     const neu = doppel ? [-1, 1].map((seite) => ({ ...geschoss, x: s.x - (dy / laenge) * DOPPELWURF_ABSTAND * seite, y: s.y + (dx / laenge) * DOPPELWURF_ABSTAND * seite })) : [geschoss];
     // Schätze (#43): Navi lenkt, Textmarker markiert, Kaugummi klebt (je ein Merkmal am Flieger), der Dreifachlocher fächert jeden Wurf auf drei Flieger auf
     // (die äußeren weichen um 0,2 ab, jeder macht ein Drittel des Schadens: der Gesamtschaden bleibt, nur die Streuung ändert sich)
-    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(s.abfang > 0 ? { abfang: SCHAETZE.abfangflieger.parameter.anzahl } : {}), ...(s.frisst > 0 ? { frisst: s.frisst } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
+    const merkmale = { ...(s.lenkt > 0 ? { lenkt: true } : {}), ...(s.spur > 0 ? { spur: true } : {}), ...(s.klebt > 0 ? { klebt: true } : {}), ...(s.kabel > 0 ? { kabel: true } : {}), ...(s.klecks > 0 ? { klecks: true } : {}), ...(aktiveSynergien(s).length > 0 ? { syn: aktiveSynergien(s) } : {}) };
     const faecher = (g) => [[1, -1], [1, 0], [1, 1]].map(([c, r]) => (r === 0 ? { ...g, ...merkmale, schaden: g.schaden / 3 }
       : { ...g, ...merkmale, schaden: g.schaden / 3, vx: g.vx * FAECHER_WINKEL.c - r * g.vy * FAECHER_WINKEL.s, vy: g.vy * FAECHER_WINKEL.c + r * g.vx * FAECHER_WINKEL.s }));
     // Reihenfolge der Wurfarten (#56): erst Doppelwurf, dann Fächer, dann die Flugbahn jedes einzelnen Fliegers (Bumerang, Kreisel, Schwebe, Fernlenkung).
@@ -2188,45 +2177,6 @@ const Kern = (function () {
       return { ...s, alarmWeg: true, notfallBenutzt: (s.notfallBenutzt || 0) + 1, notfallZeigen: NOTFALL_ZEIGEN };
     });
     return { spieler, ausgeloest };
-  }
-  // Streifen sich zwei bewegte Kreise in diesem Tick? Gerechnet wird der nächste Abstand auf dem Weg beider (relative Bewegung), damit auch schnelle Geschosse nicht durcheinander fliegen.
-  function streift(a, b) {
-    const px = b.x - a.x, py = b.y - a.y, vx = b.vx - a.vx, vy = b.vy - a.vy, v2 = vx * vx + vy * vy;
-    const t = v2 > 0 ? Math.max(0, Math.min(1, -(px * vx + py * vy) / v2)) : 0;
-    return laengeXY(px + vx * t, py + vy * t) < a.radius + b.radius;
-  }
-  // Schritt 4c im Tick: Abfangflieger und Löschpapier-Flieger (Felder "abfang" und "frisst" am Flieger, beim Wurf aus der Figur übernommen) treffen gegnerische Geschosse.
-  // Der Abfangflieger zerstört jedes berührte gegnerische Geschoss und ist nach parameter.anzahl weg; der Löschpapier-Flieger frisst es, bleibt und wächst (siehe FAEHIGKEITEN).
-  function abfangSchritt(geschosse) {
-    if (!geschosse.some((g) => g.abfang > 0 || g.frisst > 0) || !geschosse.some(gegnerGeschoss)) return geschosse;
-    const aus = geschosse.slice();
-    const weg = [];
-    const P = FAEHIGKEITEN.loeschpapierFlieger.parameter;
-    for (let i = 0; i < aus.length; i++) {
-      let f = aus[i];
-      if (gegnerGeschoss(f) || !(f.abfang > 0 || f.frisst > 0)) continue;
-      if (f.abfang > 0 && hatSyn(f, "fangNavi")) { // #67 Fang-Navi: der Abfangflieger zielt auf das nächste gegnerische Geschoss in Sichtweite (statt auf Gegner)
-        const ziele = aus.filter((q, k) => gegnerGeschoss(q) && !weg[k]).map((q) => ({ x: q.x, y: q.y, leben: 1 }));
-        const v = lenke(f, f.vx, f.vy, ziele, true);
-        f = { ...f, vx: v.vx, vy: v.vy, ...(ziele.some((q) => laengeXY(q.x - f.x, q.y - f.y) < LENK_WEITE) ? { fangt: true } : {}) }; // fangt: hat ein Geschoss im Visier (für den Ton)
-        aus[i] = f;
-      }
-      for (let k = 0; k < aus.length && !weg[i]; k++) {
-        const feind = aus[k];
-        if (!gegnerGeschoss(feind) || weg[k] || !streift(f, feind)) continue;
-        weg[k] = true;
-        if (f.frisst > 0) {
-          const gefressen = (f.gefressen || 0) + 1, waechst = gefressen <= P.max[Math.min(f.frisst, P.max.length) - 1];
-          const saug = hatSyn(f, "saugSchwamm") && (f.saugPlus || 0) < SYNERGIEN.saugSchwamm.wert.max; // #67 Saug-Schwamm: +1 Durchschlag je gefressenem Geschoss, höchstens max (saugPlus zählt)
-          f = { ...f, ...(saug ? { durchschlag: (f.durchschlag || 0) + 1, saugPlus: (f.saugPlus || 0) + 1 } : {}), gefressen, radius: f.radius + (waechst ? P.wachs : 0), schaden: f.schaden + (waechst ? P.plus[Math.min(f.frisst, P.plus.length) - 1] : 0) };
-        } else {
-          f = { ...f, abfang: f.abfang - 1 };
-          if (f.abfang <= 0) weg[i] = true;
-        }
-        aus[i] = f;
-      }
-    }
-    return aus.filter((g, k) => !weg[k]);
   }
   // Schritt 6b im Tick: Lineal-Parade. Berührt der laufende Schlag einer Figur mit Parade ein gegnerisches Geschoss, dreht es um und gehört der Figur (schadet Gegnern wie ihr Wurf).
   function paradeSchritt(spieler, geschosse) {
@@ -4370,7 +4320,7 @@ const Kern = (function () {
     const kacheln = definition[startNr].kacheln.slice();
     const start = startpunkt(kacheln);
     const neueSpieler = [{ x: start.x, y: start.y, radius: SPIELER_RADIUS, tempo: SPIELER_TEMPO, abklingzeitWurf: 0, abklingzeitSchlag: 0, rueckstossRest: 0, schlag: null,
-                       herzen: START_HERZEN, herzenMax: START_HERZEN, herzenFest: false, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0, alarm: 0, frisst: 0, parade: 0, /* #58: Karten */ konfetti: 0, /* #69 */
+                       herzen: START_HERZEN, herzenMax: START_HERZEN, herzenFest: false, unverwundbar: 0, durchschlag: 0, wurfTempo: 0, abprall: 0, magnet: 0, schutzPlus: 0, rueck: 0, knappe: 0, alarm: 0, parade: 0, /* #58: Karten */ konfetti: 0, /* #69 */
                        wurfSchaden: START_WURF_SCHADEN, schlagSchaden: START_SCHLAG_SCHADEN, gesammelt: {}, abklingWurf: ABKLINGZEIT_WURF,
                        erfahrung: 0, stufe: START_STUFE, aussehen: 1, figur: 0, erfahrungFaktor: 1, serie: 0, rausch: 0,
                        rolle: 0, rolleWarten: 0, rollRx: 0, rollRy: 0, abklingRolle: ROLLE.abklingzeit, wurfart: null, lade: 0, aktiv: null, ladung: 0, signal: 0, doppelwurf: 0, zeigen: null }]; // aktiver Gegenstand (#42): Schlüssel in AKTIVE, Ladung, Signal/Klassenfoto/Anzeige (Restticks)
@@ -4569,8 +4519,6 @@ const Kern = (function () {
       geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
       geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
-      // 4c. Abfangflieger und Löschpapier-Flieger treffen gegnerische Geschosse (#58)
-      geschosse = abfangSchritt(geschosse);
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
       const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);

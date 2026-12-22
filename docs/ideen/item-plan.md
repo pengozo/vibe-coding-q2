@@ -91,13 +91,15 @@ Jedes Item: Bild `grafik/items/<id>.png` (Rückfall Code-Platzhalter, bis dahin 
 
 ## #58 Schutz und Geschoss-Abwehr: Notfallknopf, Alarmfolie, Schutzumschlag, Abfangflieger, Löschpapier-Flieger, Lineal-Parade
 
+Abfangflieger und Löschpapier-Flieger (und mit ihnen die Synergien Fang-Navi und Saug-Schwamm) sind mit #80 wieder entfernt: Geschosse zu zerstören war zu stark.
+
 | id | Name | Art | Wirkung | Endgegner | Koop | Aufwand | Herkunft | Bild | Ton |
 |---|---|---|---|---|---|---|---|---|---|
 | notfallknopf | Notfallknopf | Schatz | Vorrat von 1 bis 2 Ladungen je Stockwerk; eigene Taste löscht alle gegnerischen Geschosse | wirkt | ja, Vorrat je Figur | M | G1 | grafik/items/notfallknopf.png | ton/notfallknopf.mp3 |
 | alarmfolie | Alarmfolie | Karte | bei einem Treffer löst automatisch ein Notfallknopf aus (einmal je Raum) | wirkt | ja | S | G9 | grafik/items/alarmfolie.png | ton/alarmfolie.mp3 |
 | schutzumschlag | Schutzumschlag | Schatz | fängt den ersten Treffer je Raum ab, sichtbare Hülle um die Figur | wirkt | ja | S | I1 | grafik/items/schutzumschlag.png | ton/schutzumschlag.mp3 |
-| abfangflieger | Abfangflieger | Schatz | eigene Flieger zerstören gegnerische Geschosse bei Berührung | wirkt | ja | S-M | I3 | grafik/items/abfangflieger.png | ton/abfangflieger.mp3 |
-| loeschpapierFlieger | Löschpapier-Flieger | Karte (3 Stufen) | Flieger fressen gegnerische Geschosse, werden dabei größer und stärker | wirkt | ja | M | G8 | grafik/items/loeschpapierFlieger.png | ton/loeschpapierFlieger.mp3 |
+| abfangflieger | ~~Abfangflieger~~ (entfernt, #80: Geschosse zerstören zu stark) | Schatz | eigene Flieger zerstören gegnerische Geschosse bei Berührung | wirkt | ja | S-M | I3 | grafik/items/abfangflieger.png | ton/abfangflieger.mp3 |
+| loeschpapierFlieger | ~~Löschpapier-Flieger~~ (entfernt, #80: Geschosse zerstören zu stark) | Karte (3 Stufen) | Flieger fressen gegnerische Geschosse, werden dabei größer und stärker | wirkt | ja | M | G8 | grafik/items/loeschpapierFlieger.png | ton/loeschpapierFlieger.mp3 |
 | linealParade | Lineal-Parade | Karte | der Lineal-Schlag dreht Geschosse im Schlagbogen um; sie schaden dann Gegnern | wirkt | ja, Besitzer wechselt | S-M | G2 | grafik/items/linealParade.png | ton/linealParade.mp3 |
 
 ## #59 Aktive Gegenstände I: Schleichweg, Extraaufgabe, Lostrommel, Wundertüte, Gong, Pausenbrot teilen, Energydrink
@@ -209,10 +211,10 @@ Jedes Item: Bild `grafik/items/<id>.png` (Rückfall Code-Platzhalter, bis dahin 
 | helferFaecher | Helfer-Fächer | Synergie | Banknachbar + Dreifachlocher: Helfer wirft im Fächer | – | ja | S | I-Syn | grafik/items/helferFaecher.png | ton/helferFaecher.mp3 |
 | rueckbahn | Rückbahn | Synergie | Bumerang-Lineal + Flummi/Kreide: Prallt ab bzw. trifft auf dem Rückweg erneut | – | ja | S | I-Syn | grafik/items/rueckbahn.png | ton/rueckbahn.mp3 |
 | klebepfuetze | Klebepfütze | Synergie | Tintenfleck oder Kreidestaub + Kaugummi: Gegner kleben fest | wirkt | ja | S | I/G-Syn | grafik/items/klebepfuetze.png | ton/klebepfuetze.mp3 |
-| fangNavi | Fang-Navi | Synergie | Abfangflieger + Navi: Flieger lenken auch auf Geschosse | wirkt | ja | S | I-Syn | grafik/items/fangNavi.png | ton/fangNavi.mp3 |
+| fangNavi | ~~Fang-Navi~~ (entfernt, #80: Geschosse zerstören zu stark) | Synergie | Abfangflieger + Navi: Flieger lenken auch auf Geschosse | wirkt | ja | S | I-Syn | grafik/items/fangNavi.png | ton/fangNavi.mp3 |
 | paradeNavi | Parade-Navi | Synergie | Lineal-Parade + Navi (und Gummischleuder): zurückgeschlagene Geschosse suchen Gegner bzw. prallen ab | wirkt | ja | S | G-Syn | grafik/items/paradeNavi.png | ton/paradeNavi.mp3 |
 | alarmwelle | Alarmwelle | Synergie | Notfallknopf + Trillerpfeife: Klingel stößt Gegner zusätzlich weg | nicht | ja | S | G-Syn | grafik/items/alarmwelle.png | ton/alarmwelle.mp3 |
-| saugSchwamm | Saug-Schwamm | Synergie | Löschpapier-Flieger + Tafelschwamm: je gefressenem Geschoss ein Durchschlag mehr | wirkt | ja | S | G-Syn | grafik/items/saugSchwamm.png | ton/saugSchwamm.mp3 |
+| saugSchwamm | ~~Saug-Schwamm~~ (entfernt, #80: Geschosse zerstören zu stark) | Synergie | Löschpapier-Flieger + Tafelschwamm: je gefressenem Geschoss ein Durchschlag mehr | wirkt | ja | S | G-Syn | grafik/items/saugSchwamm.png | ton/saugSchwamm.mp3 |
 | konfettiFoto | Konfetti-Foto | Synergie | Konfetti-Ring + Klassenfoto: der Ring zählt unter Doppelwurf doppelt | wirkt | ja | S | G-Syn | grafik/items/konfettiFoto.png | ton/konfettiFoto.mp3 |
 
 ## #70 Neue Synergien mit aktiven Gegenständen (4 Verbindungen)

@@ -1,12 +1,12 @@
-// #58 Schutz und Geschoss-Abwehr: Notfallknopf, Alarmfolie, Schutzumschlag, Abfangflieger, Löschpapier-Flieger, Lineal-Parade.
+// #58 Schutz und Geschoss-Abwehr: Notfallknopf, Alarmfolie, Schutzumschlag, Lineal-Parade (Abfangflieger und Löschpapier-Flieger sind mit #80 entfernt, siehe ohne-abfang.test.js).
 // Nahtstelle: Kern.neuesSpiel und Kern.tick (Datensätze Kern.SCHAETZE und Kern.FAEHIGKEITEN); dazu Gleichschritt (Bit 10), Meldung.erwartet und Werte.berechne.
 const { test, assert, Kern, ticks } = require("./hilfen.js");
 const Meldung = require("../js/meldung.js");
 const Werte = require("../js/werte.js");
 const G = require("../js/gleichschritt.js");
 
-const SCHAETZE_NEU = ["notfallknopf", "schutzumschlag", "abfangflieger"];
-const KARTEN_NEU = ["alarmfolie", "loeschpapierFlieger", "linealParade"];
+const SCHAETZE_NEU = ["notfallknopf", "schutzumschlag"];
+const KARTEN_NEU = ["alarmfolie", "linealParade"];
 const RAUM = ["################", "#..............#", "#.S............#", "#..............#", "#..............#", "################"];
 const NOTFALL = [{ notfall: true }];
 // Ein gegnerisches Geschoss: fliegt von rechts auf die Figur bei (2.5, 2.5) zu
@@ -19,12 +19,11 @@ function mit(felder = {}, geschosse = [], gegner = [], anzahl = 1) {
 }
 const gegnerische = (z) => z.geschosse.filter((g) => g.von === "gegner");
 
-test("Wenn die Datensätze stehen, dann hat jedes der sechs Items Name, Wirkung und ein Bild unter grafik/items/<id>.png (in der Liste fehlender Assets)", () => {
+test("Wenn die Datensätze stehen, dann hat jedes der vier Items Name, Wirkung und ein Bild unter grafik/items/<id>.png (in der Liste fehlender Assets)", () => {
   const pfade = Meldung.erwartet(Kern).map((e) => e.pfad);
   for (const k of SCHAETZE_NEU) { assert.ok(Kern.SCHAETZE[k].name && Kern.SCHAETZE[k].beschreibung && Kern.SCHAETZE[k].farbe, k); assert.equal(Kern.SCHAETZE[k].bild, "items/" + k); assert.ok(pfade.includes("items/" + k + ".png"), k); }
   for (const k of KARTEN_NEU) { assert.ok(Kern.FAEHIGKEITEN[k].name && Kern.FAEHIGKEITEN[k].beschreibung && Kern.FAEHIGKEITEN[k].farbe, k); assert.equal(Kern.FAEHIGKEITEN[k].bild, "items/" + k); assert.ok(pfade.includes("items/" + k + ".png"), k); }
   for (const k of [...SCHAETZE_NEU, ...KARTEN_NEU]) assert.equal([Kern.GEGENSTAENDE, Kern.AKTIVE, Kern.SELTENE].filter((t) => t[k]).length, 0, k + " kollidiert nicht");
-  assert.equal(Kern.FAEHIGKEITEN.loeschpapierFlieger.maxStufe, 3, "drei Stufen");
 });
 
 test("Wenn die Taste Notfall gedrückt wird, dann kodiert Bit 10 sie, die Leitung nimmt sie an und die Vorhersage übernimmt sie nicht in den nächsten Schritt", () => {
@@ -127,51 +126,6 @@ test("Wenn die Alarmfolie angeboten wird, dann nur an eine Figur mit Notfallknop
   assert.ok(typen({ notfallMax: 1 }).has("alarmfolie"), "mit Knopf kommt sie vor");
 });
 
-test("Wenn ein Flieger mit Abfang ein gegnerisches Geschoss berührt, dann zerstört er es und ist nach der festgelegten Zahl verbraucht", () => {
-  const anzahl = Kern.SCHAETZE.abfangflieger.parameter.anzahl;
-  const flieger = { x: 6, y: 3, vx: 0.05, vy: 0, radius: 0.12, schaden: 1, figur: 0, abfang: anzahl };
-  const z0 = mit({ abfang: 1 }, [flieger, feind(6.3, 3, -0.1), feind(6.8, 3, -0.1), feind(7.0, 3, -0.1)]);
-  const z1 = Kern.tick(z0, [{}]);
-  assert.equal(gegnerische(z1).length, 2, "eines zerstört");
-  assert.equal(z1.geschosse.find((g) => g.von !== "gegner").abfang, anzahl - 1);
-  const z2 = ticks(z1, [{}], 3);
-  assert.equal(z2.geschosse.filter((g) => g.von !== "gegner").length, 0, "verbraucht");
-  assert.ok(gegnerische(z2).length >= 1, "das dritte fliegt weiter");
-});
-
-test("Wenn ein schneller Flieger und ein schnelles Geschoss in einem Tick aneinander vorbeifliegen, dann treffen sie sich trotzdem", () => {
-  const flieger = { x: 5, y: 3, vx: 0.3, vy: 0, radius: 0.12, schaden: 1, figur: 0, abfang: 2 };
-  const z = Kern.tick(mit({}, [flieger, feind(5.4, 3, -0.3)]), [{}]);
-  assert.equal(gegnerische(z).length, 0);
-});
-
-test("Wenn die Figur den Abfangflieger hat und wirft, dann tragen die Flieger das Merkmal", () => {
-  const z = Kern.tick(mit({ abfang: 1 }), [{ werfen: true, ziel: { x: 9, y: 2.5 } }]);
-  assert.equal(z.geschosse[0].abfang, Kern.SCHAETZE.abfangflieger.parameter.anzahl);
-  const z2 = Kern.tick(mit({ frisst: 2 }), [{ werfen: true, ziel: { x: 9, y: 2.5 } }]);
-  assert.equal(z2.geschosse[0].frisst, 2);
-});
-
-test("Wenn ein Löschpapier-Flieger Geschosse frisst, dann wird er größer und stärker (bis zur Höchstzahl der Stufe) und bleibt erhalten", () => {
-  const P = Kern.FAEHIGKEITEN.loeschpapierFlieger.parameter;
-  const flieger = { x: 6, y: 3, vx: 0, vy: 0, radius: 0.12, schaden: 2, figur: 0, frisst: 1 };
-  const feinde = [0, 1, 2, 3].map((k) => feind(6.2 + k * 0.01, 3, -0.02));
-  const z = Kern.tick(mit({}, [flieger, ...feinde]), [{}]);
-  const f = z.geschosse.find((g) => g.von !== "gegner");
-  assert.ok(f, "bleibt erhalten");
-  assert.equal(gegnerische(z).length, 0);
-  assert.equal(f.gefressen, 4);
-  assert.ok(Math.abs(f.radius - (0.12 + P.max[0] * P.wachs)) < 1e-9, "wächst nur bis zur Höchstzahl: " + f.radius);
-  assert.ok(Math.abs(f.schaden - (2 + P.max[0] * P.plus[0])) < 1e-9, "Schaden: " + f.schaden);
-  assert.ok(P.max[2] > P.max[0] && P.plus[2] > P.plus[0], "höhere Stufen fressen mehr und werden stärker");
-});
-
-test("Wenn ein Flieger beides hat (Abfang und Fressen), dann gilt das Fressen und er wird nicht verbraucht", () => {
-  const flieger = { x: 6, y: 3, vx: 0, vy: 0, radius: 0.12, schaden: 1, figur: 0, abfang: 1, frisst: 1 };
-  const z = Kern.tick(mit({}, [flieger, feind(6.2, 3, -0.02), feind(6.2, 3.05, -0.02)]), [{}]);
-  assert.equal(z.geschosse.filter((g) => g.von !== "gegner").length, 1);
-});
-
 test("Wenn der Schlag der Lineal-Parade ein gegnerisches Geschoss berührt, dann dreht es um und schadet Gegnern", () => {
   const g = heft(1, 9.5, 2.5);
   const z0 = mit({ parade: 1, wurfSchaden: 2 }, [feind(3.4, 2.5, -0.1)], [g]);
@@ -199,21 +153,21 @@ test("Wenn die Pausenklingel aufgehoben wird, dann nutzt sie dieselbe Löschfunk
   assert.equal(gegnerische(z).length, 0);
 });
 
-test("Wenn die Werte-Übersicht berechnet wird, dann stehen Notfallvorrat, Umschlag, Alarmfolie, Abfang, Fressen und Parade darin", () => {
+test("Wenn die Werte-Übersicht berechnet wird, dann stehen Notfallvorrat, Umschlag, Alarmfolie und Parade darin", () => {
   const leer = Werte.berechne(mit({}).spieler[0], 0);
   assert.deepEqual(leer.schutz, []);
-  const s = mit({ notfallMax: 1, notfallBenutzt: 1, umschlag: 1, umschlagWeg: true, alarm: 1, abfang: 1, frisst: 2, parade: 1 }).spieler[0];
+  const s = mit({ notfallMax: 1, notfallBenutzt: 1, umschlag: 1, umschlagWeg: true, alarm: 1, parade: 1 }).spieler[0];
   const w = Werte.berechne(s, 1);
-  assert.equal(w.schutz.length, 6);
+  assert.equal(w.schutz.length, 4);
   assert.match(w.schutz[0], /Notfallknopf 1 von 2/);
   assert.match(w.schutz[1], /weg/);
-  assert.match(w.schutz.join(" "), /Stufe 2/);
+  assert.match(w.schutz.join(" "), /Lineal-Parade/);
   const alle = Werte.alle({ ...mit({ notfallMax: 1 }), schule: 1 });
   assert.match(alle[0].schutz[0], /2 von 2/);
 });
 
 test("Wenn die Gegenstände aufgehoben werden, dann wirken die Felder; Schätze und Karten zählen in gesammelt", () => {
-  for (const [t, feld] of [["notfallknopf", "notfallMax"], ["schutzumschlag", "umschlag"], ["abfangflieger", "abfang"]]) {
+  for (const [t, feld] of [["notfallknopf", "notfallMax"], ["schutzumschlag", "umschlag"]]) {
     const z0 = mit({});
     const z = Kern.tick({ ...z0, gegenstaende: [{ id: 0, typ: t, x: 2.5, y: 2.5 }] }, [{}]);
     assert.equal(z.spieler[0][feld], 1, t);
@@ -221,9 +175,9 @@ test("Wenn die Gegenstände aufgehoben werden, dann wirken die Felder; Schätze 
   }
 });
 
-test("Wenn zwei Rechner dieselbe Eingabefolge mit Notfall, Fressen und Parade spielen, dann ist die Prüfsumme gleich", () => {
+test("Wenn zwei Rechner dieselbe Eingabefolge mit Notfall, Umschlag, Alarmfolie und Parade spielen, dann ist die Prüfsumme gleich", () => {
   const laufe = () => {
-    let z = mit({ notfallMax: 1, umschlag: 1, alarm: 1, frisst: 2, parade: 1, abfang: 1 }, [feind(9, 2.5), feind(9, 3.5)], [heft(1, 9.5, 2.5)], 2);
+    let z = mit({ notfallMax: 1, umschlag: 1, alarm: 1, parade: 1 }, [feind(9, 2.5), feind(9, 3.5)], [heft(1, 9.5, 2.5)], 2);
     for (let n = 0; n < 300; n++) z = Kern.tick(z, [G.dekodiere(G.kodiere({ notfall: n === 40, werfen: n % 5 === 0, schlagen: n % 11 === 0, ziel: { x: 9.5, y: 2.5 } })), {}]);
     return G.pruefsumme(z);
   };

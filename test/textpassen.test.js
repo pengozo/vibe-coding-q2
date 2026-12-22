@@ -38,7 +38,7 @@ test("Wenn ein Level-up-Text in eine Karte gesetzt wird, dann ragt keine Zeile Ã
     assert.ok(text.px >= 16, typ + " Beschreibung zu klein: " + text.px);
     n++;
   }
-  assert.ok(n >= 18);
+  assert.ok(n >= 17); // 17 Karten (#80: der LÃ¶schpapier-Flieger ist entfernt)
 });
 
 test("Wenn die Karten gezeichnet werden, dann liegen Beschreibung, Stufe und Taste innerhalb der Karte", () => {

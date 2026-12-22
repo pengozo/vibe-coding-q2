@@ -1,5 +1,5 @@
-// #67 und #70 zusammen: alle 15 neuen Synergien. Datensatz, Liste fehlender Assets, Ton beim Auslösen (Ton.ereignisse auf echten Übergängen von Kern.tick),
-// die Endgegner-Regel der Klebepfütze und der Deckel des Saug-Schwamms.
+// #67 und #70 zusammen: alle 13 neuen Synergien (Fang-Navi und Saug-Schwamm sind mit #80 entfernt). Datensatz, Liste fehlender Assets, Ton beim Auslösen
+// (Ton.ereignisse auf echten Übergängen von Kern.tick) und die Endgegner-Regel der Klebepfütze.
 // Nahtstelle: Kern.tick (Zustand + Eingabe gibt neuen Zustand), Kern.SYNERGIEN, Meldung.erwartet, Werte.berechne, Ton.ereignisse.
 const fs = require("node:fs");
 const { test, assert, Kern, bossKampf, glocke } = require("./hilfen.js");
@@ -9,7 +9,7 @@ const Werte = require("../js/werte.js");
 const Ton = require("../js/ton.js");
 
 const S = Kern.SYNERGIEN, A = Kern.AKTIVE;
-const NEU = ["doppelterUmschlag", "magnetKreis", "farbenfleck", "helferFaecher", "rueckbahn", "klebepfuetze", "fangNavi", "paradeNavi", "alarmwelle", "saugSchwamm", "konfettiFoto",
+const NEU = ["doppelterUmschlag", "magnetKreis", "farbenfleck", "helferFaecher", "rueckbahn", "klebepfuetze", "paradeNavi", "alarmwelle", "konfettiFoto",
              "wirbelSchwamm", "sammelschlag", "eisfarbe", "blendstrahl"];
 const RAUM = ["####################", "#..................#", "#..................#", "#..................#", "#.S................#", "#..................#", "#..................#", "#..................#", "####################"]; // Figur bei (2.5, 4.5)
 const heft = (id, x, y, felder = {}) => ({ id, typ: "vokabelheft", x, y, leben: 1000, blinken: 0, aufmerksam: 99999, ...felder });
@@ -34,7 +34,7 @@ const nichts = () => [{}];
 const wurf = (ziel) => (t) => [{ werfen: t === 0, ziel }];
 const ausloesen = (ziel) => (t) => [{ aktiv: t === 0, ziel }];
 
-test("Wenn der Datensatz geladen ist, dann haben alle 15 Synergien Name, Wirkung, Zutaten, Endgegner-Regel, Bild und Ton, und die Schlüssel sind frei", () => {
+test("Wenn der Datensatz geladen ist, dann haben alle 13 Synergien Name, Wirkung, Zutaten, Endgegner-Regel, Bild und Ton, und die Schlüssel sind frei", () => {
   const py = fs.readFileSync(__dirname + "/../werkzeuge/ton_erzeugen.py", "utf8");
   for (const id of NEU) {
     const e = S[id];
@@ -60,7 +60,7 @@ test("Wenn ein Bild einer Synergie fehlt, dann steht es in der Liste fehlender A
   }
 });
 
-test("Wenn die Werte-Übersicht offen ist, dann stehen alle 15 neuen Synergien darin; Sammelschlag und Blendstrahl mit (Koop)", () => {
+test("Wenn die Werte-Übersicht offen ist, dann stehen alle 13 neuen Synergien darin; Sammelschlag und Blendstrahl mit (Koop)", () => {
   const w = Werte.alle(spiel([{}]))[0].synergien;
   for (const id of NEU) assert.ok(w.some((e) => e.typ === id), id);
   assert.deepEqual(w.filter((e) => e.name.endsWith("(Koop)")).map((e) => e.typ).sort(), ["blendstrahl", "sammelschlag"]);
@@ -97,15 +97,6 @@ test("Ton magnetKreis: Wenn nur der Radiergummi eine Münze erreicht, dann ist d
   };
   assert.ok(lauf({ radierkreis: 1, magnet: 1 }).has("magnetKreis"));
   assert.ok(!lauf({ magnet: 1 }).has("magnetKreis"));
-});
-
-test("Ton fangNavi und saugSchwamm: Wenn ein Flieger mit der Synergie ein Geschoss anvisiert bzw. frisst, dann ist ihr Ton dabei; ohne sie nicht", () => {
-  const fang = (syn) => ({ x: 4, y: 4.5, vx: 0.1, vy: 0, radius: 0.12, schaden: 1, figur: 0, abfang: 2, ...(syn ? { syn: ["fangNavi"] } : {}) });
-  assert.ok(toene(spiel([{}], [], { geschosse: [fang(true), feind(8, 5.5, 0, 0)] }), nichts, 3).has("fangNavi"));
-  assert.ok(!toene(spiel([{}], [], { geschosse: [fang(false), feind(8, 5.5, 0, 0)] }), nichts, 3).has("fangNavi"));
-  const saug = (syn) => ({ x: 6, y: 4.5, vx: 0, vy: 0, radius: 0.12, schaden: 1, figur: 0, frisst: 1, durchschlag: 1, getroffen: [], ...(syn ? { syn: ["saugSchwamm"] } : {}) });
-  assert.ok(toene(spiel([{}], [], { geschosse: [saug(true), feind(6.2, 4.5, -0.02)] }), nichts, 2).has("saugSchwamm"));
-  assert.ok(!toene(spiel([{}], [], { geschosse: [saug(false), feind(6.2, 4.5, -0.02)] }), nichts, 2).has("saugSchwamm"));
 });
 
 test("Ton sammelschlag und blendstrahl: Wenn der Partner die zweite Zutat trägt, dann ist der Ton im Koop dabei; allein nicht", () => {
@@ -145,17 +136,6 @@ test("Klebepfütze: Wenn der Endgegner in der klebenden Zone steht, dann klebt e
   assert.ok(laengste <= K.bossFest + 2, "nie länger am Stück als bossFest: " + laengste);
   assert.ok(fest <= (n / K.bossTakt) * (K.bossFest + 2), "höchstens der Anteil bossFest / bossTakt: " + fest);
   assert.equal(helferFest, n, "der Helfer klebt die ganze Zeit");
-});
-
-test("Saug-Schwamm: Wenn ein Flieger mehr Geschosse frisst als der Deckel, dann bekommt er höchstens max Durchschläge dazu", () => {
-  const max = S.saugSchwamm.wert.max;
-  const flieger = { x: 6, y: 4.5, vx: 0, vy: 0, radius: 0.12, schaden: 1, figur: 0, frisst: 3, durchschlag: 1, getroffen: [], syn: ["saugSchwamm"] };
-  const viele = Array.from({ length: max + 3 }, (_, k) => feind(6.15, 4.4 + k * 0.03, -0.02));
-  const z = Kern.tick(spiel([{}], [], { geschosse: [flieger].concat(viele) }), nichts(0));
-  const f = z.geschosse.find((g) => g.frisst > 0);
-  assert.equal(f.gefressen, max + 3);
-  assert.equal(f.durchschlag, 1 + max);
-  assert.equal(f.saugPlus, max);
 });
 
 test("Wenn mit einem Gegenstand zwei Synergien zugleich entstehen, dann nennt die Meldung beide (Kaugummi mit Tintenfleck: Klebewand und Klebepfütze)", () => {

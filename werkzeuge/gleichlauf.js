@@ -120,8 +120,7 @@ var Gleichlauf = (function () {
     { name: "Knappe Sache im Bossraum", seed: 74, ticks: 3000, spieler: 2, raum: BOSSRAUM, glockeLeben: 0.35, herzen: 99, rolle: true, aktiv: ["klassenfoto"], felder: { knappe: 1 } }, // #62: Rolle durch Geschosse des Endgegners lädt den aktiven Gegenstand
     { name: "Schutz, Notfall und Umschlag", seed: 58, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { notfallMax: 1, umschlag: 1, alarm: 1, parade: 1 }, notfall: true }, // #58: Notfallknopf (Bit 10), Schutzumschlag, Alarmfolie, Lineal-Parade in einer Etage der Schule 2
     { name: "Schutz im Bossraum", seed: 59, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 6, felder: { notfallMax: 1, umschlag: 1, alarm: 1, herzen: 6 } }, // #58: Schutzumschlag und Alarmfolie (löst den Notfallknopf beim Treffer aus) gegen die Muster der Glocke
-    { name: "Abwehr, Abfangflieger im Bossraum", seed: 60, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { abfang: 1, doppelwurf: 3000 } }, // #58: eigene Flieger zerstören Geschosse der Glocke
-    { name: "Abwehr, Löschpapier und Parade", seed: 61, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { frisst: 3, parade: 1, faecher: 1 } }, // #58: Flieger fressen Geschosse und wachsen, der Schlag dreht Geschosse um
+    { name: "Abwehr, Parade im Bossraum", seed: 61, ticks: 3000, spieler: 2, raum: BOSSRAUM, herzen: 99, felder: { parade: 1, faecher: 1 } }, // #58: der Schlag dreht Geschosse der Glocke um (Abfangflieger und Löschpapier-Flieger entfernt, #80)
     { name: "Koop, vereinte Freischaltungen", seed: 16, ticks: 3000, spieler: 2, raum: KIOSKRAUM, herzen: 99, vereint: [["zirkel", "unbekannt"], ["taschenrechner", "zirkel", "radiergummi"]] }, // #19: Freischaltungen von Host und Gast vereint; die Waren im Kiosk kommen aus dem gemeinsamen Pool (der Radiergummi des Gasts liegt aus; im Kiosk hängt das nur an Seed und Warenliste, nicht an jedem Kampf)
     { name: "Begleiter, Nachbar und Maskottchen", seed: 63, ticks: 3000, spieler: 2, raum: BALLRAUM, schule: 1, glockeLeben: 0.35, herzen: 99, felder: { banknachbar: 1, maskottchen: 2 } }, // #63: folgt mit Verzögerung (Puffer), wirft mit, fängt Geschosse ab
     { name: "Begleiter, Radiergummi-Kreis", seed: 67, ticks: 3000, spieler: 2, schule: 1, herzen: 99, felder: { radierkreis: 1 } }, // #63: kreist (Winkel aus dem Tick), blockt Geschosse, schadet je Umlauf einmal
@@ -166,7 +165,7 @@ var Gleichlauf = (function () {
     kenn.team = 0; kenn.konfetti = 0; // #69
     kenn.noten = 0; kenn.warnen = 0; kenn.pfuetze = 0; kenn.schatten = 0; kenn.kippt = 0; // #75: Noten unterwegs, Reagenzglas warnt, Pfütze liegt (aktiv), Schatten des Stapels, Stapel kippt
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
-    kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.abfang = 0; kenn.frisst = 0; kenn.parade = 0; // #58
+    kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.parade = 0; // #58
     kenn.vereint = zustand.freigeschaltet.length; kenn.vereintImRaum = 0; // #19: Größe der vereinten Liste; Ticks mit einem Gegenstand daraus am Boden
     kenn.puffer = 0; kenn.nachbar = 0; kenn.gefangen = 0; kenn.radiert = 0; // #63
     kenn.uhrZeiger = 0; kenn.uhrZwei = 0; kenn.uhrGlocke = 0; kenn.uhrSchlag = 0; kenn.uhrRad = 0; kenn.uhrOffen = 0; // #76: Turmuhr (Ticks mit Strahl, mit zwei Zeigern, mit Schatten, mit schlagender Glocke, mit Zahnrad, mit offener Klappe)
@@ -291,8 +290,6 @@ var Gleichlauf = (function () {
       if (zustand.spieler.some(function (s) { return s.notfallZeigen === Kern.NOTFALL_ZEIGEN; })) kenn.notfall++; // Notfallknopf ausgelöst, von Hand oder durch die Alarmfolie (#58)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.umschlagWeg && !vorher.spieler[k].umschlagWeg; })) kenn.umschlag++; // der Schutzumschlag hat einen Treffer abgefangen (#58)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && s.alarmWeg && !vorher.spieler[k].alarmWeg; })) kenn.alarmfolie++; // die Alarmfolie hat einen Notfallknopf ausgelöst (#58)
-      if (zustand.geschosse.some(function (g) { return g.abfang > 0 && g.abfang < Kern.SCHAETZE.abfangflieger.parameter.anzahl; })) kenn.abfang++; // Ticks mit einem Abfangflieger, der schon ein Geschoss zerstört hat (#58)
-      if (zustand.geschosse.some(function (g) { return g.gefressen > 0; })) kenn.frisst++; // Ticks mit einem Flieger, der gefressen hat (#58)
       if (zustand.geschosse.some(function (g) { return g.abgelenkt; })) kenn.parade++; // Ticks mit einem durch die Parade umgedrehten Geschoss (#58)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && (s.schutz || 0) < (vorher.spieler[k].schutz || 0); })) kenn.schutzbruch++; // ein Schutzpunkt ging verloren (#65)
       if (zustand.spieler.some(function (s, k) { return vorher.spieler[k] && vorher.spieler[k].notfall > 0 && !(s.notfall > 0); })) kenn.notbrot++; // das Notfall-Pausenbrot wirkte (#65)

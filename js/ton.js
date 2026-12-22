@@ -11,7 +11,7 @@ const Ton = (function () {
     uhr_strahl: 500, glocke_schlag: 250, klappe: 400, glas_platzt: 200, buecher_kippen: 250, note: 180,
     // Synergien (#67, #70): Ton ton/<id>.mp3 beim Auslösen; was oft auslöst (Fächer, Rückbahn, Magnet-Kreis), hat einen großen Abstand gegen Dauerfeuer
     doppelterUmschlag: 600, magnetKreis: 1200, farbenfleck: 400, helferFaecher: 1500, rueckbahn: 1000, klebepfuetze: 800,
-    fangNavi: 500, paradeNavi: 400, alarmwelle: 800, saugSchwamm: 400, konfettiFoto: 800,
+    paradeNavi: 400, alarmwelle: 800, konfettiFoto: 800,
     wirbelSchwamm: 800, sammelschlag: 800, eisfarbe: 800, blendstrahl: 800 };
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
@@ -23,7 +23,6 @@ const Ton = (function () {
   // Synergien (#67, #70), nur im selben Raum: woran man am Zustand sieht, dass eine Synergie gerade ausgelöst hat (Felder setzt der Kern dafür an Flieger, Gegner, Zonen und Gegenstände).
   function synergieTon(vorher, nachher, da) {
     const mehr = (liste, wo) => zaehle(nachher[liste] || [], wo) > zaehle(vorher[liste] || [], wo); // gibt es nachher mehr solche?
-    const summe = (z, feld) => (z.geschosse || []).reduce((n, b) => n + (b[feld] || 0), 0);
     const war = (g) => vorher.gegner.find((h) => h.id === g.id) || {};
     for (let n = 0; n < Math.min(vorher.spieler.length, nachher.spieler.length); n++) {
       if (vorher.spieler[n].umschlagLaedt > 0 && !(nachher.spieler[n].umschlagLaedt > 0)) da.add("doppelterUmschlag"); // der Umschlag hat sich wieder aufgeladen
@@ -33,9 +32,7 @@ const Ton = (function () {
     if (mehr("geschosse", (b) => b.helferFaecher)) da.add("helferFaecher");
     if (mehr("geschosse", (b) => b.syn && b.syn.includes("rueckbahn") && b.bumerang && b.bumerang.rueck)) da.add("rueckbahn");
     if (mehr("zonen", (z) => z.kleb)) da.add("klebepfuetze"); // eine klebende Zone liegt neu
-    if (mehr("geschosse", (b) => b.fangt)) da.add("fangNavi");
     if (mehr("geschosse", (b) => b.abgelenkt && b.lenkt)) da.add("paradeNavi");
-    if (summe(nachher, "saugPlus") > summe(vorher, "saugPlus")) da.add("saugSchwamm");
     if (mehr("geschosse", (b) => b.doppelKonfetti)) da.add("konfettiFoto");
     if (nachher.gegner.some((g) => g.zug && g.zug.wirbel && !war(g).zug)) da.add("wirbelSchwamm");
     if (mehr("objekte", (o) => o.sammel)) da.add("sammelschlag");

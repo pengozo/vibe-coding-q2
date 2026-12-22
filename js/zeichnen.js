@@ -759,11 +759,6 @@ const Zeichnen = {
       ctx.restore();
       return;
     }
-    if (g.frisst > 0 || g.abfang > 0) { // #58: Löschpapier-Flieger (grauer Ring, wächst mit jedem gefressenen Geschoss) und Abfangflieger (grüner Ring)
-      ctx.strokeStyle = g.frisst > 0 ? ((g.syn && g.syn.includes("saugSchwamm")) ? "#e8d84a" : "#5a6f88") : ((g.syn && g.syn.includes("fangNavi")) ? "#3fb0c9" : "#5aa469"); // #67: Saug-Schwamm gelb, Fang-Navi türkis
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(p.x, p.y - this.GESCHOSS_HOEHE, r * 1.5 + 2, 0, Math.PI * 2); ctx.stroke();
-    }
     const kugel = Bilder.holen("papierkugel");
     if (kugel) { // Bildmitte = Kugelmitte; Dicker Wälzer (#55, Feld gross) und geladener Flieger (#56, größerer Radius): der größere Faktor zählt
       const gr = kugel.width * this.SKALIERUNG * Math.max(g.gross || 1, g.radius / Kern.GESCHOSS_RADIUS);
@@ -2053,14 +2048,8 @@ const Zeichnen = {
     schutzumschlag(r) { // durchsichtige Hülle mit Heft darin
       r("#1c2f5c", 2, 1, 12, 14); r("#a8cdf5", 3, 2, 10, 12); r("#6fa8e8", 3, 2, 1, 12); r("#f4f1e4", 5, 4, 7, 9); r("#8a8f9c", 6, 6, 5, 1); r("#8a8f9c", 6, 8, 5, 1); r("#ffffff", 11, 3, 2, 1);
     },
-    abfangflieger(r) { // Papierflieger mit Zielkreuz
-      r("#1c4a2c", 1, 8, 13, 3); r("#8fd0a0", 2, 8, 11, 2); r("#e8f4f8", 6, 4, 6, 5); r("#5aa469", 7, 9, 4, 3); r("#d9344a", 12, 1, 1, 5); r("#d9344a", 10, 3, 5, 1);
-    },
     alarmfolie(r) { // Folie mit Ausrufezeichen
       r("#6a4e10", 2, 1, 12, 14); r("#f8e8a0", 3, 2, 10, 12); r("#fff6d0", 3, 2, 3, 12); r("#d9344a", 7, 4, 2, 5); r("#d9344a", 7, 11, 2, 2);
-    },
-    loeschpapierFlieger(r) { // graues Papier mit Tintenflecken, Flieger
-      r("#3a4558", 1, 7, 13, 4); r("#9ab0c8", 2, 7, 11, 3); r("#d8e4f0", 6, 3, 6, 5); r("#5a6f88", 4, 8, 2, 2); r("#5a6f88", 9, 9, 3, 2); r("#14161c", 7, 12, 3, 2);
     },
     linealParade(r) { // Lineal mit Pfeil, der zurückzeigt
       r("#4a3414", 1, 9, 14, 4); r("#c9a96a", 2, 9, 12, 3); r("#4a3414", 4, 9, 1, 2); r("#4a3414", 7, 9, 1, 2); r("#4a3414", 10, 9, 1, 2); r("#d9344a", 6, 3, 6, 2); r("#d9344a", 5, 4, 2, 2); r("#d9344a", 4, 5, 2, 1);
