@@ -4038,88 +4038,222 @@ const Zeichnen = {
     return "Spieler " + (fehlt.length > 1 ? fehlt.slice(0, -1).join(", ") + " und " : "") + fehlt[fehlt.length - 1] + (fehlt.length > 1 ? " wählen" : " wählt") + " noch …";
   },
 
-  // Phase levelup: abdunkeln, Überschrift und drei Karten mit Bild (sonst eine Raute in der Farbe), Name, Beschreibung, Taste.
-  wahlkarten(ctx, zustand, meine = 0) {
-    if (zustand.phase !== "levelup" || !zustand.auswahl) return;
-    const g = this.groesse(zustand.raum);
-    const karte = this.eigeneAuswahl(zustand, meine);
-    const nr = zustand.gewaehlt ? meine : zustand.wahlSpieler; // wer wählt (im Koop: meine Figur)
-    if (!karte) { // Koop: ich habe gewählt, der Mitspieler noch nicht
-      ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,0.6)";
-      ctx.fillRect(0, 0, g.breite, g.hoehe);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 44px sans-serif";
-      ctx.fillText(this.wartetAufWahl(zustand, meine), g.breite / 2, g.hoehe / 2);
-      const rest = Kern.wahlRest(zustand);
-      if (rest !== null) {
-        ctx.font = "28px sans-serif";
-        ctx.fillText("Noch " + rest + " s, dann wird automatisch gewählt", g.breite / 2, g.hoehe / 2 + 50);
+  // Die Wahl stoppt im Einzelspiel die Spielzeit. Nur die Anzeige misst Millisekunden,
+  // der gemeinsame Spielzustand und das Zeitlimit im Koop bleiben davon unabhängig.
+  kartenFarben: ["#60edd2", "#ffcb62", "#ceabff"],
+
+  // Merkt sich die angebotenen Stufen. Erst eine vom Kern übernommene Wahl löst
+  // die Bestätigung aus, auch bei einer automatischen Wahl im Koop.
+  wahlWechsel(z, meine, jetzt) {
+    const liste = z.phase === "levelup" && this.eigeneAuswahl(z, meine);
+    const nr = z.gewaehlt ? meine : z.wahlSpieler;
+    const schluessel = liste && [nr, z.spieler[nr].stufe, ...liste].join("/");
+    const alt = this.wahlAnzeige;
+    if (alt && alt.schluessel === schluessel) return alt;
+    if (alt && !liste && (z.phase === "spiel" || z.phase === "levelup")) {
+      const s = z.spieler[alt.nr];
+      const k = alt.liste.findIndex((typ) => s && s.gesammelt[typ] > (alt.gesammelt[typ] || 0));
+      if (k >= 0) this.wahlErfolg = { typ: alt.liste[k], k, start: jetzt };
+    }
+    if (liste || (z.phase !== "spiel" && z.phase !== "levelup")) this.wahlErfolg = null;
+    this.wahlAnzeige = liste ? { schluessel, liste, nr, gesammelt: z.spieler[nr].gesammelt, start: jetzt, fokus: liste.map(() => 0), zuletzt: jetzt } : null;
+    return this.wahlAnzeige;
+  },
+
+  // Stufenecken im Raster der Sprites.
+  kartenFeld(ctx, x, y, b, h, farbe, e = 4) {
+    ctx.fillStyle = farbe;
+    ctx.fillRect(x + 2 * e, y, b - 4 * e, h);
+    ctx.fillRect(x + e, y + e, e, h - 2 * e);
+    ctx.fillRect(x + b - 2 * e, y + e, e, h - 2 * e);
+    ctx.fillRect(x, y + 2 * e, e, h - 4 * e);
+    ctx.fillRect(x + b - e, y + 2 * e, e, h - 4 * e);
+  },
+
+  kartenStern(ctx, x, y, s, farbe) {
+    ctx.fillStyle = farbe;
+    ctx.fillRect(x - s, y - 3 * s, 2 * s, 6 * s);
+    ctx.fillRect(x - 3 * s, y - s, 6 * s, 2 * s);
+    ctx.fillStyle = "#fffbe3";
+    ctx.fillRect(x - s, y - s, 2 * s, 2 * s);
+  },
+
+  kartenSymbol(ctx, typ, x, y, gr) {
+    const d = Kern.FAEHIGKEITEN[typ];
+    const eigenes = Bilder.holen("ding-" + typ);
+    if (!eigenes && this.ersatzBild(ctx, typ, x, y, gr)) return;
+    const bild = eigenes || Bilder.holen(d.bild.split("/")[1]);
+    if (bild) ctx.drawImage(bild, x, y, gr, gr);
+    else this.kartenStern(ctx, x + gr / 2, y + gr / 2, Math.round(gr / 9), d.farbe);
+  },
+
+  wahlkarte(ctx, typ, k, r, gesammelt, touch, zeit, fokus, ruhig, sperre) {
+    const d = Kern.FAEHIGKEITEN[typ], K = Textpassen.KARTE;
+    const farbe = this.kartenFarben[k], b = r.b, h = r.h, mx = b / 2, inn = b - 2 * K.innen;
+    const t = ruhig ? 1 : Math.max(0, Math.min(1, (zeit - 75 * k) / 310));
+    const welle = ruhig ? 0 : Math.sin(zeit / 380 + 2 * k);
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    // Die Anzeige folgt genau der Eingabesperre aus #93.
+    if (sperre > 0) ctx.globalAlpha = 0.84 - 0.26 * sperre;
+    // Fester Rahmen und Taste. Nur die Innenseite der Karte bewegt sich.
+    this.kartenFeld(ctx, -4, -4, b + 8, h + 16, "#090c1d", 6);
+    this.kartenFeld(ctx, 0, 6, b, h, "#353452", 5);
+    this.kartenFeld(ctx, 0, 0, b, h, fokus ? "#fffbe3" : farbe, 5);
+    this.kartenFeld(ctx, 4, 4, b - 8, h - 8, fokus ? "#2a2b48" : "#1c2038");
+    ctx.save();
+    ctx.globalAlpha *= 0.10 + 0.13 * fokus + 0.18 * (1 - t);
+    this.kartenFeld(ctx, 9, 9, b - 18, 92, farbe, 3);
+    ctx.globalAlpha = 0.12;
+    // Lichtstreifen hinter dem Icon
+    for (let i = 0; i < 12; i++) {
+      const x = 14 + i * 23;
+      ctx.fillRect(x, 24 + (i % 3) * 10, 4, 48 - (i % 3) * 12);
+    }
+    ctx.restore();
+    for (let i = 0; i < 6; i++) {
+      const s = ruhig ? 2 : 2 + Math.round(Math.sin(zeit / 220 + i * 4 + k));
+      const x = [36, 68, 87, b - 36, b - 68, b - 87][i];
+      this.kartenStern(ctx, x, [63, 34, 76, 33, 72, 39][i], s, farbe);
+    }
+    // Beim Aufdecken läuft ein Lichtpunkt vom oberen Rand in beide Ecken.
+    if (t < 1 && t > 0) {
+      for (const seite of [-1, 1]) {
+        const x = mx + seite * Math.round((mx - 12) * (1 - (1 - t) ** 2));
+        this.kartenStern(ctx, x, 2, 4 - Math.floor(4 * t), farbe);
       }
+    }
+    const sprung = (1 - t) * (1 - t) * Math.cos(t * 7);
+    const gr = 80 + Math.round(8 * fokus - 24 * sprung) * 2;
+    const y = Math.round(55 + 12 * sprung + 3 * welle - gr / 2);
+    this.kartenSymbol(ctx, typ, mx - gr / 2, y, gr);
+    this.textKasten(ctx, d.name, { x: mx, y: K.nameY, b: inn, h: K.nameH, max: 30, min: 16, fett: true, mittig: true, farbe: "#fff8e6" });
+    this.textKasten(ctx, d.beschreibung, { x: mx, y: K.textY, b: inn, h: K.textH, max: 22, min: 14, farbe: "#e1e4f6", mittig: true });
+    const stufe = gesammelt + 1;
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillStyle = farbe;
+    ctx.fillText(d.maxStufe === 1 ? "Einmalig" : "Stufe " + stufe + " von " + d.maxStufe, mx, K.stufeY - 5);
+    if (d.maxStufe > 1) {
+      for (let i = 0; i < d.maxStufe; i++) {
+        ctx.fillStyle = i < gesammelt ? farbe : i === gesammelt ? "#fffbe3" : "#494c69";
+        ctx.fillRect(mx + (i - d.maxStufe / 2) * 28 + 2, K.stufeY + 9, 24, 5);
+      }
+    }
+    const ty = K.tasteY + 3;
+    if (sperre > 0) {
+      this.kartenFeld(ctx, 14, ty - 22, b - 28, 44, "#10142a", 3);
+      ctx.fillStyle = farbe;
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText("Gleich bereit", mx, ty - 3);
+      ctx.fillRect(22, ty + 13, Math.round((b - 44) * (1 - sperre)), 5);
       ctx.restore();
       return;
     }
-    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
-    ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(0, 0, g.breite, g.hoehe);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const karten = this.wahlkartenRechtecke(zustand.raum, karte.length);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 44px sans-serif";
-    ctx.fillText(zustand.bossRush && zustand.bossRush.stufe === "pause" ? "Belohnung!" : "Stufe " + zustand.spieler[nr].stufe + "!", g.breite / 2, karten[0].y - 70); // #96
-    ctx.font = "24px sans-serif";
-    const rest = Kern.wahlRest(zustand); // nur im Koop (Zeitlimit)
-    ctx.fillText((touch ? "Tippe eine Fähigkeit an" : "Wähle mit 1, 2, 3 oder per Klick") + (rest !== null ? "  \u2013  noch " + rest + " s" : ""), g.breite / 2, karten[0].y - 28);
-    const sperre = this.kartenSperre(zustand, meine); // Klicksperre (#93): Karten blass, darunter füllt sich ein Balken
-    if (sperre > 0) {
-      const l = karten[0], r = karten[karten.length - 1], b = r.x + r.b - l.x;
-      ctx.fillStyle = "#2b3040"; ctx.fillRect(l.x, l.y + l.h + 14, b, 8);
-      ctx.fillStyle = "#ffd866"; ctx.fillRect(l.x, l.y + l.h + 14, b * (1 - sperre), 8);
-      ctx.globalAlpha = 0.45;
+    this.kartenFeld(ctx, 14, ty - 22, b - 28, 44, fokus ? "#fffbe3" : farbe, 3);
+    if (!touch) {
+      this.kartenFeld(ctx, mx - 70, ty - 15, 30, 30, "#191b33", 2);
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(String(k + 1), mx - 55, ty + 1);
     }
-    karte.forEach((typ, k) => {
-      const d = Kern.FAEHIGKEITEN[typ];
-      const r = karten[k];
-      const mx = r.x + r.b / 2;
-      const gesammelt = zustand.spieler[nr].gesammelt[typ] || 0;
-      ctx.fillStyle = "#2b3040";
-      ctx.strokeStyle = d.farbe;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.roundRect(r.x, r.y, r.b, r.h, 16);
-      ctx.fill();
-      ctx.stroke();
-      const eigenes = Bilder.holen("ding-" + typ); // eigenes Bild; das Ersatzbild ist nur noch der Rückfall
-      const bild = eigenes || Bilder.holen(d.bild.split("/")[1]);
-      const K = Textpassen.KARTE, inn = r.b - 2 * K.innen;
-      const gr = 64; // 16×16-Bild in vierfacher Größe
-      if (!eigenes && this.ersatzBild(ctx, typ, Math.round(mx - gr / 2), r.y + 28, gr)) { /* eigenes Ersatzbild */ }
-      else if (bild) ctx.drawImage(bild, Math.round(mx - gr / 2), r.y + 28, gr, gr);
-      else {
-        ctx.fillStyle = d.farbe;
-        ctx.beginPath();
-        ctx.moveTo(mx, r.y + 22);
-        ctx.lineTo(mx + 34, r.y + 60);
-        ctx.lineTo(mx, r.y + 98);
-        ctx.lineTo(mx - 34, r.y + 60);
-        ctx.closePath();
-        ctx.fill();
-      }
-      this.textKasten(ctx, d.name, { x: mx, y: r.y + K.nameY, b: inn, h: K.nameH, max: 30, min: 16, fett: true, mittig: true });
-      this.textKasten(ctx, d.beschreibung, { x: mx, y: r.y + K.textY, b: inn, h: K.textH, max: 22, min: 14, farbe: "#cfd3dc" });
-      ctx.fillStyle = "#cfd3dc";
-      ctx.font = "20px sans-serif";
-      if (d.maxStufe !== null) ctx.fillText("Stufe " + (gesammelt + 1) + " von " + d.maxStufe, mx, r.y + K.stufeY);
-      ctx.fillStyle = d.farbe;
-      ctx.font = "bold 36px sans-serif";
-      ctx.fillText(touch ? "Tippen" : "Taste " + (k + 1), mx, r.y + K.tasteY);
-    });
+    ctx.fillStyle = "#171b33";
+    ctx.font = "bold 23px sans-serif";
+    ctx.fillText(touch ? "Antippen" : "Wählen", mx + (touch ? 0 : 17), ty + 1);
     ctx.restore();
   },
+
+  wahlkarten(ctx, zustand, meine = 0) {
+    if (zustand.phase !== "levelup" && !this.wahlAnzeige && !this.wahlErfolg) return;
+    const jetzt = this.uhr();
+    const wahl = this.wahlWechsel(zustand, meine, jetzt);
+    const g = this.groesse(zustand.raum), mx = g.breite / 2;
+    const ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (zustand.phase === "levelup") {
+      const rest = Kern.wahlRest(zustand);
+      ctx.fillStyle = "rgba(10, 11, 33, 0.83)";
+      ctx.fillRect(0, 0, g.breite, g.hoehe);
+      if (wahl) {
+        const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+        const karten = this.wahlkartenRechtecke(zustand.raum, wahl.liste.length);
+        const sperre = this.kartenSperre(zustand, meine);
+        const zeit = jetzt - wahl.start, kopf = karten[0].y - 77;
+        ctx.font = "900 48px sans-serif";
+        const titel = zustand.bossRush && zustand.bossRush.stufe === "pause" ? "BELOHNUNG" : "STUFE " + zustand.spieler[wahl.nr].stufe;
+        ctx.fillStyle = "#7b412f";
+        ctx.fillText(titel, mx, kopf + 4);
+        ctx.fillStyle = "#ffda77";
+        ctx.fillText(titel, mx, kopf);
+        const abstand = Math.ceil(ctx.measureText(titel).width / 2) + 32;
+        for (const seite of [-1, 1]) {
+          const x = mx + seite * abstand;
+          this.kartenStern(ctx, x, kopf, ruhig ? 4 : 4 + Math.round(Math.sin(zeit / 200)), "#ffcb62");
+          for (let i = 0; i < 3; i++) {
+            ctx.fillStyle = "#ffcb62";
+            ctx.fillRect(x + seite * 22, kopf - 9 + i * 8, seite * (68 - 19 * i), 4);
+          }
+        }
+        ctx.fillStyle = "#fff8e6";
+        ctx.font = "bold 24px sans-serif";
+        ctx.fillText("Wähle eine Fähigkeit" + (rest === null ? "" : "   ·   " + rest + " s"), mx, kopf + 45);
+        // Kurzer Fächer aus Pixel-Konfetti, ohne Zufall oder eigene Animationsschleife.
+        if (!ruhig && zeit < 1000) {
+          ctx.save();
+          const t = zeit / 1000;
+          ctx.globalAlpha = 1 - t * t;
+          for (let i = 0; i < 32; i++) {
+            const seite = i % 2 ? 1 : -1;
+            const x = mx + seite * (175 + (120 + (i * 83) % 310) * (2 * t - t * t));
+            const y = kopf - (80 + (i * 27) % 220) * t + 720 * t * t;
+            ctx.fillStyle = this.kartenFarben[i % 3];
+            ctx.fillRect(Math.round(x), Math.round(y), 5, Math.round(8 * Math.cos(i + t * 16)));
+          }
+          ctx.restore();
+        }
+        const zeiger = !touch && this.zeiger && this.zeiger[meine];
+        const p = zeiger && this.aufSchirm(zeiger.x, zeiger.y);
+        // Zeitbasierter Fokus hält die Bewegung auch bei schwankender Bildrate gleich schnell.
+        const schritt = ruhig ? 1 : Math.min(1, (jetzt - wahl.zuletzt) / 110);
+        wahl.zuletzt = jetzt;
+        karten.forEach((r, k) => {
+          const aktiv = sperre === 0 && p && p.x >= r.x && p.x <= r.x + r.b && p.y >= r.y && p.y <= r.y + r.h;
+          wahl.fokus[k] = Math.max(0, Math.min(1, wahl.fokus[k] + (aktiv ? schritt : -schritt)));
+          const typ = wahl.liste[k];
+          this.wahlkarte(ctx, typ, k, r, wahl.gesammelt[typ] || 0, touch, zeit, wahl.fokus[k], ruhig, sperre);
+        });
+      } else {
+        ctx.fillStyle = "#fff8e6";
+        ctx.font = "bold 42px sans-serif";
+        ctx.fillText(this.wartetAufWahl(zustand, meine), mx, g.hoehe / 2);
+        if (rest !== null) {
+          ctx.font = "26px sans-serif";
+          ctx.fillText("Automatische Wahl in " + rest + " s", mx, g.hoehe / 2 + 48);
+        }
+      }
+    }
+    if (this.wahlErfolg) {
+      const { typ, k, start } = this.wahlErfolg;
+      const t = Math.min(1, (jetzt - start) / 850);
+      if (t === 1) this.wahlErfolg = null;
+      else {
+        const farbe = this.kartenFarben[k], name = Kern.FAEHIGKEITEN[typ].name;
+        ctx.font = "bold 22px sans-serif";
+        const b = Math.ceil(ctx.measureText(name).width / 2) * 2 + 84;
+        const y = ruhig ? 78 : 78 + Math.round(30 * (1 - t) ** 4);
+        ctx.globalAlpha = ruhig ? 1 : Math.min(1, (1 - t) * 4);
+        this.kartenFeld(ctx, mx - b / 2, y, b, 52, farbe);
+        this.kartenFeld(ctx, mx - b / 2 + 3, y + 3, b - 6, 46, "#191b33");
+        this.kartenSymbol(ctx, typ, mx - b / 2 + 14, y + 10, 32);
+        ctx.fillStyle = "#fff8e6";
+        ctx.fillText(name, mx + 20, y + 27);
+        if (!ruhig) for (const s of [-1, 1]) this.kartenStern(ctx, mx + s * (b / 2 + 20 + Math.round(t * 36)), y + 26, 4 - Math.floor(4 * t), farbe);
+      }
+    }
+    ctx.restore();
+  },
+
 
   // Ticks als "mm:ss" (z. B. 3725 Ticks bei 60 Ticks pro Sekunde = 01:02).
   zeitText(ticks) {
