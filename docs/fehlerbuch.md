@@ -91,6 +91,11 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 65 | #88 | Die Kugeln des Stundenschlags waren golden und sahen aus wie Münzen: man wäre hineingelaufen, um sie einzusammeln | Browser-Test (Bildschirmfoto) | beim ersten Spielen |
 | 66 | #88 | Der erste Entwurf ließ die Zahnräder schneller zur Figur ziehen. Fast alle Treffer des guten Bots kamen dann von ihnen statt vom Zeiger; zurückgenommen | Messbot (Treffer nach Ursache gezählt) | „unfair“, Ursache schwer zu benennen |
 | 67 | #76 | Die Zahnrad-Warnung an der Tür dauerte nur 0,67 s, versprochen sind jetzt überall mindestens 0,7 s | Test auf alle Ankündigungszeiten | nie bemerkt |
+| 70 | #89 Vorhandene Bilder | Rund 70 Gegenstände hatten längst ein Bild, im Spiel lag trotzdem eine gemalte Form oder Raute: Die Liste der fehlenden Bilder prüfte, ob die Datei da ist, nicht, ob das Spiel sie benutzt | Zählung aller Bilddateien gegen die Tabelle, jetzt als Test | beim Spielen („da sind noch Platzhalter“) |
+| 71 | #89 Vorhandene Bilder | Die Leitlinie im Flur lief von jeder Tür auf einem eigenen Weg zum Ziel, es gab doppelte Linien und Umwege | Bildschirmfoto | sofort, aber nur als „sieht komisch aus“ |
+| 72 | #89 Vorhandene Bilder | Bei der Ballmaschine waren eigene Papierkugeln je nach Wirkung orange oder pink – so wie ihre Tennisbälle in zwei Phasen. Eigene und gefährliche Kugeln waren kaum zu unterscheiden | Bildschirmfoto, Vergleich aller Bälle | im Bosskampf, als unfairer Treffer |
+| 73 | #89 Vorhandene Bilder | Lose Stühle am Rand sahen aus wie kleine Tische, man konnte aber hindurchlaufen | Bildschirmfoto | beim Spielen, als Verwirrung in Deckung |
+| 74 | #89 Vorhandene Bilder | Die neue Leiste „Stoß bereit“ lag undurchsichtig über dem Spielfeld und verdeckte Gegner unten links; das Treppenbild sprang, sobald eine Figur darunter lief | Durchsicht der Bildschirmfotos, dann Test | beim Spielen |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.

@@ -17,10 +17,7 @@ Stand: 22.12.2026. Diese Dinge malt bisher der Code. Format: PNG, durchsichtiger
 |---|---|---|
 | Musiknote (Notenblatt) | `kampf/note.png` | 16×16 |
 | Flamme (Bunsenbrenner), 4 Bilder | `kampf/flamme-0.png` bis `-3` | 16×16 |
-| Wasserbombe | `kampf/wasserbombe.png` | 16×16 |
-| Knetmine ruhig / scharf | `kampf/knetmine-0.png`, `-1` | 16×16 |
 | Wassertropfen (Wasserspritze) | `kampf/tropfen.png` | 16×16 |
-| Bumerang-Lineal | `kampf/bumerang.png` | 16×16 |
 | Umgelenktes Geschoss (Lineal-Parade) | `kampf/abgelenkt.png` | 16×16 |
 
 ## Flächen und Effekte
