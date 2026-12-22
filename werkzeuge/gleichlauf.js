@@ -144,7 +144,9 @@ var Gleichlauf = (function () {
     { name: "Schule 3, Bibliothek", seed: 78, ticks: 4000, spieler: 2, schule: 2, herzen: 99 }, // #75: erzeugtes Stockwerk der Schule 3 (Bibliothek, oberstes Stockwerk) mit verstärkten Gegnern
     { name: "Schule 3, Chemie", seed: 79, ticks: 4000, spieler: 2, schule: 2, ebene: 1, herzen: 99 },
     { name: "Treppe", seed: 9, ticks: 3000, spieler: 2, raum: TREPPENRAUM, ebene: 1 },
-    { name: "Große Räume", seed: 82, ticks: 5000, spieler: 2, stockwerk: GROSSSTOCKWERK, herzen: 99 } // #82: Raumwechsel in große Räume, Kämpfe, Geschosse und Gegner im ganzen Raum
+    { name: "Große Räume", seed: 82, ticks: 5000, spieler: 2, stockwerk: GROSSSTOCKWERK, herzen: 99 }, // #82: Raumwechsel in große Räume, Kämpfe, Geschosse und Gegner im ganzen Raum
+    { name: "Easy Mode, Etage", seed: 88, ticks: 4000, spieler: 2, schule: 1, modus: "easy" }, // #83: halbe Herzen je Treffer, weniger Gegner, langsamere Geschosse (ohne viele Herzen)
+    { name: "Easy Mode, Glocke", seed: 84, ticks: 3000, spieler: 2, raum: BOSSRAUM, modus: "easy", glockeLeben: 0.6 } // #83: Endgegner mit weniger Leben, langsamere Muster
   ];
 
   // Ein Bot-Lauf. Eingaben nur aus Zustand und eigenem Zufall. Liefert Code (Hash über den Zustand alle 100 Ticks) und Kennzahlen.
@@ -155,6 +157,7 @@ var Gleichlauf = (function () {
     if (def.ebene !== undefined) opt.ebene = def.ebene;
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
     if (def.schule) opt.schule = def.schule;
+    if (def.modus) opt.modus = def.modus; // #83: Easy Mode
     if (def.vereint) opt.freigeschaltet = Kern.vereinigt(def.vereint[0], def.vereint[1]);
     if (def.figur && def.figur.indexOf(6) >= 0 && !opt.freigeschaltet) opt.freigeschaltet = ["nerd"]; // #78: der Nerd ist gesperrt, der Lauf schaltet ihn frei
     var eins = Kern.neuesSpiel(def.seed, opt);
@@ -171,6 +174,7 @@ var Gleichlauf = (function () {
     kenn.stern = 0; kenn.metro = 0; kenn.pose = 0; kenn.fleiss = 0; // #64
     kenn.schutzbruch = 0; kenn.notbrot = 0; kenn.rettung = 0; // #65 (notbrot: Notfall-Pausenbrot; kenn.notfall zählt den Notfallknopf aus #58)
     kenn.team = 0; kenn.konfetti = 0; // #69
+    kenn.halbesHerz = 0; // #83: Ticks, in denen eine Figur ein halbes Herz hat (Easy Mode)
     kenn.noten = 0; kenn.warnen = 0; kenn.pfuetze = 0; kenn.schatten = 0; kenn.kippt = 0; // #75: Noten unterwegs, Reagenzglas warnt, Pfütze liegt (aktiv), Schatten des Stapels, Stapel kippt
     kenn.rueckflieger = 0; kenn.nahflieger = 0; kenn.waelzerflieger = 0; // #55
     kenn.notfall = 0; kenn.umschlag = 0; kenn.alarmfolie = 0; kenn.parade = 0; // #58
@@ -321,6 +325,7 @@ var Gleichlauf = (function () {
         if (zustand.spieler.some(weit)) kenn.grossFigur++;
         if (zustand.gegner.some(weit) && zustand.geschosse.some(weit)) kenn.grossWeit++;
       }
+      if (zustand.spieler.some(function (s) { return s.herzen % 1 !== 0; })) kenn.halbesHerz++; // #83
       if (zustand.geschosse.length > geschosse) geschosse = zustand.geschosse.length;
       vorher = zustand;
       if (t % 100 === 99) h = fnv(h, JSON.stringify(zustand));

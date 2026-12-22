@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "5FE23438";
+const FESTER_CODE = "BD14350D";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -152,6 +152,8 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   const gross = lauf("Große Räume").kenn; // #82
   assert.ok(gross.grossFigur > 200 && gross.grossWeit > 100, "große Räume: Figuren, Gegner und Geschosse jenseits von x = 20 / y = 12: " + JSON.stringify([gross.gross, gross.grossFigur, gross.grossWeit]));
   assert.ok(lauf("Große Räume").raumwechsel > 10, "Raumwechsel in und aus großen Räumen");
+  assert.ok(lauf("Easy Mode, Etage").kenn.halbesHerz > 100 && lauf("Easy Mode, Etage").kenn.treffer >= 2, "Easy Mode (#83): halbe Herzen nach Treffern: " + JSON.stringify([lauf("Easy Mode, Etage").kenn.halbesHerz, lauf("Easy Mode, Etage").kenn.treffer]));
+  assert.ok(lauf("Easy Mode, Glocke").maxGeschosse > 10 && lauf("Easy Mode, Glocke").kenn.alarm > 100, "Easy Mode (#83): die Glocke wirft und wechselt die Phase");
   assert.ok(lauf("Glocke, Alarm").kenn.alarm > 100, "Glocke in einer späteren Phase (nicht der ersten)");
   assert.ok(lauf("Glocke, Spirale").kenn.alarm > 100, "Glocke bis in die dritte Phase");
   assert.ok(lauf("Glocke, Finale").kenn.alarm > 100, "Glocke im Finale");

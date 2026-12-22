@@ -907,6 +907,19 @@ const Kern = (function () {
   const START_SCHLAG_SCHADEN = 3; // #38: war 2
   const START_STUFE = 1;
   const AUSSEHEN_ANZAHL = 6; // Figurwahl (#35): so viele Aussehen gibt es (Bilder spieler-1 bis spieler-6); sie ändern keinen Wert
+  // Easy Mode (#83): zustand.modus ist "normal" oder "easy" (Wahl auf dem Titel, Eingabe easyUmschalten; online bestimmt der Host). Alle Werte hier:
+  //   herzenPlus: so viele Herzen mehr zum Start (nicht für eine Figur mit herzenFest, der Nerd bleibt bei 1 Herz)
+  //   schaden: Faktor auf jeden Treffer eines Gegners (Geschoss, Berührung, Fläche); 0,5 = ein halbes Herz je Treffer, das HUD zeigt halbe Herzen
+  //   gegnerAnteil: so viel der Gegner eines Raums bleibt (gerundet, mindestens einer, gleichmäßig verteilt; nie der Endgegner, siehe leichter)
+  //   geschossTempo: Faktor auf das Tempo jedes neuen Gegnergeschosses
+  //   endgegnerLeben: Faktor auf Leben und Maximum des Endgegners (aufgerundet)
+  // Freischaltungen zählen im Easy Mode wie sonst.
+  const EASY = { herzenPlus: 2, schaden: 0.5, gegnerAnteil: 0.7, geschossTempo: 0.75, endgegnerLeben: 0.7 };
+  const MODI = ["normal", "easy"];
+  const gueltigerModus = (m) => (MODI.includes(m) ? m : "normal");
+  const istEasy = (zustand) => !!zustand && zustand.modus === "easy";
+  // Startherzen einer Figur im Modus (nur für Figuren am Start: Titel und neuesSpiel). richtung +1 gibt die Extra-Herzen, -1 nimmt sie wieder weg.
+  const easyHerzen = (s, richtung) => (s.herzenFest ? s : { ...s, herzen: s.herzen + richtung * EASY.herzenPlus, herzenMax: s.herzenMax + richtung * EASY.herzenPlus });
   // Power-Rausch (#36): Besiegt eine Figur `serie` Gegner, ohne selbst getroffen zu werden, beginnt ein Rausch von `dauer` Ticks
   // (300 / 60 Ticks pro Sekunde = 5 s) mit `schadenPlus` mehr Schaden je Wurf und Schlag. Ein Treffer setzt die Serie auf 0; ein
   // laufender Rausch bleibt dabei (endetBeiTreffer: false). Wird im Rausch die Serie wieder voll, beginnt die Dauer von vorn.
@@ -1164,18 +1177,49 @@ const Kern = (function () {
   // Figurwahl (#35, #48) auf dem Titelbildschirm: Eingabe { figur: 1 } = nächste, { figur: -1 } = vorige Figur (reihum 1 bis 5), { figurNr: n } = genau Figur n.
   // Die Figur bekommt Aussehen und Startwerte der gewählten Figur (alsFigur); am Titel hat sie noch nichts gesammelt. Ohne Wechsel kommt dieselbe Figur zurück.
   // Gesperrte Figuren (#78, Liste `frei` der Freischaltungen) werden übersprungen und lassen sich nicht anwählen.
-  function figurWahl(spieler, eingaben, frei) {
+  // easy (#83): im Easy Mode bekommt die neue Figur gleich die Extra-Herzen.
+  function figurWahl(spieler, eingaben, frei, easy) {
+    const als = (s, n) => (easy ? easyHerzen(alsFigur(s, n), 1) : alsFigur(s, n));
     return spieler.map((s, nr) => {
       const e = eingaben && eingaben[nr];
       if (!e) return s;
-      if (gueltigeFigur(e.figurNr)) return !figurFrei(e.figurNr, frei) || (e.figurNr === s.figur && e.figurNr === s.aussehen) ? s : alsFigur(s, e.figurNr);
+      if (gueltigeFigur(e.figurNr)) return !figurFrei(e.figurNr, frei) || (e.figurNr === s.figur && e.figurNr === s.aussehen) ? s : als(s, e.figurNr);
       if (!e.figur) return s;
       let n = s.aussehen;
       for (let k = 0; k < AUSSEHEN_ANZAHL; k++) {
         n = (n - 1 + (e.figur > 0 ? 1 : AUSSEHEN_ANZAHL - 1)) % AUSSEHEN_ANZAHL + 1;
-        if (figurFrei(n, frei)) return alsFigur(s, n);
+        if (figurFrei(n, frei)) return als(s, n);
       }
       return s;
+    });
+  }
+
+  // Titelbildschirm (#35, #48, #83): Figurwahl, Easy-Schalter (eine Eingabe mit easyUmschalten genügt, auch im Koop: es gibt nur einen Modus), Start.
+  function titelSchritt(zustand, eingaben) {
+    const umschalten = (eingaben || []).some((e) => e && e.easyUmschalten);
+    const modus = umschalten ? (istEasy(zustand) ? "normal" : "easy") : gueltigerModus(zustand.modus);
+    const vorher = umschalten ? zustand.spieler.map((s) => easyHerzen(s, modus === "easy" ? 1 : -1)) : zustand.spieler;
+    const spieler = figurWahl(vorher, eingaben, (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []), modus === "easy");
+    return { ...zustand, modus, phase: bestaetigt(eingaben) ? "spiel" : "titel", spieler };
+  }
+
+  // Easy Mode (#83): von den Gegnern eines Raums (frisch aus gegnerImRaum) bleiben EASY.gegnerAnteil (gerundet, mindestens einer), gleichmäßig verteilt
+  // (Bresenham über die Liste, ohne Zufall: der Zufallsstrom bleibt wie im normalen Modus). Der Endgegner bleibt immer, mit EASY.endgegnerLeben seiner Leben
+  // (auch als Maximum lebenMax: die Phasen beziehen sich darauf). Die ids zählen danach wieder von 0. Hängt nur an der Liste, nicht an der Raumform.
+  function leichter(gegner, modus) {
+    if (modus !== "easy") return gegner;
+    const normale = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
+    const weg = normale - Math.max(Math.min(1, normale), normale - Math.round(normale * (1 - EASY.gegnerAnteil)));
+    let k = 0;
+    return gegner.filter((g) => {
+      if (GEGNERTYPEN[g.typ].endgegner) return true;
+      const raus = Math.floor((k + 1) * weg / normale) > Math.floor(k * weg / normale);
+      k++;
+      return !raus;
+    }).map((g, id) => {
+      if (!GEGNERTYPEN[g.typ].endgegner) return { ...g, id };
+      const leben = Math.ceil(g.leben * EASY.endgegnerLeben);
+      return { ...g, id, leben, lebenMax: Math.ceil((g.lebenMax || g.leben) * EASY.endgegnerLeben) };
     });
   }
 
@@ -2257,8 +2301,8 @@ const Kern = (function () {
   // nur lebende Figuren: Ist die Figur nicht unverwundbar, verliert sie schaden Herzen und wird unverwundbar.
   // Ein Treffer verbraucht das Geschoss.
   // In Schritten von höchstens einem Radius, damit auch dünne Hindernisse nicht übersprungen werden.
-  // Liefert { geschosse, gegner, spieler }.
-  function bewegeGeschosse(raum, geschosse, gegner, spieler) {
+  // Liefert { geschosse, gegner, spieler }. trefferFaktor (#83, Easy Mode): Faktor auf den Schaden, den die Figuren nehmen.
+  function bewegeGeschosse(raum, geschosse, gegner, spieler, trefferFaktor = 1) {
     const uebrig = [];
     gegner = gegner.slice();
     spieler = (spieler || []).slice();
@@ -2319,7 +2363,7 @@ const Kern = (function () {
             if (!lebt(spieler[k]) || spieler[k].rolle > 0 || !beruehrt({ x, y, radius: g.radius }, spieler[k])) continue; // wer rollt (#53), wird nicht getroffen: das Geschoss fliegt durch
             // wie bei Berührung: wirkt nur, wenn die Unverwundbarkeit nach diesem Tick abgelaufen wäre
             if (spieler[k].unverwundbar <= 1) {
-              spieler[k] = nimmTreffer(spieler[k], g.schaden);
+              spieler[k] = nimmTreffer(spieler[k], g.schaden * trefferFaktor);
             }
             weg = true;
           }
@@ -2789,7 +2833,8 @@ const Kern = (function () {
 
   // Schritt 8 im Tick: Berührt ein Gegner die Figur und ist sie nicht unverwundbar, verliert sie Herzen.
   // pfuetzen (#75): Pfützen geplatzter Reagenzgläser, [{ x, y, radius, vor, rest }]; nur wer im Radius steht und wessen Pfütze den Vorlauf hinter sich hat, nimmt Schaden (nimmTreffer).
-  function beruehrung(spieler, gegner, pfuetzen = []) {
+  // trefferFaktor (#83, Easy Mode): Faktor auf den Schaden.
+  function beruehrung(spieler, gegner, pfuetzen = [], trefferFaktor = 1) {
     return spieler.map((s) => {
       if (!lebt(s)) return s;
       const unverwundbar = Math.max(0, s.unverwundbar - 1);
@@ -2798,7 +2843,7 @@ const Kern = (function () {
         || gegner.find((g) => gefahrZonen(g).some((z) => laengeXY(s.x - z.x, s.y - z.y) <= s.radius + z.radius)); // Strahl, Lache, kippender Stapel, Zeiger oder Glockenschlag der Turmuhr
       const pfuetze = gegenspieler ? null : pfuetzen.find((p) => p.vor <= 0 && laengeXY(s.x - p.x, s.y - p.y) <= s.radius + p.radius);
       if (unverwundbar > 0 || !(gegenspieler || pfuetze) || s.rolle > 0) return { ...s, unverwundbar };
-      return nimmTreffer(s, gegenspieler ? GEGNERTYPEN[gegenspieler.typ].schaden : GEGNERTYPEN.reagenzglas.schaden);
+      return nimmTreffer(s, (gegenspieler ? GEGNERTYPEN[gegenspieler.typ].schaden : GEGNERTYPEN.reagenzglas.schaden) * trefferFaktor);
     });
   }
 
@@ -3842,7 +3887,7 @@ const Kern = (function () {
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
-      const roh = verstaerke(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zufall, zustand.schule);
+      const roh = verstaerke(leichter(gegnerImRaum(ziel.kacheln, zustand.spieler.length, zustand.ebene, zustand.schule), zustand.modus), zufall, zustand.schule); // #83: Easy Mode
       gegner = roh.gegner.map((g) => ({ ...g, id: g.id + naechsteId }));
       if (hatFluch(zustand.spieler)) gegner = fluchGegner(gegner); // #65: Nachsitzen-Zettel
       zufall = roh.stand;
@@ -3905,7 +3950,7 @@ const Kern = (function () {
   // Statistik und neuFreigeschaltet laufen weiter. Die Meldung nennt Schule, Thema und Stockwerk.
   function schulWechsel(zustand) {
     const schule = (zustand.schule || 0) + 1;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene: OBERSTE_EBENE, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule, ebene: OBERSTE_EBENE, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus });
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text: SCHULEN[schule].name + " – " + THEMEN[neu.stockwerk.thema].name + " – " + ebenenName(neu.ebene), ticksRest: MELDUNG_DAUER } };
   }
 
@@ -4735,7 +4780,7 @@ const Kern = (function () {
     if (!warLeer || zustand.raum.tuerenZu || zustand.ebene <= 0) return null;
     const aufTreppe = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "t");
     if (!aufTreppe) return null;
-    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule: zustand.schule || 0, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet });
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, schule: zustand.schule || 0, ebene: zustand.ebene - 1, spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus });
     const thema = THEMEN[neu.stockwerk.thema].name;
     const text = neu.ebene === 0 ? "EG – " + thema + " – finde den Ausgang!" : neu.ebene + ". OG – " + thema;
     return { ...neu, tick: zustand.tick, neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text, ticksRest: MELDUNG_DAUER } }; // die alte Meldung entfällt
@@ -4776,14 +4821,17 @@ const Kern = (function () {
     // Figuren mit eigenen Werten (#48): optionen.figur[k] = Nummer der Figur; gültig: Aussehen und Startwerte dieser Figur, sonst bleibt es bei den Standardwerten (figur 0)
     const neueFiguren = neueSpieler.map((s, k) => { const f = optionen && optionen.figur && optionen.figur[k]; return gueltigeFigur(f) && figurFrei(f, freiFiguren) ? alsFigur(s, f) : s; });
     const plaetze = startplaetze(kacheln, (optionen && optionen.spieler ? optionen.spieler : neueFiguren).length);
-    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
-    const roh = verstaerke(gegnerImRaum(kacheln, spieler.length, ebene, schule), erzeugt ? erzeugt.stand : seed | 0, schule);
+    const easyStart = gueltigerModus(optionen && optionen.modus) === "easy"; // #83: neue Figuren bekommen im Easy Mode die Extra-Herzen (übernommene haben sie schon)
+    const spieler = (optionen && optionen.spieler ? optionen.spieler.map((s) => ({ ...s, schlag: null, ...(s.notfallBenutzt > 0 ? { notfallBenutzt: 0 } : {}) })) /* #58: der Notfallvorrat kommt mit jedem neuen Stockwerk zurück */ : neueFiguren.map((s) => (easyStart ? easyHerzen(s, 1) : s))).map((s, k) => ({ ...s, x: plaetze[k].x, y: plaetze[k].y }));
+    const modus = gueltigerModus(optionen && optionen.modus); // #83: Easy Mode
+    const roh = verstaerke(leichter(gegnerImRaum(kacheln, spieler.length, ebene, schule), modus), erzeugt ? erzeugt.stand : seed | 0, schule);
     const gegner = roh.gegner;
     const freigeschaltet = bereinigt(optionen && optionen.freigeschaltet);
     const inRaum = gegenstaendeImRaum(kacheln, roh.stand, spieler, freigeschaltet);
     const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null }));
     return {
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
+      modus, // #83: "normal" oder "easy" (Werte in EASY); bleibt über Stockwerk, Schule und Neustart
       tick: 0,
       statistik, // { ticks: Zeit im Spiel (ohne Pause und Wahl), besiegt: besiegte Gegner } seit dem Start des Runs
       schule, // Nummer der Schule im Run: 0 = Schule 1, 1 = Schule 2 (siehe SCHULEN); der Neustart beginnt wieder bei 0
@@ -4817,6 +4865,7 @@ const Kern = (function () {
   return {
     TICKS_PRO_SEKUNDE,
     figurFrei, // (#78) Ist Figur n mit dieser Freischaltungsliste wählbar?
+    EASY, MODI, // Easy Mode (#83): Werte und die beiden Modi ("normal", "easy"); der Modus steht in zustand.modus
     AUSSEHEN_ANZAHL, // Figurwahl (#35): Aussehen 1 bis AUSSEHEN_ANZAHL
     CHARAKTERE, // Figuren mit eigenen Werten (#48): Datensatz, Figur n = Eintrag n - 1
     SERIEN, serienPlus, // Serien und Belohnungen (#64): Zahlen und Schadensbonus einer Figur
@@ -4891,7 +4940,7 @@ const Kern = (function () {
   // wie "Ebene 0" oder "Stufe 8" gelten mitten im Run; so steht auch bei "vorbei" und "sieg" schon alles im Zustand.
   function tickOhnePruefung(zustand, eingaben) {
       // 0. Titelbildschirm und "Run vorbei": nichts bewegt sich, bis bestätigt wird
-      if (zustand.phase === "titel") return { ...zustand, phase: bestaetigt(eingaben) ? "spiel" : "titel", spieler: figurWahl(zustand.spieler, eingaben, (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || [])) };
+      if (zustand.phase === "titel") return titelSchritt(zustand, eingaben);
       if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
@@ -4904,7 +4953,8 @@ const Kern = (function () {
         const figur = zustand.spieler.map((s) => s.figur); // #48: die Figur bleibt gewählt (Schnellstart)
         // "Figur wählen" (Taste F, #48): zurück auf den Titelbildschirm mit der Wahl; sonst beginnt sofort der nächste Run
         const phase = (eingaben || []).some((e) => e && e.figurenwahl) ? "titel" : "spiel";
-        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase, freigeschaltet, spielerAnzahl, aussehen, figur } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur });
+        const modus = zustand.modus; // #83: der Modus bleibt beim Neustart
+        return neuesSpiel(naechsterZufall(zustand.zufall), zustand.stockwerk.zufaellig ? { phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus });
       }
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
@@ -4962,12 +5012,14 @@ const Kern = (function () {
         : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule, obj.koeder); // #68: Attrappe als Ziel
       const pfuetzen = (zustand.pfuetzen || []).map((p) => (p.vor > 0 ? { ...p, vor: p.vor - 1 } : { ...p, rest: p.rest - 1 })).filter((p) => p.rest > 0).concat(gegnerSchritt.pfuetzen || []); // Pfützen (#75): erst Vorlauf, dann Schaden, dann weg
       const gegner = markierSchritt(verbuendet ? teamSchritt(zustand.raum, obj.gegner, gegnerSchritt.gegner, spieler, zustand.tick, ruhe > 0 || lahm) : gegnerSchritt.gegner); // Textmarker (#43)
-      geschosse = geschosse.concat(staubFilter(gegnerSchritt.geschosse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
+      const easy = istEasy(zustand); // #83: Easy Mode (Werte in EASY)
+      const neueSchuesse = easy ? gegnerSchritt.geschosse.map((b) => ({ ...b, vx: b.vx * EASY.geschossTempo, vy: b.vy * EASY.geschossTempo })) : gegnerSchritt.geschosse; // langsamere Gegnergeschosse
+      geschosse = geschosse.concat(staubFilter(neueSchuesse, gegnerSchritt.gegner, boden.zonen)); // Kreidestaub (#61): Schüsse aus der Wolke gehen daneben
       // 4b. Besondere Flugbahnen (#56): Bumerang, Kreisel, Schwebe, Fernlenkung
       geschosse = bahnSchritt(zustand.raum, geschosse, spieler, eingaben);
       // 5. Geschosse bewegen
       const gebremst = lahm ? geschosse.filter((g) => g.von === "gegner") : [];
-      const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler);
+      const flug0 = bewegeGeschosse(zustand.raum, lahm ? geschosse.filter((g) => g.von !== "gegner") : geschosse, gegner, spieler, easy ? EASY.schaden : 1);
       const flug = rollenTreffer(lahm ? { ...flug0, geschosse: flug0.geschosse.concat(gebremst) } : flug0); // #62: Rempel-Rolle, Flurrennen, Knappe Sache
       // 6. Schlag trifft
       const nahkampf = schlagTrifft(zustand.raum, flug.spieler, kreisSchritt(zustand.tick, flug.spieler, flug.gegner)); // 5b: Radiergummi-Kreis (#63) schadet bei Berührung
@@ -4996,7 +5048,7 @@ const Kern = (function () {
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen); // #69: Verbündete (Klassensprecher) berühren nicht
+      spieler = beruehrung(erfahrungVerteilen(gesammelt.spieler, besiegte), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, easy ? EASY.schaden : 1); // #69: Verbündete (Klassensprecher) berühren nicht
       const bruch = bruchSchritt(spieler, fund.geschosse); // #65: kaputter Schutzpunkt: alle gegnerischen Geschosse weg
       spieler = bruch.spieler;
       // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus (nach dem Federmäppchen: hat das die Geschosse schon gelöscht, bleibt die Ladung)
