@@ -78,6 +78,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 52 | #70 | Eisfarbe: der Dauerschaden umging Schutzpausen und traf verbündete Gegner (Klassensprecher); den Endgegner traf der Frost dreifach | Merge-Agent (Opus) | Balance, spät |
 | 53 | #67 + #70 | Werte-Übersicht: 21 Synergien mit je zwei Zeilen hätten die Schrift im Koop auf etwa 8 px geschrumpft | Merge-Agent (Opus) | am Beamer |
 | 54 | #44 + #67 | Entstehen zwei Synergien zugleich (Kaugummi mit Tintenfleck: Klebewand und Klebepfütze), nannte die Meldung nur die erste | Browser-Test (Firefox) | beim Spielen |
+| 55 | #80 Entfernen | Nach dem Entfernen des Löschpapier-Fliegers blieb ein Text-Test rot: er verlangte mindestens 18 Level-up-Karten, es sind nur noch 17 (das Spiel selbst lief) | Tests (ganze Suite) | beim nächsten Push, Ursache erst zu suchen |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -124,3 +125,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 18.12. abends | 66 von 70 | 1259 | 45 + 7 beim Spielen | > 170 |
 | 18.12. spätabends | 71 von 75 | 1344 | 47 + 7 beim Spielen | > 190 |
 | 18.12. Synergien | 73 von 75 | 1412 | 54 + 7 beim Spielen | > 200 |
+| 22.12. Abfangflieger und Löschpapier-Flieger raus (#80) | 74 von 76 | 1407 | 55 + 7 beim Spielen | > 200 |

@@ -87,14 +87,12 @@ const Werte = (function () {
     return d ? { typ: s.wurfart, name: d.name, wirkung: d.beschreibung } : null;
   }
 
-  // Schutz und Geschoss-Abwehr (#58) für die Übersicht: Zeilentexte (Vorrat des Notfallknopfs, Umschlag, Alarmfolie, Fresser, Parade); leer, wenn die Figur nichts davon hat.
+  // Schutz und Geschoss-Abwehr (#58) für die Übersicht: Zeilentexte (Vorrat des Notfallknopfs, Umschlag, Alarmfolie, Parade); leer, wenn die Figur nichts davon hat.
   function schutzVon(s, schule) {
     const vorrat = K.notfallVorrat(s, schule), voll = K.SCHAETZE.notfallknopf.parameter.vorrat;
     return [s.notfallMax > 0 ? "Notfallknopf " + vorrat + " von " + voll[Math.min(schule || 0, voll.length - 1)] + " in diesem Stockwerk (Taste Q)" : "",
             s.umschlag > 0 ? (s.umschlagWeg ? "Schutzumschlag weg bis zum nächsten Raum" : "Schutzumschlag bereit") : "",
             s.alarm > 0 ? (s.alarmWeg ? "Alarmfolie ausgelöst" : "Alarmfolie bereit") : "",
-            s.abfang > 0 ? "Abfangflieger: " + K.SCHAETZE.abfangflieger.parameter.anzahl + " Geschosse je Flieger" : "",
-            s.frisst > 0 ? "Löschpapier-Flieger Stufe " + s.frisst : "",
             s.parade > 0 ? "Lineal-Parade" : ""].filter(Boolean);
   }
 
