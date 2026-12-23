@@ -17,6 +17,7 @@ Die Töne liegen als kurze `mp3`-Dateien in diesem Ordner. Das Spiel spielt sie 
 | `tuer.mp3` | Die Türen gehen auf (alle Gegner besiegt) | 600 ms |
 | `glocke.mp3` | Ein Endgegner wechselt in eine neue Phase | 800 ms |
 | `ballmaschine.mp3` | Die Ballmaschine (Endgegner Schule 2) schießt Bälle | 450 ms |
+| `ereignis_feueralarm.mp3`, `ereignis_stromausfall.mp3`, `ereignis_vertretung.mp3`, `ereignis_gewischt.mp3`, `ereignis_hitzefrei.mp3` | Das Raumereignis beginnt | 1500 ms |
 
 Der Mindestabstand verhindert Klangbrei, wenn viele Ereignisse gleichzeitig kommen.
 
@@ -39,6 +40,8 @@ Die Einstellung bleibt im Browser gespeichert (`schulschluss-ton`).
 `werkzeuge/ton_erzeugen.py` erzeugt die Töne mit ElevenLabs (`python3 werkzeuge/ton_erzeugen.py --liste` zeigt, was fehlt).
 Der API-Schlüssel liegt außerhalb des Repos und kommt nie hinein.
 
+Feueralarm, Stromausfall und Durchsage berechnet `werkzeuge/toene_rechnen.py` (der Generator traf sie nicht).
+
 ## Musik (#50)
 
 Im Ordner `musik/`, alles `mp3`, ohne Gesang:
@@ -47,6 +50,7 @@ Im Ordner `musik/`, alles `mp3`, ohne Gesang:
 |---|---|
 | `schule1.mp3`, `schule2.mp3` | Schleife (60 s) während des Laufs in Schule 1 bzw. 2 |
 | `boss_glocke.mp3`, `boss_ballmaschine.mp3` | Schleife (60 s), sobald im Raum ein Endgegner lebt und die Ankunftsruhe vorbei ist; nach dem Sieg zurück zur Schleife der Schule |
+| `mathe_finale.mp3`, `boss_funktionator.mp3` | Schleife im Mathe-Finale bzw. gegen den Funktionator, mit `werkzeuge/toene_rechnen.py --schleife` im Takt geschnitten |
 | `sieg.mp3`, `vorbei.mp3` | Jingle (10 s), einmal bei Sieg bzw. „Run vorbei“, danach Stille |
 
 Auf dem Titelbild ist es still. Stücke wechseln mit etwa 0,8 Sekunden Überblendung; Pause (Esc) dämpft auf etwa 30 %.

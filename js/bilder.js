@@ -113,6 +113,7 @@ const Bilder = (function () {
   NACHLADEN["hud-schnuller"] = "hud/schnuller.png";
   for (const r of ["", "-rechts", "-unten-rechts", "-unten", "-unten-links", "-links", "-oben-links", "-oben", "-oben-rechts"]) NACHLADEN["funktionator" + r] = "boss/funktionator" + r + ".png";
 
+  for (const n of ["schulglocke", "ballmaschine", "turmuhr", "funktionator"]) NACHLADEN["portraet-" + n] = "boss/portraet-" + n + ".png"; // Auftritt des Endgegners (#112)
   for (const n of ["klasse", "titel", "sieg"]) NACHLADEN["menue-" + n] = "menue/" + n + ".png"; // Klassenzimmer, Schriftzug, Schule im Abendlicht (#110)
   // Begleiter (#109): laufen mit, vier Richtungen, vier Laufbilder; der Banknachbar hat dazu eine Wurfpose
   for (const r of ["unten", "oben", "links", "rechts"]) {

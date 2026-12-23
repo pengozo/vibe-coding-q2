@@ -150,6 +150,8 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 150 | #110 Schrift | Die Pixel-Schrift lud nicht, wenn eine Seite eingebettete Schriften verbietet | Prüfung im strengen Rahmen | Schrift wird als Daten geladen, nicht als Adresse |
 | 151 | #110 Boss-Auftritt | Das Namensband lag über Figur und Endgegner | Bildschirmfoto | weicht nach unten aus, sonst durchsichtig |
 | 152 | #111 Schulhof | Bäume und Bänke ragten über Mauern und standen wie aufgereiht | Bildschirmfoto | nur auf ganz freien Feldern, mit Lücken; Test prüft jede Ecke |
+| 153 | #112 Töne | Der erzeugte Feueralarm war nur lautes Rauschen, der Stromausfall ohne abfallendes Brummen, die Durchsage ein einziger Akkord | Messung von Pegel und Klangbild | drei Töne selbst berechnet |
+| 154 | #112 Lieferung | Mit neuer Musik wäre die Online-Einzeldatei über die erlaubten 5 MB gekommen | Größe vorher überschlagen | Töne werden für die Einzeldatei kleiner gerechnet |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -211,3 +213,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 22.12. Animationen (#101) | 92 von 94 | 1724 | 115 + 9 beim Spielen | > 200 |
 | 22.12. Wucht, Tageslauf, Ereignisse, Messung, Einstellungen (#102 bis #106), Treppe und Räume (#107, #108) | 99 von 101 | 1753 | 118 + 11 beim Spielen | > 200 |
 | 23.12. Begleiter und Items (#109), Oberfläche (#110), Bossräume und Schulhof (#111) | 102 von 104 | 1760 | 122 + 11 beim Spielen | > 200 |
+| 23.12. Porträts, Musik, Ereignistöne (#112) | 103 von 105 | 1764 | 124 + 11 beim Spielen | > 200 |

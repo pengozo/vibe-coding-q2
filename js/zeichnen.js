@@ -3333,14 +3333,13 @@ const Zeichnen = {
     ctx.fillStyle = "#712943"; ctx.fillRect(rechts, y + 8, g.breite, h - 16);
     ctx.fillStyle = "#aa3444"; for (let k = -1; k < 24; k++) { const sx = rechts + k * 64 + (ruhig ? 0 : (alter * 1.5) % 64); for (let z = 0; z < 5; z++) ctx.fillRect(sx + z * 8, y + 8 + (4 - z) * 20, 24, 20); }
     ctx.fillStyle = "#ffca43"; ctx.fillRect(links, y + 4, g.breite, 4); ctx.fillRect(links, y + h - 8, g.breite, 4);
-    const bild = Bilder.holen(this.bossPortraet(e.typ)) , gr = 192;
-    if (bild) { ctx.imageSmoothingEnabled = false; const s = gr / Math.max(bild.width, bild.height); ctx.drawImage(bild, links + 150, y + h - 8 - bild.height * s, bild.width * s, bild.height * s); }
+    const bild = Bilder.holen("portraet-" + e.typ);
+    if (bild) { ctx.imageSmoothingEnabled = false; ctx.drawImage(bild, Math.round(links) + 110, y + h - 8 - bild.height * 2, bild.width * 2, bild.height * 2); } // Büste, unten vom Streifen abgeschnitten
     Rahmen.text(ctx, typ.name, rechts + 390, y + 48, 60, { links: true, farbe: "#fff0c1", rand: "#241c32", breite: 640 });
     Rahmen.text(ctx, this.BOSS_ZEILE[e.typ] || "Endgegner", rechts + 392, y + 88, 20, { links: true, farbe: "#ffca43", rand: "#241c32", breite: 760 });
     ctx.restore();
   },
   BOSS_ZEILE: { schulglocke: "Die Stunde endet, wenn sie es sagt", ballmaschine: "Aufschlag, ob du willst oder nicht", turmuhr: "Deine Zeit läuft ab", funktionator: "Hier zählt jeder Punkt der Kurve" },
-  bossPortraet(typ) { return { schulglocke: "schulglocke", ballmaschine: "ballmaschine", turmuhr: "turmuhr", funktionator: "funktionator" }[typ] || typ; },
 
   // Ansage beim Wechsel in eine neue Phase: solange die Glocke in der Schutzpause des Wechsels ist (genau die Zeit zum Durchatmen),
   // steht der Name der Phase halbtransparent im Spielfeld ("FINALE!"), oben oder unten, wo keine Figur steht, in der Farbe der Phase, im Finale pulsierend. Im Finale liegt dazu

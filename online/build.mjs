@@ -111,10 +111,16 @@ export function baueEinzeldatei({ lobby = LOBBY_PLATTFORM, musik = true } = {}) 
   for (const name of ["geist", "spieler-1", "spieler-2", "spieler-3", "spieler-4", "spieler-5", "spieler-6"])
     for (const ordner of ["grafik/figuren/", "grafik/ki-platzhalter/figuren/"])
       if (existsSync(join(root, ordner + name + ".png"))) e[ordner + name + ".png"] = dataAdresse(join(root, ordner + name + ".png"), "image/png");
-  for (const d of readdirSync(join(root, "ton")).filter((d) => d.endsWith(".mp3")).sort()) e["ton/" + d] = dataAdresse(join(root, "ton", d), "audio/mpeg");
+  const toene = readdirSync(join(root, "ton")).filter((d) => d.endsWith(".mp3")).sort();
+  for (const d of toene) e["ton/" + d] = dataAdresse(join(root, "ton", d), "audio/mpeg");
   if (musik && mitFfmpeg()) {
     const tmp = mkdtempSync(join(tmpdir(), "schulschluss-musik-"));
     try {
+      for (const d of toene) { // auch die Töne kleiner rechnen (mono, 48 kbit/s), sonst wird die Datei größer als 5 MB
+        const klein = join(tmp, "ton-" + d);
+        execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(root, "ton", d), "-ac", "1", "-b:a", "48k", "-map_metadata", "-1", klein]);
+        e["ton/" + d] = dataAdresse(klein, "audio/mpeg");
+      }
       for (const d of readdirSync(join(root, "ton", "musik")).filter((d) => d.endsWith(".mp3")).sort()) {
         const klein = join(tmp, d);
         execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(root, "ton", "musik", d), "-ac", "1", "-ar", "22050", "-b:a", "24k", "-map_metadata", "-1", klein]);

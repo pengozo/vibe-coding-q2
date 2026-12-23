@@ -102,7 +102,13 @@ def bauen():
         if (WURZEL / pfad).is_file():
             eingebettet[pfad] = data_uri(WURZEL / pfad, "image/png")
     for datei in sorted((WURZEL / "ton").glob("*.mp3")):  # nur oberste Ebene: ton/musik/ bleibt draußen
-        eingebettet["ton/" + datei.name] = data_uri(datei, "audio/mpeg")
+        if not shutil.which("ffmpeg"):
+            eingebettet["ton/" + datei.name] = data_uri(datei, "audio/mpeg")
+            continue
+        with tempfile.TemporaryDirectory() as tmp:  # kleiner gerechnet (mono, 48 kbit/s), sonst wird die Datei größer als 5 MB
+            klein = pathlib.Path(tmp) / datei.name
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(datei), "-ac", "1", "-b:a", "48k", "-map_metadata", "-1", str(klein)], check=True)
+            eingebettet["ton/" + datei.name] = data_uri(klein, "audio/mpeg")
     if "--ohne-musik" not in sys.argv and shutil.which("ffmpeg"):
         with tempfile.TemporaryDirectory() as tmp:
             for datei in sorted((WURZEL / "ton" / "musik").glob("*.mp3")):

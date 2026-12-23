@@ -4,14 +4,14 @@
 const Musik = (function () {
   const SCHLUESSEL = "schulschluss-musik";
   const ORDNER = "ton/musik/";
-  const SCHLEIFEN = ["schule1", "schule2", "schule3", "boss_glocke", "boss_ballmaschine", "boss_turmuhr"];
+  const SCHLEIFEN = ["schule1", "schule2", "schule3", "mathe_finale", "boss_glocke", "boss_ballmaschine", "boss_turmuhr", "boss_funktionator"];
   // Der Sieg kommt nur noch nach Schule 3 (#74): dann spielt "sieg_schulschluss" (#77). "sieg" bleibt als Rückfall, falls die neue Datei fehlt.
   const JINGLES = ["sieg_schulschluss", "sieg", "vorbei"]; // spielen einmal, danach Stille
   const STUECKE = SCHLEIFEN.concat(JINGLES);
-  const BOSS_STUECK = { schulglocke: "boss_glocke", ballmaschine: "boss_ballmaschine", turmuhr: "boss_turmuhr", funktionator: "boss_ballmaschine" }; // Funktionator (#85): bis es ein eigenes Stück gibt, die Bossmusik der Ballmaschine // Turmuhr (#76, Musik #77)
+  const BOSS_STUECK = { schulglocke: "boss_glocke", ballmaschine: "boss_ballmaschine", turmuhr: "boss_turmuhr", funktionator: "boss_funktionator" }; // Turmuhr (#76, Musik #77), Funktionator (#85, Musik #112)
   // Fehlt die Datei eines Stücks (oder ist es in der Einzeldatei nicht eingebettet), spielt dieses vorhandene Stück
-  const RUECKFALL = { schule3: "schule2", boss_turmuhr: "boss_glocke", sieg_schulschluss: "sieg" };
-  const SCHULE_STUECK = ["schule1", "schule2", "schule3"];
+  const RUECKFALL = { mathe_finale: "schule3", boss_funktionator: "boss_ballmaschine", schule3: "schule2", boss_turmuhr: "boss_glocke", sieg_schulschluss: "sieg" };
+  const SCHULE_STUECK = ["schule1", "schule2", "schule3", "mathe_finale"]; // die vierte ist das Mathe-Finale
   const BLENDE_MS = 800; // Dauer einer vollen Überblendung (Lautstärke 0 → Ziel)
   const PAUSE_FAKTOR = 0.3; // Pause dämpft auf 30 %
   const STANDARD = 0.35;

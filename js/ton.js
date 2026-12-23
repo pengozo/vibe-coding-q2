@@ -13,6 +13,7 @@ const Ton = (function () {
     doppelterUmschlag: 600, magnetKreis: 1200, farbenfleck: 400, helferFaecher: 1500, rueckbahn: 1000, klebepfuetze: 800,
     paradeNavi: 400, alarmwelle: 800, konfettiFoto: 800,
     wirbelSchwamm: 800, sammelschlag: 800, eisfarbe: 800, blendstrahl: 800,
+    ereignis_feueralarm: 1500, ereignis_stromausfall: 1500, ereignis_vertretung: 1500, ereignis_gewischt: 1500, ereignis_hitzefrei: 1500, // Raumereignisse (#104, #112)
     rassel: 300 }; // Easy Mode (#83): leises Baby-Rasseln beim Umschalten auf dem Titel
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
@@ -60,8 +61,8 @@ const Ton = (function () {
       if ((s.muenzen || 0) > (v.muenzen || 0)) da.add("muenze"); // #45: Münze aufgehoben
       if ((s.muenzen || 0) < (v.muenzen || 0)) da.add("kauf"); // #45: im Kiosk gekauft
     }
-    const e = nachher.ereignis, a = vorher.ereignis; // Raumereignis (#104): beginnt (Glocke, Sicherung fällt, Durchsage) oder ist geschafft
-    if (e && e.stufe === "laeuft" && !(a && a.stufe === "laeuft")) da.add({ feueralarm: "glocke", stromausfall: "klappe", gewischt: "klebepfuetze" }[e.art] || "note");
+    const e = nachher.ereignis, a = vorher.ereignis; // Raumereignis (#104): beginnt (jedes hat seinen Ton) oder ist geschafft
+    if (e && e.stufe === "laeuft" && !(a && a.stufe === "laeuft")) da.add("ereignis_" + e.art);
     if (e && a && e.stufe === "geschafft" && a.stufe === "laeuft") da.add("kauf");
     const gleicherRaum = vorher.stockwerk && nachher.stockwerk && vorher.stockwerk.aktuell === nachher.stockwerk.aktuell
       && vorher.ebene === nachher.ebene && vorher.schule === nachher.schule;

@@ -65,6 +65,12 @@ TOENE = {
     "blendstrahl": ("bright projector light flash with a high humming beam sweep and a quick ink splash zap, short, retro video game sound effect", 0.7),
     # Easy Mode (#83): leises Rasseln beim Umschalten auf dem Titel
     "rassel": ("soft gentle baby rattle shake, two quick quiet plastic bead rattles, cute and calm, short video game menu sound effect", 0.6),
+    # Raumereignisse (#104): ein Ton, wenn das Ereignis beginnt
+    "ereignis_feueralarm": ("short retro video game fire alarm, two-tone school siren, clear but not painful, 8-bit, starts immediately", 1.5),
+    "ereignis_stromausfall": ("power going out, electric hum quickly dropping in pitch, then a relay click, retro video game sound effect, starts immediately", 1.0),
+    "ereignis_vertretung": ("school public address chime, three friendly bell notes, retro video game sound effect, starts immediately", 1.2),
+    "ereignis_gewischt": ("wet mop swipe across a floor with a small squeak, cartoon video game sound effect, starts immediately", 1.0),
+    "ereignis_hitzefrei": ("happy short sparkling summer jingle, bright 8-bit arpeggio, joyful, no voices, starts immediately", 1.5),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.
@@ -75,6 +81,8 @@ MUSIK = {
     "boss_ballmaschine": ("intense chiptune boss battle music, mechanical pumping bass, stadium energy, fast arpeggios, 156 bpm, instrumental, no vocals, seamless loop", 60),
     "schule3": ("mysterious chiptune loop for a music room, chemistry lab and library in a pixel art roguelike, bubbling arpeggios, soft organ pads, light tension, playful but eerie melody, 118 bpm, instrumental, no vocals, seamless loop", 60),
     "boss_turmuhr": ("intense 8-bit boss battle music, loud ticking clock tower, deep bell strikes, driving bass, urgent arpeggios, 160 bpm, instrumental, no vocals, seamless loop", 60),
+    "boss_funktionator": ("intense chiptune boss battle music against a robot mathematician, minor key, precise arpeggios like a calculating machine, rising and falling sine-like lead melody, driving drums and bass, 150 bpm, instrumental, no vocals, seamless loop", 60),
+    "mathe_finale": ("mysterious chiptune exploration music for the final level, clockwork pulse, cool synth arpeggios, slightly tense, 110 bpm, instrumental, no vocals, seamless loop", 60),
     "sieg_schulschluss": ("short triumphant 8-bit victory jingle, school is out for summer holidays feeling, ringing school bell, joyful and celebratory, ends on a clear final chord, instrumental", 10),
     "sieg": ("short triumphant 8-bit victory fanfare, bright and happy, ends on a clear final chord, instrumental", 10),
     "vorbei": ("short sad 8-bit game over jingle, slow descending melody, ends quietly, instrumental", 10),
