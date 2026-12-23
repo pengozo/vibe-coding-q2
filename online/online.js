@@ -188,6 +188,14 @@
   };
   $("joinForm").onsubmit = (e) => e.preventDefault();
   $("solo").onclick = () => begin(null);
+  // Debug-Modus (#94) im Menü: das Wort „debug“ tippen (nicht im Code-Feld) oder #debug in der Adresse öffnet das Titelbild mit der Levelauswahl, nur allein
+  let wort = "";
+  const debugOeffnen = () => { if (!playing && !requesting && !room) begin(null, undefined, true); };
+  window.addEventListener("keydown", (e) => {
+    if (playing || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement || Einstellungen.offen) return;
+    wort = (wort + (e.key || "").toLowerCase()).slice(-5);
+    if (wort === "debug") { wort = ""; debugOeffnen(); }
+  });
   $("laufWahl").onclick = () => Lauf.oeffnen((lauf) => { // #103: Tageslauf oder eigener Seed, nur allein (im Koop kommt der Seed aus der Lobby)
     if (!requesting && !room) begin(null, lauf);
   });
@@ -574,7 +582,7 @@
     $("abbruch").addEventListener("cancel", (e) => e.preventDefault());
     $("abbruch").showModal();
   }
-  function begin(r, lauf) {
+  function begin(r, lauf, mitDebug) {
     if (playing) return;
     playing = true;
     tone(880);
@@ -590,6 +598,10 @@
     // Im Koop zählen die Freischaltungen aller Spieler (Host zuerst, dann die Gäste der Reihe nach): auf allen Rechnern dieselbe Liste aus denselben Angaben der Lobby.
     if (r) freigeschaltetKoop = r.spieler.reduce((l, s) => Kern.vereinigt(l, fremdeFrei(s.frei)), []);
     let z = spawn(r ? r.seed : Date.now() & 0x7fffffff, skins, (r ? r.easy === 1 : easy) ? "easy" : "normal", r ? undefined : lauf || Lauf.zufall(Date.now()));
+    // Debug-Modus (#94) nur allein: im Koop rechnen alle denselben Run. mitDebug: gleich mit der Levelauswahl beginnen (Titelbild auf der Leinwand)
+    const debug = r ? null : Debug.starten(window, canvas, { seed: () => Date.now() & 0x7fffffff, eigene: () => frei.laden() });
+    if (debug) debug.an = !!mitDebug;
+    if (mitDebug) z = Kern.neuesSpiel(Date.now() & 0x7fffffff, { figur: skins, aussehen: skins, freigeschaltet: frei.laden(), modus: easy ? "easy" : "normal" });
     let dpr = Zeichnen.anpassen(canvas, z.raum);
     canvas.style.setProperty("--ratio", String(canvas.width / canvas.height));
     if (typeof Vollbild !== "undefined") {
@@ -685,7 +697,7 @@
           r.lief = now;
         } else {
           const vorher = z;
-          z = Kern.tick(z, [read(z)]);
+          z = debug.nachTick(vorher, Kern.tick(z, [read(z)])); // ohne Debug-Modus unverändert
           const ms = Einstellungen.ruhig() ? 0 : halt(vorher, z, now);
           if (ms > 0) { acc = -ms; break; } // #102: bei harten Treffern steht das Bild einen Augenblick (nur allein)
         }
@@ -716,18 +728,20 @@
       // Anonym mitzählen (#105): Ende des Laufs, im Koop nur der Host, nur wenn erlaubt; ein Fehler stört das Spiel nicht
       if (role === 0 && gezaehlt !== stable) {
         const lauf = Messung.bericht(gezaehlt, stable, BUILD);
-        if (lauf && Einstellungen.laden().zaehlen) api("lauf", { lauf }).catch(() => {});
+        if (lauf && !debug?.an && Einstellungen.laden().zaehlen) api("lauf", { lauf }).catch(() => {});
         gezaehlt = stable;
       }
       // Boss Rush geschafft (#96): einmal mit der Bestzeit vergleichen, erst auf dem bestätigten Stand. Es zählt die Zahl der Personen bei Beginn.
       if (!stable.bossRush?.fertig) bestzeit = null;
-      else if (!bestzeit) bestzeit = Speicher.merkeBossRush(stable.modus, stable.bossRush.figuren, stable.bossRush.ticks);
+      else if (!bestzeit) bestzeit = debug?.an ? { debug: true } : Speicher.merkeBossRush(stable.modus, stable.bossRush.figuren, stable.bossRush.ticks);
       if (ton && gehoert !== z) ton.abspielen(Ton.ereignisse(gehoert, z)); // Töne aus dem Vergleich alt/neu (angezeigter Stand: sofort hörbar)
       gehoert = z;
       if (musik) musik.schritt(z, now);
       Zeichnen.zeichne(ctx, sim ? view(z, now) : z, dpr, { meineFigur: role, zeiger, werte, eigene: own, bestzeit });
+      if (debug) debug.zeichne(ctx, z, dpr);
       requestAnimationFrame(animate);
     }
     requestAnimationFrame(animate);
   }
+  if (location.hash.toLowerCase() === "#debug") debugOeffnen();
 })();

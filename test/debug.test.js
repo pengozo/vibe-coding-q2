@@ -303,9 +303,10 @@ test("Wenn ein Debug-Run vorbei ist, dann startet dasselbe Level mit neuer Ausr�
   assert.deepEqual([b.taste("Enter").schule, b.z().spieler[0].stufe], [0, 1]);
 });
 
-test("Wenn das Online-Spiel gebaut wird, dann gehört der Debug-Modus nicht dazu", () => {
-  const fs = require("node:fs"), path = require("node:path");
-  for (const datei of ["online/build.mjs", "online/online.js", "online/client/index.html"]) assert.ok(!/debug\.js|Debug\.|debugLevel/.test(fs.readFileSync(path.join(__dirname, "..", datei), "utf8")), datei);
+test("Wenn das Online-Spiel gebaut wird, dann gibt es den Debug-Modus dort allein, aber nie im Koop", () => {
+  const fs = require("node:fs"), path = require("node:path"), lies = (d) => fs.readFileSync(path.join(__dirname, "..", d), "utf8");
+  assert.match(lies("online/build.mjs"), /SKRIPTE = \[[^\]]*"debug"/);
+  assert.match(lies("online/online.js"), /const debug = r \? null : Debug\.starten/); // r: der Raum der Lobby
 });
 
 test("Wenn im Debug-Modus die Turmuhr besiegt ist und die Figur durch den Ausgang geht, dann beginnt das Mathe-Finale (#97) mit ihrer Ausrüstung", () => {
