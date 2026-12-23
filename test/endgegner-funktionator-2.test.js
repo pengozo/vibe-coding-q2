@@ -71,7 +71,8 @@ const KREIS = F.ringRadius + F.zahlRadius + R; // so nah am Boss berührt eine Z
 // Sichere Stellen für den laufenden Angriff des Bosses g (Phase 1: unterhalb der Bahn; sonst weg vom Boss und, in Phase 3, außerhalb des Zahlenkreises)
 const sichereStellen = (g, raum) => {
   const a = g.angriff, w = a.winkel || 0;
-  const kurven = [a.f, a.f2].filter(Boolean).flatMap((f) => Kern.funktionKurven(f, raum, w));
+  if (a.selbst) return FREI; // richtige Zahl: der Laser trifft nur den Boss
+  const kurven = Kern.funktionLagen(raum, a).flatMap((l) => [l.f, l.f2].filter(Boolean).flatMap((f) => Kern.funktionKurven(f, raum, l.winkel))); // wandert oder dreht er, der ganze Weg (#117)
   return FREI.filter((p) => {
     if (abstandKurven(p, kurven) <= F.laserBreite + R + RAND) return false;
     if (a.flaeche && abstandFlaeche(a.f, w, p, 1) <= R + RAND) return false;
@@ -88,22 +89,22 @@ const gehe = (s, ziel) => (ziel ? { rechts: ziel.x - s.x > 0.05, links: ziel.x -
 // Helfer werden herausgenommen (sie sind kein Funktionsangriff). Liefert { getroffen, angriffe, warnZeit (kürzeste Warnung in Ticks), explosionen, ketten }.
 const botLauf = (z, ticks) => {
   const raum = z.raum, h0 = z.spieler.map((s) => s.herzen);
-  let ziele = z.spieler.map(() => null), schluessel = null, angriffe = 0, warn = 0, warnZeit = Infinity, explosionen = 0, getroffen = null;
+  let ziele = z.spieler.map(() => null), schluessel = null, angriffe = 0, warn = 0, warnZeit = Infinity, explosionen = 0, getroffen = null, letzte = null;
   for (let t = 0; t < ticks && !getroffen; t++) {
-    z = ohneHelfer(z);
+    z = { ...ohneHelfer(z), geschosse: [] }; // auch keine Ziffern: hier geht es um Laser und Flächen
     const g = boss(z);
     if (!g) break;
     const a = g.angriff;
     if (a && a.stufe === "warnen") {
       const neu = a.nr + ":" + Kern.funktionText(a.f) + (a.f2 ? Kern.funktionText(a.f2) : "");
       if (neu !== schluessel) {
-        schluessel = neu; angriffe++; warn = 0;
+        schluessel = neu; angriffe++; warn = 0; letzte = a.art;
         if (a.flaeche) explosionen++;
         const sicher = sichereStellen(g, raum);
         ziele = z.spieler.map((s) => sicher.filter((p) => freierWeg(g, s, p)).sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y))[0] || null);
       }
       warn++;
-    } else if (warn > 0) { warnZeit = Math.min(warnZeit, warn); warn = 0; }
+    } else if (warn > 0) { warnZeit = Math.min(warnZeit, warn + (letzte === "schnell" ? F.warnTicks - F.schnellWarn : 0)); warn = 0; }
     z = Kern.tick(z, z.spieler.map((s, k) => gehe(s, ziele[k])));
     if (z.phase === "levelup") z = Kern.tick(z, z.spieler.map(() => ({ wahl: 0 })));
     z.spieler.forEach((s, k) => { if (s.herzen < h0[k] && !getroffen) getroffen = { t, figur: k, angriff: boss(z) && boss(z).angriff, phase: boss(z) && boss(z).phase, x: s.x, y: s.y }; });
@@ -117,17 +118,20 @@ const startFuer = (seed, k = 0) => {
 };
 
 // ---- Datensatz ----
-test("Wenn der Datensatz gelesen wird, dann stehen die Werte von Phase 2 und 3 als Konstanten in FUNKTIONATOR (Teleport mindestens 0,7 s vorher, Explosion alle 10 s, 3 s doppelter Schaden)", () => {
+test("Wenn der Datensatz gelesen wird, dann stehen die Werte von Phase 2 und 3 als Konstanten in FUNKTIONATOR (Teleport mindestens 0,7 s vorher, Programm der Phasen, 3 s doppelter Schaden)", () => {
   assert.ok(F.teleportVorlauf >= 0.7 * Kern.TICKS_PRO_SEKUNDE);
   assert.ok(F.teleportAbstand > F.teleportMin && F.teleportMin > T.radius + R);
-  assert.equal(F.pause3 + F.warnTicks + F.laserTicks, 200, "ein Angriff in Phase 3 dauert 200 Ticks");
-  assert.equal(F.explosionJede * 200, 10 * Kern.TICKS_PRO_SEKUNDE, "jede dritte: alle 10 s");
   assert.equal(F.doppeltTicks, 3 * Kern.TICKS_PRO_SEKUNDE);
   assert.equal(F.doppeltFaktor, 2);
-  assert.ok(F.warnTicks >= Kern.TICKS_PRO_SEKUNDE, "die Fläche ist mindestens 1 s vorher schraffiert");
+  assert.ok(F.warnTicks >= 0.8 * Kern.TICKS_PRO_SEKUNDE, "die Fläche ist rechtzeitig vorher schraffiert");
+  const langsam = Kern.CHARAKTERE[LANGSAM].werte.tempo;
+  assert.ok(langsam * F.warnTicks - Math.SQRT1_2 >= F.reichweite && langsam * F.schnellWarn - Math.SQRT1_2 >= F.schnellReichweite, "die langsamste Figur kommt in der Warnzeit zur sicheren Kachel");
+  assert.ok(F.wanderWeg / F.laserTicks < langsam && (F.drehWeg / F.laserTicks) * 9.5 < langsam, "man kann vor dem wandernden Graphen herlaufen");
   assert.equal(F.kernAbzug, 0.05);
   assert.deepEqual(F.kette.map((f) => Kern.funktionText(f)), ["y = x\u00b3", "y = 3x\u00b2", "y = 6x", "y = 6", "y = 0"]);
-  assert.deepEqual(T.phasen[NAMEN[1]].folge, ["sinus", "hyperbel", "ableitung"]);
+  assert.deepEqual(T.phasen[NAMEN[1]].folge, ["sinus", "einsetzen", "ableitung", "hyperbel", "schnell", "schnell", "schnell"]);
+  assert.deepEqual(T.phasen[NAMEN[0]].folge, ["paar", "paar", "explosion"]);
+  assert.equal(T.phasen[NAMEN[2]].folge.filter((a) => a === "schnell").length, 6, "die Klausur");
   assert.ok(T.phasen[NAMEN[2]].mitte && T.phasen[NAMEN[2]].ring && T.phasen[NAMEN[2]].dreht);
   for (const t of ["plus", "geteilt", "leuchtkern"]) {
     const d = Kern.GEGNERTYPEN[t];
@@ -198,24 +202,21 @@ test("Wenn beim Sprung eine Figur dicht am Zielort steht, dann fällt der Sprung
 });
 
 // ---- Phase 2: Angriffe ----
-test("Wenn der Boss in Phase 2 angreift, dann reihum sin(x), 1/x und x³ (mit leuchtendem Kern), jeweils 1 s Warnung und 1,5 s Laser", () => {
+test("Wenn der Boss in Phase 2 angreift, dann reihum: wandernder Sinus, Einsetzen, x³ mit leuchtendem Kern, wandernde Hyperbel, drei schnelle Angriffe (#117)", () => {
   let z = ohneHelfer(inPhase(kampf(5), 1));
   const arten = [];
-  let warn = 0, laser = 0, nr = -1;
-  for (let t = 0; t < 2400; t++) {
-    z = ohneHelfer(Kern.tick(z, [{ rolle: false }]));
+  let nr = -1;
+  for (let t = 0; t < 3600; t++) {
+    z = { ...ohneHelfer(Kern.tick(z, [{}])), geschosse: [] };
     const a = boss(z).angriff;
-    if (a.stufe === "warnen") { warn++; if (a.nr !== nr) { nr = a.nr; arten.push(a.f.art); } }
-    if (a.stufe === "laser") laser++;
+    if (a.stufe !== "pause" && a.nr !== nr) { nr = a.nr; if (a.art !== "kette") arten.push(a.art); }
+    if (a.art === "sinus" && a.stufe === "laser" && a.ticks < 20) assert.ok(Math.abs(a.f.vx) > F.wanderWeg * 0.6, "der Graph ist gewandert");
   }
-  assert.ok(arten.includes("sinus") && arten.includes("hyperbel") && arten.includes("potenz"), arten.join(","));
-  assert.ok(kern(z) || arten.indexOf("potenz") > 0, "der Kern erscheint mit x³");
-  assert.equal(warn % F.warnTicks, 0, "Warnungen dauern warnTicks");
-  assert.equal(laser % F.laserTicks, 0, "Laser dauern laserTicks");
+  assert.deepEqual(arten.slice(0, 7), T.phasen[NAMEN[1]].folge);
 });
 
 test("Wenn der x³-Angriff kommt, dann steht der leuchtende Kern in der Raummitte, berührt nicht und verlischt ohne Treffer nach kernDauer", () => {
-  let z = ohneHelfer(inPhase(kampf(), 1, { angriff: { stufe: "pause", ticks: 1, nr: 1 } })); // nr 2 = "ableitung"
+  let z = ohneHelfer(inPhase(kampf(), 1, { runde: 2, angriff: { stufe: "pause", ticks: 1, nr: 1 } })); // Schritt 2 der Folge = "ableitung"
   z = Kern.tick(z, []);
   assert.ok(kern(z), "Kern da");
   assert.deepEqual([kern(z).x, kern(z).y], [mitte.x, mitte.y]);
@@ -230,7 +231,7 @@ test("Wenn der x³-Angriff kommt, dann steht der leuchtende Kern in der Raummitt
 });
 
 test("Wenn der Kern getroffen wird, dann leitet jeder Treffer ab (x³, 3x², 6x, 6, 0) mit neuer Warnung; bei 0 verliert der Boss 5 % seiner Höchstleben", () => {
-  let z = ohneHelfer(inPhase(kampf(), 1, { angriff: { stufe: "pause", ticks: 1, nr: 1 } }));
+  let z = ohneHelfer(inPhase(kampf(), 1, { runde: 2, angriff: { stufe: "pause", ticks: 1, nr: 1 } }));
   z = Kern.tick(z, []);
   const texte = [Kern.funktionText(boss(z).angriff.f)];
   const leben = boss(z).leben;
@@ -251,7 +252,7 @@ test("Wenn der Kern getroffen wird, dann leitet jeder Treffer ab (x³, 3x², 6x,
 });
 
 test("Wenn zwei Treffer kurz nacheinander den Kern treffen, dann zählt nur einer (kernSperre); der Schaden des Fliegers spielt keine Rolle", () => {
-  let z = ohneHelfer(inPhase(kampf(), 1, { angriff: { stufe: "pause", ticks: 1, nr: 1 } }));
+  let z = ohneHelfer(inPhase(kampf(), 1, { runde: 2, angriff: { stufe: "pause", ticks: 1, nr: 1 } }));
   z = Kern.tick(z, []);
   const k = kern(z);
   z = Kern.tick({ ...z, geschosse: z.geschosse.concat([flieger(k, 1), { ...flieger(k, 999), y: k.y + 0.05 }]) }, []);
@@ -260,7 +261,7 @@ test("Wenn zwei Treffer kurz nacheinander den Kern treffen, dann zählt nur eine
 });
 
 test("Wenn das Ableiten den Boss unter 33 % drücken würde, dann stoppen die HP genau an der Grenze und Phase 3 beginnt", () => {
-  let z = ohneHelfer(inPhase(kampf(), 1, { angriff: { stufe: "pause", ticks: 1, nr: 1 } }));
+  let z = ohneHelfer(inPhase(kampf(), 1, { runde: 2, angriff: { stufe: "pause", ticks: 1, nr: 1 } }));
   z = mitBoss(z, { leben: grenzeHP(z, 1) + 3 });
   z = Kern.tick(z, []);
   z = { ...z, gegner: z.gegner.map((g) => (g.typ === "leuchtkern" ? { ...g, leben: 1, stufe: 3 } : g)) };
@@ -380,7 +381,7 @@ test("Wenn der Boss in Phase 3 angreift, dann mit zwei Funktionen zugleich; beid
   }
 });
 
-test("Wenn das Koordinatensystem gedreht ist, dann liegen die Punkte auf dem gedrehten Graphen; es dreht sich nur in den Pausen", () => {
+test("Wenn das Koordinatensystem gedreht ist, dann liegen die Punkte auf dem gedrehten Graphen; es dreht sich in den Pausen und beim Angriff „drehen“ (#117)", () => {
   const raum = kampf().raum;
   for (const winkel of [0.3, 1.2, 2.9, 4.4]) {
     for (const f of [{ art: "gerade", m: 1, b: -2 }, { art: "parabel", a: 0.5, h: 1, k: -3 }, { art: "sinus", a: 2, b: 1, d: 0 }]) {
@@ -392,18 +393,18 @@ test("Wenn das Koordinatensystem gedreht ist, dann liegen die Punkte auf dem ged
   }
   let z = ohneHelfer(inPhase(kampf(9), 2, { x: mitte.x, y: mitte.y, ringWinkel: 0 }));
   z = stelle(z, 2.5, 10.5);
-  let gedreht = { pause: 0, angriff: 0 };
+  let gedreht = { pause: 0, drehen: 0, angriff: 0 };
   for (let t = 0; t < 800; t++) {
     const w = boss(z).winkel;
     z = ohneHelfer(Kern.tick(z, [{}]));
     const a = boss(z).angriff;
-    if (boss(z).winkel !== w) gedreht[a.stufe === "pause" ? "pause" : "angriff"]++;
+    if (boss(z).winkel !== w) gedreht[a.stufe === "pause" ? "pause" : a.art === "drehen" && a.stufe === "laser" ? "drehen" : "angriff"]++;
     if (a.stufe !== "pause") assert.equal(a.winkel, boss(z).winkel, "der Angriff steht im aktuellen System");
   }
-  assert.ok(gedreht.pause > 50 && gedreht.angriff === 0, JSON.stringify(gedreht));
+  assert.ok(gedreht.pause > 50 && gedreht.drehen >= F.laserTicks - 1 && gedreht.angriff === 0, JSON.stringify(gedreht));
 });
 
-test("Wenn 10 s in Phase 3 vergangen sind, dann explodiert die Fläche zwischen Graph und x-Achse (vorher mindestens 1 s schraffiert); danach nimmt der Boss 3 s doppelten Schaden", () => {
+test("Wenn in Phase 3 der Schritt „explosion“ kommt, dann explodiert die Fläche zwischen Graph und x-Achse (vorher schraffiert); danach nimmt der Boss 3 s doppelten Schaden", () => {
   let z = ohneHelfer(inPhase(kampf(11), 2, { x: mitte.x, y: mitte.y, ringWinkel: 0 }));
   z = stelle(z, 2.5, 10.5);
   z = { ...z, spieler: z.spieler.map((s) => ({ ...s, unverwundbar: 100000 })) };
@@ -413,10 +414,9 @@ test("Wenn 10 s in Phase 3 vergangen sind, dann explodiert die Fläche zwischen 
     z = ohneHelfer(Kern.tick(z, [{}]));
     const a = boss(z).angriff;
     if (a.stufe === "warnen" && a.flaeche) vor++;
-    if (a.stufe === "laser" && a.flaeche && a.knall === F.explosionTicks - 1) { starts.push(t); assert.ok(vor >= Kern.TICKS_PRO_SEKUNDE, "schraffiert " + vor); vor = 0; explosion = explosion || { z, a }; }
+    if (a.stufe === "laser" && a.flaeche && a.knall === F.explosionTicks - 1) { starts.push(t); assert.equal(vor, F.warnTicks, "schraffiert " + vor); vor = 0; explosion = explosion || { z, a }; }
   }
-  assert.ok(starts.length >= 2, "Explosionen: " + starts);
-  assert.equal(starts[1] - starts[0], 10 * Kern.TICKS_PRO_SEKUNDE);
+  assert.ok(starts.length >= 1, "Explosionen: " + starts);
   // in der Fläche (nicht am Laser): ein Herz
   const { a } = explosion;
   const innen = FREI.find((p) => abstandFlaeche(a.f, a.winkel, p, 1) < 1e-6 && abstandKurven(p, [a.f, a.f2].flatMap((f) => Kern.funktionKurven(f, z.raum, a.winkel))) > F.laserBreite + R + 0.1 && Math.hypot(p.x - mitte.x, p.y - mitte.y) > KREIS);
@@ -570,11 +570,12 @@ test("Wenn der Grafikrechner mit Zielsuche, Bumerang, Durchschlag oder Kreisel z
 });
 
 // ---- Balance ----
-test("Wenn die voll ausgebaute Figur ohne Pause trifft, dann dauert der reine Schaden mindestens mindestSekunden (mit doppeltem Schaden und Ableiten gerechnet) und nur knapp darüber", () => {
+test("Wenn die voll ausgebaute Figur ohne Pause trifft, dann dauert der reine Schaden mindestens mindestSekunden (mit doppeltem Schaden und Ableiten und Einsetzen gerechnet) und nur knapp darüber", () => {
   const dps = hoechstwerte().dps;
   const leben = T.leben * 2; // im Mathe-Finale: endgegnerLeben 2
-  const p3 = 0.33, abzug = F.kernAbzug;
-  const anteilDoppelt = F.doppeltTicks / (10 * Kern.TICKS_PRO_SEKUNDE);
+  const p3 = 0.33, abzug = F.kernAbzug + F.selbstAbzug;
+  const gross = F.warnTicks + F.laserTicks + F.pause3, klausur = 6 * (F.schnellWarn + F.schnellLaser + F.schnellPause) + F.muedeTicks; // eine Runde der Phase 3: vier große Angriffe und die Klausur
+  const anteilDoppelt = (F.doppeltTicks + F.muedeTicks) / (4 * gross + klausur);
   const dauer = (leben * (1 - p3 - abzug)) / dps + (leben * p3) / (dps * (1 + anteilDoppelt * (F.doppeltFaktor - 1)));
   assert.ok(dauer >= T.mindestSekunden && dauer < T.mindestSekunden + 1.5, "Sekunden: " + dauer.toFixed(1));
 });
@@ -611,10 +612,10 @@ test("Wenn die Bilder gelesen werden, dann stehen Boss, Plus, Geteilt, leuchtend
   }
 });
 
-test("Wenn ein ausweichender Bot (6 Herzen) kämpft, dann besiegt er den Funktionator: voll ausgebaut nicht schneller als mindestSekunden, mit mittlerem Ausbau deutlich langsamer", () => {
+test("Wenn ein ausweichender Bot (genug Herzen) kämpft, dann besiegt er den Funktionator: voll ausgebaut nicht schneller als mindestSekunden, mit mittlerem Ausbau deutlich langsamer", () => {
   const { kampf: botKampf } = require("../werkzeuge/funktionator_messung.js");
   for (const seed of [1, 2]) {
-    const voll = botKampf(seed * 7919, 1, "voll", 15), mittel = botKampf(seed * 7919, 1, "mittel", 15);
+    const voll = botKampf(seed * 7919, 1, "voll", 8, undefined, 40), mittel = botKampf(seed * 7919, 1, "mittel", 8, undefined, 40);
     assert.ok(voll.sieg && voll.t >= T.mindestSekunden * 60, "voll: " + JSON.stringify(voll));
     assert.ok(mittel.t > voll.t * 1.3, "mittel dauert länger: " + JSON.stringify([voll, mittel]));
   }
@@ -634,7 +635,7 @@ test("Wenn der Boss springt, explodiert, ableitet oder der Kern getroffen wird, 
   assert.ok(Ton.ereignisse(mitKern, getroffen).includes("note"), "Kern abgeleitet");
 });
 
-test("Wenn im Koop gekämpft wird, dann ist die Pause in Phase 1 und 2 kürzer (nie kürzer als der Teleport-Vorlauf), ab 3 Figuren kommen zwei Funktionen zugleich; allein bleibt alles", () => {
+test("Wenn im Koop gekämpft wird, dann ist die Pause in Phase 1 und 2 kürzer (nie kürzer als der Teleport-Vorlauf), und die Hände zielen auf jede lebende Figur (#117)", () => {
   const pause = (anzahl, k) => {
     let z = inPhase(kampf(3, anzahl), k);
     for (let t = 0; t < 2000 && !(boss(z).angriff && boss(z).angriff.stufe === "laser"); t++) z = Kern.tick(z, []);
@@ -644,12 +645,77 @@ test("Wenn im Koop gekämpft wird, dann ist die Pause in Phase 1 und 2 kürzer (
   assert.equal(pause(1, 0), F.pauseTicks);
   assert.ok(pause(2, 0) < pause(1, 0) && pause(4, 0) < pause(2, 0));
   assert.ok(pause(4, 1) >= F.teleportVorlauf, "Teleport bleibt sichtbar");
-  const paare = (anzahl) => {
-    let z = inPhase(kampf(5, anzahl), 0), n = 0;
-    for (let t = 0; t < 3000; t++) { z = Kern.tick(z, []); if (boss(z).angriff && boss(z).angriff.stufe === "warnen" && boss(z).angriff.ticks === F.warnTicks - 1 && boss(z).angriff.f2) n++; }
-    return n;
-  };
-  assert.equal(paare(1), 0);
-  assert.equal(paare(2), 0);
-  assert.ok(paare(4) >= 3, "vier Figuren: zwei Funktionen");
+  for (const anzahl of [1, 2, 4]) {
+    let z = inPhase(kampf(5, anzahl), 0);
+    for (let t = 0; t < 600 && !boss(z).hand; t++) z = Kern.tick(z, []);
+    assert.equal(boss(z).hand.seiten.length, 2 * anzahl, "zwei Hände je Figur");
+  }
+});
+
+// ---- #117: Hände, Einsetzen, Klausur ----
+test("Wenn ein großer Laser beginnt, dann zielen die Hände erst sichtbar und schießen dann Ziffern, die auf dem Graphen der Handfunktion fliegen", () => {
+  let z = stelle(inPhase(kampf(5), 1), 4.5, 9.5);
+  for (let t = 0; t < 600 && !boss(z).hand; t++) z = ohneHelfer(Kern.tick(z, []));
+  const hand = boss(z).hand;
+  assert.equal(boss(z).angriff.stufe, "laser");
+  assert.equal(hand.vor, F.hand.vorlauf, "die Bahn ist vorher zu sehen");
+  z = lauf({ ...z, geschosse: [] }, F.hand.vorlauf);
+  assert.equal(z.geschosse.filter((g) => g.muster === "ziffer").length, 0, "vorher fliegt nichts");
+  let gesehen = 0;
+  for (let t = 0; t < 40; t++) {
+    z = Kern.tick(z, []);
+    for (const g of z.geschosse.filter((q) => q.kurve)) {
+      const k = g.kurve, v = wert(k.f, k.u);
+      assert.ok(Math.hypot(g.x - (k.x + k.u * k.c - v * k.s), g.y - (k.y + k.u * k.s + v * k.c)) < 1e-9, "auf dem Graphen");
+      gesehen++;
+    }
+  }
+  assert.ok(gesehen > 60, "Ziffern: " + gesehen);
+});
+
+test("Wenn die Figur beim Einsetzen die richtige Zahl wählt, dann geht der Graph durch den Boss: er verliert 5 %, der Laser tut den Figuren nichts; eine falsche Zahl schießt auf sie und bringt einen Ring aus Ziffern", () => {
+  let gefunden = 0;
+  for (const seed of SEEDS.slice(0, 12)) {
+    let z = stelle(inPhase(kampf(seed), 1, { runde: 1, x: 14.5, y: 4.5, angriff: { stufe: "pause", ticks: 1, nr: 1 } }), 4.5, 9.5);
+    for (let t = 0; t < F.wegTicks + 2 && boss(z).angriff.stufe !== "wahl"; t++) z = ohneHelfer(Kern.tick(z, []));
+    const a = boss(z).angriff;
+    if (a.stufe !== "wahl") continue;
+    gefunden++;
+    assert.equal(a.karten.filter((k) => k.richtig).length, 1);
+    assert.match(Kern.funktionText(a.f), /\u25a1/, "die Lücke ist zu sehen");
+    for (const k of a.karten) {
+      const d = abstandKurven(boss(z), Kern.funktionKurven({ ...a.f, [a.feld]: k.wert }, z.raum, 0));
+      assert.ok(k.richtig ? d < T.radius : d > T.radius + F.laserBreite, "Abstand zum Boss " + d + (k.richtig ? " (richtig)" : ""));
+      let y = Kern.tick({ ...stelle(z, k.x, k.y), geschosse: [] }, []);
+      assert.equal(boss(y).angriff.stufe, "warnen");
+      assert.equal(boss(y).angriff.f[a.feld], k.wert, "die Zahl steht in der Gleichung");
+      const leben = boss(y).leben;
+      y = { ...lauf({ ...y, geschosse: [] }, F.warnTicks + 1) };
+      assert.equal(boss(y).leben, k.richtig ? leben - Math.ceil(maximum(y) * F.selbstAbzug) : leben);
+      assert.equal(y.geschosse.filter((g) => g.muster === "ziffer").length, k.richtig ? 0 : F.ringZahl);
+      const auf = Kern.funktionKurven(boss(y).angriff.f, y.raum, 0).flat()[5];
+      assert.equal(Kern.funktionatorTrifft(y.raum, boss(y), { ...auf, radius: R }), !k.richtig);
+    }
+    const ohne = lauf(z, F.wahlTicks + 1);
+    assert.ok(boss(ohne).angriff.falsch, "niemand wählt: er nimmt eine falsche");
+  }
+  assert.ok(gefunden >= 9, "Aufgaben: " + gefunden);
+});
+
+test("Wenn die Klausur (sechs schnelle Angriffe) vorbei ist, dann ist der Boss muedeTicks lang erschöpft: kein Angriff, kein Zahlenkreis, doppelter Schaden", () => {
+  let z = inPhase(kampf(9), 2, { x: mitte.x, y: mitte.y, ringWinkel: 0, runde: 4 });
+  z = stelle(z, 2.5, 10.5);
+  let schnell = 0, nr = -1;
+  for (let t = 0; t < 1500 && boss(z).angriff?.stufe !== "muede"; t++) {
+    z = Kern.tick(z, []);
+    const a = boss(z).angriff;
+    if (a.stufe === "warnen" && a.nr !== nr) { nr = a.nr; schnell++; assert.equal(a.art, "schnell"); }
+  }
+  assert.ok(schnell >= 5, "schnelle Angriffe: " + schnell);
+  assert.ok(boss(z).doppelt >= F.muedeTicks - 1);
+  assert.equal(Kern.funktionatorZahlen(boss(z)).length, 0);
+  const l0 = boss(z).leben;
+  z = Kern.tick(triff(z, 5), []);
+  assert.equal(boss(z).leben, l0 - 10);
+  for (let t = 0; t < F.muedeTicks - 5; t++) { z = Kern.tick(z, []); assert.equal(boss(z).angriff.stufe, "muede"); }
 });

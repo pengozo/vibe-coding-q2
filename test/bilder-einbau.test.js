@@ -451,3 +451,24 @@ test("Wenn eine Figur Banknachbar und Maskottchen hat, dann laufen sie als eigen
     Zeichnen.versatz = altV; Zeichnen.jetzt = altJ; Zeichnen.begleiterStand = {};
   });
 });
+
+// Pfad-Leinwand, die nur die Rechtecke mitschreibt
+const pfadSpion = () => { const r = []; return { r, beginPath() { r.length = 0; }, rect(...a) { r.push(a); } }; };
+
+test("Wenn die Turmuhr angreift, dann gibt es zu jedem Teil ein Bild, und Strahl, Fläche und Ring liegen im Raster der Pixelgrafik (#116)", () => {
+  assert.equal(Bilder.UHR_TEILE.length, 17);
+  for (const n of Bilder.UHR_TEILE) assert.ok(daKi("kampf/" + n + ".png"), n);
+  const imRaster = (r) => r.every((a) => a.every((v) => Number.isInteger(v / Zeichnen.SKALIERUNG)));
+  const ctx = pfadSpion();
+  Zeichnen.pixelOval(ctx, 301.3, 200.7, 57.6, 43.2);
+  assert.ok(ctx.r.length > 30 && imRaster(ctx.r), "Fläche");
+  const flaeche = ctx.r.reduce((n, a) => n + a[2] * a[3], 0);
+  assert.ok(Math.abs(flaeche / (Math.PI * 57.6 * 43.2) - 1) < 0.05, "Die Fläche ist so groß wie die Gefahrenzone");
+  Zeichnen.pixelRing(ctx, 301.3, 200.7, 57.6, 43.2);
+  assert.ok(ctx.r.length > 20 && imRaster(ctx.r), "Ring");
+  for (const [a, b] of [[{ x: 600, y: 60 }, { x: 40, y: 400 }], [{ x: 600, y: 60 }, { x: 640, y: 560 }], [{ x: 600, y: 60 }, { x: 1200, y: 60 }], [{ x: 600, y: 60 }, { x: 600, y: 560 }]]) {
+    Zeichnen.pixelBalken(ctx, a, b, 52);
+    const soll = Math.hypot(b.x - a.x, b.y - a.y) * 52, ist = ctx.r.reduce((n, q) => n + q[2] * q[3], 0);
+    assert.ok(imRaster(ctx.r) && Math.abs(ist / soll - 1) < 0.05, "Der Strahl ist so breit wie die Gefahrenzone: " + ist / soll);
+  }
+});

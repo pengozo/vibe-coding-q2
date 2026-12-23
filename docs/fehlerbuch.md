@@ -155,6 +155,10 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 155 | #114 Link statt Solofassung | Mit der Solofassung verschwand der Debug-Modus von der Selbstlernseite: Die Online-Fassung hatte ihn nie | Nachfrage der Lehrkraft | Debug-Modus in die Online-Fassung eingebaut (nur allein), Test umgedreht |
 | 156 | Fehlende Bilder online (Kreisel-Flieger, Streber-Set und 12 weitere) | Der Spielserver gab nur Dateien mit Kleinbuchstaben heraus; Bilder mit Großbuchstaben im Namen kamen als „nicht gefunden“, das Spiel zeigte Ersatzzeichen | Rückmeldung der Lehrkraft, dann Abgleich aller Bilder auf dem Live-Server | Dateiprüfung erlaubt Großbuchstaben; Test ruft jede Datei des Pakets ab |
 | 157 | #110 Oberfläche | Der neue Kasten mit Herzen, Stufe und Ort verdeckte links oben rund 320 × 150 Punkte Spielfeld; durchsichtig werden genügte nicht | Rückmeldung der Lehrkraft | Anzeigen ohne Kasten auf den Wandstreifen, Symbole statt Wörter, Ort nur kurz (#115); Test misst die Plätze |
+| 158 | #76, #88 Turmuhr | Klappe, Glocken, Zeiger, Pfeile und Kugeln der Turmuhr waren noch glatte Formen aus dem Code und passten nicht zur Pixelgrafik; die Bilderlisten zeigten es nicht, weil sie nur fehlende Dateien kennen | Rückmeldung der Lehrkraft | Eigene Pixelbilder und Formen im Raster der Grafik (#116); Test prüft Raster und Größe der Gefahrenzonen |
+| 159 | #117 Funktionator | Der letzte Endgegner war der leichteste: Ein Laser nach dem anderen mit langen Pausen, Anfänger verloren im Schnitt nur ein Herz, bei der Turmuhr fünf | Rückmeldung der Lehrkraft, danach Messung mit Bots | mehr Aktion statt mehr Leben: zwei Funktionen zugleich, Ziffern aus den Händen, Zahlen einsetzen, Klausur; Messung vergleicht jetzt beide Endgegner |
+| 160 | #117 Zahlen einsetzen | Das Spiel fand fast nie eine passende Aufgabe (2 % der Versuche) | Messung | nur falsche Zahlen brauchen einen sicheren Weg, die richtige trifft nur den Endgegner |
+| 161 | #117 Zahlen einsetzen | Eine Zahlenplatte konnte unter einem Herz am Boden liegen, die Zahl war nicht lesbar; welcher Punkt getroffen werden muss, war unklar | Bildschirmfoto | Platten meiden Gegenstände, der Punkt heißt P und ist markiert |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -219,3 +223,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 23.12. Porträts, Musik, Ereignistöne (#112) | 103 von 105 | 1764 | 124 + 11 beim Spielen | > 200 |
 | 23.12. Link statt Solofassung, Musik vom Server, Debug-Modus online (#114) | 104 von 106 | 1768 | 125 + 11 beim Spielen | > 200 |
 | 23.12. Bilder mit Großbuchstaben, kleine Anzeige (#115) | 105 von 107 | 1771 | 127 + 11 beim Spielen | > 200 |
+| 23.12. Turmuhr als Pixelgrafik (#116), Funktionator und Notenblatt (#117) | 107 von 109 | 1776 | 131 + 11 beim Spielen | > 200 |

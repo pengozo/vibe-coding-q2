@@ -80,22 +80,22 @@ const dunkelKern = function (h) {
     klammeFinger: DING("Klamme Finger", "Wurf viel öfter, aber der Schlag ist schwächer", "klammeFinger", "#9ab8d8", { abklingWurf: -5, schlagSchaden: -1 }),
   };
 
-  // Der Raum der Schule: oben das Gesicht (das Maul sitzt bei x = 10, y = 2,1), zwei Tischreste als Deckung, der Ausgang unter dem Gesicht.
+  // Der Raum der Schule: oben das Gesicht (drei Reihen Wand, das Maul ragt in den Raum), zwei Tischreste als Deckung. Der Ausgang ist das Maul selbst: Ist die Schule besiegt, steht es offen.
   const RAUM = [
+    "####################",
+    "####################",
     "#########X##########",
-    "#..................#",
     "#..................#",
     "#..................#",
     "#..................#",
     "#...o..........o...#",
     "#..................#",
     "#..................#",
-    "#..................#",
     "#.........S........#",
     "#..................#",
     "####################",
   ];
-  const MAUL = { x: 10, y: 2.1 };
+  const MAUL = { x: 10, y: 3 }, OBEN = 3; // OBEN: erste freie Reihe
 
   // === Gegner eines Raums verwandeln ===
 
@@ -271,8 +271,8 @@ const dunkelKern = function (h) {
         if (angriff.art === "papier" && angriff.rest % p.takt === 0 && angriff.rest > 0) { // eine Reihe Papier von oben, die Lücke wandert
           for (let x = 1.4; x < raum.breite - 1.2; x += 0.86) {
             if (laengeXY(x - angriff.luecke, 0) < p.luecke / 2) continue;
-            if (lebende.some((s) => laengeXY(s.x - x, s.y - 1.4) < 1.2)) continue; // nie direkt auf eine Figur
-            geschosse.push({ x, y: 1.4, vx: 0, vy: p.tempo, radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "papier" });
+            if (lebende.some((s) => laengeXY(s.x - x, s.y - OBEN - 0.4) < 1.2)) continue; // nie direkt auf eine Figur
+            geschosse.push({ x, y: OBEN + 0.4, vx: 0, vy: p.tempo, radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", muster: "papier" });
           }
           const weiter = angriff.luecke + angriff.hin * 2.3;
           angriff = weiter < 3 || weiter > raum.breite - 3 ? { ...angriff, hin: -angriff.hin, luecke: angriff.luecke - angriff.hin * 2.3 } : { ...angriff, luecke: weiter };
@@ -297,7 +297,7 @@ const dunkelKern = function (h) {
           const zahl = p.lampen + lebende.length - 1;
           for (let k = 0; k < zahl; k++) {
             const s = k < lebende.length ? lebende[k] : null;
-            neuePfuetzen.push({ x: s ? s.x : 2 + zieh() * (raum.breite - 4), y: s ? s.y : 3.6 + zieh() * (raum.hoehe - 6), radius: typ.lampeRadius, vor: typ.lampeVorlauf + k * 9, rest: typ.lampeDauer, art: "lampe" });
+            neuePfuetzen.push({ x: s ? s.x : 2 + zieh() * (raum.breite - 4), y: s ? s.y : 4.4 + zieh() * (raum.hoehe - 6.2), radius: typ.lampeRadius, vor: typ.lampeVorlauf + k * 9, rest: typ.lampeDauer, art: "lampe" });
           }
           angriff = { art, vor: typ.lampeVorlauf, rest: typ.lampeDauer + zahl * 9 };
         } else if (art === "waende") angriff = { art, vor: typ.randVorlauf, rest: typ.randDauer };
@@ -321,7 +321,7 @@ const dunkelKern = function (h) {
     if (a.art === "zunge") for (const u of a.zungen) for (let d = 1; d <= typ.zungeLaenge; d += typ.zungeAbstand) zonen.push({ x: g.x + u.ux * d, y: g.y + u.uy * d, radius: typ.zungeRadius });
     if (a.art === "waende") {
       const r = (typ.randBreite - 1) / 2;
-      for (let y = 1 + r; y < hoehe - 1; y += 0.9) zonen.push({ x: 1 + r, y, radius: r }, { x: breite - 1 - r, y, radius: r });
+      for (let y = OBEN + r; y < hoehe - 1; y += 0.9) zonen.push({ x: 1 + r, y, radius: r }, { x: breite - 1 - r, y, radius: r });
     }
     return zonen;
   }

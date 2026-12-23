@@ -134,6 +134,16 @@ test("Wenn das Notenblatt eine Note wirft, dann entsteht sie genau in den Takt-T
   assert.equal(Kern.tick(davor, [{}]).geschosse.length, 0, "zwischen den Schlägen keine Note");
 });
 
+test("Wenn eine Note fliegt, dann schlängelt sie sich um die gerade Linie zur Figur; mehrere Notenblätter werfen abwechselnd (#117)", () => {
+  const p = T("notenblatt");
+  let z = Kern.tick(szene("notenblatt", NOTEN_ORT, [{ x: 17.5, y: 5.5 }], { taktTick: p.schlaege[1] - 1, x: 10.5, y: 5.5 }), [{}]);
+  const quer = [], k = z.geschosse.find((g) => g.muster === "note").kurve;
+  for (let t = 0; t < 60; t++) { z = Kern.tick(z, [{}]); const n = z.geschosse.find((g) => g.muster === "note"); if (!n) break; quer.push(-(n.x - k.x) * k.s + (n.y - k.y) * k.c); }
+  assert.ok(Math.max(...quer) > p.noteWelle.a * 0.8 && Math.min(...quer) < -p.noteWelle.a * 0.8, "nach beiden Seiten: " + Math.min(...quer) + " bis " + Math.max(...quer));
+  const einsaetze = p.stimmen.flatMap((v) => p.schlaege.map((b) => (b - v + p.taktLaenge) % p.taktLaenge));
+  assert.equal(new Set(einsaetze).size, einsaetze.length, "vier Stimmen, nie zwei Noten gleichzeitig: " + einsaetze);
+});
+
 test("Wenn das Notenblatt keine freie Sicht hat oder zu weit weg ist, dann wirft es in keinem Takt eine Note", () => {
   const mauer = SAAL.map((zeile, j) => (j >= 1 && j <= 10 ? zeile.slice(0, 7) + "#" + zeile.slice(8) : zeile));
   const faelle = [["Wand", szene("notenblatt", { x: 4.5, y: 5.5 }, [{ x: 11.5, y: 5.5 }], {}, mauer)], ["zu weit", szene("notenblatt", { x: 1.5, y: 1.5 }, [{ x: 18.5, y: 10.5 }])]];

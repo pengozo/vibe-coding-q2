@@ -122,7 +122,7 @@ test("Wenn mit den übrigen Figuren ein neuer Run beginnt, dann ist er gleich f�
 });
 
 // Funktionator (#97): Pausen, Helferzahl und doppelte Funktionen hängen an der Figurenzahl. Ab dem Ausstieg gilt, wer noch da ist; seine Leben behält der Boss.
-test("Wenn beim Funktionator zwei von vier aussteigen, dann behält er seine Leben, aber Pausen, Funktionen und Helfer richten sich nach den zwei übrigen", () => {
+test("Wenn beim Funktionator zwei von vier aussteigen, dann behält er seine Leben, aber Pausen, Ziffern aus den Händen und Helfer richten sich nach den zwei übrigen", () => {
   const F = Kern.FUNKTIONATOR, phasen = Object.keys(Kern.GEGNERTYPEN.funktionator.phasen);
   const boss = (z) => z.gegner.find((g) => g.typ === "funktionator");
   const kampf = (n, raus, phase) => {
@@ -134,20 +134,20 @@ test("Wenn beim Funktionator zwei von vier aussteigen, dann behält er seine Leb
     return { ...z, gegner: z.gegner.map((g) => (g.typ === "funktionator" ? { ...g, phase: phasen[phase], leben: Math.round(g.lebenMax * [0.9, 0.5][phase]), schutz: 0, angriff: null } : g)) };
   };
   const messe = (n, raus, phase) => {
-    let z = kampf(n, raus, phase), pause = null, paare = 0, helfer = 0;
+    let z = kampf(n, raus, phase), pause = null, haende = 0, helfer = 0;
     for (let t = 0; t < 5000; t++) {
       const a = boss(z).angriff;
       z = ticke({ ...z, spieler: z.spieler.map((s) => (s.raus ? s : { ...s, herzen: 999 })) }, []);
       const b = boss(z).angriff;
       if (pause === null && a && a.stufe === "laser" && b.stufe === "pause") pause = b.ticks;
-      if (b.f2) paare++;
+      if (boss(z).hand) haende = Math.max(haende, boss(z).hand.seiten.length);
       helfer = Math.max(helfer, z.gegner.filter((g) => g.typ === "plus" || g.typ === "geteilt").length);
     }
-    return { pause, paare: paare > 0, helfer };
+    return { pause, haende, helfer };
   };
   const vier = messe(4, 0, 0), rest = messe(4, 2, 0), zwei = messe(2, 0, 0);
-  assert.ok(vier.paare && vier.pause < zwei.pause);
-  assert.deepEqual([rest.pause, rest.paare], [zwei.pause, false]);
+  assert.ok(vier.haende === 8 && vier.pause < zwei.pause, JSON.stringify(vier)); // #117: zwei Hände je lebende Figur
+  assert.deepEqual([rest.pause, rest.haende], [zwei.pause, 4]);
   const helferVier = messe(4, 0, 1).helfer, helferRest = messe(4, 2, 1).helfer, grenze = F.helferMax + F.koopHelferPlus + 1; // + 1: eine Teilung
   assert.ok(helferVier > grenze, "zu viert mehr: " + helferVier);
   assert.ok(helferRest >= 1 && helferRest <= grenze, "zu zweit weiter: " + helferRest);
