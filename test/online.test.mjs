@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { createDB } from "../online/sqlite.mjs";
 import { lobby, signalGueltig, freiGueltig, GRENZEN, PLAETZE } from "../online/lobby.mjs";
 import { erstelleServer } from "../online/server.mjs";
-import { SKRIPTE, spielJs, baueEinzeldatei, LOBBY_PLATTFORM } from "../online/build.mjs";
+import { baue, SKRIPTE, spielJs, baueEinzeldatei, baueVerweis, kennungen, LOBBY_PLATTFORM } from "../online/build.mjs";
 import Synchron from "../online/synchron.js";
 import Kern from "../js/kern.js";
 import Gleichschritt from "../js/gleichschritt.js";
@@ -524,7 +524,7 @@ test("Wenn index.html ein Skript aus js/ lädt, dann lädt es auch das Online-Pa
 
 // ===== Einzeldatei für die Lernplattform (#84) =====
 
-let einzeldatei = null; // einmal bauen (mit verkleinerter Musik, wenn ffmpeg da ist), für alle Tests dieses Abschnitts
+let einzeldatei = null; // einmal bauen (mit verkleinerten Tönen, wenn ffmpeg da ist), für alle Tests dieses Abschnitts
 const gebaut = () => (einzeldatei ??= baueEinzeldatei());
 const skripteIn = (html) => [...html.matchAll(/<script>\n([\s\S]*?)\n<\/script>/g)].map((m) => m[1]);
 
@@ -539,6 +539,30 @@ test("Wenn die Online-Einzeldatei gebaut ist, dann lädt sie nichts von außen, 
   assert.deepEqual([...new Set(html.match(/https?:\/\/[^"'\s)]+/g))], [LOBBY_PLATTFORM]);
   assert.match(html, /"grafik\/ki-platzhalter\/figuren\/spieler-1\.png":"data:image\/png;base64,/);
   assert.match(html, /"ton\/schlag\.mp3":"data:audio\/mpeg;base64,/);
+  assert.ok(!/"ton\/musik\/[a-z0-9_]+\.mp3":"data:/.test(html), "Musik kommt vom Spielserver (#114)");
+  assert.match(html, /window\.NACHLADBAR = \{"ton\/musik\/boss_ballmaschine\.mp3":"[0-9a-f]{10}"/);
+});
+
+test("Wenn der Sandbox-Rahmen Musik vom Spielserver holt, dann ist sie für ihn freigegeben und bleibt mit Kennung dauerhaft im Zwischenspeicher; fremde Seiten und andere Dateien nicht (#114)", async (t) => {
+  baue();
+  const server = erstelleServer();
+  await new Promise((fertig) => server.listen(0, "127.0.0.1", fertig));
+  t.after(() => new Promise((fertig) => server.close(fertig)));
+  const hole = (pfad, origin = "null") => fetch("http://127.0.0.1:" + server.address().port + "/" + pfad, { headers: { origin } });
+  const pfad = "ton/musik/schule1.mp3", mit = await hole(pfad + "?v=" + kennungen()[pfad]);
+  assert.equal(mit.status, 200);
+  assert.equal(mit.headers.get("access-control-allow-origin"), "null");
+  assert.match(mit.headers.get("cache-control"), /immutable/);
+  assert.equal((await hole(pfad)).headers.get("cache-control"), "no-store", "ohne Kennung nicht festhalten");
+  assert.equal((await hole(pfad, "https://example.org")).headers.get("access-control-allow-origin"), null);
+  assert.equal((await hole("ton/schlag.mp3")).headers.get("access-control-allow-origin"), null);
+});
+
+test("Wenn auf der Selbstlernseite die Kachel statt der Solofassung steht, dann führt ihr Link auf die Online-Fassung in einem neuen Tab (#114)", () => {
+  const html = baueVerweis();
+  assert.match(html, /<a href="https:\/\/informatik\.elsa-oberhausen\.de\/schulschluss\/" target="_blank" rel="noopener">/);
+  assert.ok(!/<script|<link/i.test(html));
+  assert.ok(html.length < 200_000);
 });
 
 test("Wenn Einzeldatei und Ordner-Fassung aus demselben Code gebaut sind, dann steht spiel.js unverändert drin (gleiche Build-Kennung)", () => {
@@ -549,7 +573,7 @@ test("Wenn Einzeldatei und Ordner-Fassung aus demselben Code gebaut sind, dann s
 });
 
 test("Wenn die Lobby-Adresse beim Bauen geändert wird, dann gilt sie nur in der Einzeldatei; der Ordner-Build fragt weiter relativ", () => {
-  const lokal = baueEinzeldatei({ lobby: "http://127.0.0.1:8787/api/lobby", musik: false });
+  const lokal = baueEinzeldatei({ lobby: "http://127.0.0.1:8787/api/lobby" });
   assert.ok(lokal.html.includes('window.LOBBY_ADRESSE = "http://127.0.0.1:8787/api/lobby";'));
   assert.ok(!spielJs().includes("LOBBY_ADRESSE = "), "spiel.js setzt keine Adresse");
   assert.match(readFileSync(new URL("online/online.js", WURZEL), "utf8"), /window\.LOBBY_ADRESSE \|\| "api\/lobby"/);

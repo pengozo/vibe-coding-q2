@@ -52,7 +52,7 @@ Der Koop läuft auch auf der Selbstlernseite der Lernplattform, neben dem Offlin
 node online/build.mjs --einzeldatei     # build/schulschluss-online.html (unter 5 MB), auf der Plattform: content/simulationen/sim-schulschluss-online.html
 ```
 
-- **Eine Datei:** Menü, Stil und `spiel.js` inline, Bilder und Töne als `data:` in `window.EINGEBETTET` (wie `werkzeuge/einzeldatei.py`), Musik mit ffmpeg verkleinert (`--ohne-musik` lässt sie weg).
+- **Eine Datei:** Menü, Stil und `spiel.js` inline, Bilder und Töne als `data:` in `window.EINGEBETTET` (wie `werkzeuge/einzeldatei.py`), Töne mit ffmpeg verkleinert. Musik und Zusatzpakete lädt `js/nachladen.js` bei Bedarf vom Spielserver (#114, `window.NACHLADBAR`).
 - **Gleiche Build-Kennung:** `spiel.js` steht unverändert drin (Kommentare werden nicht gekürzt), darum passt die Kennung zur Fassung unter `/schulschluss/`. Eine Person auf der Plattform und eine auf `/schulschluss/` können zusammen spielen, wenn beide aus demselben Stand gebaut sind (nach jedem Update also beides erneuern: Server und Plattform-Datei).
 - **Lobby-Adresse:** in der Einzeldatei absolut `https://informatik.elsa-oberhausen.de/schulschluss/api/lobby` (`window.LOBBY_ADRESSE`), im Ordner-Build relativ `api/lobby`. Für Prüfungen: `--lobby http://127.0.0.1:8787/api/lobby`.
 - **Sandbox der Plattform:** iframe ohne `allow-same-origin`, also Ursprung `null`, kein localStorage, kein Formular-Absenden. Freischaltungen gelten nur, bis der Rahmen neu lädt (auch beim Verlassen einer laufenden Partie). Statt Einladungslink nur der Code.

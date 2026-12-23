@@ -174,3 +174,32 @@ test("Wenn die neuen Stücke (#77) fehlen, dann spielen Bossmusik der Glocke und
   assert.equal(at.alle.sieg.paused, false);
   assert.equal(at.alle.sieg.loop, false);
 });
+
+// --- Nachladen vom Spielserver (#114) ---
+test("Wenn die Musik nachgeladen wird, dann startet das Stück, sobald die Datei da ist; geladen wird sie nur einmal", async () => {
+  const Nachladen = require("../js/nachladen.js");
+  const rufe = [];
+  class Audio { constructor() { this.paused = true; this.volume = 1; this.plays = 0; } play() { this.plays++; this.paused = false; return Promise.resolve(); } pause() { this.paused = true; } addEventListener() {} }
+  const fenster = { Audio, EINGEBETTET: {}, NACHLADBAR: { "ton/musik/schule1.mp3": "abc" }, LOBBY_ADRESSE: "https://server/spiel/api/lobby", URL: { createObjectURL: () => "blob:1" }, fetch: (u, o) => { rufe.push([u, o.credentials]); return Promise.resolve({ ok: true, blob: () => Promise.resolve({}) }); } };
+  const a = Musik.abspieler({ neuesAudio: (url) => Musik.audioFuer(fenster, url) });
+  a.entsperren();
+  a.schritt("schule1", false, 100);
+  assert.equal(a.stuecke.schule1.audio.plays, 0, "wartet auf die Datei");
+  await new Promise((f) => setTimeout(f, 5));
+  a.schritt("schule1", false, 100);
+  assert.equal(a.stuecke.schule1.audio.plays, 1);
+  assert.equal(a.stuecke.schule1.audio.src, "blob:1");
+  assert.deepEqual(rufe, [["https://server/spiel/ton/musik/schule1.mp3?v=abc", "omit"]]);
+  assert.equal(Nachladen.noetig({}, "ton/musik/schule1.mp3"), false, "neben dem Spiel liegt die Datei selbst");
+});
+
+test("Wenn der Spielserver nicht antwortet, dann bleibt es still und das Spiel läuft weiter", async () => {
+  class Audio { constructor() { this.paused = true; } play() { throw new Error("darf nicht starten"); } pause() {} addEventListener() {} }
+  const fenster = { Audio, EINGEBETTET: {}, NACHLADBAR: { "ton/musik/schule2.mp3": "abc" }, LOBBY_ADRESSE: "https://server/api/lobby", fetch: () => Promise.reject(new Error("weg")) };
+  const a = Musik.abspieler({ neuesAudio: (url) => Musik.audioFuer(fenster, url) });
+  a.entsperren();
+  a.schritt("schule2", false, 100);
+  await new Promise((f) => setTimeout(f, 5));
+  a.schritt("schule2", false, 100);
+  assert.equal(a.stuecke.schule2.defekt, true);
+});

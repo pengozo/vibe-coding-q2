@@ -4,10 +4,11 @@
 //   grafik/…        Platzhalterbilder, überschrieben von den selbst gezeichneten Bildern des Kurses (die haben Vorrang)
 //   ton/…           Töne (#49) und Musik (#50)
 // Mit --einzeldatei (#84) stattdessen build/schulschluss-online.html für die Lernplattform, siehe baueEinzeldatei unten.
-//   node online/build.mjs --einzeldatei [--lobby <Adresse>] [--ohne-musik]
+//   node online/build.mjs --einzeldatei [--lobby <Adresse>] 
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, copyFileSync, rmSync, existsSync, mkdtempSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createContext, runInContext } from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,7 +17,7 @@ const root = join(here, "..");
 export const dist = join(here, "dist");
 
 // Reihenfolge wie in index.html (ohne fehler.js und spiel.js: die Online-Hülle ist online.js)
-export const SKRIPTE = ["kern", "gleichschritt", "kamera", "einstellungen", "lauf", "eingabe", "speicher", "filme", "bewegung", "bilder", "textpassen", "werte", "wucht", "ereignisse", "schrift", "rahmen", "bildschirme", "zeichnen", "ton", "musik", "vollbild"]
+export const SKRIPTE = ["kern", "gleichschritt", "kamera", "einstellungen", "lauf", "eingabe", "speicher", "filme", "bewegung", "bilder", "textpassen", "werte", "wucht", "ereignisse", "schrift", "rahmen", "bildschirme", "zeichnen", "nachladen", "ton", "musik", "vollbild"]
   .map((n) => "js/" + n + ".js")
   .concat(["online/synchron.js", "online/messung.js", "online/online.js"]);
 
@@ -56,7 +57,7 @@ export function spielJs() {
 
 // ===== Einzeldatei für die Lernplattform (#84) =====
 // Wie werkzeuge/einzeldatei.py für das Offline-Spiel: alles in EINER HTML-Datei, Bilder und Töne als data:-Adressen in
-// window.EINGEBETTET (bilder.js, ton.js, musik.js fragen dort zuerst nach), Musik verkleinert. Dazu Menü, Stil und Bilder der
+// window.EINGEBETTET (bilder.js, ton.js fragen dort zuerst nach); Musik lädt bei Bedarf vom Spielserver (js/nachladen.js). Dazu Menü, Stil und Bilder der
 // Online-Seite (online/client) und die absolute Lobby-Adresse. Die Plattform bettet die Datei als iframe ein
 // (Sandbox ohne allow-same-origin, CSP mit connect-src nur zur Lobby, höchstens 5 MB).
 export const EINZELDATEI = join(root, "build", "schulschluss-online.html");
@@ -100,9 +101,15 @@ function mitFfmpeg() {
   }
 }
 
-// Gibt { html, bytes, eintraege, musik } zurück; wirft bei einem Verstoß gegen die Regeln der Plattform oder über 5 MB.
-// musik: Musik mit ffmpeg verkleinern und einbetten (ohne ffmpeg bleibt sie draußen, das Spiel läuft dann ohne Musik).
-export function baueEinzeldatei({ lobby = LOBBY_PLATTFORM, musik = true } = {}) {
+// Kennung (Anfang der Prüfsumme) jeder Datei, die der Spielserver zum Nachladen anbietet: Pfad -> 10 Zeichen
+export function kennungen() {
+  const k = {}, summe = (inhalt) => createHash("sha256").update(inhalt).digest("hex").slice(0, 10);
+  for (const d of readdirSync(join(root, "ton", "musik")).filter((d) => d.endsWith(".mp3")).sort()) k["ton/musik/" + d] = summe(readFileSync(join(root, "ton", "musik", d)));
+  return k;
+}
+
+// Gibt { html, bytes, eintraege, nachladbar } zurück; wirft bei einem Verstoß gegen die Regeln der Plattform oder über 5 MB.
+export function baueEinzeldatei({ lobby = LOBBY_PLATTFORM } = {}) {
   const e = {};
   const { geladen, umgebung } = bildpfade();
   for (const pfad of geladen) e[pfad] = existsSync(join(root, pfad)) ? dataAdresse(join(root, pfad), "image/png") : "data:,";
@@ -113,26 +120,22 @@ export function baueEinzeldatei({ lobby = LOBBY_PLATTFORM, musik = true } = {}) 
       if (existsSync(join(root, ordner + name + ".png"))) e[ordner + name + ".png"] = dataAdresse(join(root, ordner + name + ".png"), "image/png");
   const toene = readdirSync(join(root, "ton")).filter((d) => d.endsWith(".mp3")).sort();
   for (const d of toene) e["ton/" + d] = dataAdresse(join(root, "ton", d), "audio/mpeg");
-  if (musik && mitFfmpeg()) {
-    const tmp = mkdtempSync(join(tmpdir(), "schulschluss-musik-"));
+  if (mitFfmpeg()) { // Töne kleiner rechnen (mono, 48 kbit/s)
+    const tmp = mkdtempSync(join(tmpdir(), "schulschluss-ton-"));
     try {
-      for (const d of toene) { // auch die Töne kleiner rechnen (mono, 48 kbit/s), sonst wird die Datei größer als 5 MB
-        const klein = join(tmp, "ton-" + d);
+      for (const d of toene) {
+        const klein = join(tmp, d);
         execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(root, "ton", d), "-ac", "1", "-b:a", "48k", "-map_metadata", "-1", klein]);
         e["ton/" + d] = dataAdresse(klein, "audio/mpeg");
-      }
-      for (const d of readdirSync(join(root, "ton", "musik")).filter((d) => d.endsWith(".mp3")).sort()) {
-        const klein = join(tmp, d);
-        execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(root, "ton", "musik", d), "-ac", "1", "-ar", "22050", "-b:a", "24k", "-map_metadata", "-1", klein]);
-        e["ton/musik/" + d] = dataAdresse(klein, "audio/mpeg");
       }
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
   }
+  const nachladbar = kennungen(); // Musik und Zusatzpakete bleiben draußen und kommen bei Bedarf vom Spielserver (#114)
   const ohneEnde = (t) => t.replace(/<\/(script)/gi, "<\\/$1"); // nie ein vorzeitiges Ende des Skript-Tags
   const css = readFileSync(join(here, "client", "menue.css"), "utf8").replace(/url\("klasse\.png"\)/g, () => 'url("' + dataAdresse(join(here, "client", "klasse.png"), "image/png") + '")');
-  const vorspann = "window.EINGEBETTET = " + ohneEnde(JSON.stringify(e)) + ";\nwindow.LOBBY_ADRESSE = " + JSON.stringify(lobby) + ";";
+  const vorspann = "window.EINGEBETTET = " + ohneEnde(JSON.stringify(e)) + ";\nwindow.NACHLADBAR = " + JSON.stringify(nachladbar) + ";\nwindow.LOBBY_ADRESSE = " + JSON.stringify(lobby) + ";";
   let html = readFileSync(join(here, "client", "index.html"), "utf8");
   const ersetze = (alt, neu) => {
     if (!html.includes(alt)) throw new Error("online/client/index.html: " + alt + " fehlt");
@@ -147,7 +150,13 @@ export function baueEinzeldatei({ lobby = LOBBY_PLATTFORM, musik = true } = {}) 
   if (/url\(\s*["']?(?!data:)[^)"'\s]/i.test(css)) probleme.push("url() ohne data: in menue.css");
   if (bytes > EINZELDATEI_MAX) probleme.push(bytes + " Bytes, höchstens " + EINZELDATEI_MAX);
   if (probleme.length) throw new Error("Einzeldatei: " + probleme.join("; "));
-  return { html, bytes, eintraege: Object.keys(e).length, musik: Object.keys(e).some((k) => k.startsWith("ton/musik/")) };
+  return { html, bytes, eintraege: Object.keys(e).length, nachladbar: Object.keys(nachladbar).length };
+}
+
+// Kachel für die Selbstlernseite (#114): statt der Solofassung ein Link auf die Online-Fassung
+export function baueVerweis(lobby = LOBBY_PLATTFORM) {
+  const bild = dataAdresse(join(root, "grafik/ki-platzhalter/menue/sieg.png"), "image/png");
+  return readFileSync(join(here, "client", "verweis.html"), "utf8").replace("BILD", () => bild).replace("ZIEL", () => lobby.replace(/api\/lobby$/, ""));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -156,10 +165,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const i = argv.indexOf("--lobby"); // nur für Prüfungen: Lobby auf einem anderen Server (z. B. http://127.0.0.1:8787/api/lobby)
     const lobby = i >= 0 ? argv[i + 1] : LOBBY_PLATTFORM;
     if (!/^https?:\/\/[^\s"'<>\\]+\/api\/lobby$/.test(lobby || "")) throw new Error("--lobby braucht eine Adresse wie https://…/api/lobby");
-    const r = baueEinzeldatei({ lobby, musik: !argv.includes("--ohne-musik") });
+    const r = baueEinzeldatei({ lobby });
     mkdirSync(dirname(EINZELDATEI), { recursive: true });
+    writeFileSync(join(dirname(EINZELDATEI), "schulschluss-verweis.html"), baueVerweis(lobby));
     writeFileSync(EINZELDATEI, r.html);
-    console.log("build/schulschluss-online.html: %d kB (%d Einträge, Musik %s, Lobby %s)", Math.round(r.bytes / 1000), r.eintraege, r.musik ? "dabei" : "fehlt", lobby);
+    console.log("build/schulschluss-online.html: %d kB (%d Einträge, %d Dateien vom Spielserver, Lobby %s)", Math.round(r.bytes / 1000), r.eintraege, r.nachladbar, lobby);
   } else {
     const r = baue();
     console.log("online/dist: %d Skripte in spiel.js, %d Bilder, %d Ton-Dateien", r.skripte, r.bilder, r.toene);

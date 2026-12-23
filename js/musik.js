@@ -65,7 +65,8 @@ const Musik = (function () {
       for (const name of Object.keys(stuecke).concat(stueck && !stuecke[stueck] && zustand.entsperrt ? [stueck] : [])) {
         const s = hole(name);
         if (s.defekt && s.audio && !s.audio.paused) { try { s.audio.pause(); } catch (fehler) { /* egal */ } }
-        if (s.defekt || !s.audio) continue;
+        if (s.audio && s.audio.fehlt) s.defekt = true; // Nachladen gescheitert (#114)
+        if (s.defekt || !s.audio || s.audio.wartet) continue;
         const ziel = name === stueck ? laut : 0;
         s.vol = s.vol < ziel ? Math.min(ziel, s.vol + stufe) : Math.max(ziel, s.vol - stufe);
         s.warte = Math.max(0, s.warte - dt);
@@ -88,13 +89,25 @@ const Musik = (function () {
     return { zustand, stuecke, schritt, entsperren() { zustand.entsperrt = true; }, lauter: () => lauter(0.05), leiser: () => lauter(-0.05), hinweis };
   }
 
+  // Audio für ein Stück: neben dem Spiel, eingebettet, oder vom Spielserver nachgeladen (#114, Einzeldatei auf der Lernplattform). Klappt das nicht, gilt das Stück als defekt.
+  function audioFuer(fenster, url) {
+    const holen = typeof Nachladen !== "undefined" && Nachladen.noetig(fenster, url), innen = fenster.EINGEBETTET && fenster.EINGEBETTET[url];
+    if (fenster.EINGEBETTET && !innen && !holen) throw new Error("Musik nicht eingebettet"); // still statt CSP-Fehler
+    const x = new fenster.Audio();
+    x.preload = "none";
+    if (!holen) { x.src = innen || url; return x; }
+    x.wartet = true; // der Abspieler startet erst, wenn die Datei da ist
+    Nachladen.blob(fenster, url).then((b) => { x.src = b; x.wartet = false; }, () => { x.wartet = false; x.fehlt = true; });
+    return x;
+  }
+
   // Im Browser: Abspieler anlegen, auf die erste Eingabe und die Tasten , und . hören. Liefert { schritt(zustand) } oder null.
   // ton: der Ton-Abspieler (für stumm), darf fehlen.
   function starten(fenster, ton) {
     if (typeof fenster.Audio === "undefined") return null;
     let speicher = null;
     try { speicher = fenster.localStorage; } catch (fehler) { speicher = null; }
-    const a = abspieler({ neuesAudio: (url) => { if (fenster.EINGEBETTET && !fenster.EINGEBETTET[url]) throw new Error("Musik nicht eingebettet"); /* Einzeldatei (Lernplattform): ohne Musik, still statt CSP-Fehler */ const x = new fenster.Audio(); x.preload = "none"; x.src = (fenster.EINGEBETTET && fenster.EINGEBETTET[url]) || url; return x; }, speicher, stumm: () => !!(ton && ton.zustand && ton.zustand.stumm) });
+    const a = abspieler({ neuesAudio: (url) => audioFuer(fenster, url), speicher, stumm: () => !!(ton && ton.zustand && ton.zustand.stumm) });
     const dok = fenster.document;
     let kasten = null, zeit = null;
     function zeige(text) {
@@ -128,7 +141,10 @@ const Musik = (function () {
     };
   }
 
-  return { SCHLUESSEL, STUECKE, BLENDE_MS, PAUSE_FAKTOR, stueckFuer, abspieler, starten };
+  return { SCHLUESSEL, STUECKE, BLENDE_MS, PAUSE_FAKTOR, stueckFuer, abspieler, audioFuer, starten };
 })();
 
-if (typeof module !== "undefined") module.exports = Musik;
+if (typeof module !== "undefined") {
+  if (typeof Nachladen === "undefined") globalThis.Nachladen = require("./nachladen.js");
+  module.exports = Musik;
+}

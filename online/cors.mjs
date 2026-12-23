@@ -12,6 +12,9 @@ export function corsKoepfe(origin) {
   return URSPRUENGE.includes(origin) ? { "access-control-allow-origin": origin, vary: "Origin" } : { vary: "Origin" };
 }
 
+// Dateien, die die Einzeldatei nachlädt (#114): Musik und Zusatzpakete. Nur sie bekommen die Freigabe für den Sandbox-Rahmen.
+export const NACHLADBAR = /^\/(?:ton\/musik\/[a-z0-9_-]+\.mp3|paket\/[a-z0-9_-]+\.json)$/;
+
 // Antwort auf die Vorabfrage (OPTIONS): Status und Kopfzeilen. Fremder Ursprung: 204 ohne Freigabe, der Browser bricht dann ab.
 export function vorabfrage(origin) {
   const koepfe = corsKoepfe(origin);

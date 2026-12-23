@@ -9,7 +9,7 @@ import { baue, dist } from "./build.mjs";
 import { createDB } from "./sqlite.mjs";
 import { lobby } from "./lobby.mjs";
 import { oeffne } from "./zaehler.mjs";
-import { corsKoepfe, vorabfrage } from "./cors.mjs";
+import { corsKoepfe, vorabfrage, NACHLADBAR } from "./cors.mjs";
 
 const types = {
   ".png": "image/png",
@@ -18,8 +18,9 @@ const types = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".mp3": "audio/mpeg",
+  ".json": "application/json; charset=utf-8",
 };
-const DATEI = /^\/(?:(?:grafik|ton)\/(?:[a-z0-9_-]+\/){0,3})?[a-z0-9_-]+\.(?:html|css|js|png|svg|mp3)$/;
+const DATEI = /^\/(?:(?:grafik|ton|paket)\/(?:[a-z0-9_-]+\/){0,3})?[a-z0-9_-]+\.(?:html|css|js|png|svg|mp3|json)$/;
 
 // env: zusätzliche Einstellungen für die Lobby (Tests: GRENZEN, jetzt)
 export function erstelleServer(env = {}) {
@@ -60,6 +61,10 @@ export function erstelleServer(env = {}) {
       const file = url.pathname === "/" ? "/index.html" : url.pathname;
       if (!DATEI.test(file)) return res.writeHead(404).end();
       const data = await readFile(join(dist, file));
+      if (NACHLADBAR.test(file)) {
+        for (const [k, v] of Object.entries(corsKoepfe(req.headers.origin))) res.setHeader(k, v);
+        if (/^[0-9a-f]{10}$/.test(url.searchParams.get("v") || "")) res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); // mit Kennung des Inhalts: ändert sich nie
+      }
       res.writeHead(200, { "Content-Type": types[extname(file)] });
       res.end(data);
     } catch (e) {
