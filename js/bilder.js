@@ -110,6 +110,8 @@ const Bilder = (function () {
   for (const n of ["note", "flamme-0", "flamme-1", "flamme-2", "flamme-3", "tropfen", "abgelenkt", "pfuetze-0", "pfuetze-1", "zone-kleber", "zone-kreide", "zone-zirkel", "zielmarke"]) NACHLADEN[n] = "kampf/" + n + ".png";
   for (const n of ["wasserbombe", "bumerang", "knetmine-0", "knetmine-1"]) NACHLADEN["wurf-" + n] = "kampf/" + n + ".png"; // Mine: 0 liegt, 1 blinkt scharf
   for (const n of ["klecks-0", "klecks-1", "klecks-2", "schutzhuelle", "notfallring"]) NACHLADEN[n] = "effekt/" + n + ".png";
+  const UHR_TEILE = ["uhr-klappe", "uhr-ring", "uhr-glocke", "uhr-glocke-0", "uhr-glocke-1", "uhr-glocke-2", "uhr-schlag-0", "uhr-schlag-1", "uhr-schlag-2", 0, 1, 2, 3, 4, 5, 6, 7].map((n) => (typeof n === "number" ? "uhr-stunde-" + n : n)); // Kampf gegen die Turmuhr (#116)
+  for (const n of UHR_TEILE) NACHLADEN[n] = "kampf/" + n + ".png";
   NACHLADEN["herz-halb"] = "hud/herz-halb.png";
   NACHLADEN["hud-schnuller"] = "hud/schnuller.png";
   for (const r of ["", "-rechts", "-unten-rechts", "-unten", "-unten-links", "-links", "-oben-links", "-oben", "-oben-rechts"]) NACHLADEN["funktionator" + r] = "boss/funktionator" + r + ".png";
@@ -679,6 +681,7 @@ const Bilder = (function () {
     uebersicht() {
       return [TABELLE, NACHLADEN].flatMap((t) => Object.keys(t).map((name) => ({ name: TITEL[name] || name, pfad: t[name], quelle: quelle[name] || null })));
     },
+    UHR_TEILE,
     allesAnfragen() { Object.keys(NACHLADEN).forEach(nachladen); }, // für die Liste der KI-Bilder im Meldekasten
     uhrBildName, laufBildName, kugelFarbe, kugelBildName,
     BEREICHE, umgebungFuer, bereichVon, pflichtDeko, hindernisBild, gangPlan, teppichPlan, tuerBild: (nr) => FLUR_TUEREN[nr % FLUR_TUEREN.length].pfad, gangBild: (n) => GANG[n].pfad,
