@@ -994,6 +994,7 @@ const Kern = (function () {
     schule2: { erfuellt: (z) => (z.schule || 0) >= 2 || z.phase === "sieg", text: () => "Schaffe Schule 2" },
     schule3: { erfuellt: (z) => (z.schule || 0) >= 3 || z.phase === "sieg", text: () => "Schaffe Schule 3" }, // #97: nach Schule 3 kommt das Mathe-Finale; erreicht = geschafft
     sieg: { erfuellt: (z) => z.phase === "sieg", text: () => "Gewinne einen Run" },
+    dunkel: { erfuellt: (z) => z.phase === "sieg" && !!z.dunkel, text: () => "Entkomme dem Dark Mode" }, // #113
   };
   const bedingungText = (f) => (BEDINGUNGEN[f.bedingung] ? BEDINGUNGEN[f.bedingung].text(f) : f.bedingung);
   // Zufallspool: nur Typen ohne Bedingung oder in der Liste `frei` (zustand.freigeschaltet)
@@ -1034,7 +1035,7 @@ const Kern = (function () {
   const START_WURF_SCHADEN = 1;
   const START_SCHLAG_SCHADEN = 3; // #38: war 2
   const START_STUFE = 1;
-  const AUSSEHEN_ANZAHL = 6; // Figurwahl (#35): so viele Aussehen gibt es (Bilder spieler-1 bis spieler-6); sie ändern keinen Wert
+  const AUSSEHEN_ANZAHL = 7; // Figurwahl (#35): so viele Aussehen gibt es (Bilder spieler-1 bis spieler-7); sie ändern keinen Wert
   // Easy Mode (#83): zustand.modus ist "normal" oder "easy" (Wahl auf dem Titel, Eingabe easyUmschalten; online bestimmt der Host). Alle Werte hier:
   //   herzenPlus: so viele Herzen mehr zum Start (nicht für eine Figur mit herzenFest, der Nerd bleibt bei 1 Herz)
   //   schaden: Faktor auf jeden Treffer eines Gegners (Geschoss, Berührung, Fläche); 0,5 = ein halbes Herz je Treffer, das HUD zeigt halbe Herzen
@@ -1125,6 +1126,9 @@ const Kern = (function () {
     // Schutz wirkt normal, alle anderen Werte wie der Allrounder. Gesperrt, bis "Schaffe Schule 3" in einem Run erfüllt war (typ steht in der Liste der Freischaltungen).
     { name: "Nerd", rolle: "Schwerer Modus", staerke: "Schutz wirkt ganz normal, sonst wie der Allrounder", schwaeche: "Nur 1 Herz, das nie mehr wird", besonderheit: "Mehr Herzen werden zu Münzen",
       werte: { herzen: 1, herzenFest: true }, gesammelt: {}, typ: "nerd", freischaltung: { bedingung: "schule3" } },
+    // Nachtschüler (#113): Belohnung für den Dark Mode. nacht: -1 = mehr Licht um die Figur, wenn es dunkel ist.
+    { name: "Nachtschüler", rolle: "Aus dem Dark Mode", staerke: "12 % schneller, sieht im Dunkeln weiter", schwaeche: "Nur 2 Herzen", besonderheit: "War viel zu lange hier",
+      werte: { herzen: 2, tempo: SPIELER_TEMPO * 1.12, nacht: -1 }, gesammelt: {}, typ: "nachtschueler", freischaltung: { bedingung: "dunkel" } },
   ];
   // Alle Typen (Gegenstände, Fähigkeiten und gesperrte Figuren) mit Bedingung: { typ, name, freischaltung }
   const FREISCHALTBAR = [GEGENSTAENDE, FAEHIGKEITEN].flatMap((tabelle) =>
@@ -1384,7 +1388,7 @@ const Kern = (function () {
     return stand & 0x7fffffff;
   }
   // Der nächste Zufallsstand für ein neues Stockwerk oder eine neue Schule; im Lauf setzt neuesSpiel ihn aus dem Ort.
-  const laufWeiter = (zustand) => (zustand.lauf ? { lauf: zustand.lauf } : {});
+  const laufWeiter = (zustand) => ({ ...(zustand.lauf ? { lauf: zustand.lauf } : {}), ...(zustand.dunkel ? { dunkel: zustand.dunkel } : {}) }); // #113: auch der Dark Mode bleibt
   // Freischaltungen, aus denen gezogen wird
   const pool = (zustand) => (festerLauf(zustand.lauf) ? FREISCHALTBAR.map((f) => f.typ) : zustand.freigeschaltet);
   // Karten beim Aufstieg (Einzelspiel): im Lauf hängt die Ziehung an der Stufe
@@ -1580,9 +1584,10 @@ const Kern = (function () {
   // Schatz fürs Podest (#43): zufällig aus den Schätzen dieser Schule, die noch keine Figur hat (null, wenn alle weg sind). Gewürfelt wird aus einer Abwandlung
   // des Stands, ohne ihn weiterzudrehen (die übrigen Ziehungen bleiben, wie sie waren).
   // schon (Koop, #90): Typen, die in diesem Raum schon auf einem Podest liegen; der nächste ist ein anderer.
-  function schatzTyp(stand, spieler, schule, schon = []) {
+  function schatzTyp(stand, spieler, schule, schon = [], dunkel = false) { // dunkel (#113): zuerst die dunklen Gegenstände
     const gehabt = (spieler || []).flatMap((s) => Object.keys(s.gesammelt || {}).filter((t) => s.gesammelt[t] > 0));
-    let typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !gehabt.includes(t) && !schon.includes(t));
+    let typen = dunkel ? Object.keys(DUNKEL.GEGENSTAENDE).filter((t) => !gehabt.includes(t) && !schon.includes(t)) : [];
+    if (typen.length === 0) typen = Object.keys(SCHAETZE).filter((t) => (SCHAETZE[t].schule || 0) <= (schule || 0) && !gehabt.includes(t) && !schon.includes(t));
     if (typen.length === 0 && spieler && spieler.length > 1) typen = seltensteSchaetze(spieler, schule, schon);
     return typen.length === 0 ? null : typen[Math.floor(zufallszahl((stand ^ (SCHATZ_SALZ + 2 * schon.length)) | 0).wert * typen.length)];
   }
@@ -1651,7 +1656,7 @@ const Kern = (function () {
   // Feste Beute eines Endgegners (#97, Feld "beute", z. B. der Grafikrechner des Funktionators): ein Stück je lebender Figur (mindestens eins), auf den freien Kacheln
   // am nächsten am Boss (feste Reihenfolge: Ring um Ring, darin zeilenweise; nicht vor einer Tür, nicht auf einem anderen Gegenstand). Liefert [{ typ, x, y }].
   function beuteFuerAlle(raum, g, spieler, belegt) {
-    const typ = GEGNERTYPEN[g.typ].beute;
+    const typ = g.beute || GEGNERTYPEN[g.typ].beute; // g.beute (#113): ein dunkler Gegenstand
     if (!typ) return [];
     const n = Math.max(1, (spieler || []).filter(lebt).length), gi = Math.floor(g.x), gj = Math.floor(g.y), orte = [];
     for (let r = 0; r <= 4 && orte.length < n; r++) {
@@ -1753,13 +1758,13 @@ const Kern = (function () {
   }
 
   // Alle Gegenstände im Raum ('g'), Typ zufällig. Liefert { gegenstaende, stand }.
-  function gegenstaendeImRaum(kacheln, stand, spieler, frei, schule = 0) {
+  function gegenstaendeImRaum(kacheln, stand, spieler, frei, schule = 0, dunkel = false) {
     const gegenstaende = [];
     const warenplaetze = kacheln.join("").split("W").length - 1; let ware = 0; // #45: Waren im Schulkiosk
     for (let j = 0; j < kacheln.length; j++) {
       for (let i = 0; i < kacheln[j].length; i++) {
         if (kacheln[j][i] === "W") { const w = kioskWaren(stand, spieler, frei, schule, warenplaetze)[ware++]; if (w) gegenstaende.push({ id: gegenstaende.length, typ: w.typ, x: i + 0.5, y: j + 0.5, preis: w.preis }); continue; }
-        if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule, gegenstaende.map((g) => g.typ).filter((t) => SCHAETZE[t])); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
+        if (kacheln[j][i] === "P") { const t = schatzTyp(stand, spieler, schule, gegenstaende.map((g) => g.typ).filter((t) => SCHAETZE[t]), dunkel); if (t) gegenstaende.push({ id: gegenstaende.length, typ: t, x: i + 0.5, y: j + 0.5 }); continue; } // #43: Podest im Schatzraum
         if (kacheln[j][i] !== "g") continue;
         const z = zufallsTyp(stand, spieler, frei);
         stand = z.stand;
@@ -2828,7 +2833,7 @@ const Kern = (function () {
 
   // Rückstoß (#38): der Gegner bekommt den Stoß (Richtung von der Figur weg) und, wenn RUECKSTOSS.unterbricht, einen zurückgesetzten Anlauf.
   function stosse(g, figur) {
-    if (GEGNERTYPEN[g.typ].statisch) return g; // die Turmuhr (#76) bewegt sich nie
+    if (GEGNERTYPEN[g.typ].statisch || GEGNERTYPEN[g.typ].wurzelt || g.liegt > 0) return g; // die Turmuhr (#76) bewegt sich nie, ein Schimmelpilz (#113) auch nicht
     const dx = g.x - figur.x;
     const dy = g.y - figur.y;
     const laenge = laengeXY(dx, dy);
@@ -3362,7 +3367,7 @@ const Kern = (function () {
       x: g.x, y: g.y,
       vx: ((ziel.x - g.x) / abstand) * typ.geschossTempo,
       vy: ((ziel.y - g.y) / abstand) * typ.geschossTempo,
-      radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner",
+      radius: typ.geschossRadius, schaden: typ.schaden, von: "gegner", ...(typ.geschossMuster ? { muster: typ.geschossMuster } : {}),
     };
     const faecher = g.elite && typ.elite && typ.elite.faecher ? typ.elite.faecher : 1; // verstärkt: Fächer aus mehreren Geschossen um die Richtung zur Figur
     const geschosse = [];
@@ -3625,6 +3630,7 @@ const Kern = (function () {
   // Gefahrenzonen eines Gegners, die jetzt Schaden machen: [{ x, y, radius }] (Strahl des Beamers, aktive Lachen des Farbtopfs, kippender Bücherstapel).
   function gefahrZonen(g) {
     const typ = GEGNERTYPEN[g.typ];
+    if (g.typ === "schule") return DUNKEL.schuleZonen(g); // #113
     const zonen = [];
     if (g.phase === "kippen" && g.linien) for (const linie of g.linien) for (const k of linienKreise(linie)) zonen.push({ x: k.x, y: k.y, radius: typ.kippRadius });
     if (g.phase === "strahl" && g.zone) zonen.push({ x: g.zone.x, y: g.zone.y, radius: typ.zoneRadius });
@@ -4455,6 +4461,12 @@ const Kern = (function () {
   // und "zufall" (der weitergedrehte Zufallsstand; ctx.zufall ist der aktuelle).
   const MUSTER = { verfolger, fernkaempfer, wanderer, ansturm, strahler, huepfer, kleckser, flatterer, platzer, kipper, glocke, ballmaschine: glocke, turmuhr, zahnrad, funktionator, leuchtkern }; // die Ballmaschine (#33) nutzt dieselbe Phasentechnik wie die Glocke
 
+  // === Dark Mode (#113): die Regeln stehen in js/dunkel-kern.js; hier kommen seine Gegner, Muster und Gegenstände in die Tabellen des Kerns ===
+  const DUNKEL = (typeof dunkelKern !== "undefined" ? dunkelKern : require("./dunkel-kern.js"))({ GEGNERTYPEN, SCHAETZE, laengeXY, sinus, kosinus, zufallszahl, zieher, lebt, dabei, stoesstAn, naechsteFigur, lebenAufEbene });
+  Object.assign(GEGNERTYPEN, DUNKEL.TYPEN);
+  Object.assign(SCHAETZE, DUNKEL.GEGENSTAENDE);
+  Object.assign(MUSTER, DUNKEL.muster);
+
   // Feste Richtungen für den Fall, dass zwei Gegner genau übereinander stehen (Auswahl nach den ids).
   const AUSWEICH_RICHTUNGEN = [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2], [Math.SQRT1_2, -Math.SQRT1_2]];
 
@@ -4553,13 +4565,15 @@ const Kern = (function () {
   // Liefert { gegner, geschosse (neu), zufall, naechsteId }; der Zufall wird von Gegner zu Gegner weitergereicht.
   // Ruft ein Muster Gegner herbei ("neueGegner": [{ typ, x, y }]), kommen sie mit den ids ab naechsteId dazu (am Ende der Liste).
   // thema: Schlüssel in THEMEN (für die Helfer des Endgegners), ebene: Ebene des Stockwerks (Leben der Helfer, siehe lebenAufEbene).
-  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene, schule, koeder, easy = false) { // easy (#83): für Muster, die Helfer rufen (Funktionator, #97)
+  function bewegeGegner(raum, gegner, spieler, zufall, thema, naechsteId, ebene, schule, koeder, easy = false, dunkel = false) { // dunkel (#113): gerufene Helfer sind Untote; easy (#83): für Muster, die Helfer rufen (Funktionator, #97)
     let neu = [];
     let gerufen = [];
     let pfuetzen = []; // neue Pfützen geplatzter Reagenzgläser (#75)
     const geplatzt = new Set();
     const helfer = gegner.filter((g) => !GEGNERTYPEN[g.typ].endgegner).length;
     const bewegt = gegner.map((g) => {
+      if (g.liegt > 0) return DUNKEL.liegen(g, gegner); // #113: am Boden
+      if (g.aufstand > 0) g = { ...g, aufstand: g.aufstand < 40 ? g.aufstand + 1 : 0 };
       if (g.rueckstoss) return schiebeStoss(raum, g, GEGNERTYPEN[g.typ]); // geschoben: tut sonst nichts
       if (g.haftet > 0) return { ...g, haftet: g.haftet - 1, blinken: Math.max(0, g.blinken - 1) }; // Klebewand (#44): sitzt an der Wand fest
       if (g.klebt > 0) { g = { ...g, klebt: g.klebt - 1 }; if (g.klebt % 2 === 0) return { ...g, blinken: Math.max(0, g.blinken - 1) }; } // Kaugummi (#43): bewegt sich nur jeden zweiten Tick
@@ -4570,6 +4584,7 @@ const Kern = (function () {
       const ziele = koeder && koeder.length > 0 && !GEGNERTYPEN[g.typ].endgegner ? koeder : spieler; // Pappaufsteller (#68): die Attrappe ist das Ziel
       let typ = typAufEbene(GEGNERTYPEN[g.typ], ebene, schule);
       if (g.elite && typ.elite && typ.elite.tempo) typ = { ...typ, tempo: typ.tempo * typ.elite.tempo };
+      if (g.traege && g.traege !== 1) typ = typMitTempo(typ, g.traege); // #113: Untote sind langsam
       const wach = typ.sichtweite !== undefined && !g.gerufen ? aufmerksamkeit(raum, g, typ, ziele) : null; // #46
       const schritt = wach && !wach.aufmerksam
         ? streife(raum, g, typ, zufall)
@@ -4583,9 +4598,16 @@ const Kern = (function () {
       for (const feld in schritt) if (!KEINE_FELDER.has(feld)) danach[feld] = schritt[feld];
       if (wach) Object.assign(danach, wach.felder);
       danach.blinken = Math.max(0, g.blinken - 1);
+      if (g.zusatz) { // #113: der neue Angriff eines verfallenen Endgegners
+        const z = DUNKEL.zusatzSchritt(raum, danach, spieler, zufall);
+        zufall = z.zufall;
+        neu = neu.concat(z.geschosse);
+        pfuetzen = pfuetzen.concat(z.pfuetzen);
+        Object.assign(danach, z.felder);
+      }
       return danach;
     });
-    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene, schule), blinken: 0, gerufen: true, ...(h.felder || {}), ...(GEGNERTYPEN[h.typ].sichtweite === undefined ? {} : { aufmerksam: GEGNERTYPEN[h.typ].vergessen }) }));
+    const dazu = gerufen.map((h, k) => ({ id: naechsteId + k, typ: h.typ, x: h.x, y: h.y, leben: lebenAufEbene(h.typ, ebene, schule), blinken: 0, gerufen: true, ...(dunkel && GEGNERTYPEN[h.typ].sichtweite !== undefined ? { untot: true, traege: DUNKEL.WERTE.traege[1] } : {}), ...(h.felder || {}), ...(GEGNERTYPEN[h.typ].sichtweite === undefined ? {} : { aufmerksam: GEGNERTYPEN[h.typ].vergessen }) }));
     const fest = new Map(gegner.filter((g) => GEGNERTYPEN[g.typ].statisch).map((g) => [g.id, g])); // die Turmuhr (#76) steht immer an ihrem Platz, was auch schiebt
     for (const g of bewegt) if (g.verankert) fest.set(g.id, g); // #97: der Funktionator (Phase 2 und 3) und sein Kern bleiben, wo ihr Muster sie hinstellt
     const uebrig = geplatzt.size > 0 ? bewegt.filter((g) => !geplatzt.has(g.id)) : bewegt; // geplatzte Reagenzgläser sind weg (nur ihre Pfützen bleiben)
@@ -4673,7 +4695,7 @@ const Kern = (function () {
       const plaetze = TEILUNG_PLAETZE.find((paar) => paar.slice(0, teilt).every(([dx, dy]) => !stoesstAn(raum, g.x + dx, g.y + dy, r))) || [];
       for (let k = 0; k < teilt; k++) {
         const [dx, dy] = plaetze[k] || [0, 0];
-        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: d && d.teilt ? 1 : FUNKTIONATOR.geteiltHaelfte, blinken: 0, klein: true, aufmerksam: typ.vergessen, ...(g.anteil === undefined ? {} : { anteil: g.anteil }) });
+        neu.push({ id: naechsteId + neu.length, typ: g.typ, x: g.x + dx, y: g.y + dy, leben: d && d.teilt ? 1 : FUNKTIONATOR.geteiltHaelfte, blinken: 0, klein: true, aufmerksam: typ.vergessen, ...(g.untot ? { untot: true, traege: g.traege } : {}), ...(g.anteil === undefined ? {} : { anteil: g.anteil }) });
       }
     }
     return neu;
@@ -4867,18 +4889,21 @@ const Kern = (function () {
     let naechsteGegenstandId = zustand.naechsteGegenstandId;
     let naechsteId = zustand.naechsteId;
     if (!ziel.besucht) {
-      const roh = verstaerke(leichter(gegnerImRaum(ziel.kacheln, team.length, zustand.ebene, zustand.schule), zustand.modus), zufall, zustand.schule); // #83: Easy Mode
-      gegner = koopGegner(roh.gegner, ziel.kacheln, figuren, zufall, zustand.ebene, zustand.schule).map((g) => ({ ...g, id: g.id + naechsteId })); // #90
+      const [ebene, schule] = DUNKEL.haerte(zustand); // #113: im Dark Mode sind alle Gegner so stark wie in Schule 3
+      const roh = verstaerke(leichter(gegnerImRaum(ziel.kacheln, team.length, ebene, schule), zustand.modus), zufall, schule); // #83: Easy Mode
+      gegner = koopGegner(roh.gegner, ziel.kacheln, figuren, zufall, ebene, schule);
+      if (zustand.dunkel) gegner = dunkleGegner(zustand, gegner, ziel.kacheln, figuren, zufall);
+      gegner = gegner.map((g) => ({ ...g, id: g.id + naechsteId })); // #90
       if (hatFluch(zustand.spieler)) gegner = fluchGegner(gegner); // #65: Nachsitzen-Zettel
       zufall = roh.stand;
-      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, team, pool(zustand), zustand.schule);
+      const neu = gegenstaendeImRaum(ziel.kacheln, zufall, team, pool(zustand), zustand.schule, !!zustand.dunkel);
       gegenstaende = koopGegenstaende(neu.gegenstaende, ziel.kacheln, figuren, zufall, team, pool(zustand), gegner, nr).map((d) => ({ ...d, id: d.id + naechsteGegenstandId })); // #90
       zufall = neu.stand;
       naechsteId += gegner.length;
       naechsteGegenstandId += gegenstaende.length;
     }
     raeume[nr] = { ...ziel, besucht: true, gegenstaende };
-    const ereignis = ziel.besucht ? null : ereignisStart(ziel.ereignis, gegner.length); // #104
+    const ereignis = ziel.besucht || zustand.dunkel ? null : ereignisStart(ziel.ereignis, gegner.length); // #104
     return {
       ereignis, ...(ereignis ? { meldung: { text: ereignisText(ereignis), ticksRest: MELDUNG_DAUER } } : {}),
       raum: { breite: ziel.kacheln[0].length, hoehe: ziel.kacheln.length, kacheln: ziel.kacheln, tuerenZu: gegner.length > 0 },
@@ -4891,6 +4916,13 @@ const Kern = (function () {
       knalle: [], // Knalle und Blitze (#57): nicht in den neuen Raum mitnehmen
       objekte: [], // Raum-Objekte (#68) ebenso
     };
+  }
+
+  // Dark Mode (#113): die Gegner des Raums werden zu Untoten und neuen Arten; Zusatzgegner stehen nie nah an der Figur
+  function dunkleGegner(zustand, gegner, kacheln, figuren, stand) {
+    const plaetze = koopPlaetze(kacheln, figuren).filter((k) => figuren.every((f) => kachelAbstand(k, f) >= KOOP.figurAbstand) && gegner.every((g) => kachelAbstand(k, g) >= 0.9));
+    const gross = kacheln[0].length > SICHT.breite || kacheln.length > SICHT.hoehe;
+    return DUNKEL.verwandle(zustand, gegner, plaetze, stand, gross ? KOOP.hoechstensGross : figuren.length > 1 ? KOOP.hoechstens : DUNKEL.WERTE.hoechstens);
   }
 
   // Koop: Wer am Boden liegt (Geist), steht beim Betreten eines Raums und beim Stockwerkwechsel mit aufgerundet halben Herzen wieder auf
@@ -4930,6 +4962,7 @@ const Kern = (function () {
     if (zustand.raum.tuerenZu) return null;
     const drin = zustand.spieler.some((s) => lebt(s) && zustand.raum.kacheln[Math.floor(s.y)][Math.floor(s.x)] === "X");
     if (!drin) return null;
+    if (zustand.dunkel && !zustand.dunkel.ende && zustand.schule === SCHULEN.length - 1) return dunkelEnde(zustand); // #113
     return (zustand.schule || 0) < SCHULEN.length - 1 ? schulWechsel(zustand) : { ...zustand, phase: "sieg", sperre: VORBEI_SPERRE };
   }
 
@@ -5814,7 +5847,7 @@ const Kern = (function () {
   // optionen.raus: [true, ...] Plätze, die beim Neustart schon ausgestiegen sind (Koop, #98)
   // optionen.level: Debug-Modus (#94): Start in diesem Level mit simulierter Ausrüstung (siehe debugSpiel ganz unten); { bossRush: true } startet den Boss Rush (#96)
   function neuesSpiel(seed, optionen) {
-    if (optionen && optionen.level) return optionen.level.bossRush ? debugBossRush(seed, optionen) : debugSpiel(seed, optionen);
+    if (optionen && optionen.level) return optionen.level.bossRush ? debugBossRush(seed, optionen) : optionen.level.dunkel !== undefined ? debugDunkel(seed, optionen) : debugSpiel(seed, optionen);
     const lauf = gueltigerLauf(optionen && optionen.lauf); // #103
     const fest = (optionen && optionen.stockwerk) || (optionen && optionen.raum
       ? [{ gitter: { x: 0, y: 0 }, kacheln: optionen.raum }] : null);
@@ -5857,9 +5890,10 @@ const Kern = (function () {
     const ziehbar = pool({ lauf, freigeschaltet });
     const inRaum = gegenstaendeImRaum(kacheln, roh.stand, team, ziehbar);
     inRaum.gegenstaende = koopGegenstaende(inRaum.gegenstaende, kacheln, team, roh.stand, team, ziehbar, gegner, startNr);
-    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: n === startNr ? kacheln.slice() : r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null, ...(r.ereignis ? { ereignis: r.ereignis } : {}) }));
+    const raeume = definition.map((r, n) => ({ gitter: r.gitter, kacheln: n === startNr ? kacheln.slice() : r.kacheln.slice(), typ: r.typ || (n === startNr ? "start" : "normal"), besucht: n === startNr, gegenstaende: n === startNr ? inRaum.gegenstaende : null, ...(r.ereignis && !(optionen && optionen.dunkel) ? { ereignis: r.ereignis } : {}) }));
     return {
       ...(lauf ? { lauf } : {}), // #103
+      ...(optionen && optionen.dunkel ? { dunkel: optionen.dunkel } : {}), // #113
       phase: (optionen && optionen.phase) || "titel", // "titel", "spiel", "pause", "levelup", "vorbei" oder "sieg"
       modus, // #83: "normal" oder "easy" (Werte in EASY); bleibt über Stockwerk, Schule und Neustart
       tick: 0,
@@ -5891,6 +5925,37 @@ const Kern = (function () {
       gegner,
       naechsteId: gegner.length, // die nächste freie Gegner-id; wird gebraucht, sobald Gegner im Spiel neu entstehen
     };
+  }
+
+  // === Dark Mode (#113): nach einem gewonnenen Run derselbe Run noch einmal, verfallen ===
+  // Beginn wie beim Boss Rush: Eingabe wahl auf dem Sieg-Bildschirm, von irgendeiner Figur, gilt für alle. Mit Lauf (#103) sind es dieselben Räume wie im gewonnenen Run.
+  function dunkelStart(zustand, nr) {
+    const spieler = zustand.spieler.map((s) => (s.raus ? s : { ...aufstehen(s), herzen: s.herzenMax, ...(s.aktiv ? { ladung: AKTIVE[s.aktiv].ladung } : {}) }));
+    const z = dunkelVersuch(zustand, spieler, 1);
+    return spieler.length > 1 && nr >= 0 ? { ...z, meldung: { ...z.meldung, text: "Spieler " + (nr + 1) + " startet: " + z.meldung.text } } : z;
+  }
+  // Ein Versuch: die Figuren, wie sie am Anfang waren. Beim zweiten ist die Aufwach-Szene kurz.
+  function dunkelVersuch(zustand, start, versuch) {
+    const freigeschaltet = (zustand.freigeschaltet || []).concat((zustand.neuFreigeschaltet || []).filter((t) => !(zustand.freigeschaltet || []).includes(t)));
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { ...laufWeiter(zustand), phase: "spiel", schule: 0, spieler: start.map((s, k) => (zustand.spieler[k].raus ? alsRaus(s) : s)), freigeschaltet, modus: zustand.modus, dunkel: { versuch, start } });
+    const dauer = Math.round(DUNKEL.WERTE.szene / (versuch > 1 ? 3 : 1));
+    return { ...neu, tick: zustand.tick, szene: { art: "aufwachen", rest: dauer, dauer }, meldung: { text: versuch > 1 ? "Letzter Versuch: raus hier!" : "Nachsitzen", ticksRest: MELDUNG_DAUER } };
+  }
+  // Nach dem Mathe-Finale: der Raum, in dem die Schule selbst wartet
+  function dunkelEnde(zustand) {
+    const neu = neuesSpiel(naechsterZufall(zustand.zufall), { phase: zustand.phase, stockwerk: [{ gitter: { x: 0, y: 0 }, kacheln: DUNKEL.RAUM, typ: "ausgang" }], thema: "funktionen", schule: zustand.schule, ebene: 0,
+                               spieler: zustand.spieler.map(aufstehen), statistik: zustand.statistik, freigeschaltet: zustand.freigeschaltet, modus: zustand.modus, ...laufWeiter(zustand), dunkel: { ...zustand.dunkel, ende: true } });
+    const typ = GEGNERTYPEN.schule, n = dabei(zustand.spieler).length;
+    const leben = Math.ceil(typ.leben * (n > 1 ? typ.koopFaktor * n : 1) * (istEasy(zustand) ? EASY.endgegnerLeben : 1));
+    const gegner = [{ id: 0, typ: "schule", ...DUNKEL.MAUL, leben, lebenMax: leben, blinken: 0, phase: Object.keys(typ.phasen)[0] }];
+    return { ...neu, tick: zustand.tick, gegner, naechsteId: 1, raum: { ...neu.raum, tuerenZu: true }, ruhe: ANKUNFT_RUHE * 2, stockwerk: { ...neu.stockwerk, zufaellig: true },
+             neuFreigeschaltet: zustand.neuFreigeschaltet || [], meldung: { text: "Die Schule lässt dich nicht gehen.", ticksRest: MELDUNG_DAUER } };
+  }
+  // Die Aufwach-Szene: alles steht, bis sie vorbei ist oder jemand bestätigt
+  function szeneSchritt(zustand, eingaben) {
+    const { szene, ...ohne } = zustand, weiter = { ...ohne, tick: zustand.tick + 1 };
+    if (szene.rest <= 1 || (szene.dauer - szene.rest >= DUNKEL.WERTE.szeneMin && bestaetigt(eingaben))) return { ...weiter, meldung: { ...(zustand.meldung || { text: "Nachsitzen" }), ticksRest: MELDUNG_DAUER } };
+    return { ...weiter, szene: { ...szene, rest: szene.rest - 1 } };
   }
 
   // === Boss Rush (#96): nach einem gewonnenen Run alle Endgegner hintereinander ===
@@ -5966,6 +6031,7 @@ const Kern = (function () {
 
   return {
     TICKS_PRO_SEKUNDE,
+    DUNKEL, // Dark Mode (#113): Werte, Gegner, Gegenstände, neue Angriffe der Endgegner (js/dunkel-kern.js)
     BOSSRUSH, VORBEI_SPERRE, // Boss Rush (#96): Werte; Sperre des Sieg-Bildschirms (fürs Zeichnen)
     figurFrei, // (#78) Ist Figur n mit dieser Freischaltungsliste wählbar?
     KOOP, // Koop-Regeln (#90, #95): Leben und Obergrenze der Gegner, Erfahrung, Abstände
@@ -6056,9 +6122,12 @@ const Kern = (function () {
       if (zustand.phase === "vorbei" || zustand.phase === "sieg") {
         // Die Sperre läuft herunter; solange sie läuft, zählt keine Bestätigung (kein versehentliches Weiterklicken)
         const sperre = Math.max(0, zustand.sperre - 1);
-        const rush = zustand.sperre === 0 && zustand.phase === "sieg" && !zustand.bossRush ? (eingaben || []).findIndex((e) => e && e.wahl === BOSSRUSH.eingabe) : -1; // #96
+        const rush = zustand.sperre === 0 && zustand.phase === "sieg" && !zustand.bossRush && !zustand.dunkel ? (eingaben || []).findIndex((e) => e && e.wahl === BOSSRUSH.eingabe) : -1; // #96
         if (rush >= 0) return bossRushStart(zustand, rush);
+        const nacht = zustand.sperre === 0 && zustand.phase === "sieg" && !zustand.bossRush && !zustand.dunkel ? (eingaben || []).findIndex((e) => e && e.wahl === DUNKEL.WERTE.eingabe) : -1; // #113
+        if (nacht >= 0) return dunkelStart(zustand, nacht);
         if (zustand.sperre > 0 || !(bestaetigt(eingaben) || (eingaben || []).some((e) => e && e.figurenwahl))) return { ...zustand, sperre };
+        if (zustand.phase === "vorbei" && zustand.dunkel && zustand.dunkel.versuch < DUNKEL.WERTE.versuche && bestaetigt(eingaben)) return dunkelVersuch(zustand, zustand.dunkel.start, zustand.dunkel.versuch + 1); // #113
         // neuer Run: neuer Zufallsstand, sofort im Spiel
         // (ein erzeugtes Stockwerk wird neu erzeugt, ein vorgegebenes bleibt)
         const freigeschaltet = (zustand.freigeschaltet || []).concat(zustand.neuFreigeschaltet || []);
@@ -6073,6 +6142,7 @@ const Kern = (function () {
         const lauf = !zustand.lauf ? {} : { lauf: festerLauf(zustand.lauf) ? zustand.lauf : { seed: naechster % LAUF_SEEDS, art: "zufall" } }; // #103: ein fester Lauf beginnt von vorn
         return neuesSpiel(naechster, zustand.stockwerk.zufaellig ? { ...lauf, phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus, ...raus } : { stockwerk: stockwerkDefinition(zustand.stockwerk), phase, freigeschaltet, spielerAnzahl, aussehen, figur, modus, ...raus });
       }
+      if (zustand.szene) return szeneSchritt(zustand, eingaben); // #113
       // 0b. Wahlphase: friert das Spiel ein (auch Esc tut hier nichts)
       if (zustand.phase === "levelup") return levelupSchritt(zustand, eingaben);
       // 1. Pause
@@ -6127,7 +6197,7 @@ const Kern = (function () {
       const feinde = verbuendet ? obj.gegner.filter((g) => !(g.team > 0)) : obj.gegner;
       const gegnerSchritt = ruhe > 0 || lahm
         ? { gegner: feinde.map((g) => ({ ...g, blinken: Math.max(0, g.blinken - 1) })), geschosse: [], zufall: zustand.zufall, naechsteId: zustand.naechsteId }
-        : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, zustand.ebene, zustand.schule, obj.koeder, istEasy(zustand)); // #68: Attrappe als Ziel
+        : bewegeGegner(zustand.raum, feinde, spieler, zustand.zufall, zustand.stockwerk.thema, zustand.naechsteId, ...DUNKEL.haerte(zustand), obj.koeder, istEasy(zustand), !!zustand.dunkel); // #68: Attrappe als Ziel
       if (nass && !lahm && ruhe === 0) gegnerSchritt.gegner = rutscheGegner(zustand.raum, feinde, gegnerSchritt.gegner); // #104
       const pfuetzen = (zustand.pfuetzen || []).map((p) => (p.vor > 0 ? { ...p, vor: p.vor - 1 } : { ...p, rest: p.rest - 1 })).filter((p) => p.rest > 0).concat(gegnerSchritt.pfuetzen || []); // Pfützen (#75): erst Vorlauf, dann Schaden, dann weg
       const gegner = markierSchritt(verbuendet ? teamSchritt(zustand.raum, obj.gegner, gegnerSchritt.gegner, spieler, zustand.tick, ruhe > 0 || lahm) : gegnerSchritt.gegner); // Textmarker (#43)
@@ -6148,6 +6218,7 @@ const Kern = (function () {
       const grenzen = funktionatorGrenzen(funktionatorKette(zustand.raum, nahkampf.gegner), flug.geschosse); // #97: erst das Ableiten (5 % Abzug), dann die Grenze
       nahkampf.gegner = grenzen.gegner;
       flug.geschosse = grenzen.geschosse;
+      if (zustand.dunkel) nahkampf.gegner = DUNKEL.fallen(nahkampf.gegner); // 6d. Untote bleiben liegen und stehen vielleicht wieder auf (#113)
       // 7. Besiegte verschwinden
       // Ist der Endgegner besiegt, verschwinden seine Helfer sofort (ohne Drop und Erfahrung, nicht in der Statistik): die Tür öffnet gleich.
       const endgegnerTot = nahkampf.gegner.some((g) => g.leben <= 0 && GEGNERTYPEN[g.typ].endgegner);
@@ -6172,7 +6243,7 @@ const Kern = (function () {
       // 7c2. Raum geschafft (der letzte Gegner ist gefallen): aktive Gegenstände laden (#42)
       if (zustand.gegner.length > 0 && lebende.length === 0) gesammelt.spieler = gesammelt.spieler.map(laden);
       // 8. Berührung kostet Herzen
-      spieler = beruehrung(ereignisErfahrung(zustand, gesammelt.spieler, erfahrungVerteilen(gesammelt.spieler, beute)), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum, easy ? EASY.schaden : 1); // #69: Verbündete (Klassensprecher) berühren nicht
+      spieler = beruehrung(ereignisErfahrung(zustand, gesammelt.spieler, erfahrungVerteilen(gesammelt.spieler, beute)), ruhe > 0 ? [] : lebende.filter((g) => !(g.team > 0) && !(g.liegt > 0)), ruhe > 0 ? [] : pfuetzen, zustand.raum, easy ? EASY.schaden : 1); // #69: Verbündete (Klassensprecher) berühren nicht
       const bruch = bruchSchritt(spieler, fund.geschosse); // #65: kaputter Schutzpunkt: alle gegnerischen Geschosse weg
       spieler = bruch.spieler;
       // 8c. Alarmfolie (#58): ein Treffer löst den Notfallknopf aus (nach dem Federmäppchen: hat das die Geschosse schon gelöscht, bleibt die Ladung)
@@ -6309,6 +6380,19 @@ const Kern = (function () {
     const z = neuesSpiel(naechsterZufall(seed | 0), { ...rest, raum: undefined, stockwerk: undefined, phase: "sieg" });
     const letzter = debugLevel().filter((l) => l.boss).pop();
     return bossRushStart({ ...z, spieler: z.spieler.map((s, k) => ({ ...debugAusruestung(letzter, seed + k, s.figur || s.aussehen, rest), x: s.x, y: s.y })) });
+  }
+
+  // Level { dunkel: n } (#113): der Dark Mode ab Schule n (0 bis 3), mit boss: true vor ihrem Endgegner; { dunkel: "ende" }: vor der Schule selbst. Auch mit mehreren Figuren.
+  function debugDunkel(seed, optionen) {
+    const { level, ...rest } = optionen;
+    const letzter = debugLevel().filter((l) => l.boss).pop();
+    const z = neuesSpiel(naechsterZufall(seed | 0), { ...rest, raum: undefined, stockwerk: undefined, phase: "sieg" });
+    const start = dunkelStart({ ...z, spieler: z.spieler.map((s, k) => ({ ...debugAusruestung(letzter, seed + k, s.figur || s.aussehen, rest), x: s.x, y: s.y })) });
+    if (level.dunkel === "ende") return dunkelEnde({ ...start, schule: SCHULEN.length - 1, szene: undefined });
+    if (!level.dunkel && !level.boss) return start;
+    const ebene = level.boss || SCHULEN[level.dunkel].ersteEbene !== undefined ? 0 : OBERSTE_EBENE;
+    const da = neuesSpiel(start.zufall, { ...laufWeiter(start), phase: "spiel", schule: level.dunkel, ebene, spieler: start.spieler, freigeschaltet: start.freigeschaltet, modus: start.modus });
+    return level.boss ? vorEndgegner(da) || da : da;
   }
 
   // Zum Endgegner: Die Figur geht durch die Tür des Nachbarraums, wie im Spiel (raumWechsel). Liefert den neuen Zustand oder null.

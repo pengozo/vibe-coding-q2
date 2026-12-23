@@ -37,7 +37,10 @@ function gefahr(z, x, y, k) {
   let n = 0;
   for (const b of z.geschosse) if (b.von === "gegner") { const d = Math.hypot(b.x + b.vx * k - x, b.y + b.vy * k - y); if (d < b.radius + 0.45) n += 6; else if (d < b.radius + 0.9) n += 1; }
   for (const g of z.gegner) {
+    if (g.liegt > 0) continue; // Dark Mode (#113): am Boden harmlos
     const t = Kern.GEGNERTYPEN[g.typ], d = Math.hypot(g.x - x, g.y - y) - t.radius;
+    if (g.typ === "schule" && g.angriff) for (const o of Kern.DUNKEL.schuleZonen({ ...g, angriff: { ...g.angriff, vor: 0 } })) if (Math.hypot(o.x - x, o.y - y) < o.radius + 0.45) { n += 5; break; }
+    if (t.ohneBeruehrung && g.typ === "schule") continue;
     if (d < 0.5) n += 6; else if (d < 1.4) n += 1.5;
     for (const l of (g.lachen || []).concat(g.glocken || [])) if (Math.hypot(l.x - x, l.y - y) < 1.5) n += 5;
     if (g.zone && Math.hypot(g.zone.x - x, g.zone.y - y) < (t.zoneRadius || 1) + 0.4) n += 5;
@@ -66,14 +69,14 @@ function eingabe(z, merk) {
     const wunsch = spritze ? 2 : 4;
     const leben = z.gegner.reduce((n, h) => n + h.leben, 0); // festgefahren (kein Schaden seit 4 s): 3 s lang direkt hingehen
     if (leben !== merk.leben) { merk.leben = leben; merk.seitSchaden = z.tick; }
-    const still = z.tick - merk.seitSchaden, dran = still > 240 && still % 420 > 240;
+    const still = z.tick - merk.seitSchaden, dran = still > 1200 || still > 240 && still % 420 > 240, blind = still > 1200; // nach 20 s ohne Schaden: ohne Rücksicht auf Treffer hin
     const p = frei && !dran ? null : wegpunkt(z, s, Math.floor(g.x), Math.max(0, Math.floor(g.y)));
     let beste = null;
     for (const [dx, dy] of RICHTUNGEN) {
       let k = 0;
       for (const t of [4, 8, 13]) { const x = s.x + dx * s.tempo * t, y = s.y + dy * s.tempo * t; if (!passt(z, x, y)) { k += (14 - t) * 0.25; break; } k += gefahr(z, x, y, t); }
       const x = s.x + dx * s.tempo * 10, y = s.y + dy * s.tempo * 10;
-      const wert = k * (dran ? 3 : 10) + (p ? Math.min(...[2, 5, 8, 11].map((t) => Math.hypot(p.x - s.x - dx * s.tempo * t, p.y - s.y - dy * s.tempo * t))) * 4 : Math.abs(Math.hypot(g.x - x, g.y - y) - wunsch)) + (dx === merk.dx && dy === merk.dy ? 0 : 0.15);
+      const wert = k * (blind ? 0.2 : dran ? 3 : 10) + (p ? Math.min(...[2, 5, 8, 11].map((t) => Math.hypot(p.x - s.x - dx * s.tempo * t, p.y - s.y - dy * s.tempo * t))) * 4 : Math.abs(Math.hypot(g.x - x, g.y - y) - wunsch)) + (dx === merk.dx && dy === merk.dy ? 0 : 0.15);
       if (!beste || wert < beste.wert) beste = { wert, dx, dy };
     }
     merk.dx = beste.dx; merk.dy = beste.dy;
