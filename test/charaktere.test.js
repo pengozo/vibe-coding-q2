@@ -16,8 +16,8 @@ test("Wenn die Figur 1 gewählt ist (oder nichts), dann hat sie die Standardwert
   }
 });
 
-test("Wenn eine der sechs Figuren gewählt ist, dann trägt sie das passende Aussehen und der Datensatz beschreibt sie mit Namen und Besonderheit", () => {
-  assert.equal(Kern.CHARAKTERE.length, 6);
+test("Wenn eine der Figuren gewählt ist, dann trägt sie das passende Aussehen und der Datensatz beschreibt sie mit Namen und Besonderheit", () => {
+  assert.equal(Kern.CHARAKTERE.length, 7);
   for (const nr of alle) {
     assert.equal(mit(nr).aussehen, nr);
     assert.equal(mit(nr).figur, nr);

@@ -34,7 +34,7 @@ test("Wenn die Einzeldatei gebaut ist, dann stehen Bild- und Tonpfade nur in EIN
 
 test("Wenn die Einzeldatei gebaut ist, dann stehen alle Skripte inline in der alten Reihenfolge", () => {
   const index = fs.readFileSync(path.join(wurzel, "index.html"), "utf8");
-  const namen = [...index.matchAll(/<script src="js\/([a-z]+)\.js/g)].map((m) => m[1]);
+  const namen = [...index.matchAll(/<script src="js\/([a-z-]+)\.js/g)].map((m) => m[1]);
   assert.ok(namen.length >= 10);
   assert.equal((html.match(/<script>/g) || []).length, namen.length + 1);
   const stellen = [fs.readFileSync(path.join(wurzel, "js", namen[0] + ".js"), "utf8").slice(0, 60), fs.readFileSync(path.join(wurzel, "js", namen[namen.length - 1] + ".js"), "utf8").slice(0, 60)].map((s) => html.indexOf(s));

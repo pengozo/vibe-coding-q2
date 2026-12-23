@@ -62,7 +62,7 @@ const Rahmen = (function () {
     ctx.strokeStyle = F.papierDunkel; ctx.strokeRect(x + 20, y + 20, b - 44, h - 44);
     ctx.restore();
   }
-  const KNOPF = { gold: ["#ffca43", "#ffeb7b", "#d9802a", "#3b2f45"], blau: ["#245283", "#5376a3", "#152f55", "#ffffff"], rot: ["#aa3444", "#e64b42", "#712943", "#ffffff"], rosa: ["#f9b8d0", "#ffffff", "#c77ca0", "#3b3046"], leer: ["#22504e", "#3a706c", "#10302f", "#dcefe4"] };
+  const KNOPF = { gold: ["#ffca43", "#ffeb7b", "#d9802a", "#3b2f45"], blau: ["#245283", "#5376a3", "#152f55", "#ffffff"], rot: ["#aa3444", "#e64b42", "#712943", "#ffffff"], rosa: ["#f9b8d0", "#ffffff", "#c77ca0", "#3b3046"], nacht: ["#2c4a34", "#b6f23c", "#122018", "#dcf7a0"], leer: ["#22504e", "#3a706c", "#10302f", "#dcefe4"] };
   // Knopf: r = { x, y, b, h }
   function knopf(ctx, r, t, o = {}) {
     const [mitte, hell, dunkel, tinte] = KNOPF[o.art || "gold"], px = o.px || 20;

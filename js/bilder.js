@@ -73,7 +73,8 @@ const Bilder = (function () {
    "schleichweg extraaufgabe lostrommel wundertuete gong pausenbrotTeilen energydrink tintenfleck bunsenbrenner zirkelfalle flurrennen kreidestaub tintenstrahl tafelmagnet kuehlakku strafarbeit versteckspiel " +
    "taschengeld snackautomat fundbuero zettelpost klassensprecher durchsage stinkbombe pappaufsteller aktenordner tischtennis bueroklammerSchwarm zeugnis " +
    "entschuldigung tafelschwamm stundenplan trinkpaeckchen dickerWaelzer streberSet nahwurf bumerang aufladewurf kreiselFlieger fernlenkung schwebeFlieger wasserbombe wasserspritze knetmine kabelsalat " +
-   "klecksFlieger radiergummikreis rempelRolle gleitsocken pultKippen notfallknopf schutzumschlag grafikrechner").split(" ").forEach((ding) => { DING_BILDER[ding] = ding; });
+   "klecksFlieger radiergummikreis rempelRolle gleitsocken pultKippen notfallknopf schutzumschlag grafikrechner " +
+   "rostzirkel schwarzeKreide knochenlineal kalterKaffee schimmelbrot fremdeBrille altesKlassenbuch klammeFinger").split(" ").forEach((ding) => { DING_BILDER[ding] = ding; });
   // Synergien mit eigenem Bild (Meldung und Werte-Übersicht): "syn-<schlüssel>"
   "schlaueKreide echoNavi billard farbfaecher klebewand turboNavi doppelterUmschlag magnetKreis farbenfleck helferFaecher rueckbahn klebepfuetze paradeNavi alarmwelle konfettiFoto wirbelSchwamm sammelschlag eisfarbe blendstrahl".split(" ").forEach((id) => { TABELLE["syn-" + id] = "items/" + id + ".png"; });
   for (const ding in DING_BILDER) TABELLE["ding-" + ding] = "items/" + DING_BILDER[ding] + ".png";
@@ -114,6 +115,15 @@ const Bilder = (function () {
   for (const n of UHR_TEILE) NACHLADEN[n] = "kampf/" + n + ".png";
   const RECHEN_TEILE = ["wahlplatte-0", "wahlplatte-1"].concat([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => "ziffer-" + n), [1, 2, 3, 4, 5, 6].map((n) => "kreiszahl-" + n)); // Kampf gegen den Funktionator (#117)
   for (const n of RECHEN_TEILE) NACHLADEN[n] = "kampf/" + n + ".png";
+  // Dark Mode (#113): Untote "untot-<gegner>[-<zustand>]", neue Gegner, Verfall "teil-…", die Schule "schule-…", Geschosse, Porträts, Hintergründe
+  const NACHT_TEILE = ["skelett-0", "skelett-1", "lauerer-0", "lauerer-1", "schatten-0", "schatten-1", "schatten-2", "pilz-0", "pilz-1", "portraet-schule", "schule-gesicht", "schule-zaehne-oben", "schule-zaehne-unten", "schule-zunge", "schule-ranke",
+    ...["knochen", "echo", "sekunde", "papier"].map((n) => "geschoss-" + n),
+    ...["fenster", "fliese-0", "fliese-1", "fliese-2", "lampe", "moos-0", "moos-1", "moos-2", "papier", "pfuetze", "platte", "putz-0", "putz-1", "ranken-0", "ranken-1", "ranken-2", "riss-0", "riss-1", "riss-2", "riss-3", "schutt-0", "schutt-1", "stuhl", "tafel", "web"].map((n) => "teil-" + n)];
+  for (const n of NACHT_TEILE) NACHLADEN[n] = "dunkel/" + n + ".png";
+  for (const n of ["schulglocke", "ballmaschine", "turmuhr", "funktionator"]) NACHLADEN["portraet-dunkel-" + n] = "dunkel/portraet-" + n + ".png";
+  for (const n of ["klasse", "morgen"]) NACHLADEN["nacht-" + n] = "dunkel/" + n + ".png";
+  for (const n of ["basketball", "basketball-schritt", "basketball-wackeln", "beamer", "beamer-anlauf", "beamer-schritt", "buecherstapel", "farbtopf", "farbtopf-klecks", "farbtopf-schritt", "geteilt", "kolben", "kolben-blase", "kopierer", "kopierer-schuss", "leuchtkern", "notenblatt", "plus", "reagenzglas",
+    "spitzer", "spitzer-anlauf", "spitzer-sturm", "vokabelheft", "vokabelheft-schritt", "zahnrad"].concat(LAUFBILDER.flatMap((g) => [0, 1, 2, 3].map((k) => g + "-" + k)))) NACHLADEN["untot-" + n] = "dunkel/untot-" + n + ".png";
   NACHLADEN["herz-halb"] = "hud/herz-halb.png";
   NACHLADEN["hud-schnuller"] = "hud/schnuller.png";
   for (const r of ["", "-rechts", "-unten-rechts", "-unten", "-unten-links", "-links", "-oben-links", "-oben", "-oben-rechts"]) NACHLADEN["funktionator" + r] = "boss/funktionator" + r + ".png";
@@ -126,9 +136,9 @@ const Bilder = (function () {
     for (const k of [0, 1, 2, 3]) NACHLADEN["maskottchen-" + r + "-" + k] = "figuren/maskottchen-" + r + "-" + k + ".png";
   }
 
-  // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 6, Richtung oben/unten/links/rechts,
+  // Spielfigur (Figurwahl #35, Power-Rausch #36): "spieler-<n>[-power]-<richtung>-<bild>.png", n = 1 bis 7, Richtung oben/unten/links/rechts,
   // Bild 0 bis 3; dazu die Vorschau "spieler-<n>[-power].png"
-  for (const nr of [1, 2, 3, 4, 5, 6]) {
+  for (const nr of [1, 2, 3, 4, 5, 6, 7]) {
     for (const art of ["", "-power"]) {
       TABELLE["spieler-" + nr + art] = "figuren/spieler-" + nr + art + ".png";
       for (const richtung of ["oben", "unten", "links", "rechts"]) {
@@ -205,11 +215,11 @@ const Bilder = (function () {
 
   // Laufbild "<gegner>-0..3" nach dem gelaufenen Weg (Kacheln), schritt = Weg je Bild; null, wenn der Gegner keine vier Laufbilder hat (#89).
   function laufBildName(gegner, weg, schritt) {
-    return LAUFBILDER.includes(gegner) ? gegner + "-" + Math.floor(weg / schritt) % 4 : null;
+    return LAUFBILDER.includes(gegner.replace(/^untot-/, "")) ? gegner + "-" + Math.floor(weg / schritt) % 4 : null;
   }
   // Farbe der Papierkugel einer Figur (#89): erst Power-Rausch, dann Synergie, dann die Wirkung des Geschosses, sonst die Farbe der Figur. Ohne Figur weiß.
   // Neben der Ballmaschine immer blau (oder weiß): ihre Tennisbälle sind auch rund, je nach Phase gelbgrün, grün, orange oder pink, und die sind gefährlich.
-  const FIGUR_KUGEL = { 1: "blau", 2: "rot", 3: "gold", 4: "orange", 5: "weiss", 6: "gruen" };
+  const FIGUR_KUGEL = { 1: "blau", 2: "rot", 3: "gold", 4: "orange", 5: "weiss", 6: "gruen", 7: "violett" };
   function kugelFarbe(g, figur, tennis) {
     const farbe = !figur ? "weiss" : figur.rausch > 0 ? "orange" : g.syn && g.syn.length ? "violett" : g.klecks ? "blau" : g.klebt ? "pink" : g.spur ? "gold" : g.lenkt || g.kabel ? "tuerkis"
       : FIGUR_KUGEL[figur.aussehen] || "weiss";
@@ -569,7 +579,8 @@ const Bilder = (function () {
 
   // === Filme (Animationen): Bildstreifen aus js/filme.js, "film:<name>" lädt den Streifen, "film:<name>#<k>" ist das k-te Bild daraus.
   //     Solange ein Streifen fehlt, bleibt das Standbild. Ein selbst gezeichnetes Standbild (grafik/…) hat Vorrang: dann läuft kein Film darüber. ===
-  const FILMDATEN = typeof FILME !== "undefined" ? FILME : typeof require !== "undefined" ? require("./filme.js") : {};
+  const FILMDATEN = { ...(typeof FILME !== "undefined" ? FILME : typeof require !== "undefined" ? require("./filme.js") : {}) };
+  for (const n of ["vokabelheft", "kolben", "spitzer", "basketball", "beamer"]) if (FILMDATEN[n]) FILMDATEN["untot-" + n] = FILMDATEN[n]; // Untote (#113) bewegen sich wie ihre Vorbilder
   for (const n in FILMDATEN) { NACHLADEN["film:" + n] = "film/" + n + ".png"; TITEL["film:" + n] = "Animation " + n; }
   // Nummer des Bildes nach ms Millisekunden (läuft im Kreis)
   function filmNummer(name, ms) {
@@ -683,7 +694,7 @@ const Bilder = (function () {
     uebersicht() {
       return [TABELLE, NACHLADEN].flatMap((t) => Object.keys(t).map((name) => ({ name: TITEL[name] || name, pfad: t[name], quelle: quelle[name] || null })));
     },
-    UHR_TEILE, RECHEN_TEILE,
+    UHR_TEILE, RECHEN_TEILE, NACHT_TEILE,
     allesAnfragen() { Object.keys(NACHLADEN).forEach(nachladen); }, // für die Liste der KI-Bilder im Meldekasten
     uhrBildName, laufBildName, kugelFarbe, kugelBildName,
     BEREICHE, umgebungFuer, bereichVon, pflichtDeko, hindernisBild, gangPlan, teppichPlan, tuerBild: (nr) => FLUR_TUEREN[nr % FLUR_TUEREN.length].pfad, gangBild: (n) => GANG[n].pfad,

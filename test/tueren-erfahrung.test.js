@@ -786,7 +786,7 @@ test("Wenn die Gegnertypen aufgelistet werden, dann hat jeder eine Erfahrung (Za
   for (const name in Kern.GEGNERTYPEN) {
     const t = Kern.GEGNERTYPEN[name];
     assert.equal(typeof t.erfahrung, "number", name);
-    assert.ok(t.erfahrung >= 1, name);
+    assert.ok(t.erfahrung >= 1 || name === "schule", name); // #113: nach der Schule ist der Run vorbei
     muster.add(t.muster);
   }
   assert.equal(Kern.GEGNERTYPEN.vokabelheft.erfahrung, 1);

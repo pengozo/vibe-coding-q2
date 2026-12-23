@@ -135,7 +135,7 @@ export async function lobby(request, env, quelle = "?") {
     await db.prepare("DELETE FROM plaetze WHERE NOT EXISTS (SELECT 1 FROM rooms r WHERE r.code = plaetze.code)").bind().run();
   }
   if (action === "create" || action === "join") {
-    if (!Number.isInteger(skin) || skin < 1 || skin > 6) return error("Bitte wähle eine Figur.");
+    if (!Number.isInteger(skin) || skin < 1 || skin > 7) return error("Bitte wähle eine Figur.");
     const angabe = angaben(ver, frei);
     if (!angabe) return error("Ungültige Angaben zur Spielversion.");
     if (easy !== undefined && typeof easy !== "boolean") return error("Ungültige Angabe zum Modus."); // #83: nur true/false; beim Beitreten zählt sie nicht

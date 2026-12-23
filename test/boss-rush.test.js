@@ -301,10 +301,10 @@ test("Wenn jemand mitten im Boss Rush aussteigt (Kampf, Jubel, Belohnung, Pause)
   }
 });
 
-test("Wenn im Koop der Sieg-Bildschirm kommt, dann gibt es „Neues Spiel“ und „Boss Rush“, aber nicht „Figur wählen“ (das gibt es online nicht)", () => {
+test("Wenn im Koop der Sieg-Bildschirm kommt, dann gibt es „Dark Mode“, „Boss Rush“ und „Neues Spiel“, aber nicht „Figur wählen“ (das gibt es online nicht)", () => {
   const p = pult(), z = sieg(2);
-  assert.deepEqual(Zeichnen.siegKnoepfe(z).map((r) => r.art), ["neu", "bossrush"]);
-  const weg = Zeichnen.siegKnoepfe(sieg(1))[2];
+  assert.deepEqual(Zeichnen.siegKnoepfe(z).map((r) => r.art), ["dunkel", "bossrush", "neu"]);
+  const weg = Zeichnen.siegKnoepfe(sieg(1))[3];
   p.klick(weg.x + 20, weg.y + 20);
   const e = p.eingaben(z)[0];
   assert.ok(!e.figurenwahl && !e.bestaetigen);
@@ -315,7 +315,7 @@ test("Wenn im Koop der Sieg-Bildschirm kommt, dann gibt es „Neues Spiel“ und
 
 test("Wenn die Knöpfe des Sieg-Bildschirms gezeichnet werden, dann liegen sie nebeneinander im Bild und sind groß genug zum Tippen", () => {
   const z = sieg(), g = Zeichnen.groesse(z.raum), k = Zeichnen.siegKnoepfe(z);
-  assert.deepEqual(k.map((r) => r.art), ["neu", "bossrush", "figur"]);
+  assert.deepEqual(k.map((r) => r.art), ["dunkel", "bossrush", "neu", "figur"]);
   k.forEach((r, i) => assert.ok(r.x >= 0 && r.x + r.b <= g.breite && r.y + r.h <= g.hoehe && r.h >= 44 && (i === 0 || r.x >= k[i - 1].x + k[i - 1].b + 16)));
 });
 

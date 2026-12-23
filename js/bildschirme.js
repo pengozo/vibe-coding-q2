@@ -50,13 +50,15 @@ const Bildschirme = (function () {
       if (gesperrt) {
         schloss(ctx, mx, r.y + 98);
         R.text(ctx, "Gesperrt", mx, r.y + 176, 20, { farbe: F.gold });
-        klein(ctx, Kern.bedingungText(c.freischaltung), mx, r.y + 204, 16, "#ffffff", { fett: true, breite: r.b - 14 });
+        const worte = Kern.bedingungText(c.freischaltung).split(" "), zeilen = [""]; // schmale Karte (#113): Text in Zeilen
+        for (const w of worte) { const k = zeilen.length - 1; if ((zeilen[k] + " " + w).trim().length > 15) zeilen.push(w); else zeilen[k] = (zeilen[k] + " " + w).trim(); }
+        zeilen.forEach((t, n) => klein(ctx, t, mx, r.y + 204 + n * 20, 16, "#ffffff", { fett: true, breite: r.b - 14 }));
         return;
       }
       Z.charakterBalken(nr, zustand.modus === "easy").forEach((b, z) => {
         const y = r.y + 168 + z * 24;
         klein(ctx, b.name, r.x + 10, y, 14, F.kreide, { links: true });
-        R.balken(ctx, r.x + 62, y - 6, 60, 12, b.anteil, b.anteil >= 0.99 ? "#88dfae" : F.gold, { leer: "#0c2928" });
+        R.balken(ctx, r.x + 60, y - 6, 46, 12, b.anteil, b.anteil >= 0.99 ? "#88dfae" : F.gold, { leer: "#0c2928" });
         R.text(ctx, b.text, r.x + r.b - 8, y + 1, 18, { rechts: true, breite: 38 });
       });
     });
@@ -86,13 +88,14 @@ const Bildschirme = (function () {
   // === Zeugnis ===
   // Note aus dem erreichten Ort: Schule 1 gibt 5 bis 4, Schule 2 eine 3, Schule 3 eine 2, das Mathe-Finale 2+, der Schulschluss 1.
   function note(z) {
-    if (z.phase === "sieg") return ["1", "sehr gut"];
+    if (z.phase === "sieg") return z.dunkel ? ["1+", "ausgeschlafen"] : ["1", "sehr gut"];
     const s = z.schule || 0;
     return s >= 3 ? ["2+", "gut"] : s === 2 ? ["2", "gut"] : s === 1 ? ["3", "befriedigend"] : z.ebene >= 2 ? ["5", "ausbaufähig"] : ["4", "ausreichend"];
   }
   const BEMERKUNGEN = ["hat sich stets bemüht und kam dabei ins Schwitzen.", "stört den Unterricht der Vokabelhefte.", "sollte öfter ausweichen und seltener stehen bleiben.", "zeigt viel Einsatz, vor allem beim Weglaufen.",
                        "wirft im Unterricht mit Papier, trifft aber gut.", "verlässt den Raum ohne zu fragen."];
   function bemerkung(z, name) {
+    if (z.phase === "sieg" && z.dunkel) return name + " ist aufgewacht. Die Sonne scheint, das Tor steht offen.";
     if (z.phase === "sieg") return name + " verlässt die Schule mit Auszeichnung. Endlich!";
     const boss = (z.gegner || []).find((g) => Kern.GEGNERTYPEN[g.typ].endgegner);
     if (boss) return name + " muss nachsitzen bei: " + Kern.GEGNERTYPEN[boss.typ].name + ".";
@@ -118,11 +121,11 @@ const Bildschirme = (function () {
       if (bild) { ctx.imageSmoothingEnabled = false; ctx.drawImage(bild, fx + 2, fy + 4, gr, gr); }
     });
     const tx = links + (leute.length > 1 ? leute.length * 70 + 14 : 118), name = leute.length > 1 ? "Das Team" : figurName(s);
-    R.text(ctx, sieg ? "Schulschluss!" : "Run vorbei", tx, y + 104, 40, { links: true, farbe: sieg ? "#208883" : "#aa3444", breite: rechts - tx });
+    R.text(ctx, sieg ? (zustand.dunkel ? "Aufgewacht!" : "Schulschluss!") : zustand.dunkel ? "Eingenickt" : "Run vorbei", tx, y + 104, 40, { links: true, farbe: sieg ? "#208883" : "#aa3444", breite: rechts - tx });
     R.text(ctx, name + (zustand.modus === "easy" ? " \u00B7 Easy Mode" : ""), tx, y + 138, 20, { links: true, farbe: F.tinte, breite: rechts - tx });
-    klein(ctx, sieg ? "Geschafft: Du bist raus aus allen drei Schulen" : bemerkung(zustand, name), leute.length > 1 ? links + 4 : tx, y + (leute.length > 1 ? 176 : 166), 17, F.braun, { links: true, breite: rechts - (leute.length > 1 ? links + 4 : tx) });
+    klein(ctx, sieg ? (zustand.dunkel ? "Es war nur ein Traum. Oder? Unter dem Schuh klebt noch Moos." : "Geschafft: Du bist raus aus allen drei Schulen") : bemerkung(zustand, name), leute.length > 1 ? links + 4 : tx, y + (leute.length > 1 ? 176 : 166), 17, F.braun, { links: true, breite: rechts - (leute.length > 1 ? links + 4 : tx) });
     // Tabelle
-    const zeilen = [[sieg ? "Abschluss" : "Erreicht", sieg ? "alle drei Schulen und das Mathe-Finale" : Kern.ortText(zustand)], [sieg ? "Gesamtzeit" : "Zeit", Z.zeitText(zustand.statistik.ticks)], ["Besiegte Gegner", String(zustand.statistik.besiegt)], ["Stufe", String(s.stufe || 1)]];
+    const zeilen = [[sieg ? "Abschluss" : "Erreicht", sieg ? (zustand.dunkel ? "der Schule selbst entkommen" : "alle drei Schulen und das Mathe-Finale") : (zustand.dunkel ? "Dark Mode: " : "") + (zustand.dunkel && zustand.dunkel.ende ? "Die Schule selbst" : Kern.ortText(zustand))], [sieg ? "Gesamtzeit" : "Zeit", Z.zeitText(zustand.statistik.ticks)], ["Besiegte Gegner", String(zustand.statistik.besiegt)], ["Stufe", String(s.stufe || 1)]];
     const lauf = typeof Lauf === "undefined" ? null : Lauf.text(zustand); // #103: Seed zum Abschreiben
     if (lauf) zeilen.push(["Lauf", lauf]);
     zeilen.forEach(([l, w], k) => {
@@ -179,10 +182,10 @@ const Bildschirme = (function () {
   }
   function ergebnis(Z, ctx, zustand, huelle, touch, g) {
     const sieg = zustand.phase === "sieg", meine = Z.meineFigur(huelle), neuTypen = Z.neuListe(zustand, huelle), namen = neuTypen.map((t) => (Kern.FREISCHALTBAR.find((f) => f.typ === t) || { name: t }).name);
-    if (sieg) { R.hintergrund(ctx, Bilder.holen("menue-sieg") || Bilder.holen("menue-klasse"), g.breite, g.hoehe, 0); jubel(Z, ctx, zustand); }
-    else R.hintergrund(ctx, Bilder.holen("menue-klasse"), g.breite, g.hoehe, 0.45, 0.6);
+    if (sieg) { R.hintergrund(ctx, (zustand.dunkel && Bilder.holen("nacht-morgen")) || Bilder.holen("menue-sieg") || Bilder.holen("menue-klasse"), g.breite, g.hoehe, 0); jubel(Z, ctx, zustand); }
+    else R.hintergrund(ctx, (zustand.dunkel && Bilder.holen("nacht-klasse")) || Bilder.holen("menue-klasse"), g.breite, g.hoehe, 0.45, 0.6);
     zeugnis(Z, ctx, zustand, meine, 22, 12, namen, touch);
-    if (sieg) { Z.siegKnoepfeZeichnen(ctx, zustand, touch); return; }
+    if (sieg) { if (zustand.dunkel) Z.vorbeiKnoepfeZeichnen(ctx, zustand, touch); else Z.siegKnoepfeZeichnen(ctx, zustand, touch); return; }
     freischaltTafel(ctx, zustand, neuTypen, 684, 12, g.breite - 684 - 22, 474);
     Z.vorbeiKnoepfeZeichnen(ctx, zustand, touch);
   }

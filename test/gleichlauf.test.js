@@ -34,7 +34,7 @@ const pruefeRechnung = (datei) => {
   return { unerlaubt, verboten };
 };
 
-for (const datei of ["kern.js", "gleichschritt.js"]) {
+for (const datei of ["kern.js", "dunkel-kern.js", "gleichschritt.js"]) {
   test("Wenn js/" + datei + " geprüft wird, dann kommen nur erlaubte Math-Teile vor und keine Uhr, kein Alias, keine Zahlenformatierung", () => {
     const r = pruefeRechnung(datei);
     assert.deepEqual(r.unerlaubt, [], "nicht erlaubt: Math." + r.unerlaubt);
@@ -128,7 +128,7 @@ const Gleichlauf = require("../werkzeuge/gleichlauf.js");
 
 // Der feste Code: so lange der Kern und die Läufe gleich bleiben, ist er in Node und in jedem Browser derselbe.
 // Ändert sich der Kern, ändert sich der Code. Dann in Firefox (und auf dem iPad) werkzeuge/gleichlauf.html öffnen, vergleichen und den neuen Wert hier eintragen.
-const FESTER_CODE = "4EE24776";
+const FESTER_CODE = "085F2353";
 
 test("Wenn der Gleichlauf-Lauf zweimal gespielt wird, dann ist der Code gleich und achtstellig", () => {
   const a = Gleichlauf.alle(Kern), b = Gleichlauf.alle(Kern);
@@ -233,6 +233,7 @@ test("Wenn der Gleichlauf-Lauf gespielt wird, dann kommen die Fälle vor, die au
   assert.ok(summe("levelup") >= 3, "Level-ups mit Wahl");
   assert.ok(summe("treffer") >= 10, "Treffer auf Figuren");
   assert.ok(summe("vorbei") >= 1 && summe("neustart") >= 1, "Run vorbei und Neustart mit beiden Figuren");
+  assert.ok(lauf("Vier Figuren, die Schule selbst").maxGeschosse > 10 && lauf("Dark Mode").kenn.maxGegner >= 10 && lauf("Dark Mode, Turmuhr").kenn.treffer >= 1, "Dark Mode (#113): die Schule wirft Papier, volle Räume, Endgegner treffen");
   assert.ok(laeufe.filter((l) => l.name !== "Etage 4 (1 Figur)" && l.name !== "Turmuhr, ein Spieler").every((l) => (/^(Drei|Vier) Figuren/.test(l.name) ? /[34] Figur/ : /2 Figur/).test(l.ende)), "Läufe zu zweit enden mit zwei Figuren (#95: zu dritt und zu viert mit drei und vier)");
 });
 

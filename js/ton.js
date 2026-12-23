@@ -14,10 +14,11 @@ const Ton = (function () {
     paradeNavi: 400, alarmwelle: 800, konfettiFoto: 800,
     wirbelSchwamm: 800, sammelschlag: 800, eisfarbe: 800, blendstrahl: 800,
     ereignis_feueralarm: 1500, ereignis_stromausfall: 1500, ereignis_vertretung: 1500, ereignis_gewischt: 1500, ereignis_hitzefrei: 1500, // Raumereignisse (#104, #112)
+    untot_auf: 500, knochen: 200, schule_bruell: 900, zunge: 250, lampe_klirrt: 200, aufwachen: 3000, // Dark Mode (#113)
     rassel: 300 }; // Easy Mode (#83): leises Baby-Rasseln beim Umschalten auf dem Titel
   const TOENE = Object.keys(ABSTAND);
   const POOL = 3; // so viele Audio-Objekte je Ton: überlappendes Abspielen
-  const BOSSE = ["schulglocke", "ballmaschine", "turmuhr", "funktionator"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
+  const BOSSE = ["schulglocke", "ballmaschine", "turmuhr", "funktionator", "schule"]; // Endgegner (haben Phasen mit Namen; andere Gegner haben auch "phase", aber für Anlauf/Angriff)
   const BALL_MUSTER = ["ball", "netz", "netzquer"];
 
   const zaehle = (liste, wo) => liste.filter(wo).length;
@@ -42,10 +43,30 @@ const Ton = (function () {
     if (mehr("strahlen", (st) => st.blend)) da.add("blendstrahl");
   }
 
+  // Dark Mode (#113): jemand steht wieder auf, Knochen fliegen, Lampen fallen, die Schule brüllt und schlägt zu
+  function dunkelTon(vorher, nachher, da) {
+    if (!nachher.dunkel) return;
+    for (const g of nachher.gegner) {
+      const v = vorher.gegner.find((h) => h.id === g.id);
+      if (!v) continue;
+      if (v.liegt > 0 && !(g.liegt > 0)) da.add("untot_auf");
+      if (g.typ !== "schule") continue;
+      const zunge = (u) => !!u.angriff && u.angriff.art === "zunge" && !(u.angriff.vor > 0), ruft = (u) => !!u.ruf || (!!u.angriff && u.angriff.art === "waende");
+      if (zunge(g) && !zunge(v)) da.add("zunge");
+      if (ruft(g) && !ruft(v) || g.phase !== v.phase) da.add("schule_bruell");
+    }
+    const fliegt = (z, m) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === m), faellt = (z, vor) => zaehle(z.pfuetzen || [], (p) => p.art === "lampe" && (vor ? p.vor > 0 : !(p.vor > 0)));
+    if (fliegt(nachher, "knochen") > fliegt(vorher, "knochen")) da.add("knochen");
+    if (fliegt(nachher, "papier") > fliegt(vorher, "papier")) da.add("note");
+    if (fliegt(nachher, "echo") > fliegt(vorher, "echo") || fliegt(nachher, "sekunde") > fliegt(vorher, "sekunde")) da.add("klappe");
+    if (faellt(nachher, false) > 0 && faellt(nachher, true) < faellt(vorher, true)) da.add("lampe_klirrt");
+  }
+
   // Welche Töne gehören zum Übergang vorher → nachher? Liste ohne Doppelte, in fester Reihenfolge von TOENE; bei Leerlauf leer.
   function ereignisse(vorher, nachher) {
     const aus = [];
     if (!vorher || !nachher || vorher === nachher) return aus;
+    if (nachher.szene && !vorher.szene) return ["aufwachen"]; // #113: der Dark Mode beginnt
     if (vorher.phase === "titel" && nachher.phase === "titel" && (vorher.modus || "normal") !== (nachher.modus || "normal")) return ["rassel"]; // #83: Easy Mode umgeschaltet
     if (["titel", "vorbei", "sieg"].includes(vorher.phase) || (nachher.tick !== undefined && vorher.tick !== undefined && nachher.tick < vorher.tick)) return aus; // neuer Lauf, kein Ereignis
     const da = new Set();
@@ -84,8 +105,9 @@ const Ton = (function () {
       const ziffern = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === "ziffer");
       if (ziffern(nachher) > ziffern(vorher)) da.add("ballmaschine"); // #117: Ziffern des Funktionators
       synergieTon(vorher, nachher, da); // #67, #70
+      dunkelTon(vorher, nachher, da); // #113
       const altePfuetzen = vorher.pfuetzen || [];
-      if ((nachher.pfuetzen || []).some((p) => !altePfuetzen.some((q) => q.x === p.x && q.y === p.y))) da.add("glas_platzt");
+      if ((nachher.pfuetzen || []).some((p) => !p.art && !altePfuetzen.some((q) => q.x === p.x && q.y === p.y))) da.add("glas_platzt");
       for (const g of nachher.gegner) {
         const v = vorher.gegner.find((h) => h.id === g.id);
         if (!v) continue;

@@ -13,9 +13,9 @@ test("Wenn ein Spiel ohne Angabe beginnt, dann hat Figur 1 das Aussehen 1 und im
 test("Wenn neuesSpiel eine Auswahl bekommt, dann tragen die Figuren sie (ungültige Angaben werden zum Standard)", () => {
   assert.deepEqual(aussehen(titel({ aussehen: [4], spielerAnzahl: 2 })), [4, 2]);
   assert.deepEqual(aussehen(titel({ aussehen: [3, 5], spielerAnzahl: 2 })), [3, 5]);
-  assert.deepEqual(aussehen(titel({ aussehen: [0, 7], spielerAnzahl: 2 })), [1, 2]);
+  assert.deepEqual(aussehen(titel({ aussehen: [0, 8], spielerAnzahl: 2 })), [1, 2]);
   assert.deepEqual(aussehen(titel({ aussehen: ["x", 2.5], spielerAnzahl: 2 })), [1, 2]);
-  assert.equal(Kern.AUSSEHEN_ANZAHL, 6);
+  assert.equal(Kern.AUSSEHEN_ANZAHL, 7);
 });
 
 test("Wenn auf dem Titelbildschirm \"nächste Figur\" kommt, dann wechselt das Aussehen 1 -> 2 -> ... -> 5 -> 1", () => {
