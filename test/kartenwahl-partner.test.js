@@ -72,8 +72,7 @@ test("Wenn mehrere Figuren spielen, dann kennt die Anzeige je Mitspieler Nummer 
   assert.deepEqual(Zeichnen.partnerListe(zwei, 1).map((p) => p.nr), [0], "ich selbst stehe nicht in der Liste");
   const s = zwei.spieler[1], mit = (mehr) => Zeichnen.partnerListe({ ...zwei, spieler: [zwei.spieler[0], { ...s, ...mehr }] }, 0)[0];
   assert.equal(mit({ herzen: 0 }).amBoden, true);
-  assert.equal(mit({ herzen: 2, herzenMax: 4 }).alsZahl, false);
-  assert.equal(mit({ herzen: 9, herzenMax: 12 }).alsZahl, true);
+  assert.equal(mit({ herzen: 9, herzenMax: 12 }).herzen, 9);
   const vier = { ...zwei, spieler: [0, 1, 2, 3].map(() => s) };
   assert.deepEqual(Zeichnen.partnerListe(vier, 2).map((p) => p.nr), [0, 1, 3], "auch für vier Figuren");
 });
@@ -92,11 +91,9 @@ test("Wenn jemand ausgestiegen ist, dann steht er nicht mehr bei den Herzen der 
   assert.deepEqual(Zeichnen.partnerListe(z, 0).map((p) => p.nr), [2, 3]);
 });
 
-test("Wenn meine Figur eine Fähigkeit hat, dann stehen die Partner-Herzen unter deren Feld und verdecken es nicht", () => {
+test("Wenn vier zusammen spielen, dann passen die Schilder der Mitspieler unter Herzen und Stufe auf die linke Wand, über die Tür (#115)", () => {
   const z = Kern.neuesSpiel(1, { phase: "spiel", spielerAnzahl: 4 });
-  const mit = { ...z, spieler: z.spieler.map((s, nr) => (nr === 0 ? { ...s, aktiv: Object.keys(Kern.AKTIVE)[0] } : s)) };
-  const feldUnten = 8 + 16 * Zeichnen.SKALIERUNG + 10 + 14 + 10 + 26 + 8 + 44; // siehe aktivLeiste
-  assert.ok(Zeichnen.partnerOben(mit, 0) >= feldUnten + 20, "auch die Zeile mit der laufenden Wirkung bleibt frei");
-  assert.ok(Zeichnen.partnerOben(mit, 1) < feldUnten, "wer keine Fähigkeit hat, behält die Herzen oben");
-  assert.ok(Zeichnen.partnerOben(z, 0) < feldUnten);
+  const oben = Zeichnen.PARTNER_OBEN, unten = oben + Zeichnen.partnerListe(z, 0).length * 24;
+  assert.ok(oben >= 56, "unter der Stufe");
+  assert.ok(unten <= 5 * Zeichnen.KACHEL_H, "über der Tür in der linken Wand");
 });

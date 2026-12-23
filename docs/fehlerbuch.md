@@ -154,6 +154,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 154 | #112 Lieferung | Mit neuer Musik wäre die Online-Einzeldatei über die erlaubten 5 MB gekommen | Größe vorher überschlagen | Töne werden für die Einzeldatei kleiner gerechnet |
 | 155 | #114 Link statt Solofassung | Mit der Solofassung verschwand der Debug-Modus von der Selbstlernseite: Die Online-Fassung hatte ihn nie | Nachfrage der Lehrkraft | Debug-Modus in die Online-Fassung eingebaut (nur allein), Test umgedreht |
 | 156 | Fehlende Bilder online (Kreisel-Flieger, Streber-Set und 12 weitere) | Der Spielserver gab nur Dateien mit Kleinbuchstaben heraus; Bilder mit Großbuchstaben im Namen kamen als „nicht gefunden“, das Spiel zeigte Ersatzzeichen | Rückmeldung der Lehrkraft, dann Abgleich aller Bilder auf dem Live-Server | Dateiprüfung erlaubt Großbuchstaben; Test ruft jede Datei des Pakets ab |
+| 157 | #110 Oberfläche | Der neue Kasten mit Herzen, Stufe und Ort verdeckte links oben rund 320 × 150 Punkte Spielfeld; durchsichtig werden genügte nicht | Rückmeldung der Lehrkraft | Anzeigen ohne Kasten auf den Wandstreifen, Symbole statt Wörter, Ort nur kurz (#115); Test misst die Plätze |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -217,3 +218,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 23.12. Begleiter und Items (#109), Oberfläche (#110), Bossräume und Schulhof (#111) | 102 von 104 | 1760 | 122 + 11 beim Spielen | > 200 |
 | 23.12. Porträts, Musik, Ereignistöne (#112) | 103 von 105 | 1764 | 124 + 11 beim Spielen | > 200 |
 | 23.12. Link statt Solofassung, Musik vom Server, Debug-Modus online (#114) | 104 von 106 | 1768 | 125 + 11 beim Spielen | > 200 |
+| 23.12. Bilder mit Großbuchstaben, kleine Anzeige (#115) | 105 von 107 | 1771 | 127 + 11 beim Spielen | > 200 |
