@@ -3,7 +3,7 @@
 //   Teil 1 "Kampf": unbegrenzte Herzen, gezählt werden Dauer und verlorene Herzen je Figur in jedem Kampf. Zum Vergleich dieselben Bots im normalen Run
 //          ("im Run": Debug-Start am Endgegner mit der dort üblichen Ausrüstung).
 //   Teil 2 "ganz": echte Herzen, Heilung und Belohnung; gezählt wird, wie viele Endgegner geschafft sind.
-// Die Bots: gegen Glocke, Ballmaschine und Turmuhr die Ausweicher aus boss_messen.js, gegen den Funktionator der aus funktionator_messung.js (Reaktion 25 bzw. 10 Ticks).
+// Die Bots: gegen Glocke, Ballmaschine und Turmuhr die Ausweicher aus boss_messen.js, gegen den Funktionator der aus funktionator_messung.js (Reaktion 18 bzw. 8 Ticks).
 // Sie benutzen den aktiven Gegenstand, sobald er geladen ist, und nehmen immer Karte 1. Bots sind kein Ersatz für Menschen.
 const { Worker, isMainThread, parentPort, workerData } = require("node:worker_threads");
 const Kern = require("../js/kern.js");
@@ -24,7 +24,7 @@ function bot(art, seed) {
     if (z.phase === "levelup") return z.spieler.map(() => ({ wahl: 0 }));
     if (!g) { frueher.length = 0; merk = {}; return z.spieler.map(() => ({})); }
     if (g.typ !== boss) { boss = g.typ; frueher.length = 0; merk = {}; }
-    if (boss === "funktionator") return Funktionator.steuere(z, merk, art === "gut" ? 10 : 25).map((e) => ({ ...e, aktiv: true }));
+    if (boss === "funktionator") return Funktionator.steuere(z, merk, art === "gut" ? 8 : 18).map((e) => ({ ...e, aktiv: true }));
     t++;
     frueher.push(z);
     if (frueher.length > A.verzug + 1) frueher.shift();

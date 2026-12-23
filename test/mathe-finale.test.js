@@ -82,7 +82,7 @@ test("Wenn ein ausweichender Bot im erzeugten Bossraum des Finales kämpft, dann
   for (const [seed, anzahl] of [[SEEDS[0], 1], [SEEDS[1], 2]]) {
     const r = bossraum(seed);
     const raum = r.kacheln.map((z) => z.replace(/[TX]/g, "#")); // im Kampf sind alle Türen zu
-    const e = kampf(seed, anzahl, "voll", 15, raum);
+    const e = kampf(seed, anzahl, "voll", 8, raum, 40); // mit genug Herzen: geprüft wird, dass der Kampf im erzeugten Raum zu gewinnen ist
     assert.ok(e.sieg, "Seed " + seed + ": " + JSON.stringify(e));
   }
 });

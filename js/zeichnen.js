@@ -1285,6 +1285,13 @@ const Zeichnen = {
       ctx.fillRect(nx + r * 0.5, ny - r * 1.6, 2, r * 1.9 + 3);
       return;
     }
+    if (g.von === "gegner" && g.muster === "ziffer") { // Ziffer des Funktionators (#117)
+      const nx = Math.round(p.x), ny = Math.round(p.y - this.GESCHOSS_HOEHE), wert = Math.max(1, Math.min(9, Math.round(g.wert || 1)));
+      if (this.geschossBild(ctx, "ziffer-" + wert, nx, ny, 32)) return;
+      ctx.fillStyle = "#e5484d"; ctx.fillRect(nx - 12, ny - 12, 24, 24);
+      ctx.fillStyle = "#fff4e0"; ctx.fillRect(nx - 8, ny - 8, 16, 16);
+      return;
+    }
     if (g.von === "gegner" && g.muster === "stunde") { // Stundenschlag der Turmuhr (#88): rote Kugel mit hellem und dunklem Rand (nicht golden: das wären Münzen)
       const nx = Math.round(p.x), ny = Math.round(p.y - this.GESCHOSS_HOEHE);
       if (this.geschossBild(ctx, "uhr-stunde-" + Math.floor(this.jetzt / 4) % 8, nx, ny, 40)) return; // rotes Zifferblatt, der Zeiger läuft (#116)
@@ -2239,6 +2246,25 @@ const Zeichnen = {
       ctx.rect(Math.round((x + Math.cos(a) * rx) / s) * s - s, Math.round((y + Math.sin(a) * ry) / s) * s - s, 2 * s, 2 * s);
     }
   },
+  // Linie entlang der Streckenzüge [[{ x, y }, ...], ...] (Bildschirm) als Pfad aus Klötzchen der Größe breite; luecke: [Strich, Pause] in Pixeln, versatz: läuft mit der Zeit.
+  pixelZug(ctx, zuege, breite, luecke, versatz = 0) {
+    const s = this.SKALIERUNG, b = Math.max(s, Math.round(breite / s) * s), schritt = Math.max(s, Math.min(8, b / 2));
+    ctx.beginPath();
+    for (const zug of zuege) {
+      let weg = 0, naechster = 0, ax = NaN, ay = NaN;
+      for (let k = 1; k < zug.length; k++) {
+        const p = zug[k - 1], q = zug[k], l = Math.hypot(q.x - p.x, q.y - p.y);
+        for (; naechster <= weg + l; naechster += schritt) {
+          if (luecke && (((naechster + versatz) % (luecke[0] + luecke[1])) + luecke[0] + luecke[1]) % (luecke[0] + luecke[1]) >= luecke[0]) continue;
+          const t = l > 0 ? (naechster - weg) / l : 0, x = Math.round((p.x + (q.x - p.x) * t - b / 2) / s) * s, y = Math.round((p.y + (q.y - p.y) * t - b / 2) / s) * s;
+          if (x === ax && y === ay) continue;
+          ctx.rect(x, y, b, b);
+          ax = x; ay = y;
+        }
+        weg += l;
+      }
+    }
+  },
   // Gerader Balken von a nach b als Pfad, breite in Pixeln; luecke: [Strich, Pause] in Pixeln; versatz: so weit quer zur Linie verschoben.
   pixelBalken(ctx, a, b, breite, luecke, versatz = 0) {
     const s = this.SKALIERUNG, dx = b.x - a.x, dy = b.y - a.y, lang = Math.hypot(dx, dy), flach = Math.abs(dx) >= Math.abs(dy);
@@ -2757,34 +2783,112 @@ const Zeichnen = {
       ctx.strokeText("\u00d72", p.x + 58, p.y - 88);
       ctx.fillText("\u00d72", p.x + 58, p.y - 88);
     }
+    if (e.angriff && e.angriff.stufe === "muede") { // nach der Klausur (#117)
+      ctx.font = Rahmen.schrift(20);
+      ctx.fillStyle = "#ffeb7b";
+      ctx.strokeText("ERSCH\u00d6PFT", p.x, p.y - 112);
+      ctx.fillText("ERSCH\u00d6PFT", p.x, p.y - 112);
+      for (let k = 0; k < 3; k++) { // Sterne kreisen über dem Kopf
+        const a = this.jetzt / 14 + (k * Math.PI * 2) / 3, x = Math.round((p.x + Math.cos(a) * 40) / 2) * 2, y = Math.round((p.y - 88 + Math.sin(a) * 10) / 2) * 2;
+        ctx.fillStyle = "#241c32"; ctx.fillRect(x - 6, y - 4, 12, 8); ctx.fillRect(x - 4, y - 6, 8, 12);
+        ctx.fillStyle = "#ffca43"; ctx.fillRect(x - 4, y - 2, 8, 4); ctx.fillRect(x - 2, y - 4, 4, 8);
+      }
+    }
     if (e.abgeleitet > 0) {
       const t = 1 - e.abgeleitet / Kern.FUNKTIONATOR.warnTicks;
       ctx.globalAlpha = Math.min(1, 2 - 2 * t);
       ctx.font = "bold 26px serif";
       ctx.fillStyle = "#ffe15a";
-      ctx.strokeText("y = 0  \u2192  \u22125 %", p.x, p.y - 100 - 30 * t);
-      ctx.fillText("y = 0  \u2192  \u22125 %", p.x, p.y - 100 - 30 * t);
+      ctx.strokeText((e.angriff && e.angriff.selbst ? "Treffer!  \u22125 %" : "y = 0  \u2192  \u22125 %"), p.x, p.y - 100 - 30 * t);
+      ctx.fillText((e.angriff && e.angriff.selbst ? "Treffer!  \u22125 %" : "y = 0  \u2192  \u22125 %"), p.x, p.y - 100 - 30 * t);
     }
     ctx.restore();
   },
   // Phase 3: die Zahlen im Kreis (Kern.funktionatorZahlen), leuchtende Kreise mit der Ziffer; so groß, wie sie treffen
+  // (#117) Sind sie weggeflogen, wachsen neue nach; kurz vor dem Losfliegen blinken sie.
   funktionatorZahlen(ctx, e) {
-    const zahlen = Kern.funktionatorZahlen(e);
+    const F = Kern.FUNKTIONATOR, waechst = e.ringLeer > 0;
+    if (waechst && e.ringLeer > F.ringWachs) return;
+    const zahlen = Kern.funktionatorZahlen(waechst ? { ...e, ringLeer: 0 } : e), anteil = waechst ? 1 - e.ringLeer / F.ringWachs : 1;
     if (zahlen.length === 0) return;
     ctx.save();
+    for (const z of zahlen) {
+      const q = this.bildschirm(z.x, z.y), x = Math.round(q.x / 2) * 2, y = Math.round(q.y / 2) * 2;
+      const b = Bilder.holen("kreiszahl-" + z.wert), gr = waechst ? 24 : 48;
+      ctx.globalAlpha = waechst ? 0.35 + 0.4 * anteil : 1;
+      ctx.fillStyle = e.schleuder > 0 && Math.floor(e.schleuder / 4) % 2 === 0 ? "rgba(255,216,74,0.6)" : "rgba(229,72,77,0.3)";
+      this.pixelOval(ctx, x, y, waechst ? 16 : 30, waechst ? 13 : 26);
+      ctx.fill();
+      if (b) ctx.drawImage(b, x - gr / 2, y - gr / 2, gr, gr);
+      else { ctx.fillStyle = "#e5484d"; ctx.fillRect(x - gr / 2, y - gr / 2, gr, gr); }
+    }
+    ctx.restore();
+  },
+  // Einsetzen (#117): drei Zahlenplatten auf dem Boden, dazu der Punkt, durch den der Graph gehen muss (der Boss)
+  wahlPlatten(ctx, e) {
+    const F = Kern.FUNKTIONATOR, an = e.angriff, rest = an.ticks / F.wahlTicks;
+    const p = this.bildschirm(e.x, e.y);
+    ctx.save();
+    ctx.fillStyle = Math.floor(this.jetzt / 8) % 2 ? "rgba(255,216,74,0.95)" : "rgba(255,255,255,0.95)"; // Zielkreuz am Boss
+    this.pixelRing(ctx, p.x, p.y, 66, 50);
+    ctx.fill();
+    ctx.fillStyle = "#241c32";
+    this.pixelOval(ctx, p.x, p.y, 10, 10);
+    ctx.fill();
+    ctx.fillStyle = "#ffeb7b";
+    this.pixelOval(ctx, p.x, p.y, 6, 6);
+    ctx.fill();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "bold 22px serif";
-    for (const z of zahlen) {
-      const q = this.bildschirm(z.x, z.y), rx = z.radius * this.KACHEL_B, ry = z.radius * this.KACHEL_H;
-      ctx.fillStyle = "rgba(229,72,77,0.35)";
-      ctx.beginPath(); ctx.ellipse(q.x, q.y, rx * 1.6, ry * 1.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff4e0";
-      ctx.strokeStyle = "#e5484d";
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(q.x, q.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#8a1020";
-      ctx.fillText(String(z.wert), q.x, q.y + 1);
+    ctx.font = Rahmen.schrift(40);
+    const mitRand = (text, x, y, farbe) => {
+      ctx.fillStyle = "#241c32";
+      for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [2, 2], [-2, 2]]) ctx.fillText(text, x + dx, y + dy);
+      ctx.fillStyle = farbe;
+      ctx.fillText(text, x, y);
+    };
+    mitRand("P", p.x + 52, p.y + 34, "#ffeb7b");
+    for (const k of an.karten) {
+      const q = this.bildschirm(k.x, k.y), x = Math.round(q.x / 2) * 2, y = Math.round(q.y / 2) * 2, b = Bilder.holen("wahlplatte-" + (Math.floor(this.jetzt / 15) % 2));
+      ctx.fillStyle = "rgba(20,14,30,0.35)";
+      this.pixelOval(ctx, x, y + 6, 46, 32);
+      ctx.fill();
+      if (b) ctx.drawImage(b, x - 40, y - 30, 80, 60);
+      else { ctx.fillStyle = "#166062"; ctx.fillRect(x - 40, y - 30, 80, 60); }
+      const text = String(k.wert).replace("-", "\u2212").replace(".", ",");
+      mitRand(text, x, y, "#fffbea");
+      ctx.fillStyle = "#241c32"; // die Zeit läuft
+      ctx.fillRect(x - 32, y + 32, 64, 8);
+      ctx.fillStyle = rest < 0.3 ? "#ff5a4a" : "#ffca43";
+      ctx.fillRect(x - 30, y + 34, Math.round((60 * rest) / 2) * 2, 4);
+    }
+    ctx.restore();
+  },
+  // Die Bahn, auf der die Ziffern der Hände gleich fliegen (#117): gepunktet, dazu ein Leuchten an der Hand
+  handBahnen(ctx, e) {
+    const F = Kern.FUNKTIONATOR, H = F.hand, h = e.hand, raum = this.raumJetzt;
+    const voll = h.vor > 0 ? 1 - h.vor / H.vorlauf : 1;
+    ctx.save();
+    for (const q of h.seiten) {
+      const zug = [];
+      for (let u = 0; u < 18; u += 0.25) {
+        const v = Kern.funktionWert(q.f, u), x = q.x + u * q.c - v * q.s, y = q.y + u * q.s + v * q.c;
+        if (x < 1 || y < 1 || x > raum.breite - 1 || y > raum.hoehe - 1) break;
+        const p = this.bildschirm(x, y);
+        zug.push({ x: p.x, y: p.y - this.GESCHOSS_HOEHE });
+      }
+      for (const [farbe, breite] of [["rgba(36,28,50,0.6)", 8], [h.vor > 0 && Math.floor(h.vor / 4) % 2 ? "#ffeb7b" : "#ff8150", 4]]) {
+        ctx.fillStyle = farbe;
+        ctx.globalAlpha = h.vor > 0 ? 0.35 + 0.65 * voll : 0.4;
+        this.pixelZug(ctx, [zug], breite, [6, 14], -this.jetzt * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const p = this.bildschirm(q.x, q.y), r = 8 + 10 * voll; // die Hand lädt auf
+      ctx.fillStyle = "rgba(255,129,80,0.45)";
+      this.pixelOval(ctx, p.x, p.y - this.GESCHOSS_HOEHE, r + 6, r + 6); ctx.fill();
+      ctx.fillStyle = "#ffeb7b";
+      this.pixelOval(ctx, p.x, p.y - this.GESCHOSS_HOEHE, r / 2, r / 2); ctx.fill();
     }
     ctx.restore();
   },
@@ -2842,49 +2946,55 @@ const Zeichnen = {
       const w = an.winkel || 0;
       // Fläche zwischen Graph und x-Achse (Phase 3): in der Warnzeit schraffiert, beim Knall hell und flackernd
       if (an.flaeche && (an.stufe === "warnen" || an.knall > 0)) this.funktionFlaeche(ctx, an, raum, an.stufe === "laser");
+      const schirm = (f, winkel_) => Kern.funktionKurven(f, raum, winkel_).map((zug) => zug.map((pt) => s(pt.x, pt.y)));
+      const lagen = an.wander || an.dreh ? Kern.funktionLagen(raum, an) : null;
+      if (lagen) { // der Graph wandert oder dreht sich (#117): das ganze Gebiet schwach, das Ende gestrichelt
+        const ende = lagen[lagen.length - 1];
+        ctx.fillStyle = an.stufe === "warnen" ? "rgba(255,129,80,0.10)" : "rgba(255,129,80,0.06)";
+        for (const l of lagen) { this.pixelZug(ctx, schirm(l.f, l.winkel), 24); ctx.fill(); }
+        ctx.fillStyle = "rgba(255,216,74,0.8)";
+        this.pixelZug(ctx, schirm(ende.f, ende.winkel), 4, [6, 12]);
+        ctx.fill();
+      }
       for (const f of [an.f, an.f2].filter(Boolean)) {
-        const kurven = Kern.funktionKurven(f, raum, w);
-        const pfad = () => { ctx.beginPath(); for (const zug of kurven) zug.forEach((pt, k) => { const r = s(pt.x, pt.y); if (k === 0) ctx.moveTo(r.x, r.y); else ctx.lineTo(r.x, r.y); }); };
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
+        const zuege = schirm(f, w), male = (farbe, breite, luecke, versatz) => { ctx.fillStyle = farbe; this.pixelZug(ctx, zuege, breite, luecke, versatz); ctx.fill(); };
         if (an.stufe === "warnen") {
-          const anteil = 1 - an.ticks / F.warnTicks; // 0 bis 1
-          const rot = Math.floor(an.ticks / 5) % 2 === 0;
-          pfad();
-          ctx.setLineDash([10, 8]);
-          ctx.lineDashOffset = -this.jetzt;
-          ctx.lineWidth = 2 + 2 * anteil;
-          ctx.strokeStyle = rot ? "rgba(255,70,90,0.95)" : "rgba(255,220,90,0.9)";
-          ctx.stroke();
-          ctx.setLineDash([]);
+          const anteil = 1 - an.ticks / (an.warn || F.warnTicks), hell = Math.floor(an.ticks / 5) % 2 === 0; // 0 bis 1
+          male("rgba(36,28,50,0.7)", 8 + 2 * anteil, [18, 10], this.jetzt);
+          male(an.selbst ? (hell ? "#88dfae" : "#ffeb7b") : hell ? "#ff465a" : "#ffdc5a", 4 + 2 * anteil, [18, 10], this.jetzt);
         } else {
-          const breit = 2 * F.laserBreite * this.KACHEL_H;
-          const flackern = 0.85 + 0.15 * Math.sin(this.jetzt / 2);
-          pfad();
-          ctx.strokeStyle = "rgba(255,40,90," + (0.35 * flackern).toFixed(2) + ")";
-          ctx.lineWidth = breit + 14;
-          ctx.stroke();
-          ctx.strokeStyle = "rgba(255,90,130,0.9)";
-          ctx.lineWidth = breit;
-          ctx.stroke();
-          ctx.strokeStyle = "rgba(255,255,255,0.95)";
-          ctx.lineWidth = 4;
-          ctx.stroke();
+          const breit = 2 * F.laserBreite * this.KACHEL_H, puls = Math.floor(this.jetzt / 3) % 2 ? 4 : 0;
+          if (an.selbst) { male("rgba(65,185,154,0.4)", breit + 8 + puls); male("#41b99a", breit - 6); male("#ceffc0", 8); } // richtige Zahl: der Laser trifft nur ihn
+          else { male("rgba(255,60,90,0.35)", breit + 12 + puls); male("#aa3444", breit); male("#ff5a6e", breit - 6); male("#ffca43", 12); male("#fff8d8", 6); }
+        }
+      }
+      if (lagen && an.stufe === "warnen") for (const zug of schirm(an.f, w)) { // Pfeile: dorthin wandert er
+        const ziel = Kern.funktionLagen(raum, an), nah = ziel[Math.min(2, ziel.length - 1)], neu = schirm(nah.f, nah.winkel).flat();
+        for (let k = Math.floor(zug.length * 0.2); k < zug.length; k += Math.max(8, Math.floor(zug.length * 0.3))) {
+          const a = zug[k];
+          let d;
+          if (an.wander) d = { x: Math.sign(an.wander), y: 0 };
+          else { const m = s(o.x, o.y), rx = (a.x - m.x) / this.KACHEL_B, ry = (a.y - m.y) / this.KACHEL_H, l = Math.hypot(rx, ry) || 1, v = Math.sign(an.dreh); if (l < 2 || neu.length === 0) continue; d = { x: (-ry / l) * v, y: (rx / l) * v }; }
+          const sp = { x: a.x + d.x * 40, y: a.y + d.y * 40 }, fl = [[0.6, 1], [-0.6, 1]].map(([q]) => ({ x: a.x + d.x * 26 - d.y * 20 * q, y: a.y + d.y * 26 + d.x * 20 * q }));
+          for (const [farbe, breite] of [["#241c32", 10], ["#ffdc5a", 6]]) { ctx.fillStyle = farbe; for (const [von, bis] of [[{ x: a.x + d.x * 10, y: a.y + d.y * 10 }, sp], [fl[0], sp], [fl[1], sp]]) { this.pixelBalken(ctx, von, bis, breite); ctx.fill(); } }
         }
       }
     }
     ctx.restore();
+    for (const n of Bilder.RECHEN_TEILE) Bilder.holen(n); // jetzt anfragen: bei der ersten Ziffer sind sie da
+    if (an && an.stufe === "wahl") this.wahlPlatten(ctx, e);
+    if (e.hand) this.handBahnen(ctx, e);
     if (e.teleport) { // Zielort des Teleports: Kreis, der sich bis zum Sprung zusammenzieht, dazu ein Fadenkreuz
       const t = this.bildschirm(e.teleport.x, e.teleport.y), rest = e.teleport.ticks / F.teleportVorlauf;
       const rx = (F.radius + 0.25 + rest * 1.2) * this.KACHEL_B, ry = (F.radius + 0.25 + rest * 1.2) * this.KACHEL_H;
       ctx.save();
       ctx.fillStyle = "rgba(242,194,48," + (0.18 + 0.25 * (1 - rest)).toFixed(2) + ")";
-      ctx.strokeStyle = Math.floor(e.teleport.ticks / 4) % 2 === 0 ? "rgba(255,80,80,0.95)" : "rgba(255,230,120,0.95)";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath(); ctx.ellipse(t.x, t.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(t.x - rx * 0.5, t.y); ctx.lineTo(t.x + rx * 0.5, t.y); ctx.moveTo(t.x, t.y - ry * 0.5); ctx.lineTo(t.x, t.y + ry * 0.5); ctx.stroke();
+      this.pixelOval(ctx, t.x, t.y, rx, ry);
+      ctx.fill();
+      ctx.fillStyle = Math.floor(e.teleport.ticks / 4) % 2 === 0 ? "rgba(255,80,80,0.95)" : "rgba(255,230,120,0.95)";
+      this.pixelRing(ctx, t.x, t.y, rx, ry);
+      ctx.fill();
+      for (const [a, b] of [[{ x: t.x - rx * 0.5, y: t.y }, { x: t.x + rx * 0.5, y: t.y }], [{ x: t.x, y: t.y - ry * 0.5 }, { x: t.x, y: t.y + ry * 0.5 }]]) { this.pixelBalken(ctx, a, b, 4); ctx.fill(); }
       ctx.restore();
     }
   },
@@ -3022,10 +3132,11 @@ const Zeichnen = {
     }
     // Gleichungen des laufenden Angriffs: Sprechblase neben dem Boss, zur Raummitte hin (in der Warnzeit groß und blinkend umrandet); Phase 3 zwei übereinander
     const an = g.angriff;
-    if (an && an.f && (an.stufe === "warnen" || an.stufe === "laser")) {
+    if (an && an.f && (an.stufe === "warnen" || an.stufe === "laser" || an.stufe === "wahl")) {
       const texte = [an.f, an.f2].filter(Boolean).map((f) => Kern.funktionText(f));
+      if (an.stufe === "wahl") texte.push("Welche Zahl trifft P?");
       if (an.flaeche && (an.stufe === "warnen" || an.knall > 0)) texte[0] += "  \u2192 Fl\u00e4che!";
-      const warnen = an.stufe === "warnen";
+      const warnen = an.stufe !== "laser";
       const gross = (warnen ? 38 : 26) * (texte.length > 1 ? 0.8 : 1);
       ctx.font = "bold " + gross.toFixed(0) + "px serif";
       const tb = Math.max(...texte.map((t) => ctx.measureText(t).width)) + 28, zeile = gross + 6, th = zeile * texte.length + 12;

@@ -81,6 +81,8 @@ const Ton = (function () {
       // Schule 3 (#77)
       const noten = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === "note");
       if (noten(nachher) > noten(vorher)) da.add("note");
+      const ziffern = (z) => zaehle(z.geschosse, (b) => b.von === "gegner" && b.muster === "ziffer");
+      if (ziffern(nachher) > ziffern(vorher)) da.add("ballmaschine"); // #117: Ziffern des Funktionators
       synergieTon(vorher, nachher, da); // #67, #70
       const altePfuetzen = vorher.pfuetzen || [];
       if ((nachher.pfuetzen || []).some((p) => !altePfuetzen.some((q) => q.x === p.x && q.y === p.y))) da.add("glas_platzt");
@@ -93,6 +95,8 @@ const Ton = (function () {
           if (Math.abs(g.x - v.x) + Math.abs(g.y - v.y) > 1) da.add("rueckbahn");
           if (g.angriff && g.angriff.flaeche && g.angriff.knall > 0 && !(v.angriff && v.angriff.knall > 0)) da.add("alarmwelle");
           if (g.abgeleitet > 0 && !(v.abgeleitet > 0)) da.add("klappe");
+          if (g.angriff && g.angriff.gewaehlt && !(v.angriff && v.angriff.gewaehlt)) da.add(g.angriff.selbst ? "gegenstand" : "klappe"); // #117: eine Zahl ist eingesetzt
+          if (g.angriff && g.angriff.stufe === "muede" && !(v.angriff && v.angriff.stufe === "muede")) da.add("glocke"); // die Klausur ist vorbei
         }
         if (g.typ === "leuchtkern" && g.leben < v.leben) da.add("note"); // #97: ein Treffer leitet ab
         if (g.typ !== "turmuhr") continue;

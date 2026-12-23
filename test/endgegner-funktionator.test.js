@@ -45,14 +45,12 @@ const FREI = freieKacheln(RAUM);
 const sicher = (p, kurven) => abstandKurven(p, kurven) > F.laserBreite + FIGUR_RADIUS + 0.05 && p.y - FIGUR_RADIUS > F.bahnY + T.radius;
 
 // ---- Datensatz ----
-test("Wenn der Datensatz gelesen wird, dann stehen alle Werte als Konstanten in FUNKTIONATOR (HP, Grenzen 66 % und 33 %, 2 s Schutz, 1 s Warnung, 1,5 s Laser, 1,5 s Pause)", () => {
+test("Wenn der Datensatz gelesen wird, dann stehen alle Werte als Konstanten in FUNKTIONATOR (HP, Grenzen 66 % und 33 %, 2 s Schutz, 0,87 s Warnung, 1,2 s Laser, 0,6 s Pause; #117)", () => {
   assert.ok(T.endgegner && T.name === "Der Funktionator");
   assert.equal(T.leben, F.hp);
   assert.deepEqual(F.phasenGrenzen, [0.66, 0.33]);
   assert.equal(F.unverwundbarTicks, 2 * Kern.TICKS_PRO_SEKUNDE);
-  assert.equal(F.warnTicks, 1 * Kern.TICKS_PRO_SEKUNDE);
-  assert.equal(F.laserTicks, 1.5 * Kern.TICKS_PRO_SEKUNDE);
-  assert.equal(F.pauseTicks, 1.5 * Kern.TICKS_PRO_SEKUNDE);
+  assert.deepEqual([F.warnTicks, F.laserTicks, F.pauseTicks], [52, 72, 36]);
   for (const feld of ["laserBreite", "schaden", "tempo", "radius", "bahnY", "koopFaktor"]) assert.ok(F[feld] > 0, feld);
   assert.equal(T.schaden, F.schaden);
   assert.equal(NAMEN.length, 3);
@@ -143,14 +141,14 @@ test("Wenn die HP in Phase 3 auf 0 fallen, dann ist der Boss besiegt, die Türen
 });
 
 // ---- Ablauf des Funktionsangriffs ----
-test("Wenn der Kampf läuft, dann folgt auf die Warnung (1 s) der Laser (1,5 s) und dann die Pause (1,5 s); Geraden und Parabeln wechseln sich ab", () => {
+test("Wenn der Kampf läuft, dann folgen Warnung, Laser und kurze Pause; in Phase 1 kommen immer zwei Funktionen zugleich, bei jedem dritten Angriff explodiert die Fläche (#117)", () => {
   let z = kampf(7);
   const folge = [];
   for (let t = 0; t < F.ersterAngriff + 4 * (F.warnTicks + F.laserTicks + F.pauseTicks) + 5; t++) {
     z = Kern.tick(z, []);
     const a = boss(z).angriff;
     const stufe = a ? a.stufe : "pause";
-    if (!folge.length || folge[folge.length - 1].stufe !== stufe) folge.push({ stufe, n: 0, art: a && a.f ? a.f.art : null });
+    if (!folge.length || folge[folge.length - 1].stufe !== stufe) folge.push({ stufe, n: 0, art: a && a.f ? a.f.art : null, zwei: !!(a && a.f2), flaeche: !!(a && a.flaeche) });
     folge[folge.length - 1].n++;
   }
   const ab = folge.findIndex((s) => s.stufe === "warnen");
@@ -159,7 +157,9 @@ test("Wenn der Kampf läuft, dann folgt auf die Warnung (1 s) der Laser (1,5 s) 
   const runde = folge.slice(ab, ab + 9);
   assert.deepEqual(runde.map((s) => s.stufe), ["warnen", "laser", "pause", "warnen", "laser", "pause", "warnen", "laser", "pause"]);
   for (const s of runde.slice(0, 8)) assert.equal(s.n, s.stufe === "warnen" ? F.warnTicks : s.stufe === "laser" ? F.laserTicks : F.pauseTicks, JSON.stringify(s));
-  assert.deepEqual(runde.filter((s) => s.stufe === "warnen").map((s) => s.art), ["gerade", "parabel", "gerade"]);
+  const warnungen = runde.filter((s) => s.stufe === "warnen");
+  assert.ok(warnungen.every((s) => s.zwei), "zwei Funktionen");
+  assert.deepEqual(warnungen.map((s) => s.flaeche), [false, false, true]);
 });
 
 test("Wenn eine Figur auf dem Graphen steht, dann nimmt sie in der Warnzeit keinen Schaden, in der Laserzeit ein Herz (über nimmTreffer)", () => {
@@ -312,12 +312,12 @@ test("Wenn eine Figur bei jeder Warnung zur nächsten sicheren Kachel läuft, da
       if (a && a.stufe === "warnen" && a.nr !== nr) {
         nr = a.nr;
         angriffe++;
-        const kurven = Kern.funktionKurven(a.f, raum), s = z.spieler[0];
-        ziel = FREI.filter((p) => sicher(p, kurven)).sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y))[0];
+        const kurven = [a.f, a.f2].filter(Boolean).flatMap((f) => Kern.funktionKurven(f, raum)), s = z.spieler[0];
+        ziel = FREI.filter((p) => sicher(p, kurven) && !(a.flaeche && Kern.flaecheAbstand(a.f, raum, 0, p, 1) < FIGUR_RADIUS + 0.05)).sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y))[0];
       }
       const s = z.spieler[0];
       const e = ziel ? { rechts: ziel.x - s.x > 0.05, links: ziel.x - s.x < -0.05, unten: ziel.y - s.y > 0.05, oben: ziel.y - s.y < -0.05 } : {};
-      z = Kern.tick(z, [e]);
+      z = Kern.tick({ ...z, geschosse: [] }, [e]); // hier geht es nur um die Laser
     }
     assert.equal(z.spieler[0].herzen, h0, "Seed " + seed + " (" + phase + "): getroffen");
   }
