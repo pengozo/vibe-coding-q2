@@ -93,6 +93,7 @@ const Bilder = (function () {
   TABELLE.krone = "effekt/krone.png"; // verstärkte Gegner
   TABELLE.preisschild = "hud/preisschild.png"; // Ware im Kiosk
   TABELLE["rueckstoss-bereit"] = "hud/rueckstoss-bereit.png";
+  TABELLE["hud-rolle"] = "hud/rolle.png"; // Symbolleiste (#115)
   TABELLE.geist = "figuren/geist.png"; // Koop: Figur am Boden
   TABELLE["treppe-gesperrt"] = "raum/treppe-gesperrt.png";
   TABELLE["treppe-leer"] = "raum/treppe-leer.png"; // ohne Pfeil: der Pfeil der freien Treppe blinkt

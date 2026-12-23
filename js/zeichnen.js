@@ -219,18 +219,11 @@ const Zeichnen = {
     this.endgegnerBalken(ctx, zustand);
     this.bossAuftritt(ctx, zustand); // #110
     const meine = this.meineFigur(huelle);
-    this.anzeigeFeld(ctx, zustand, spieler[meine] || spieler[0]); // gemeinsamer Rahmen für Herzen, Stufe und Ort (#110)
-    this.herzen(ctx, spieler[meine] || spieler[0]);
-    this.muenzenAnzeige(ctx, zustand); // Münzstand je Figur (#45)
-    this.erfahrungsleiste(ctx, spieler[meine] || spieler[0]);
-    if (zustand.modus === "easy" && zustand.phase !== "titel") this.easyAbzeichen(ctx); // #83
-    this.aktivLeiste(ctx, spieler[meine] || spieler[0]); // aktiver Gegenstand mit Ladebalken (#42)
-    this.rolleLeiste(ctx, spieler[meine] || spieler[0], g); // Abklingzeit der Ausweichrolle (#53)
-    this.rueckstossLeiste(ctx, spieler[meine] || spieler[0], g, zustand); // Rückstoß des Schlags bereit? (#89)
-    this.wurfartLeiste(ctx, spieler[meine] || spieler[0], g); // Wurfart und Ladebalken des Aufgeladenen Wurfs (#56)
-    this.schutzLeiste(ctx, spieler[meine] || spieler[0], g, zustand.schule); // Notfallknopf, Umschlag, Alarmfolie (#58)
+    const ich = spieler[meine] || spieler[0]; // Anzeigen ohne Kasten auf den Wandstreifen (#115): oben Herzen und Stufe, unten eine Reihe Symbole
+    this.herzen(ctx, ich, zustand);
+    this.erfahrungsleiste(ctx, ich, zustand);
+    this.symbolLeiste(ctx, zustand, ich, g);
     this.minikarte(ctx, zustand);
-    this.ebenenAnzeige(ctx, zustand);
     this.partnerHerzen(ctx, zustand, meine); // Koop: Herzen der Mitspieler, klein (#92)
     this.gegenstandsMeldung(ctx, zustand);
     this.bossRushTafel(ctx, zustand); // Boss Rush (#96): Pause zwischen zwei Kämpfen
@@ -1483,35 +1476,79 @@ const Zeichnen = {
     }
   },
 
-  // Anzeige unten (#58) über der Wurfart: Notfallknopf mit Vorrat und Taste, dazu die Schutzfelder (Umschlag bereit, Alarmfolie bereit).
-  schutzLeiste(ctx, s, g, schule) {
-    if (!s || s.herzen <= 0) return;
-    const teile = [];
-    if (s.notfallMax > 0) {
-      const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
-      teile.push({ text: "Notfall " + Kern.notfallVorrat(s, schule) + (touch ? "" : " (" + this.taste("notfall", "Q") + ")"), farbe: Kern.notfallVorrat(s, schule) > 0 ? "#e0403c" : "#5a5f6e", bild: "notfallknopf" });
+  // === Symbolleiste (#115): eine Reihe kleiner Felder auf der unteren Wand: Münzen, Fähigkeit mit Ladung, Rolle, Stoß, Wurfart, Schutz ===
+  // Ein Schleier läuft beim Aufladen nach oben weg, bereit = goldener Strich. Die Taste steht nur in den ersten Sekunden daneben (HINWEIS_DAUER).
+  SYMBOL: 34, HINWEIS_DAUER: 480,
+  symbole(zustand, s, touch) {
+    if (!s || s.herzen <= 0) return [];
+    const liste = [], d = Kern.AKTIVE[s.aktiv], blinkt = (s.signal || 0) > 0 && Math.floor(s.signal / 4) % 2 === 1;
+    const taste = (aktion, sonst) => (touch ? "" : this.taste(aktion, sonst));
+    if (d) { // Fähigkeit (#42); Büroklammer-Schwarm (#68): ab mindest Stück im Glas
+      const voll = (s.ladung || 0) >= (d.schwarm ? d.schwarm.mindest : d.ladung);
+      liste.push({ art: "aktiv", ding: s.aktiv, ersatz: d.bild.split("/")[1], farbe: d.farbe, voll: voll ? 1 : 0, glanz: voll, rot: blinkt, stufen: d.ladung, geladen: s.ladung || 0, taste: voll ? taste("aktiv", "Leertaste") : "" });
     }
-    if (s.umschlag > 0) teile.push({ text: s.umschlagWeg ? "Umschlag weg" : "Umschlag bereit", farbe: s.umschlagWeg ? "#5a5f6e" : "#6fa8e8", bild: "schutzumschlag" });
-    if (s.alarm > 0) teile.push({ text: s.alarmWeg ? "Alarm weg" : "Alarm bereit", farbe: s.alarmWeg ? "#5a5f6e" : "#f2d95c", bild: "alarmfolie" });
-    if (teile.length === 0) return;
-    const h = 22;
-    // Über der Wurfart; mit Aufgeladenem Wurf liegt dazwischen noch dessen Ladebalken (wurfartLeiste, 16 px hoch): dann so viel höher, sonst verdeckt der Balken die Leiste.
-    let x = 124 + 150 + 12, y = g.hoehe - h - 8 - 30 - (s.aufladen > 0 ? 16 : 0);
+    const rollt = (s.rolle || 0) > 0, rolle = rollt ? 0 : 1 - (s.rolleWarten || 0) / (s.abklingRolle || Kern.ROLLE.abklingzeit); // Ausweichrolle (#53)
+    liste.push({ art: "rolle", bild: "hud-rolle", farbe: "#ffca43", voll: rolle, taste: taste("rolle", "Shift") });
+    liste.push({ art: "stoss", bild: this.filmOder("rueckstoss-bereit"), farbe: "#8ff0f0", voll: 1 - (s.rueckstossRest || 0) / Kern.RUECKSTOSS.abklingzeit }); // Rückstoß des Schlags (#38)
+    const w = Kern.SCHAETZE[s.wurfart];
+    if (w) liste.push({ art: "wurfart", ding: s.wurfart, farbe: w.farbe, voll: 1, still: true }); // Wurfart (#56)
+    if (s.notfallMax > 0) { const n = Kern.notfallVorrat(s, zustand.schule); liste.push({ art: "notfall", ding: "notfallknopf", farbe: "#e0403c", voll: n > 0 ? 1 : 0, zahl: n, taste: n > 0 ? taste("notfall", "Q") : "" }); } // Schutz (#58)
+    if (s.umschlag > 0) liste.push({ art: "umschlag", ding: "schutzumschlag", farbe: "#6fa8e8", voll: s.umschlagWeg ? 0 : 1 });
+    if (s.alarm > 0) liste.push({ art: "alarm", ding: "alarmfolie", farbe: "#f2d95c", voll: s.alarmWeg ? 0 : 1 });
+    return liste;
+  },
+  // true, solange der Hinweis auf eine Taste neu ist (Merker nur für die Anzeige; ein neuer Lauf beginnt von vorn)
+  hinweisNeu(schluessel, tick) {
+    const m = this.hinweisMerker || (this.hinweisMerker = {});
+    if (m[schluessel] === undefined || tick < m[schluessel]) m[schluessel] = tick;
+    return tick - m[schluessel] < this.HINWEIS_DAUER;
+  },
+  symbolLeiste(ctx, zustand, s, g) {
+    if (zustand.phase === "titel") return;
+    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+    const gr = this.SYMBOL, y = g.hoehe - gr, tick = zustand.tick || 0;
     ctx.save();
+    ctx.globalAlpha = this.anzeigeDeckung(zustand, 0, 440, y + 6, g.hoehe + 60);
     ctx.font = Rahmen.schrift(20);
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    for (const t of teile) {
-      const b = ctx.measureText(t.text).width + 36;
-      Rahmen.balken(ctx, x, y, b, h, 0, "#ffffff", { leer: "#1b2233" });
-      this.dingBild(ctx, t.bild, x + 3, y + 3, 16);
-      ctx.fillStyle = t.farbe === "#5a5f6e" ? "#9aa0b0" : "#ffffff";
-      ctx.fillText(t.text, x + 26, y + h / 2 + 1);
-      ctx.fillStyle = t.farbe;
-      ctx.fillRect(x, y + h - 3, b, 3);
-      x += b + 10;
+    // Münzen (#45): eine Münze, dahinter der Stand je Figur in ihrer Farbe
+    const muenze = Bilder.holen("muenze-0");
+    if (muenze) ctx.drawImage(muenze, 4, y + 6, 24, 24);
+    else { ctx.fillStyle = "#ffd640"; ctx.fillRect(8, y + 10, 16, 16); }
+    let x = 32;
+    zustand.spieler.forEach((f, k) => { if (!f.raus) x += this.freieSchrift(ctx, String(f.muenzen || 0), x, y + 19, this.FIGUR_FARBEN[k]) + 10; });
+    x = Math.max(74, Math.ceil(x / 2) * 2);
+    for (const e of this.symbole(zustand, s, touch)) {
+      const voll = Math.max(0, Math.min(1, e.voll)), bereit = voll >= 1;
+      const text = e.taste && this.hinweisNeu(e.art + (e.ding || ""), tick) ? e.taste : "", pips = e.stufen ? 12 : 0;
+      const breite = gr + pips + (text ? Math.ceil(ctx.measureText(text).width) + 12 : 0);
+      Rahmen.feld(ctx, x, y, breite, gr - 2, { rand: e.rot ? "#ff4040" : e.glanz ? "#ffca43" : undefined });
+      if (e.art === "wurfart" && s.aufladen > 0 && (s.lade || 0) > 0) { // Aufgeladener Wurf (#56): Ladebalken über der Leiste, voll = gelb
+        const A = Kern.SCHAETZE.aufladewurf.flug;
+        Rahmen.balken(ctx, x, y - 12, 120, 8, s.lade / A.max, s.lade >= A.max ? "#ffca43" : "#e64b42", { leer: "#1b2233" });
+      }
+      this.symbolBild(ctx, e, x + 1, y);
+      if (!bereit) { ctx.fillStyle = "rgba(20,16,34,0.72)"; ctx.fillRect(x + 2, y + 2, gr - 4, Math.round((gr - 6) * (1 - voll))); }
+      if (!e.still) { ctx.fillStyle = bereit ? e.farbe : "#5a5f6e"; ctx.fillRect(x + 2, y + gr - 5, gr - 4, 3); }
+      if (e.zahl !== undefined) this.freieSchrift(ctx, String(e.zahl), x + gr - 13, y + gr - 12);
+      if (pips) { // Ladung: ein Kästchen je Raum, von unten nach oben
+        const h = Math.floor((gr - 6) / e.stufen);
+        for (let k = 0; k < e.stufen; k++) { ctx.fillStyle = k < e.geladen ? e.farbe : "#46506a"; ctx.fillRect(x + gr, y + gr - 4 - (k + 1) * h + 1, 8, h - 1); }
+      }
+      if (text) { ctx.fillStyle = "#ffca43"; ctx.fillText(text, x + gr + pips + 4, y + gr / 2 + 1); }
+      x += breite + 6;
     }
     ctx.restore();
+  },
+  symbolBild(ctx, e, x, y) {
+    const b = e.bild ? Bilder.holen(e.bild) : Bilder.holen("ding-" + e.ding), rand = b ? b.rand || 0 : 0;
+    if (b) { ctx.drawImage(b, x - 2 * rand, y - 2 * rand, 32 + 4 * rand, 32 + 4 * rand); return; }
+    if (e.ding && this.ersatzBild(ctx, e.ding, x, y, 32)) return;
+    const alt = e.ersatz && Bilder.holen(e.ersatz);
+    if (alt) { ctx.drawImage(alt, x, y, 32, 32); return; }
+    ctx.fillStyle = e.farbe;
+    ctx.beginPath(); ctx.moveTo(x + 16, y + 4); ctx.lineTo(x + 28, y + 16); ctx.lineTo(x + 16, y + 28); ctx.lineTo(x + 4, y + 16); ctx.closePath(); ctx.fill();
   },
 
   // Banknachbar und Klassenmaskottchen laufen als Figuren mit (#109): Richtung und Schritt aus der Bewegung seit dem letzten Bild (Merker nur für die Anzeige);
@@ -1607,70 +1644,8 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Abklingzeit der Ausweichrolle (#53) unten links: Balken füllt sich, bis die Rolle wieder geht; dann "Rolle: Shift" (Touch: "bereit").
-  rolleLeiste(ctx, s, g) {
-    if (!s || s.herzen <= 0) return;
-    const gesamt = s.abklingRolle || Kern.ROLLE.abklingzeit;
-    const warten = s.rolleWarten || 0;
-    const rollt = (s.rolle || 0) > 0;
-    const bereit = !rollt && warten <= 0;
-    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
-    const x = 124, h = 22, y = g.hoehe - h - 8, b = 150; // rechts neben der Münzanzeige
-    ctx.save();
-    Rahmen.balken(ctx, x, y, b, h, rollt ? 0 : 1 - warten / gesamt, bereit ? "#ffca43" : "#5376a3", { leer: "#1b2233" });
-    ctx.font = Rahmen.schrift(20);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = bereit ? "#1a1c24" : "#ffffff";
-    ctx.fillText(rollt ? "Rolle!" : bereit ? (touch ? "Rolle bereit" : "Rolle: " + this.taste("rolle", "Shift")) : "Rolle " + Math.ceil(warten / Kern.TICKS_PRO_SEKUNDE * 10) / 10 + " s", x + 8, y + h / 2 + 2);
-    ctx.restore();
-  },
 
-  // Rückstoß des Schlags (#38) über der Rolle: bereit = Bild und Text (#89), sonst die Restzeit. Schläge in dieser Zeit machen Schaden, schieben aber nicht.
-  // Sie liegt über dem Spielfeld: Steht eine Figur oder ein Gegner darunter, wird sie fast durchsichtig.
-  rueckstossLeiste(ctx, s, g, zustand) {
-    if (!s || s.herzen <= 0) return;
-    const rest = s.rueckstossRest || 0, bereit = rest <= 0;
-    const x = 124, h = 22, y = g.hoehe - 2 * h - 16, b = 150;
-    const bild = Bilder.holen(this.filmOder("rueckstoss-bereit")), kante = bild ? bild.rand || 0 : 0;
-    ctx.save();
-    ctx.globalAlpha = zustand && this.figurUnter(zustand, x - 2, y - 2, b + 4, h + 4) ? 0.25 : 1;
-    Rahmen.balken(ctx, x, y, b, h, bereit ? 0 : 1 - rest / Kern.RUECKSTOSS.abklingzeit, "#1884af", { leer: "#1b2233" });
-    if (bild && bereit) ctx.drawImage(bild, x + 4 - kante, y + 3 - kante, 16 + 2 * kante, 16 + 2 * kante);
-    ctx.font = Rahmen.schrift(20);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = bereit ? "#8ff0f0" : "#ffffff";
-    ctx.fillText(bereit ? "Stoß bereit" : "Stoß " + Math.ceil(rest / Kern.TICKS_PRO_SEKUNDE * 10) / 10 + " s", x + (bereit ? 26 : 8), y + h / 2 + 2);
-    ctx.restore();
-  },
 
-  // Wurfart (#56) unten neben der Rolle: Name der Wurfart mit Bild (oder Raute), bei einem Aufgeladenen Wurf darüber ein Ladebalken (nur Darstellung).
-  wurfartLeiste(ctx, s, g) {
-    if (!s || s.herzen <= 0) return;
-    const d = Kern.SCHAETZE[s.wurfart];
-    const A = Kern.SCHAETZE.aufladewurf.flug;
-    const x = 124 + 150 + 12, h = 22, y = g.hoehe - h - 8;
-    ctx.save();
-    if (s.aufladen > 0 && (s.lade || 0) > 0) { // Ladebalken über der Leiste, voll = gelb
-      const voll = s.lade >= A.max;
-      Rahmen.balken(ctx, x, y - 14, 150, 8, s.lade / A.max, voll ? "#ffca43" : "#e64b42", { leer: "#1b2233" });
-    }
-    if (d) {
-      ctx.font = Rahmen.schrift(20);
-      const text = d.name;
-      const b = ctx.measureText(text).width + 36;
-      Rahmen.balken(ctx, x, y, b, h, 0, "#ffffff", { leer: "#1b2233" });
-      const bild = Bilder.holen("ding-" + s.wurfart);
-      if (bild) ctx.drawImage(bild, x + 3, y + 3, 16, 16);
-      else { ctx.fillStyle = d.farbe; ctx.beginPath(); ctx.moveTo(x + 11, y + 3); ctx.lineTo(x + 19, y + 11); ctx.lineTo(x + 11, y + 19); ctx.lineTo(x + 3, y + 11); ctx.closePath(); ctx.fill(); }
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(text, x + 26, y + h / 2 + 2);
-    }
-    ctx.restore();
-  },
 
   // Koop (#89): das Geist-Bild schwebt über einem Ring in der Farbe der Figur (so sieht man, wer es ist). false, wenn das Bild fehlt.
   geist(ctx, s, nr) {
@@ -3294,22 +3269,22 @@ const Zeichnen = {
     const typ = Kern.GEGNERTYPEN[g.typ];
     if (typ.balkenOben) { this.funktionatorBalken(ctx, zustand, g, typ); return; } // #85: Lebensbalken oben mit drei Farbabschnitten
     const gr = this.groesse(zustand.raum), anzeige = this.phasenAnzeige(typ, g.phase), geschuetzt = g.schutz > 0;
-    // In der unteren Wand rechts neben Rolle und Wurfart (bis x = 552); dort steht nie jemand
-    const x = 556, b = gr.breite - x - 10, y = gr.hoehe - 50, h = 44;
+    // Eine Zeile auf der unteren Wand rechts neben den Symbolen; der Name steht im Balken
+    const x = 590, b = gr.breite - x - 6, h = 24, y = gr.hoehe - h - 5;
     const puls = anzeige.puls && !this.ruhig() ? Math.abs(Math.sin(this.jetzt / 6)) : 0;
     ctx.save();
     Rahmen.feld(ctx, x, y, b, h, { rand: geschuetzt ? "#fff0c1" : puls > 0.5 ? "#ff8150" : "#ffca43", farbe: anzeige.puls ? "#4a1424" : "#241c32", deckung: 1 });
-    for (const [ex, ey] of [[x - 4, y - 4], [x + b - 6, y - 4], [x - 4, y + h - 6], [x + b - 6, y + h - 6]]) { ctx.fillStyle = "#241c32"; ctx.fillRect(ex, ey, 10, 10); ctx.fillStyle = "#ffca43"; ctx.fillRect(ex + 2, ey + 2, 6, 6); ctx.fillStyle = "#ffeb7b"; ctx.fillRect(ex + 2, ey + 2, 2, 2); }
-    this.bossSchaedel(ctx, x + 26, y + h / 2 + 2, 12, geschuetzt ? "#87f2eb" : "#ff5a30");
-    Rahmen.text(ctx, typ.name + " \u2013 " + anzeige.name, x + 52, y + 12, 20, { links: true, farbe: "#fff0c1", breite: b - 190 });
-    if (geschuetzt) Rahmen.text(ctx, "geschützt", x + b - 14, y + 12, 20, { rechts: true, farbe: "#87f2eb" });
-    const bx = x + 52, bb = b - 66, by = y + 28, bh = 10;
+    this.bossSchaedel(ctx, x + 18, y + h / 2 + 2, 9, geschuetzt ? "#87f2eb" : "#ff5a30");
+    const bx = x + 36, bb = b - 42, by = y + 5, bh = h - 10;
     Rahmen.balken(ctx, bx, by, bb, bh, g.leben / (g.lebenMax || typ.leben), geschuetzt ? "#81a8c0" : anzeige.farbe, { leer: "#3a1c2c" }); // im Koop hat die Glocke mehr Leben (lebenMax)
     for (const n of Object.keys(typ.phasen).slice(1)) { // Marken: ab hier die nächste Phase, in deren Farbe
       const mx = Math.round((bx + bb * typ.phasen[n].unter) / 2) * 2;
-      ctx.fillStyle = "#241c32"; ctx.fillRect(mx - 3, by - 4, 6, bh + 8);
+      ctx.fillStyle = "#241c32"; ctx.fillRect(mx - 3, by - 3, 6, bh + 6);
       ctx.fillStyle = typ.phasen[n].farbe; ctx.fillRect(mx - 1, by - 2, 2, bh + 4);
     }
+    const titel = typ.name + " \u2013 " + anzeige.name + (geschuetzt ? " \u00B7 geschützt" : ""); // rechts: der Balken leert sich nach links und bleibt so bis zuletzt sichtbar
+    ctx.font = Rahmen.schrift(20);
+    this.freieSchrift(ctx, titel, bx + bb - 8 - ctx.measureText(titel).width, y + h / 2 + 1, geschuetzt ? "#87f2eb" : "#fff0c1");
     ctx.restore();
   },
 
@@ -3785,25 +3760,6 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Münzstand (#45) unten links, je Figur eine Zeile (im Koop in der Farbe der Figur); nur im Spiel sichtbar, wenn jemand Münzen hat oder im Kiosk steht.
-  muenzenAnzeige(ctx, zustand) {
-    const g = this.groesse(zustand.raum);
-    const farben = this.FIGUR_FARBEN;
-    ctx.save();
-    ctx.font = Rahmen.schrift(20);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    zustand.spieler.map((s, k) => ({ s, k })).filter((e) => !e.s.raus).forEach(({ s, k }, reihe, da) => {
-      const y = g.hoehe - 24 - (da.length - 1 - reihe) * 30;
-      Rahmen.feld(ctx, 6, y - 13, 104, 26);
-      const muenze = Bilder.holen("muenze-0");
-      if (muenze) ctx.drawImage(muenze, 10, y - 12, 24, 24);
-      else { ctx.fillStyle = "#ffd640"; ctx.fillRect(16, y - 8, 16, 16); }
-      ctx.fillStyle = farben[k] || "#ffffff";
-      ctx.fillText(String(s.muenzen || 0), 42, y + 2);
-    });
-    ctx.restore();
-  },
 
   // Podest im Schatzraum (#43): runder Steinsockel mit goldenem Rand auf dem Boden; der Gegenstand schwebt darüber (siehe `gegenstand`).
   podest(ctx, i, j) {
@@ -3993,28 +3949,6 @@ const Zeichnen = {
     return Kern.ebenenName(ebene);
   },
 
-  // Aktuelles Stockwerk unter dem Erfahrungsbalken (links oben).
-  ebenenAnzeige(ctx, zustand) {
-    if (zustand.ebene === undefined) return;
-    // Nur in einem Stockwerk mit Treppe oder im Erdgeschoss (nicht im Musterraum oder im festen Mini-Stockwerk)
-    const st = zustand.stockwerk;
-    if (zustand.ebene > 0 && !(st && st.raeume.some((r) => r.kacheln.some((zeile) => zeile.includes("t"))))) return;
-    const x = 8, y = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10;
-    ctx.save();
-    ctx.font = Rahmen.schrift(20);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    const thema = this.themaVon(zustand);
-    const rush = zustand.bossRush; // #96: im Boss Rush stehen hier Kampf und Uhr
-    const text = rush ? "Boss Rush \u00B7 Kampf " + (rush.nr + 1) + " von " + Kern.SCHULEN.length + " \u00B7 " + this.zeitText(rush.ticks) : Kern.ortText(zustand); // z. B. "Schule 2 · 1. OG – Kunst"
-    const breite = ctx.measureText(text).width + 16;
-    ctx.globalAlpha = this.figurUnter(zustand, x - 2, y - 2, breite, 26) ? 0.4 : 1; // wie die Mini-Karte: bei Figur darunter fast weg
-    if (rush) Rahmen.feld(ctx, x - 4, y + 2, breite + 8, 26); // der Text ist länger als der Rahmen darüber
-    if (thema) { ctx.fillStyle = thema.farben.akzent; ctx.fillRect(x + 2, y + 2, 4, 20); } // Streifen in der Themenfarbe
-    ctx.fillStyle = "#fff0c1";
-    ctx.fillText(text, x + 12, y + 13);
-    ctx.restore();
-  },
 
   // Steht eine Figur oder ein Gegner (Bildschirmposition, mit Spielraum für Körper und Kopf) unter dem Feld (x0, y0, b, h)?
   figurUnter(zustand, x0, y0, b, h) {
@@ -4032,7 +3966,7 @@ const Zeichnen = {
   minikarte(ctx, zustand) {
     const st = zustand.stockwerk;
     if (!st || st.raeume.length < 2) return;
-    const B = 30, H = 20, LUECKE = 7, RAND = 7, ABSTAND_PANEL = 8; // Größe eines Raums, Abstand, Polster und Rand zur Leinwand in px
+    const B = 24, H = 16, LUECKE = 4, RAND = 4, ABSTAND_PANEL = 4; // Größe eines Raums, Abstand, Polster und Rand zur Leinwand in px
     const DELTA = { N: [0, -1], O: [1, 0], S: [0, 1], W: [-1, 0] };
     const raumAn = (x, y) => st.raeume.findIndex((r) => r.gitter.x === x && r.gitter.y === y);
     // sichtbar: besucht oder Nachbar (durch eine Tür) eines besuchten Raums
@@ -4159,20 +4093,35 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Rahmen oben links hinter Herzen, Erfahrung und Ort (#110). Steht jemand darunter, wird er fast durchsichtig.
-  anzeigeFeld(ctx, zustand, s) {
-    if (!s || s.herzenMax === undefined || zustand.phase === "titel") return;
+  // === Anzeigen im Spiel (#115): klein und ohne Kasten auf den Wandstreifen (oben 64 px, unten 32 px), damit das Spielfeld frei bleibt ===
+  // Blass, wenn eine Figur oder ein Gegner wirklich darunter steht (x0 bis x1, Füße zwischen oben und unten).
+  anzeigeDeckung(zustand, x0, x1, oben, unten) {
+    if (!zustand || !this.aufSchirm) return 1;
+    return [...(zustand.spieler || []), ...(zustand.gegner || [])].some((e) => { const p = this.aufSchirm(e.x, e.y); return p.x > x0 - 20 && p.x < x1 + 20 && p.y > oben && p.y < unten; }) ? 0.35 : 1;
+  },
+  // Schrift ohne Kasten: dunkler Umriss, auf jeder Wand lesbar. Liefert die Breite.
+  freieSchrift(ctx, text, x, y, farbe) {
     ctx.save();
     ctx.font = Rahmen.schrift(20);
-    const herzen = s.herzenMax * (16 * this.SKALIERUNG + 4) + ((s.schutz || 0) > 0 ? 12 + s.schutz * 30 : 0);
-    const breite = Math.ceil(Math.max(herzen + 6, 300, ctx.measureText(Kern.ortText(zustand)).width + 24, zustand.modus === "easy" ? 384 : 0) / 2) * 2;
-    Rahmen.feld(ctx, 4, 4, breite, 98, { deckung: this.figurUnter(zustand, 4, 4, breite, 98) ? 0.25 : 0.86 });
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.lineJoin = "round"; ctx.lineWidth = 5; ctx.strokeStyle = "#241c32";
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = farbe || "#ffffff";
+    ctx.fillText(text, x, y);
+    const breite = ctx.measureText(text).width;
     ctx.restore();
+    return breite;
   },
+  // Abstand von Herz zu Herz: 28 px, bei vielen Herzen rücken sie zusammen (die Reihe bleibt höchstens 300 px lang).
+  herzAbstand(s) { return Math.min(28, Math.floor(300 / Math.max(1, s.herzenMax + (s.schutz || 0)))); },
+  herzenEnde(s) { return 2 + (s.herzenMax + (s.schutz || 0)) * this.herzAbstand(s) + 8; },
 
   // Herzen oben links: volle Herzen, dahinter leere bis zum Höchstwert.
-  herzen(ctx, s) {
+  herzen(ctx, s, zustand) {
     if (!s || s.herzenMax === undefined) return;
+    const schritt = this.herzAbstand(s), oben = 2;
+    ctx.save();
+    ctx.globalAlpha = this.anzeigeDeckung(zustand, 0, this.herzenEnde(s), 0, 84);
     const m = this.herzMerker || (this.herzMerker = { herzen: s.herzen, seit: -1e9, von: 0 });
     if (s.herzen < m.herzen) { m.seit = this.jetzt; m.von = m.herzen; } // eben ein Herz verloren: es bekommt einen Riss und splittert
     else if (this.jetzt < m.seit) m.seit = -1e9; // neuer Durchgang
@@ -4180,29 +4129,29 @@ const Zeichnen = {
     const bruch = (this.jetzt - m.seit) / 50;
     for (let k = 0; k < s.herzenMax; k++) {
       const voll = k + 1 <= s.herzen, halb = !voll && k < s.herzen; // halbes Herz (#83: im Easy Mode kostet ein Treffer ein halbes)
-      const x = 8 + k * (16 * this.SKALIERUNG + 4);
+      const x = 2 + k * schritt;
       if (halb) {
-        if (this.bild(ctx, this.filmOder("herz-halb"), x, 8)) continue; // PR #91
-        if (!this.bild(ctx, "herz-leer", x, 8)) { ctx.fillStyle = "#4a3a52"; ctx.beginPath(); ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2); ctx.fill(); }
+        if (this.bild(ctx, this.filmOder("herz-halb"), x, oben)) continue; // PR #91
+        if (!this.bild(ctx, "herz-leer", x, oben)) { ctx.fillStyle = "#4a3a52"; ctx.beginPath(); ctx.arc(x + 16, oben + 16, 14, 0, Math.PI * 2); ctx.fill(); }
         ctx.save();
         ctx.beginPath();
-        ctx.rect(x, 0, 8 * this.SKALIERUNG, 8 + 16 * this.SKALIERUNG + 8); // linke Hälfte voll
+        ctx.rect(x, 0, 8 * this.SKALIERUNG, 16 * this.SKALIERUNG + 8); // linke Hälfte voll
         ctx.clip();
-        if (!this.bild(ctx, "herz", x, 8)) { ctx.fillStyle = "#d9344a"; ctx.beginPath(); ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2); ctx.fill(); }
+        if (!this.bild(ctx, "herz", x, oben)) { ctx.fillStyle = "#d9344a"; ctx.beginPath(); ctx.arc(x + 16, oben + 16, 14, 0, Math.PI * 2); ctx.fill(); }
         ctx.restore();
         continue;
       }
       const riss = !voll && bruch >= 0 && bruch < 1 && k < m.von && Bilder.filmBild ? Bilder.filmBild("herz-leer", Bilder.filmAnteil("herz-leer", bruch), "herz-leer") : null;
       const name = voll ? "herz" : riss || "herz-leer";
-      if (this.bild(ctx, name, x, 8)) continue;
+      if (this.bild(ctx, name, x, oben)) continue;
       ctx.fillStyle = voll ? "#d9344a" : "#4a3a52";
       ctx.beginPath();
-      ctx.arc(x + 16, 8 + 16, 14, 0, Math.PI * 2);
+      ctx.arc(x + 16, oben + 16, 14, 0, Math.PI * 2);
       ctx.fill();
     }
     // Schutzpunkte (Federmäppchen, #65) getrennt von den Herzen: blaue Schilde hinter der Herzreihe
     for (let k = 0; k < (s.schutz || 0); k++) {
-      const x = 8 + s.herzenMax * (16 * this.SKALIERUNG + 4) + 12 + k * 30, y = 8 + 4;
+      const x = 4 + (s.herzenMax + k) * schritt, y = oben + 2;
       ctx.fillStyle = "#4a86d8";
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
@@ -4216,108 +4165,78 @@ const Zeichnen = {
       ctx.fill();
       ctx.stroke();
     }
+    ctx.restore();
   },
 
-  // Koop (#92): die Mitspieler für die kleine Anzeige: alle außer mir. Mehr als PARTNER_REIHE Herzen stehen als Zahl da statt als lange Reihe.
-  PARTNER_REIHE: 8,
+  // Koop (#92): die Mitspieler für die kleine Anzeige: alle außer mir.
   partnerListe(zustand, meine) {
-    return zustand.spieler.map((s, nr) => ({ nr, herzen: s.herzen, herzenMax: s.herzenMax, amBoden: s.herzen <= 0, alsZahl: s.herzenMax > this.PARTNER_REIHE })).filter((p) => p.nr !== meine && !zustand.spieler[p.nr].raus);
+    return zustand.spieler.map((s, nr) => ({ nr, herzen: s.herzen, herzenMax: s.herzenMax, amBoden: s.herzen <= 0 })).filter((p) => p.nr !== meine && !zustand.spieler[p.nr].raus);
   },
-  // Obere Kante der Partner-Herzen: unter der Ortsanzeige; hat meine Figur eine Fähigkeit, dann unter deren Feld (aktivLeiste) samt Zeile für die laufende Wirkung.
-  partnerOben(zustand, meine) {
-    const s = zustand.spieler[meine] || zustand.spieler[0], oben = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 30;
-    return s && Kern.AKTIVE[s.aktiv] ? oben + 74 : oben;
-  },
-  // Kleine Herzreihe je Mitspieler links unter der Ortsanzeige, Schild "P2" in der Farbe der Figur (wie die Pfeile am Bildrand).
+  // Je Mitspieler ein schmales Schild am linken Rand auf der Wand: "P2" in der Farbe der Figur, ein Herz und die Zahl der Herzen; am Boden: rot mit leerem Herz.
+  PARTNER_OBEN: 66,
   partnerHerzen(ctx, zustand, meine) {
     if (zustand.phase === "titel") return;
-    const x = 6, y0 = this.partnerOben(zustand, meine);
     this.partnerListe(zustand, meine).forEach((p, k) => {
-      const y = y0 + k * 26, farbe = this.FIGUR_FARBEN[p.nr] || "#ffffff";
-      const breite = 38 + (p.amBoden ? 78 : p.alsZahl ? 74 : p.herzenMax * 18 + 2);
+      const y = this.PARTNER_OBEN + k * 24, farbe = this.FIGUR_FARBEN[p.nr] || "#ffffff", zahl = String(p.herzen);
       ctx.save();
-      ctx.globalAlpha = this.figurUnter(zustand, x, y, breite, 24) ? 0.3 : 1; // wie Ortsanzeige und Mini-Karte: steht jemand darunter, wird sie blass
-      Rahmen.feld(ctx, x, y, breite, 24);
-      ctx.fillStyle = farbe;
-      ctx.fillRect(x, y, 4, 24);
       ctx.font = Rahmen.schrift(20);
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText("P" + (p.nr + 1), x + 10, y + 13);
-      const herz = (hx, voll) => { // voll: 0 bis 1 (halbe Herzen werden halb gefüllt)
-        for (const [name, anteil, ersatz] of [["herz-leer", 1, "#4a3a52"], ["herz", voll, "#d9344a"]]) {
-          if (anteil <= 0) continue;
-          const b = Bilder.holen(name);
-          if (b) ctx.drawImage(b, 0, 0, b.width * anteil, b.height, hx, y + 4, 16 * anteil, 16);
-          else { ctx.fillStyle = ersatz; ctx.fillRect(hx + 1, y + 6, 13 * anteil, 12); }
-        }
-      };
-      if (p.amBoden) { ctx.fillStyle = "#ff9aa6"; ctx.fillText("am Boden", x + 38, y + 13); }
-      else if (p.alsZahl) { herz(x + 36, 1); ctx.fillStyle = "#ffffff"; ctx.fillText(p.herzen + "/" + p.herzenMax, x + 56, y + 13); }
-      else for (let n = 0; n < p.herzenMax; n++) herz(x + 36 + n * 18, Math.max(0, Math.min(1, p.herzen - n)));
+      const breite = Math.max(60, 52 + ctx.measureText(zahl).width);
+      ctx.globalAlpha = this.anzeigeDeckung(zustand, 0, breite, y, y + 70);
+      Rahmen.feld(ctx, 2, y, breite, 20, p.amBoden ? { farbe: "#7a1424", rand: "#e64b42" } : {});
+      ctx.fillStyle = farbe;
+      ctx.fillText("P" + (p.nr + 1), 6, y + 11);
+      const b = Bilder.holen(p.amBoden ? "herz-leer" : "herz");
+      if (b) ctx.drawImage(b, 31, y + 2, 16, 16);
+      else { ctx.fillStyle = "#d9344a"; ctx.fillRect(33, y + 5, 12, 10); }
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(zahl, 49, y + 11);
       ctx.restore();
     });
   },
 
-  // Stufe und Erfahrungsbalken unter den Herzen: der Balken füllt sich bis zur Schwelle der nächsten Stufe.
-  erfahrungsleiste(ctx, s) {
-    if (!s || s.stufe === undefined) return;
-    const x = 10, y = 8 + 16 * this.SKALIERUNG + 10, breite = 196, hoehe = 14;
-    Rahmen.balken(ctx, x, y, breite, hoehe, s.erfahrung / Kern.schwelle(s.stufe), "#32bed2");
-    Rahmen.text(ctx, "Stufe " + s.stufe, x + breite + 12, y + hoehe / 2 + 1, 20, { links: true });
-  },
-
-  // Aktiver Gegenstand (#42) unter der Erfahrungsleiste: Bild (oder Raute), dahinter der Ladebalken in einem Segment je Raum.
-  // Voll: leuchtet und nennt die Taste (Leertaste, auf dem iPad der Knopf); drückt man ohne volle Ladung, blinkt der Rahmen rot (Signal).
-  aktivLeiste(ctx, s) {
-    const d = s && Kern.AKTIVE[s.aktiv];
-    if (!d) return;
-    const x = 8, y = 8 + 16 * this.SKALIERUNG + 10 + 14 + 10 + 26 + 8, gr = 44; // unter dem Ortsfeld (ebenenAnzeige)
-    const voll = (s.ladung || 0) >= (d.schwarm ? d.schwarm.mindest : d.ladung); // Büroklammer-Schwarm (#68): ab mindest Stück im Glas
-    const touch = document.body.classList.contains("touch") || matchMedia("(pointer: coarse)").matches;
+  // Zweite Zeile auf der Wand: schmaler Erfahrungsbalken bis zur nächsten Stufe, Stufe, Schnuller im Easy Mode (#83), im Boss Rush (#96) Kampf und Uhr.
+  // Daneben der Ort ("Schule 2 · 1. OG – Kunst"), aber nur kurz beim Betreten und in der Pause; darüber hinter den Herzen eine laufende Wirkung (#59).
+  ORT_DAUER: 240,
+  erfahrungsleiste(ctx, s, zustand) {
+    if (!s || s.stufe === undefined || (zustand && zustand.phase === "titel")) return;
+    const y = 40, breite = 96;
     ctx.save();
-    Rahmen.feld(ctx, x - 4, y - 2, gr + 18 + d.ladung * 34 + (voll ? 124 : 0), gr + 4);
-    const eigenes = Bilder.holen("ding-" + s.aktiv); // eigenes Bild; das Ersatzbild ist nur noch der Rückfall
-    const bild = eigenes || Bilder.holen(d.bild.split("/")[1]);
-    if (!eigenes && this.ersatzBild(ctx, s.aktiv, x + 6, y + 6, 32)) { /* eigenes Ersatzbild */ }
-    else if (bild) ctx.drawImage(bild, x + 6, y + 6, 32, 32);
-    else {
-      ctx.fillStyle = d.farbe;
-      ctx.beginPath();
-      ctx.moveTo(x + gr / 2, y + 6); ctx.lineTo(x + gr - 6, y + gr / 2); ctx.lineTo(x + gr / 2, y + gr - 6); ctx.lineTo(x + 6, y + gr / 2);
-      ctx.closePath();
-      ctx.fill();
-    }
-    const signal = (s.signal || 0) > 0 && Math.floor((s.signal || 0) / 4) % 2 === 1;
-    if ((s.crash || 0) > 0 || (s.energie || 0) > 0 || (s.extra || 0) > 0 || s.trommel) { // #59: laufende Wirkung unter dem Feld (Energie, Crash = Wurf gesperrt, Mehrschaden, Trommel)
-      ctx.font = Rahmen.schrift(20);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillStyle = (s.crash || 0) > 0 ? "#ff6a5a" : "#ffd640";
-      ctx.fillText((s.crash || 0) > 0 ? "Crash: Wurf gesperrt " + Math.ceil(s.crash / Kern.TICKS_PRO_SEKUNDE) + " s" : (s.energie || 0) > 0 ? "Energie " + Math.ceil(s.energie / Kern.TICKS_PRO_SEKUNDE) + " s" : (s.extra || 0) > 0 ? "Mehrschaden +" + s.extra : "Lostrommel bereit", x, y + gr + 6);
-    }
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = signal ? "#ff4040" : voll ? "#ffd640" : "#cfd3dc";
-    if (voll) { ctx.shadowColor = "rgba(255, 200, 0, 0.9)"; ctx.shadowBlur = 8; }
-    ctx.strokeRect(x + 1.5, y + 1.5, gr - 3, gr - 3);
-    ctx.shadowBlur = 0;
-    for (let k = 0; k < d.ladung; k++) { // Segmente
-      const sx = x + gr + 8 + k * 34;
-      ctx.fillStyle = k < (s.ladung || 0) ? d.farbe : "#2b3040";
-      ctx.fillRect(sx, y + gr / 2 - 9, 30, 18);
-      ctx.strokeStyle = signal ? "#ff4040" : "#ffffff";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sx + 0.5, y + gr / 2 - 8.5, 29, 17);
-    }
-    if (voll) {
-      ctx.font = Rahmen.schrift(20);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#ffd640";
-      ctx.fillText(touch ? "bereit" : this.taste("aktiv", "Leertaste"), x + gr + 14 + d.ladung * 34, y + gr / 2);
-    }
+    ctx.globalAlpha = this.anzeigeDeckung(zustand, 0, 180, 0, 84);
+    Rahmen.balken(ctx, 6, y, breite, 8, s.erfahrung / Kern.schwelle(s.stufe), "#32bed2");
+    let x = 6 + breite + 8;
+    x += this.freieSchrift(ctx, "Stufe " + s.stufe, x, y + 5) + 12;
+    if (zustand && zustand.modus === "easy") { if (!this.geschossBild(ctx, this.filmOder("hud-schnuller"), x + 10, y + 4, 18)) this.babyForm(ctx, "schnuller", x, y - 7, 0.75); x += 30; }
+    const rush = zustand && zustand.bossRush;
+    if (rush) this.freieSchrift(ctx, "Kampf " + (rush.nr + 1) + "/" + Kern.SCHULEN.length + " \u00B7 " + this.zeitText(rush.ticks), x, y + 5, "#ffca43");
+    ctx.restore();
+    const wirkung = this.wirkungsText(s), hx = this.herzenEnde(s) + 8;
+    if (wirkung) this.freieSchrift(ctx, wirkung, hx, 19, (s.crash || 0) > 0 ? "#ff8a78" : "#ffd640");
+    if (zustand && !rush) this.ortsHinweis(ctx, zustand, x, y + 5);
+  },
+  // Laufende Wirkung (#59): Energie, Crash = Wurf gesperrt, Mehrschaden, Trommel
+  wirkungsText(s) {
+    const sek = (n) => Math.ceil(n / Kern.TICKS_PRO_SEKUNDE) + " s";
+    return (s.crash || 0) > 0 ? "Wurf gesperrt " + sek(s.crash) : (s.energie || 0) > 0 ? "Energie " + sek(s.energie) : (s.extra || 0) > 0 ? "Mehrschaden +" + s.extra : s.trommel ? "Lostrommel bereit" : "";
+  },
+  ortsHinweis(ctx, zustand, x, y) {
+    if (zustand.ebene === undefined) return;
+    const st = zustand.stockwerk; // nur in einem Stockwerk mit Treppe oder im Erdgeschoss (nicht im Musterraum oder im festen Mini-Stockwerk)
+    if (zustand.ebene > 0 && !(st && st.raeume.some((r) => r.kacheln.some((zeile) => zeile.includes("t"))))) return;
+    if ((zustand.gegner || []).some((e) => Kern.GEGNERTYPEN[e.typ].balkenOben)) return; // dort liegt der Lebensbalken, den Namen sagt der Auftritt
+    const ort = (zustand.schule || 0) + "|" + zustand.ebene, t = zustand.tick || 0;
+    if (!this.ortMerker || this.ortMerker.ort !== ort || t < this.ortMerker.seit) this.ortMerker = { ort, seit: t };
+    const alter = t - this.ortMerker.seit, pause = zustand.phase === "pause";
+    if (!pause && alter >= this.ORT_DAUER) return;
+    const thema = this.themaVon(zustand);
+    ctx.save();
+    ctx.globalAlpha = pause ? 1 : Math.min(1, (this.ORT_DAUER - alter) / 40);
+    if (thema) { ctx.fillStyle = "#241c32"; ctx.fillRect(x, y - 11, 8, 20); ctx.fillStyle = thema.farben.akzent; ctx.fillRect(x + 2, y - 9, 4, 16); }
+    this.freieSchrift(ctx, Kern.ortText(zustand), x + 14, y, "#fff0c1");
     ctx.restore();
   },
+
 
   // Wirkung der aktiven Fähigkeiten (#42), nur Darstellung, Zeit aus dem Zustand: Schockwelle (wachsender Ring), Lichtkegel des Projektors,
   // Blitz für Foto und Schlüssel, geblendete Gegner (gelber Ring) und ein blauer Rand, solange die Stoppuhr läuft.
@@ -4894,25 +4813,6 @@ const Zeichnen = {
     const r = this.easyKnopf(), an = zustand.modus === "easy";
     Rahmen.knopf(ctx, r, (touch ? "" : "E: ") + "Easy Mode " + (an ? "an" : "aus"), { art: an ? "rosa" : "leer", schieb: 14 });
     if (!this.geschossBild(ctx, this.filmOder("hud-schnuller"), r.x + 22, r.y + r.h / 2 - 2, 32)) this.babyForm(ctx, "schnuller", r.x + 6, r.y, 1);
-  },
-  // Abzeichen „Easy“ mit Schnuller im HUD (#83), rechts neben dem Erfahrungsbalken.
-  easyAbzeichen(ctx) {
-    const x = 8 + 276 + 8, y = 8 + 16 * this.SKALIERUNG + 6, b = 82, h = 22;
-    ctx.save();
-    ctx.fillStyle = "#f9b8d0";
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x, y, b, h, 11);
-    ctx.fill();
-    ctx.stroke();
-    if (!this.geschossBild(ctx, this.filmOder("hud-schnuller"), x + 16, y + h / 2, 18)) this.babyForm(ctx, "schnuller", x + 3, y - 1, 0.75);
-    ctx.fillStyle = "#3b3046";
-    ctx.font = Rahmen.schrift(20);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText("Easy", x + 30, y + h / 2 + 1);
-    ctx.restore();
   },
 
   taste(aktion, sonst) { return typeof Einstellungen !== "undefined" ? Einstellungen.taste(aktion) : sonst; }, // Name der belegten Taste (#106)

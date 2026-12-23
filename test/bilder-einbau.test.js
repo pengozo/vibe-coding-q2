@@ -262,8 +262,8 @@ test("Wenn ein Raum-Objekt oder eine Schutzanzeige ein Bild hat, dann erscheint 
     Zeichnen.raumObjekte(ctx, { objekte: [{ art: "attrappe", typ: "pappaufsteller", x: 3, y: 3, rest: 200, leben: 5 }, { art: "schild", typ: "aktenordner", x: 5, y: 3, rest: 200 }, { art: "automat", typ: "tischtennis", x: 7, y: 3, rest: 200 }] });
     assert.deepEqual(ctx.bilder, ["ding-pappaufsteller", "ding-aktenordner", "ding-tischtennis"]);
     ctx = leinwand();
-    Zeichnen.schutzLeiste(ctx, { herzen: 3, notfallMax: 1, umschlag: 1, alarm: 1 }, { hoehe: 576, breite: 1280 }, 0);
-    assert.deepEqual(ctx.bilder, ["ding-notfallknopf", "ding-schutzumschlag", "ding-alarmfolie"]);
+    leiste(ctx, { notfallMax: 1, umschlag: 1, alarm: 1 });
+    assert.deepEqual(ctx.bilder.slice(-3), ["ding-notfallknopf", "ding-schutzumschlag", "ding-alarmfolie"]);
   });
 });
 
@@ -320,21 +320,58 @@ test("Wenn die Figur die Treppe hinuntergeht, dann sinkt sie Stufe für Stufe un
   });
 });
 
-test("Wenn der Rückstoß bereit ist, dann steht das Bild mit Text in der Leiste; sonst die Restzeit", () => {
+// Symbolleiste (#115): eine Figur mit den Angaben `mehr`, im Spielbild 1280 × 576
+function leiste(ctx, mehr, zustand = {}) {
+  const s = { herzen: 3, muenzen: 5, x: 5, y: 5, ...mehr };
+  Zeichnen.symbolLeiste(ctx, { phase: "spiel", tick: 1000, schule: 0, gegner: [], spieler: [s], ...zustand }, s, { hoehe: 576, breite: 1280 });
+  return ctx;
+}
+
+test("Wenn Rolle, Stoß und Fähigkeit bereit sind oder laden, dann zeigt die Symbolleiste je ein Bild, und der Anteil stimmt (#115)", () => {
   mitBildern(alle, () => {
-    const zeige = (rest) => { const ctx = leinwand(); Zeichnen.rueckstossLeiste(ctx, { herzen: 3, rueckstossRest: rest }, { hoehe: 576, breite: 1280 }); return ctx; };
-    assert.deepEqual(zeige(0).bilder, ["rueckstoss-bereit"]);
-    assert.match(zeige(0).texte.join(), /bereit/);
-    assert.match(zeige(90).texte.join(), /1.5 s/);
+    Zeichnen.hinweisMerker = {};
+    assert.deepEqual(leiste(leinwand(), { aktiv: "stoppuhr", ladung: 1, wurfart: "bumerang" }).bilder, ["muenze-0", "ding-stoppuhr", "hud-rolle", "rueckstoss-bereit", "ding-bumerang"]);
+    const teile = (mehr) => Object.fromEntries(Zeichnen.symbole({ schule: 0 }, { herzen: 3, ...mehr }, false).map((e) => [e.art, e.voll]));
+    assert.deepEqual(teile({}), { rolle: 1, stoss: 1 });
+    assert.equal(teile({ rueckstossRest: Kern.RUECKSTOSS.abklingzeit / 2 }).stoss, 0.5);
+    assert.equal(teile({ rolleWarten: Kern.ROLLE.abklingzeit }).rolle, 0);
+    assert.equal(teile({ aktiv: "stoppuhr", ladung: 0 }).aktiv, 0);
+    assert.equal(teile({ aktiv: "stoppuhr", ladung: 99 }).aktiv, 1);
+    assert.deepEqual(Zeichnen.symbole({ schule: 0 }, { herzen: 0 }, false), [], "am Boden: keine Symbole");
   });
 });
 
-test("Wenn eine Figur oder ein Gegner unter der Rückstoß-Leiste steht, dann wird sie durchsichtig (sie liegt über dem Spielfeld)", () => {
+test("Wenn der Run beginnt, dann steht die Taste neben dem Symbol; nach einigen Sekunden nicht mehr, auf dem iPad nie (#115)", () => {
+  mitBildern(alle, () => {
+    Zeichnen.hinweisMerker = {};
+    const texte = (tick) => leiste(leinwand(), {}, { tick }).texte.join();
+    assert.match(texte(10), /Shift/);
+    assert.doesNotMatch(texte(10 + Zeichnen.HINWEIS_DAUER), /Shift/);
+    assert.match(texte(5), /Shift/, "neuer Run: wieder von vorn");
+    assert.ok(Zeichnen.symbole({ schule: 0 }, { herzen: 3, notfallMax: 1 }, true).every((e) => !e.taste));
+  });
+});
+
+test("Wenn man mit allem ausgestattet ist, dann bleiben die Anzeigen auf den Wandstreifen und neben dem Lebensbalken des Endgegners (#115)", () => {
+  mitBildern(alle, () => {
+    const alt = global.Rahmen, felder = [];
+    global.Rahmen = { ...alt, feld: (c, x, y, b, h) => felder.push({ x, y, b, h }) };
+    try {
+      Zeichnen.hinweisMerker = {};
+      leiste(leinwand(), { muenzen: 999, aktiv: "stoppuhr", ladung: 99, wurfart: "bumerang", notfallMax: 1, umschlag: 1, alarm: 1 });
+      assert.equal(felder.length, 7);
+      for (const f of felder) assert.ok(f.y >= 576 - 36 && f.x + f.b < 586, JSON.stringify(f));
+    } finally { global.Rahmen = alt; }
+    for (const herzenMax of [3, 8, 14, 30]) assert.ok(Zeichnen.herzenEnde({ herzenMax, schutz: 2 }) <= 330, herzenMax + " Herzen reichen nicht bis zur Tür");
+  });
+});
+
+test("Wenn ein Gegner unter der Symbolleiste steht, dann wird sie blass (#115)", () => {
   mitBildern(alle, () => {
     const alt = Zeichnen.versatz; Zeichnen.versatz = { x: 0, y: 0 };
-    const deckung = (y) => { const ctx = leinwand(); Zeichnen.rueckstossLeiste(ctx, { herzen: 3 }, { hoehe: 576, breite: 1280 }, { spieler: [], gegner: [{ x: 3, y }] }); return ctx.globalAlpha; };
-    assert.equal(deckung(10.9), 0.25);
-    assert.equal(deckung(4), 1);
+    const deckung = (y) => Zeichnen.anzeigeDeckung({ spieler: [], gegner: [{ x: 3, y }] }, 0, 440, 576 - Zeichnen.SYMBOL + 6, 636); // wie symbolLeiste
+    assert.equal(deckung(11.3), 0.35);
+    assert.equal(deckung(10.7), 1, "letzte Reihe im normalen Raum: daneben, nicht darunter");
     Zeichnen.versatz = alt;
   });
 });

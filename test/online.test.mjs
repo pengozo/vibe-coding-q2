@@ -2,11 +2,12 @@
 // Lobby, Zurückspulen und die ersten sechs Tests stammen aus PR #51; Obergrenze, Rate-Limit, SDP-Prüfung und Prüfsummen sind ergänzt.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { createDB } from "../online/sqlite.mjs";
 import { lobby, signalGueltig, freiGueltig, GRENZEN, PLAETZE } from "../online/lobby.mjs";
 import { erstelleServer } from "../online/server.mjs";
-import { baue, SKRIPTE, spielJs, baueEinzeldatei, baueVerweis, kennungen, LOBBY_PLATTFORM } from "../online/build.mjs";
+import { baue, dist, SKRIPTE, spielJs, baueEinzeldatei, baueVerweis, kennungen, LOBBY_PLATTFORM } from "../online/build.mjs";
 import Synchron from "../online/synchron.js";
 import Kern from "../js/kern.js";
 import Gleichschritt from "../js/gleichschritt.js";
@@ -541,6 +542,18 @@ test("Wenn die Online-Einzeldatei gebaut ist, dann lädt sie nichts von außen, 
   assert.match(html, /"ton\/schlag\.mp3":"data:audio\/mpeg;base64,/);
   assert.ok(!/"ton\/musik\/[a-z0-9_]+\.mp3":"data:/.test(html), "Musik kommt vom Spielserver (#114)");
   assert.match(html, /window\.NACHLADBAR = \{"ton\/musik\/boss_ballmaschine\.mp3":"[0-9a-f]{10}"/);
+});
+
+test("Wenn der Spielserver läuft, dann gibt er jede Datei des Pakets heraus, auch Bilder mit Großbuchstaben im Namen", async (t) => {
+  baue();
+  const server = erstelleServer();
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const dateien = readdirSync(dist, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).map((d) => join(d.parentPath, d.name).slice(dist.length));
+  assert.ok(dateien.some((d) => d.endsWith("/kreiselFlieger.png")) && dateien.some((d) => d.endsWith("/streberSet.png")));
+  const fehlt = [];
+  for (const d of dateien) { const r = await fetch("http://127.0.0.1:" + server.address().port + d, { method: "HEAD" }); if (r.status !== 200) fehlt.push(d + " " + r.status); }
+  assert.deepEqual(fehlt, []);
 });
 
 test("Wenn der Sandbox-Rahmen Musik vom Spielserver holt, dann ist sie für ihn freigegeben und bleibt mit Kennung dauerhaft im Zwischenspeicher; fremde Seiten und andere Dateien nicht (#114)", async (t) => {
