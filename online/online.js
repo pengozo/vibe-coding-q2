@@ -30,7 +30,7 @@
     } catch {}
   };
   const neuLaden = (parameter = "") => (location.protocol === "about:" ? location.reload() : location.replace(location.pathname + parameter));
-  // Figuren (#48): Namen, Anzahl und Werte kommen aus Kern.CHARAKTERE. Die Lobby überträgt nur die Nummer der Figur (1 bis 6).
+  // Figuren (#48): Namen, Anzahl und Werte kommen aus Kern.CHARAKTERE. Die Lobby überträgt nur die Nummer der Figur (1 bis 7).
   const names = Kern.CHARAKTERE.map((c) => c.name);
   // Fehlt das Bild einer Figur (z. B. der Nerd, #78, bis es gezeichnet ist), zeigt das Bild ein Ersatzporträt aus Formen statt einer leeren Stelle.
   function ersatzPortrait(img) {
@@ -651,6 +651,8 @@
         !shown ||
         shown.stockwerk.aktuell !== state.stockwerk.aktuell ||
         shown.ebene !== state.ebene ||
+        shown.dunkel?.versuch !== state.dunkel?.versuch || // Dark Mode (#113): neue Schule, alle springen an ihren Start
+        shown.dunkel?.ende !== state.dunkel?.ende ||
         shown.bossRush?.nr !== state.bossRush?.nr || // Boss Rush (#96): neuer Raum, die Figuren springen an ihren Start
         state.tick < shown.tick ||
         state.phase !== "spiel" ||

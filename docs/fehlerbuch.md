@@ -159,6 +159,10 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 159 | #117 Funktionator | Der letzte Endgegner war der leichteste: Ein Laser nach dem anderen mit langen Pausen, Anfänger verloren im Schnitt nur ein Herz, bei der Turmuhr fünf | Rückmeldung der Lehrkraft, danach Messung mit Bots | mehr Aktion statt mehr Leben: zwei Funktionen zugleich, Ziffern aus den Händen, Zahlen einsetzen, Klausur; Messung vergleicht jetzt beide Endgegner |
 | 160 | #117 Zahlen einsetzen | Das Spiel fand fast nie eine passende Aufgabe (2 % der Versuche) | Messung | nur falsche Zahlen brauchen einen sicheren Weg, die richtige trifft nur den Endgegner |
 | 161 | #117 Zahlen einsetzen | Eine Zahlenplatte konnte unter einem Herz am Boden liegen, die Zahl war nicht lesbar; welcher Punkt getroffen werden muss, war unklar | Bildschirmfoto | Platten meiden Gegenstände, der Punkt heißt P und ist markiert |
+| 162 | #113 dunkle Gegenstände | Die acht dunklen Gegenstände hatten Bilder, standen aber nicht in der Bildertabelle: Im Spiel wären Ersatzformen erschienen | Test „Bild steht in der Tabelle“ | In `DING_BILDER` eingetragen |
+| 163 | #113 Gleichlauf | Die Prüfseite für den Browser lud `dunkel-kern.js` nicht, und der Wächter gegen verbotene Rechenfunktionen prüfte die neue Datei nicht | Beim Ergänzen der dunklen Läufe | Datei eingetragen, sechs dunkle Läufe dazu, Node und Firefox liefern denselben Code |
+| 164 | #113 Licht | Der verfallene Boden wurde in jedem Bild neu gemalt, ein Bild brauchte 5 bis 8 statt 1 bis 2 ms | Zeitmessung in Firefox | Boden einmal je Raum malen, Licht nur für den sichtbaren Teil: 3 bis 6 ms |
+| 165 | #113 Töne | Der erzeugte Knochenton war fast stumm, der Aufwachton sehr leise | Pegelmessung | Neu erzeugt bzw. verstärkt |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
@@ -224,3 +228,4 @@ Tests und Bots prüfen, ob das Spiel **richtig rechnet**. Ob es **Spaß macht** 
 | 23.12. Link statt Solofassung, Musik vom Server, Debug-Modus online (#114) | 104 von 106 | 1768 | 125 + 11 beim Spielen | > 200 |
 | 23.12. Bilder mit Großbuchstaben, kleine Anzeige (#115) | 105 von 107 | 1771 | 127 + 11 beim Spielen | > 200 |
 | 23.12. Turmuhr als Pixelgrafik (#116), Funktionator und Notenblatt (#117) | 107 von 109 | 1776 | 131 + 11 beim Spielen | > 200 |
+| 23.12. Dark Mode „Nachsitzen“ (#113) | 108 von 109 | 1794 | 135 + 11 beim Spielen | > 200 |

@@ -112,6 +112,8 @@ def bauen():
     if "--ohne-musik" not in sys.argv and shutil.which("ffmpeg"):
         with tempfile.TemporaryDirectory() as tmp:
             for datei in sorted((WURZEL / "ton" / "musik").glob("*.mp3")):
+                if datei.stem in ("nachsitzen", "boss_schule", "boss_funktionator"):  # zu groß für 5 MB, das Ersatzstück spielt (Musik.RUECKFALL)
+                    continue
                 klein = pathlib.Path(tmp) / datei.name
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(datei), "-ac", "1", "-ar", "22050",
                                 "-b:a", "24k", "-map_metadata", "-1", str(klein)], check=True)

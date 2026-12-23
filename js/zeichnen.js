@@ -64,7 +64,7 @@ const Zeichnen = {
     const eigene = huelle && huelle.meineFigur !== undefined && spieler[huelle.meineFigur];
     const ziel = Kamera.ziel(eigene ? [eigene] : spieler, raum, this.SICHT);
     const st = zustand.stockwerk;
-    const schluessel = [zustand.schule, zustand.ebene, st && st.aktuell, raum.breite, raum.hoehe].join("|");
+    const schluessel = [zustand.schule, zustand.ebene, st && st.aktuell, zustand.dunkel ? zustand.dunkel.versuch + "" + !!zustand.dunkel.ende : "", raum.breite, raum.hoehe].join("|");
     const alt = this.kameraStand && this.kameraStand.schluessel === schluessel ? this.kameraStand.k : null;
     const k = Kamera.folgen(alt && Math.abs(alt.x - ziel.x) + Math.abs(alt.y - ziel.y) < 8 ? alt : null, ziel);
     this.kameraStand = { schluessel, k };
@@ -94,6 +94,7 @@ const Zeichnen = {
 
   // Zeichnet den ganzen Zustand. `dpr` ist der Pixel-Faktor aus `anpassen`.
   zeichne(ctx, zustand, dpr, huelle) {
+    this.nacht = typeof Nacht !== "undefined" && Nacht.aktiv(zustand); // Dark Mode (#113)
     zustand = this.abgangSchritt(zustand); // Treppe (#89): bis die Figur unten ist, das alte Stockwerk
     const { raum, spieler } = zustand;
     const geschosse = zustand.geschosse || [];
@@ -134,6 +135,7 @@ const Zeichnen = {
       }
     }
 
+    if (this.nacht) Nacht.boden(this, ctx, zustand); // #113: Risse, Moos, Schutt, Lichtflecken
     if (typeof Stimmung !== "undefined") Stimmung.boden(this, ctx, zustand); // Raumereignis (#104): nasser Boden, Sonnenflecken, Zettel
     this.spiegelbilder = []; // Bilder der Figuren und Gegner für die Spiegelung im nächsten Bild
 
@@ -149,6 +151,7 @@ const Zeichnen = {
 
     // 1b2. Gefahrenflächen der neuen Gegner (Lichtkegel des Beamers, Lachen des Farbtopfs, Richtungspfeil des Basketballs) liegen auf dem Boden
     for (const e of gegner) this.gefahrflaechen(ctx, e);
+    for (const e of gegner) if (e.typ === "schule") Nacht.schuleBoden(this, ctx, e); else if (e.liegt > 0) Nacht.liegtRing(this, ctx, e); // #113
     for (const pf of zustand.pfuetzen || []) { this.pfuetze(ctx, pf); this.schraffiereKreis(ctx, pf, pf.radius); } // Pfützen geplatzter Reagenzgläser (#75)
 
     // 1c. Helfer-Ankündigung der Glocke: Kreise auf dem Boden, die sich zuziehen, bis die Helfer erscheinen
@@ -190,6 +193,8 @@ const Zeichnen = {
         else if (zeichen === "X") this.ausgangstuer(ctx, i, j, raum.tuerenZu, unterste, raum);
       }
       if (this.umg) { if (j === 0) this.wandDeko(ctx); this.randDeko(ctx, j); } // Deko (#71): Wandteile nach der oberen Wand, Randteile vor den Figuren ihrer Zeile
+      if (this.nacht && j === 0) Nacht.wandTeile(this, ctx, zustand); // #113
+      if (this.nacht && j === 2 && zustand.dunkel.ende) Nacht.gesicht(this, ctx, zustand);
       for (const t of bossTueren) if (t.j === j) this.bossTuer(ctx, t, raum.tuerenZu); // Bosstür (#87): nach Wänden und Deko ihrer Zeile, ihre Säulen ragen über die Nachbarkacheln
       while (naechster < sortiert.length && Math.floor(sortiert[naechster].y) <= j) {
         sortiert[naechster++].zeichne();
@@ -200,6 +205,7 @@ const Zeichnen = {
     for (const d of gegenstaende) if (d.preis !== undefined) this.preisschild(ctx, { ...d, preis: Kern.kioskPreisAnzeige(d.preis, spieler) }); // Preise (#45, #66) nach den Wänden: eine Wand unter dem Regal verdeckte sie sonst (#98)
 
     this.schnipselZeichnen(ctx); // #102: besiegte Gegner zerfallen
+    if (this.nacht) { if (zustand.dunkel.ende) Nacht.ranken(this, ctx); Nacht.licht(this, ctx, zustand); Nacht.fallendes(this, ctx, zustand); } // #113
     if (typeof Stimmung !== "undefined") Stimmung.welt(this, ctx, zustand); // Raumereignis (#104): Dunkelheit, Rauch, Sonnenstrahlen
 
     // 3. Trefferbereiche des Nahkampfs liegen über allem
@@ -211,6 +217,7 @@ const Zeichnen = {
     this.notfallWirkung(ctx, zustand); // Blitz und Ring des Notfallknopfs (#58)
     // Ab hier fest am Bildschirm (HUD)
     this.amSchirm(ctx);
+    if (zustand.szene && typeof Nacht !== "undefined" && zustand.phase === "spiel" && Nacht.szene(this, ctx, zustand)) return; // #113: Aufwachen
     if (typeof Stimmung !== "undefined") { Stimmung.schirm(this, ctx, zustand); Stimmung.banner(this, ctx, zustand); } // #104: Flimmern, Alarmrand und Uhr, Name des Ereignisses
     this.abgangBlende(ctx, zustand); // Stockwerkwechsel (#89): Kreisblende
     this.zeitlupeRand(ctx, zustand); // Zeitlupe (#42): blauer Rand
@@ -1248,6 +1255,7 @@ const Zeichnen = {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, r, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (g.von === "gegner" && typeof Nacht !== "undefined" && Nacht.geschoss(this, ctx, g)) return; // #113
     if (g.von === "gegner" && (g.muster === "ball" || this.ballmaschine)) { // Geschoss der Ballmaschine (#33/#34): Tennisball, dreht sich, schwebt
       const bildName = Bilder.ballBildName(this.ballmaschine ? this.ballmaschine.phase : null, this.jetzt + Math.floor((g.x + g.y) * 5));
       const ball = Bilder.holen(bildName) || Bilder.holen("tennisball");
@@ -1823,6 +1831,12 @@ const Zeichnen = {
   // Nach einem Treffer blinkt er: jedes zweite Bild als weiße Fläche.
   gegner(ctx, e) {
     const typ = Kern.GEGNERTYPEN[e.typ];
+    if (e.typ === "schule") { Nacht.schule(this, ctx, e); return; } // #113: ihr Gesicht gehört zur Wand (Nacht.gesicht)
+    if (e.untot && typ.endgegner && !this.verfaellt && typeof Nacht !== "undefined") { // verfallene Endgegner: dieselbe Zeichnung mit verfallenen Bildern
+      this.verfaellt = true;
+      try { Nacht.mitVerfall(() => this.gegner(ctx, e)); } finally { this.verfaellt = false; }
+      return;
+    }
     if (typ.statisch) { this.turmuhr(ctx, e, typ); return; } // Turmuhr (#76, #88): eigene Zeichnung mit Klappe
     if (e.typ === "funktionator") { this.funktionator(ctx, e, typ); return; } // Funktionator (#85): eigenes Bild mit acht Blickrichtungen (PR #91), sonst Code-Formen
     const m = this.merkerGegner[e.id] || (this.merkerGegner[e.id] = { x: e.x, y: e.y, weg: 0 });
@@ -1833,7 +1847,8 @@ const Zeichnen = {
     m.y = e.y;
     if ((e.blinken || 0) > (m.blinken || 0) && !(this.jetzt - m.treffer < this.TREFFER_DAUER && this.jetzt >= m.treffer)) m.treffer = this.jetzt; // eben getroffen (#89)
     m.blinken = e.blinken || 0;
-    const basis = typ.bild.split("/")[1];
+    const nachtBild = (e.untot || typ.dunkel) && !typ.endgegner && typeof Nacht !== "undefined" ? Nacht.gegnerBild(e, typ, this.jetzt) : null; // #113
+    const basis = nachtBild || typ.bild.split("/")[1];
     // Zustandsbild (Alarm des Endgegners, Anlauf, Sturm, kurz nach dem Wurf) hat Vorrang, sonst zwei Laufbilder im Wechsel; fehlt eins, gilt das Grundbild
     const phasenDaten = typ.phasen && typ.phasen[e.phase]; // Endgegner: Daten der aktuellen Phase (Tönung, Pulsieren)
     const laufBild = Math.floor(m.weg / this.SCHRITT_LAENGE) % 2 === 1 ? "-schritt" : null;
@@ -1855,7 +1870,7 @@ const Zeichnen = {
       bildName = [zustandsBild && basis + zustandsBild, Bilder.laufBildName(basis, m.weg, this.SCHRITT_LAENGE), laufBild && basis + laufBild].filter(Boolean).find((n) => Bilder.holen(n)) || basis;
     }
     const ohneSchritt = bildName.replace(/-schritt$/, ""), hatFilm = typ.endgegner ? hatPhasenBild : ohneSchritt === basis || bildName === basis; // Zustandsbilder (Anlauf, Sturm, Wackeln) bleiben stehen: sie warnen
-    const film = !hatFilm ? null : e.typ === "ballmaschine" ? this.ballmaschineBild(bildName) : this.film(ohneSchritt, typ.endgegner ? 0 : (e.id || 0) * 137, bildName);
+    const film = !hatFilm || e.liegt > 0 ? null : e.typ === "ballmaschine" ? this.ballmaschineBild(bildName) : this.film(ohneSchritt, typ.endgegner ? 0 : (e.id || 0) * 137, bildName);
     if (film) bildName = film;
     const p = this.bildschirm(e.x, e.y);
     const rx = typ.radius * this.KACHEL_B;
@@ -1883,11 +1898,13 @@ const Zeichnen = {
     ctx.filter = eliteBild ? "none" : blinkt ? (typ.endgegner ? schutz + toenung + "brightness(1.35) " + umrissHell : "brightness(0) invert(1) " + umriss) : schutz + toenung + umriss;
     const gr = (typ.bildGroesse || 32) * this.SKALIERUNG;
     if (klein !== 1) { ctx.translate(p.x, p.y); ctx.scale(klein, klein); ctx.translate(-p.x, -p.y); }
+    const haltung = nachtBild || e.untot ? Nacht.haltung(e) : null; // #113: liegt am Boden oder steht gerade auf
+    if (haltung) { ctx.translate(p.x, p.y); ctx.scale(haltung[0], haltung[1]); ctx.translate(-p.x, -p.y); }
     const quelle = Bilder.holen(bildName), sk = this.SKALIERUNG, fuss = p.y + this.FIGUR_FUSS * sk;
-    const bx = p.x - (film ? quelle.width * sk : gr) / 2, by = fuss - (film ? (quelle.height - (quelle.unten || 0)) * sk : gr);
+    const bx = p.x - (film ? quelle.width * sk : gr) / 2, by = fuss - (film ? (quelle.height - (quelle.unten || 0)) * sk : typ.dunkel && quelle ? quelle.height * sk : gr);
     if (quelle && klein === 1 && this.spiegelbilder) this.spiegelbilder.push({ bild: quelle, x: bx, y: by, b: film ? quelle.width * sk : gr, h: film ? quelle.height * sk : gr, fuss: p.y });
-    if (quelle && !typ.endgegner && hatFilm) { // Federn beim Laufen, Atmen im Stand; der Basketball prellt
-      const f = film && basis === "basketball" ? { hoch: Bewegung.prellen(this.zeitMs() + (e.id || 0) * 137), sx: 1, sy: 1 } : Bewegung.federn(m.weg, this.SCHRITT_LAENGE, this.jetzt + (e.id || 0) * 31, !m.lauf);
+    if (quelle && !typ.endgegner && hatFilm && !(e.liegt > 0) && !typ.wurzelt && e.typ !== "lauerer") { // Federn beim Laufen, Atmen im Stand; der Basketball prellt
+      const f = film && e.typ === "basketball" ? { hoch: Bewegung.prellen(this.zeitMs() + (e.id || 0) * 137), sx: 1, sy: 1 } : Bewegung.federn(m.weg, this.SCHRITT_LAENGE, this.jetzt + (e.id || 0) * 31, !m.lauf);
       ctx.translate(p.x, fuss - f.hoch * sk); ctx.scale(f.sx, f.sy); ctx.translate(-p.x, -fuss);
     }
     const einfach = !e.elite && quelle && klein === 1 && schutz === "" && toenung === "" && !(blinkt && typ.endgegner); // nur Umriss (dunkel) oder weiße Fläche (#73)
@@ -1908,7 +1925,7 @@ const Zeichnen = {
       ctx.fill();
     }
     if (e.elite) this.krone(ctx, p.x, by + 2 * this.SKALIERUNG);
-    if (film && basis === "beamer") { ctx.filter = "none"; this.lichtschein(ctx, "255,235,140", p.x + 6, by + 38, 26, 0.8); } // Schein der Linse
+    if (film && e.typ === "beamer") { ctx.filter = "none"; this.lichtschein(ctx, "255,235,140", p.x + 6, by + 38, 26, 0.8); } // Schein der Linse
     ctx.restore();
     if (e.schutz > 0) this.schutzschild(ctx, e, p, typ);
     this.trefferBlitz(ctx, this.jetzt - m.treffer, p.x + ((m.treffer * 7) % 5 - 2) * gr / 16, p.y - gr * 0.45);
@@ -2174,6 +2191,7 @@ const Zeichnen = {
 
   // Pfütze (#75): im Vorlauf nur der gestrichelte Rand, dann gefüllt (grünlich, mit Blasen); die letzte Sekunde blinkt sie.
   pfuetze(ctx, pf) {
+    if (pf.art && typeof Nacht !== "undefined" && Nacht.pfuetze(this, ctx, pf)) return; // #113
     const mitte = this.bildschirm(pf.x, pf.y), blinkt = pf.vor <= 0 && pf.rest < 60 && Math.floor(pf.rest / 4) % 2 === 0;
     if (this.flaechenBild(ctx, pf.vor > 0 ? "pfuetze-0" : "pfuetze-1", mitte, pf.radius * this.KACHEL_B, pf.radius * this.KACHEL_H, blinkt ? 0.45 : 1)) return; // PR #91
     if (pf.vor > 0) { this.flaeche(ctx, pf, pf.radius, "rgba(150, 255, 90, 0.08)", "rgba(200, 255, 90, 0.9)", true); return; }
@@ -3404,7 +3422,7 @@ const Zeichnen = {
   bossAuftritt(ctx, zustand) {
     const e = (zustand.gegner || []).find((k) => Kern.GEGNERTYPEN[k.typ].endgegner), t = zustand.tick || 0;
     if (!e || zustand.phase === "titel") { if (!e) this.auftritt = null; return; }
-    const ort = [zustand.schule || 0, zustand.bossRush ? zustand.bossRush.nr : "", e.typ].join();
+    const ort = [zustand.schule || 0, zustand.bossRush ? zustand.bossRush.nr : "", zustand.dunkel ? zustand.dunkel.versuch : "", e.typ].join();
     if (!this.auftritt || this.auftritt.ort !== ort || t < this.auftritt.seit) this.auftritt = { ort, seit: t };
     const alter = t - this.auftritt.seit, D = this.AUFTRITT_DAUER;
     if (alter >= D || zustand.phase !== "spiel") return;
@@ -3418,10 +3436,10 @@ const Zeichnen = {
     ctx.fillStyle = "#712943"; ctx.fillRect(rechts, y + 8, g.breite, h - 16);
     ctx.fillStyle = "#aa3444"; for (let k = -1; k < 24; k++) { const sx = rechts + k * 64 + (ruhig ? 0 : (alter * 1.5) % 64); for (let z = 0; z < 5; z++) ctx.fillRect(sx + z * 8, y + 8 + (4 - z) * 20, 24, 20); }
     ctx.fillStyle = "#ffca43"; ctx.fillRect(links, y + 4, g.breite, 4); ctx.fillRect(links, y + h - 8, g.breite, 4);
-    const bild = Bilder.holen("portraet-" + e.typ);
+    const bild = Bilder.holen(typeof Nacht !== "undefined" ? Nacht.portraet(e) : "portraet-" + e.typ);
     if (bild) { ctx.imageSmoothingEnabled = false; ctx.drawImage(bild, Math.round(links) + 110, y + h - 8 - bild.height * 2, bild.width * 2, bild.height * 2); } // Büste, unten vom Streifen abgeschnitten
     Rahmen.text(ctx, typ.name, rechts + 390, y + 48, 60, { links: true, farbe: "#fff0c1", rand: "#241c32", breite: 640 });
-    Rahmen.text(ctx, this.BOSS_ZEILE[e.typ] || "Endgegner", rechts + 392, y + 88, 20, { links: true, farbe: "#ffca43", rand: "#241c32", breite: 760 });
+    Rahmen.text(ctx, (this.nacht && Nacht.ZEILE[e.typ]) || this.BOSS_ZEILE[e.typ] || "Endgegner", rechts + 392, y + 88, 20, { links: true, farbe: "#ffca43", rand: "#241c32", breite: 760 });
     ctx.restore();
   },
   BOSS_ZEILE: { schulglocke: "Die Stunde endet, wenn sie es sagt", ballmaschine: "Aufschlag, ob du willst oder nicht", turmuhr: "Deine Zeit läuft ab", funktionator: "Hier zählt jeder Punkt der Kurve" },
@@ -4797,16 +4815,18 @@ const Zeichnen = {
   },
   // Bietet dieser Bildschirm den Boss Rush an? Nur nach einem gewonnenen Run (nicht nach dem Boss Rush selbst).
   bossRushAngebot(zustand) {
-    return !!zustand && zustand.phase === "sieg" && !zustand.bossRush;
+    return !!zustand && zustand.phase === "sieg" && !zustand.bossRush && !zustand.dunkel;
   },
-  // Die drei Knöpfe des Sieg-Bildschirms (Rechtecke in px, auch für Klick und Tippen in js/eingabe.js). Im Koop ohne „Figur wählen“ (die Figur steht in der Lobby fest); dort steht, wer startet.
+  // Die Knöpfe des Sieg-Bildschirms (Rechtecke in px, auch für Klick und Tippen in js/eingabe.js). Im Koop ohne „Figur wählen“ (die Figur steht in der Lobby fest); dort steht, wer startet.
   siegKnoepfe(zustand) {
-    const g = this.groesse(zustand.raum), b = 280, luecke = 28, x0 = (g.breite - 3 * b - 2 * luecke) / 2;
-    return ["neu", "bossrush", "figur"].slice(0, zustand.spieler.length > 1 ? 2 : 3).map((art, k) => ({ art, x: x0 + k * (b + luecke), y: g.hoehe - 72, b, h: 50 }));
+    // Der Dark Mode (#113) ist der Hauptweg und darum groß.
+    const g = this.groesse(zustand.raum), luecke = 18, arten = [["dunkel", 420], ["bossrush", 190], ["neu", 250], ["figur", 250]].slice(0, zustand.spieler.length > 1 ? 3 : 4);
+    let x = (g.breite - 420 - 190 - 500 - 3 * luecke) / 2 - luecke;
+    return arten.map(([art, b]) => { const r = { art, x: x + luecke, y: art === "dunkel" ? g.hoehe - 78 : g.hoehe - 70, b, h: art === "dunkel" ? 60 : 48 }; x = r.x + b; return r; });
   },
   // Während der Sperre des Kerns sind sie blass und ein Balken füllt sich (wie bei den Karten, #93)
   siegKnoepfeZeichnen(ctx, zustand, touch) {
-    const texte = { neu: (touch ? "" : "Enter: ") + "Neues Spiel", bossrush: (touch ? "" : "B: ") + "Boss Rush", figur: (touch ? "" : "F: ") + "Figur wählen" };
+    const texte = { dunkel: (touch ? "" : "N: ") + "Dark Mode \u2013 Nachsitzen", neu: (touch ? "" : "Enter: ") + "Neues Spiel", bossrush: (touch ? "" : "B: ") + "Boss Rush", figur: (touch ? "" : "F: ") + "Figur wählen" };
     const knoepfe = this.siegKnoepfe(zustand), a = knoepfe[0], z = knoepfe[knoepfe.length - 1], sperre = zustand.sperre / Kern.VORBEI_SPERRE;
     ctx.save();
     if (sperre > 0) {
@@ -4815,11 +4835,11 @@ const Zeichnen = {
       ctx.fillStyle = "#ffd866"; ctx.fillRect(a.x, a.y + a.h + 8, b * (1 - sperre), 6);
       ctx.globalAlpha = 0.45;
     }
-    for (const r of knoepfe) Rahmen.knopf(ctx, r, texte[r.art], { art: r.art === "bossrush" ? "rot" : r.art === "neu" ? "gold" : "blau" });
+    for (const r of knoepfe) Rahmen.knopf(ctx, r, texte[r.art], { art: r.art === "dunkel" ? "nacht" : r.art === "bossrush" ? "rot" : r.art === "neu" ? "gold" : "blau" });
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     if (zustand.spieler.length > 1) { // Koop: wer startet (am Platz des dritten Knopfs)
-      const mx = z.x + z.b + 28 + z.b / 2;
+      const mx = z.x + z.b + 18 + z.b / 2;
       Rahmen.feld(ctx, mx - 120, z.y - 2, 240, 54);
       Rahmen.text(ctx, "Wer zuerst drückt,", mx, z.y + 13, 20);
       Rahmen.text(ctx, "startet für alle.", mx, z.y + 38, 20);
@@ -4910,9 +4930,9 @@ const Zeichnen = {
     ctx.restore();
   },
 
-  // Figurenwahl (#48): sechs Karten nebeneinander (Rechtecke in px, auch für das Antippen). Karte n gehört zu Figur n + 1.
+  // Figurenwahl (#48): sieben Karten nebeneinander (Rechtecke in px, auch für das Antippen). Karte n gehört zu Figur n + 1.
   figurwahlRechtecke() {
-    return Array.from({ length: Kern.AUSSEHEN_ANZAHL }, (_, k) => ({ x: 100 + k * 181, y: 112, b: 174, h: 264 }));
+    return Array.from({ length: Kern.AUSSEHEN_ANZAHL }, (_, k) => ({ x: 98 + k * 155, y: 112, b: 150, h: 264 }));
   },
 
   // Schalter „Easy Mode“ auf dem Titel (#83), oben rechts neben dem Titel (Rechteck in px, auch für das Antippen; Taste E schaltet ebenso).
@@ -4932,9 +4952,10 @@ const Zeichnen = {
     const g = this.groesse(zustand.raum), allein = zustand.spieler.length === 1, b = 330, y = g.hoehe - 68;
     return allein ? [{ art: "neu", x: g.breite / 2 - b - 14, y, b, h: 50 }, { art: "figur", x: g.breite / 2 + 14, y, b, h: 50 }] : [{ art: "neu", x: g.breite / 2 - b / 2, y, b, h: 50 }];
   },
+  zweiterVersuch(zustand) { return zustand.phase === "vorbei" && !!zustand.dunkel && zustand.dunkel.versuch < Kern.DUNKEL.WERTE.versuche; }, // #113
   vorbeiKnoepfeZeichnen(ctx, zustand, touch) {
     if (zustand.sperre > 0) return;
-    for (const r of this.vorbeiKnoepfe(zustand)) Rahmen.knopf(ctx, r, r.art === "neu" ? (touch ? "Tippen" : "Klicken oder Enter") + ": neuer Versuch" : (touch ? "" : "F: ") + "Figur wählen", { art: r.art === "neu" ? "gold" : "blau" });
+    for (const r of this.vorbeiKnoepfe(zustand)) Rahmen.knopf(ctx, r, r.art === "neu" ? (touch ? "Tippen" : "Klicken oder Enter") + (this.zweiterVersuch(zustand) ? ": letzter Versuch" : zustand.dunkel ? ": neues Spiel" : ": neuer Versuch") : (touch ? "" : "F: ") + "Figur wählen", { art: r.art === "neu" ? "gold" : "blau" });
   },
   figurenwahlKnopf(raum) {
     return this.vorbeiKnoepfe({ raum, spieler: [0] })[1];
@@ -4942,7 +4963,7 @@ const Zeichnen = {
 
   // Werte der fünf Figuren für die Balken (einmal gerechnet, aus dem Kern und Werte; nichts doppelt gepflegt)
   charakterWerte() {
-    if (!this.charakterMerk) this.charakterMerk = [1, 2, 3, 4, 5, 6].map((nr) => Werte.berechne(Kern.neuesSpiel(1, { stockwerk: Kern.MINI_STOCKWERK, phase: "spiel", freigeschaltet: Kern.CHARAKTERE.filter((c) => c.typ).map((c) => c.typ), figur: [nr] }).spieler[0]));
+    if (!this.charakterMerk) this.charakterMerk = Kern.CHARAKTERE.map((_, k) => k + 1).map((nr) => Werte.berechne(Kern.neuesSpiel(1, { stockwerk: Kern.MINI_STOCKWERK, phase: "spiel", freigeschaltet: Kern.CHARAKTERE.filter((c) => c.typ).map((c) => c.typ), figur: [nr] }).spieler[0]));
     return this.charakterMerk;
   },
   // Die vier Balken einer Figur: Anteil 0 bis 1 gegen den besten Wert aller Figuren (bei Herzen und Tempo mit etwas Luft), Beschriftung und Zahl

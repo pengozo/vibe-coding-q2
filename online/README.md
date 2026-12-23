@@ -5,6 +5,8 @@ Lobby, Zurückspulen und Menü stammen aus dem Schüler-Beitrag PR #51; Absicher
 
 Wählt jeweils eine der sechs Figuren (dieselben wie im Offline-Spiel, mit ihren Startwerten aus `Kern.CHARAKTERE`; der Nerd ist gesperrt, bis „Schaffe Schule 3“ erspielt ist). Eine Person (der Host) erstellt die Lobby und teilt den Einladungslink oder den sechsstelligen Code. Bis zu drei weitere treten bei; alle sehen im Warteraum, wer mit welcher Figur da ist. Der Host kann ab zwei Personen starten, danach kommt niemand mehr dazu. Alle brauchen dieselbe Spielversion: Beim Verbinden meldet jeder seine Build-Kennung; passt sie nicht, steht bei allen eine klare Meldung („Seite neu laden“), und der Host kann nicht starten.
 
+**Dark Mode (#113):** Startet wie der Boss Rush für alle im selben Schritt (Knopf im Bild oder `N`, Eingabe `wahl: 1`). Auf Ausgestiegene wartet niemand.
+
 **Boss Rush (#96):** Nach einem gewonnenen Run startet ihn, wer zuerst drückt (Knopf im Bild oder `B`), für alle im selben Schritt. Auf Ausgestiegene wartet dabei niemand. Die Bestzeit steht auf jedem Rechner für sich, getrennt nach Easy Mode und Personenzahl bei Beginn; auf der Lernplattform gilt sie nur, bis die Seite neu lädt.
 
 **Jemand steigt aus:** Die anderen spielen weiter, auch wenn der Host geht und auch, wenn nur einer übrig bleibt. Die Figur verschwindet. Neue Räume, Beute, Helfer und Angriffe der Endgegner richten sich nach den Übrigen; Gegner, die schon da sind, behalten ihre Leben. Wer weg ist (Seite zu, Absturz, Fenster länger als etwa 9 Sekunden im Hintergrund), kann in diesen Run nicht zurück. Warum das so gelöst ist: [docs/adr/0001-koop-jeder-mit-jedem.md](../docs/adr/0001-koop-jeder-mit-jedem.md).

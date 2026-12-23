@@ -92,6 +92,12 @@ var Gleichlauf = (function () {
     { name: "Turmuhr, ein Spieler", seed: 17, ticks: 3500, spieler: 1, raum: TURMRAUM, schule: 2, herzen: 99 },
     { name: "Turmuhr, Doppelzeiger", seed: 18, ticks: 3000, spieler: 2, raum: TURMRAUM, schule: 2, glockeLeben: 0.4, herzen: 99 }, // unter 50 %: zwei Zeiger
     { name: "Turmuhr, Mitternacht", seed: 19, ticks: 3000, spieler: 2, raum: TURMRAUM, schule: 2, glockeLeben: 0.1, herzen: 99 }, // unter 20 %: Dauer-Glockenschläge
+    { name: "Dark Mode", seed: 113, ticks: 4000, spieler: 2, figur: [1, 2], level: { dunkel: 0 }, herzen: 99 }, // #113: Aufwach-Szene, Untote, neue Gegner
+    { name: "Dark Mode, Schulglocke", seed: 114, ticks: 2500, spieler: 2, figur: [3, 4], level: { dunkel: 0, boss: true }, herzen: 99 }, // Echo
+    { name: "Dark Mode, Ballmaschine", seed: 115, ticks: 2500, spieler: 2, figur: [3, 4], level: { dunkel: 1, boss: true }, herzen: 99 }, // faule Bälle
+    { name: "Dark Mode, Turmuhr", seed: 116, ticks: 2500, spieler: 2, figur: [1, 5], level: { dunkel: 2, boss: true }, herzen: 99 }, // stehende Sekunden
+    { name: "Dark Mode, Funktionator", seed: 117, ticks: 2500, spieler: 2, figur: [1, 5], level: { dunkel: 3, boss: true }, herzen: 99 }, // Nullstellen
+    { name: "Vier Figuren, die Schule selbst", seed: 118, ticks: 5000, spieler: 4, figur: [1, 2, 3, 4], level: { dunkel: "ende" }, herzen: 99 }, // Zungen, Papier, Lampen, Wände, Rufe
     { name: "Funktionator", seed: 85, ticks: 3000, spieler: 2, raum: FUNKRAUM, herzen: 99 }, // #85: Geraden und Parabeln als Laser (Warnlinie, Laser, Pause), Boss läuft oben hin und her
     { name: "Funktionator, Phasenwechsel", seed: 86, ticks: 3000, spieler: 2, raum: FUNKRAUM, glockeLeben: 0.7, herzen: 99 }, // #85: knapp über 66 %: die Bots lösen den Wechsel aus (Leben stoppen, 2 s Schutz)
     { name: "Funktionator, Teleport", seed: 87, ticks: 3000, spieler: 2, raum: FUNKRAUM, glockeLeben: 0.62, bossFelder: { phase: "teleport" }, herzen: 99 }, // #97: Phase 2: Teleport, sin, 1/x, x³ mit Kern, Plus und Geteilt
@@ -193,6 +199,7 @@ var Gleichlauf = (function () {
     if (def.raum) opt.raum = def.raum;
     if (def.ebene !== undefined) opt.ebene = def.ebene;
     if (def.stockwerk) opt.stockwerk = def.stockwerk;
+    if (def.level) opt.level = def.level; // #113
     if (def.schule) opt.schule = def.schule;
     if (def.modus) opt.modus = def.modus; // #83: Easy Mode
     if (def.lauf) opt.lauf = def.lauf; // #103

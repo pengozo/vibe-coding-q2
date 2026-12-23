@@ -71,6 +71,13 @@ TOENE = {
     "ereignis_vertretung": ("school public address chime, three friendly bell notes, retro video game sound effect, starts immediately", 1.2),
     "ereignis_gewischt": ("wet mop swipe across a floor with a small squeak, cartoon video game sound effect, starts immediately", 1.0),
     "ereignis_hitzefrei": ("happy short sparkling summer jingle, bright 8-bit arpeggio, joyful, no voices, starts immediately", 1.5),
+    # Dark Mode (#113)
+    "untot_auf": ("dry bones and dusty paper rattling as something rises from the floor, short low spooky groan without words, cartoon spooky, not scary, retro video game sound effect, starts immediately", 0.9),
+    "knochen": ("wooden xylophone bone clack, two quick loud hollow knocks, cartoon skeleton, retro video game sound effect, starts immediately", 0.5),
+    "schule_bruell": ("huge old haunted building growl, creaking wooden beams and rusty pipes, deep rumble, cartoon monster, no words, retro video game sound effect, starts immediately", 1.5),
+    "zunge": ("big wet cartoon tongue lashing out, whip whoosh with a slap at the end, retro video game sound effect, starts immediately", 0.7),
+    "lampe_klirrt": ("ceiling lamp crashing onto the floor, glass shattering with an electric fizzle, short, retro video game sound effect, starts immediately", 0.8),
+    "aufwachen": ("eerie distant school bell slowly bending down in pitch, then a flickering neon light buzz, quiet and mysterious, starts immediately", 2.0),
 }
 
 # Musik (#50): name: (Beschreibung, Länge in Sekunden). Ohne Gesang, als Schleife gedacht.
@@ -83,6 +90,9 @@ MUSIK = {
     "boss_turmuhr": ("intense 8-bit boss battle music, loud ticking clock tower, deep bell strikes, driving bass, urgent arpeggios, 160 bpm, instrumental, no vocals, seamless loop", 60),
     "boss_funktionator": ("intense chiptune boss battle music against a robot mathematician, minor key, precise arpeggios like a calculating machine, rising and falling sine-like lead melody, driving drums and bass, 150 bpm, instrumental, no vocals, seamless loop", 60),
     "mathe_finale": ("mysterious chiptune exploration music for the final level, clockwork pulse, cool synth arpeggios, slightly tense, 110 bpm, instrumental, no vocals, seamless loop", 60),
+    # Dark Mode (#113)
+    "nachsitzen": ("dark eerie chiptune exploration loop for an abandoned school at night in a pixel art roguelike, slow detuned music box melody, low drone bass, distant dripping percussion, minor key, uneasy but not aggressive, 84 bpm, instrumental, no vocals, seamless loop", 60),
+    "boss_schule": ("dramatic dark chiptune final boss battle music against a living haunted school building, heavy distorted bass, church organ chords, broken school bell motif, relentless drums, minor key, 140 bpm, instrumental, no vocals, seamless loop", 60),
     "sieg_schulschluss": ("short triumphant 8-bit victory jingle, school is out for summer holidays feeling, ringing school bell, joyful and celebratory, ends on a clear final chord, instrumental", 10),
     "sieg": ("short triumphant 8-bit victory fanfare, bright and happy, ends on a clear final chord, instrumental", 10),
     "vorbei": ("short sad 8-bit game over jingle, slow descending melody, ends quietly, instrumental", 10),

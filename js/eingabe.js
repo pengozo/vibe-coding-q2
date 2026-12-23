@@ -21,6 +21,7 @@ const Eingabe = {
     let wahl = null; // Taste 1/2/3 oder Klick auf eine Wahlkarte (0, 1, 2); gilt nur für einen Tick
     let figurenwahl = false; // Taste F oder Knopf nach dem Run (#48): zurück zum Titel mit der Figurenwahl; gilt nur für einen Tick
     let easyUmschalten = false; // Taste E oder Tippen auf den Schalter „Easy Mode“ auf dem Titel (#83); gilt nur für einen Tick
+    let nachsitzen = false; // Taste N oder Knopf auf dem Sieg-Bildschirm (#113): Dark Mode; gilt nur für einen Tick
     let bossRush = false; // Taste B oder Knopf auf dem Sieg-Bildschirm (#96): Boss Rush; gilt nur für einen Tick
     let figurWechsel = 0; // Pfeil links (-1) / rechts (+1) auf dem Titelbildschirm: Figur wechseln (#35); gilt nur für einen Tick
     let klick = null; // letzter Klick (Spielkoordinaten), noch nicht abgeholt: ob er einer Wahlkarte gilt, entscheidet `eingaben` mit dem Zustand, für den es die Eingabe erzeugt
@@ -44,6 +45,7 @@ const Eingabe = {
       if (code === "KeyQ" && !e.repeat) notfall = true; // Notfallknopf (#58)
       if (e.code === "KeyF" && !e.repeat) figurenwahl = true; // nach dem Run: zurück zur Figurenwahl (#48)
       if (e.code === "KeyB" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) bossRush = true; // Sieg-Bildschirm: Boss Rush (#96); sonst tut B nichts
+      if (e.code === "KeyN" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) nachsitzen = true; // Sieg-Bildschirm: Dark Mode (#113); sonst tut N nichts
       if (e.code === "KeyE" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) easyUmschalten = true; // Titel: Easy Mode an/aus (#83); sonst tut E nichts
       if (["Enter", "NumpadEnter", "Space"].includes(e.code)) {
         if (!e.repeat) bestaetigen = true;
@@ -185,7 +187,7 @@ const Eingabe = {
           tippZiel = null;
         }
       }
-      // Sieg-Bildschirm mit Boss Rush (#96): drei Knöpfe; nur sie zählen, ein Klick daneben (oder während der Sperre) tut nichts. Der Kern bekommt "wahl" (siehe Kern.BOSSRUSH.eingabe).
+      // Sieg-Bildschirm mit Boss Rush (#96, #113): nur die Knöpfe zählen, ein Klick daneben (oder während der Sperre) tut nichts. Der Kern bekommt "wahl" (siehe Kern.BOSSRUSH.eingabe).
       if (zustand && Zeichnen.bossRushAngebot(zustand)) {
         wahl = null; // die Ziffern gehören hier nicht zu einer Karte
         geklickt.werfen = geklickt.schlagen = gedrueckt.werfen = gedrueckt.schlagen = false;
@@ -195,11 +197,14 @@ const Eingabe = {
           const treffer = zustand.sperre === 0 ? Zeichnen.siegKnoepfe(zustand).find((r) => px >= r.x && px <= r.x + r.b && py >= r.y && py <= r.y + r.h) : null;
           if (treffer && treffer.art === "neu") bestaetigen = true;
           if (treffer && treffer.art === "bossrush") bossRush = true;
+          if (treffer && treffer.art === "dunkel") nachsitzen = true;
           if (treffer && treffer.art === "figur") wahlKnopf = true;
         }
         if (bossRush && zustand.sperre === 0) wahl = Kern.BOSSRUSH.eingabe;
+        if (nachsitzen && zustand.sperre === 0) wahl = Kern.DUNKEL.WERTE.eingabe;
       }
-      bossRush = false;
+      bossRush = nachsitzen = false;
+      if (klick0 && zustand && zustand.szene) bestaetigen = true; // Aufwach-Szene (#113): ein Klick geht weiter
       figurWechsel = 0;
       // Wahlphase (auch beim Warten auf den Mitspieler): Maus, Knöpfe und Tippen werfen/schlagen nicht, und eine jetzt gehaltene
       // Taste feuert nach der Wahlphase nicht sofort (wer weiter feuern will, drückt neu).

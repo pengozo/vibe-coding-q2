@@ -26,7 +26,9 @@ test("Wenn ein Raumereignis beginnt, dann spielt genau sein eigener Ton, und dan
 test("Wenn ein Endgegner auftritt, dann gibt es sein Porträt", () => {
   const pfade = Bilder.uebersicht().map((b) => b.pfad);
   for (const typ of Object.keys(Kern.GEGNERTYPEN).filter((t) => Kern.GEGNERTYPEN[t].endgegner)) {
-    assert.ok(da("grafik/ki-platzhalter/boss/portraet-" + typ + ".png"), typ);
-    assert.ok(pfade.includes("boss/portraet-" + typ + ".png"), typ + " in der Liste");
+    for (const pfad of [...(Kern.GEGNERTYPEN[typ].dunkel ? [] : ["boss/portraet-" + typ + ".png"]), "dunkel/portraet-" + typ + ".png"]) { // #113: jeder hat auch ein verfallenes
+      assert.ok(da("grafik/ki-platzhalter/" + pfad), pfad);
+      assert.ok(pfade.includes(pfad), pfad + " in der Liste");
+    }
   }
 });

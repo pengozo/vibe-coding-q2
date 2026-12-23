@@ -17,7 +17,7 @@ const root = join(here, "..");
 export const dist = join(here, "dist");
 
 // Reihenfolge wie in index.html (ohne fehler.js und spiel.js: die Online-Hülle ist online.js)
-export const SKRIPTE = ["dunkel-kern", "kern", "gleichschritt", "kamera", "einstellungen", "lauf", "eingabe", "speicher", "filme", "bewegung", "bilder", "textpassen", "werte", "wucht", "ereignisse", "schrift", "rahmen", "bildschirme", "zeichnen", "nachladen", "ton", "musik", "debug", "vollbild"]
+export const SKRIPTE = ["dunkel-kern", "kern", "gleichschritt", "kamera", "einstellungen", "lauf", "eingabe", "speicher", "filme", "bewegung", "bilder", "textpassen", "werte", "wucht", "ereignisse", "schrift", "rahmen", "bildschirme", "dunkel", "zeichnen", "nachladen", "ton", "musik", "debug", "vollbild"]
   .map((n) => "js/" + n + ".js")
   .concat(["online/synchron.js", "online/messung.js", "online/online.js"]);
 
@@ -115,7 +115,7 @@ export function baueEinzeldatei({ lobby = LOBBY_PLATTFORM } = {}) {
   for (const pfad of geladen) e[pfad] = existsSync(join(root, pfad)) ? dataAdresse(join(root, pfad), "image/png") : "data:,";
   for (const pfad of umgebung) if (existsSync(join(root, pfad))) e[pfad] = dataAdresse(join(root, pfad), "image/png");
   // Porträts im Menü (online.js, bild()): eigenes Bild oder KI-Platzhalter
-  for (const name of ["geist", "spieler-1", "spieler-2", "spieler-3", "spieler-4", "spieler-5", "spieler-6"])
+  for (const name of ["geist", "spieler-1", "spieler-2", "spieler-3", "spieler-4", "spieler-5", "spieler-6", "spieler-7"])
     for (const ordner of ["grafik/figuren/", "grafik/ki-platzhalter/figuren/"])
       if (existsSync(join(root, ordner + name + ".png"))) e[ordner + name + ".png"] = dataAdresse(join(root, ordner + name + ".png"), "image/png");
   const toene = readdirSync(join(root, "ton")).filter((d) => d.endsWith(".mp3")).sort();

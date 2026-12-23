@@ -4,20 +4,31 @@
 const Musik = (function () {
   const SCHLUESSEL = "schulschluss-musik";
   const ORDNER = "ton/musik/";
-  const SCHLEIFEN = ["schule1", "schule2", "schule3", "mathe_finale", "boss_glocke", "boss_ballmaschine", "boss_turmuhr", "boss_funktionator"];
+  const SCHLEIFEN = ["schule1", "schule2", "schule3", "mathe_finale", "boss_glocke", "boss_ballmaschine", "boss_turmuhr", "boss_funktionator", "nachsitzen", "boss_schule"];
   // Der Sieg kommt nur noch nach Schule 3 (#74): dann spielt "sieg_schulschluss" (#77). "sieg" bleibt als Rückfall, falls die neue Datei fehlt.
   const JINGLES = ["sieg_schulschluss", "sieg", "vorbei"]; // spielen einmal, danach Stille
   const STUECKE = SCHLEIFEN.concat(JINGLES);
-  const BOSS_STUECK = { schulglocke: "boss_glocke", ballmaschine: "boss_ballmaschine", turmuhr: "boss_turmuhr", funktionator: "boss_funktionator" }; // Turmuhr (#76, Musik #77), Funktionator (#85, Musik #112)
+  const BOSS_STUECK = { schulglocke: "boss_glocke", ballmaschine: "boss_ballmaschine", turmuhr: "boss_turmuhr", funktionator: "boss_funktionator", schule: "boss_schule" }; // Turmuhr (#76, Musik #77), Funktionator (#85, Musik #112)
   // Fehlt die Datei eines Stücks (oder ist es in der Einzeldatei nicht eingebettet), spielt dieses vorhandene Stück
-  const RUECKFALL = { mathe_finale: "schule3", boss_funktionator: "boss_ballmaschine", schule3: "schule2", boss_turmuhr: "boss_glocke", sieg_schulschluss: "sieg" };
+  const RUECKFALL = { mathe_finale: "schule3", boss_funktionator: "boss_ballmaschine", schule3: "schule2", boss_turmuhr: "boss_glocke", sieg_schulschluss: "sieg", nachsitzen: "mathe_finale~", boss_schule: "boss_funktionator~" };
   const SCHULE_STUECK = ["schule1", "schule2", "schule3", "mathe_finale"]; // die vierte ist das Mathe-Finale
   const BLENDE_MS = 800; // Dauer einer vollen Überblendung (Lautstärke 0 → Ziel)
   const PAUSE_FAKTOR = 0.3; // Pause dämpft auf 30 %
   const STANDARD = 0.35;
 
+  // Dark Mode (#113): ein Name mit "~" am Ende ist dasselbe Stück langsamer und tiefer, wie von einer ausgeleierten Kassette.
+  const LEIERN = 0.8;
+  const datei = (name) => name.replace(/~$/, "");
+  function stueckDunkel(z) {
+    const s = stueckHell(z);
+    if (!z.dunkel || !s || JINGLES.includes(s) || s === "boss_schule") return s;
+    if (z.szene) return "nachsitzen";
+    if (z.dunkel.ende) return "nachsitzen"; // die Schule ist besiegt
+    return SCHULE_STUECK.includes(s) && z.schule !== 1 ? "nachsitzen" : s + "~";
+  }
+
   // Welches Stück gehört zum Zustand? Titel: still (Entscheidung: der Titel bleibt ruhig, die Musik beginnt mit dem Lauf).
-  function stueckFuer(z) {
+  function stueckHell(z) {
     if (!z || z.phase === "titel") return null;
     if (z.phase === "vorbei") return "vorbei";
     if (z.phase === "sieg") return "sieg_schulschluss";
@@ -26,6 +37,8 @@ const Musik = (function () {
     }
     return SCHULE_STUECK[Math.min(z.schule || 0, SCHULE_STUECK.length - 1)];
   }
+
+  const stueckFuer = (z) => (z && z.dunkel ? stueckDunkel(z) : stueckHell(z));
 
   // umgebung: neuesAudio(url), speicher (localStorage oder null), stumm() → bool (aus dem Ton-Abspieler).
   function abspieler(umgebung) {
@@ -40,8 +53,9 @@ const Musik = (function () {
       if (stuecke[name]) return stuecke[name];
       const s = { audio: null, vol: 0, defekt: false, warte: 0 };
       try {
-        const a = neuesAudio(ORDNER + name + ".mp3");
-        a.loop = SCHLEIFEN.includes(name);
+        const a = neuesAudio(ORDNER + datei(name) + ".mp3");
+        a.loop = SCHLEIFEN.includes(datei(name));
+        if (datei(name) !== name) { a.preservesPitch = false; a.defaultPlaybackRate = a.playbackRate = LEIERN; } // #113
         a.volume = 0;
         if (a.addEventListener) a.addEventListener("error", () => { s.defekt = true; });
         s.audio = a;

@@ -28,21 +28,22 @@ function lauf({ zelle, seed, ganz }) {
   }
   const ebene = z.ebene, schule = z.schule, ende = !!(z.dunkel && z.dunkel.ende), n0 = z.gegner.length;
   const boss = zelle.boss || zelle.dunkel === "ende";
-  const r = spiele(z, { unsterblich: true, hoechstens: boss ? 40000 : 90000, ende: (q) => q.ebene !== ebene || q.schule !== schule || (!ende && q.dunkel && q.dunkel.ende) || (boss && !q.gegner.some((g) => Kern.GEGNERTYPEN[g.typ].endgegner)) });
-  return { treffer: r.treffer, raeume: r.raeume, sekunden: r.kampf / 60, haengt: r.t >= (boss ? 40000 : 90000) ? 1 : 0, max: r.z.spieler[0].herzenMax, n0 };
+  const r = spiele(z, { unsterblich: true, hoechstens: boss ? 40000 : 36000, ende: (q) => q.ebene !== ebene || q.schule !== schule || (!ende && q.dunkel && q.dunkel.ende) || (boss && !q.gegner.some((g) => Kern.GEGNERTYPEN[g.typ].endgegner)) });
+  return { treffer: r.treffer, raeume: r.raeume, sekunden: r.kampf / 60, haengt: r.t >= (boss ? 40000 : 36000) ? 1 : 0, max: r.z.spieler[0].herzenMax, n0 };
 }
 if (!isMainThread) parentPort.on("message", ({ nr, auftrag }) => parentPort.postMessage({ nr, erg: lauf(auftrag) }));
 else {
   const n = Number(process.argv[2]) || 12, ganz = process.argv[3] === "ganz", auftraege = [], erg = [];
-  const zellen = ganz ? [{ dunkel: 0 }] : [{ schule: 2, ebene: 0, name: "normal Schule 3 EG" }, { dunkel: 0 }, { dunkel: 1 }, { dunkel: 2 }, { dunkel: 3 }, ...[0, 1, 2, 3].map((dunkel) => ({ dunkel, boss: true })), { dunkel: "ende" }];
+  const zellen = ganz ? [{ dunkel: 0 }] : [{ schule: 1, ebene: 2, name: "normal S2 2. OG" }, { schule: 2, ebene: 2, name: "normal S3 2. OG" }, { schule: 2, ebene: 0, name: "normal S3 EG" }, { schule: 3, ebene: 0, name: "normal Finale" }, { dunkel: 0 }, { dunkel: 1 }, { dunkel: 2 }, { dunkel: 3 }, ...[0, 1, 2, 3].map((dunkel) => ({ dunkel, boss: true })), { dunkel: "ende" }];
   for (const zelle of zellen) for (let seed = 1; seed <= n; seed++) auftraege.push({ zelle, seed, ganz });
   let naechster = 0, fertig = 0;
   const zeige = () => {
     if (ganz) return erg.forEach((e, k) => console.log("Lauf " + (k + 1) + ": " + e.wege.join(" -> ")));
     zellen.forEach((zelle, z) => {
-      const l = erg.slice(z * n, (z + 1) * n), m = (f) => l.reduce((s, x) => s + f(x), 0) / n;
+      const alle = erg.slice(z * n, (z + 1) * n), l = alle.filter((x) => !x.haengt).length ? alle.filter((x) => !x.haengt) : alle, m = (f) => l.reduce((s, x) => s + f(x), 0) / l.length; // hängt der Bot (kurze Reichweite, Gegner in einer Nische), zählt der Lauf nicht
+      const jeRaum = l.map((x) => x.treffer / Math.max(1, x.raeume)).sort((a, b) => a - b), median = jeRaum[jeRaum.length >> 1];
       const name = zelle.name || (zelle.dunkel === "ende" ? "Die Schule selbst" : "dunkel S" + (zelle.dunkel + 1) + (zelle.boss ? " Boss" : " 2. OG"));
-      console.log(name.padEnd(22), "Treffer", m((x) => x.treffer).toFixed(1).padStart(5), " je Raum", (m((x) => x.treffer) / Math.max(0.01, m((x) => x.raeume))).toFixed(2), " Kampf", m((x) => x.sekunden).toFixed(0).padStart(4) + " s", " (" + Math.min(...l.map((x) => x.sekunden)).toFixed(0) + "-" + Math.max(...l.map((x) => x.sekunden)).toFixed(0) + ")", " Herzen", m((x) => x.max).toFixed(1), l.some((x) => x.haengt) ? " hängt: " + l.reduce((s, x) => s + x.haengt, 0) : "");
+      console.log(name.padEnd(22), "Treffer", m((x) => x.treffer).toFixed(1).padStart(5), " je Raum", (m((x) => x.treffer) / Math.max(0.01, m((x) => x.raeume))).toFixed(2), " Median", median.toFixed(2), " Kampf", m((x) => x.sekunden).toFixed(0).padStart(4) + " s", " (" + Math.min(...l.map((x) => x.sekunden)).toFixed(0) + "-" + Math.max(...l.map((x) => x.sekunden)).toFixed(0) + ")", " Herzen", m((x) => x.max).toFixed(1), alle.some((x) => x.haengt) ? " hängt: " + alle.reduce((s, x) => s + x.haengt, 0) : "");
     });
   };
   for (let w = 0; w < Math.max(2, require("node:os").cpus().length - 2); w++) {

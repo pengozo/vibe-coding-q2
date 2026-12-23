@@ -8,8 +8,7 @@ const nerd = (felder = {}) => ({ figur: [NERD], freigeschaltet: FREI, raum: TEST
 const nerdAuf = (typ, felder = {}) => { const z = auf(typ, { herzen: 1, herzenMax: 1, herzenFest: true, ...felder }); return z; };
 
 test("Wenn die Figuren beschrieben werden, dann ist der Nerd die sechste, hat Aussehen 6 und ist durch Schule 3 gesperrt", () => {
-  assert.equal(Kern.AUSSEHEN_ANZAHL, 6);
-  assert.equal(Kern.CHARAKTERE.length, 6);
+  assert.equal(Kern.AUSSEHEN_ANZAHL, Kern.CHARAKTERE.length);
   const c = Kern.CHARAKTERE[5];
   assert.equal(c.name, "Nerd");
   assert.deepEqual(c.freischaltung, { bedingung: "schule3" });

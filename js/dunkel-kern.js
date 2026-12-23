@@ -25,7 +25,7 @@ const dunkelKern = function (h) {
     liegt: 170, liegtSchutz: 14, liegtLeben: 0.1, // Ticks am Boden; erst nach dem Schutz zählt der nächste Treffer (derselbe Schlag soll nicht beides tun)
     erhebt: 0.5, // mit so viel Leben steht er wieder auf
     sporenNaehe: 4, // Kacheln um einen Schimmelpilz: dort stehen Besiegte doppelt so schnell auf
-    endgegner: [1, 1.25, 1.2, 1.35], // Faktor auf die Leben der vier Endgegner (die der Schule stecken schon drin, siehe verwandle)
+    endgegner: [1.25, 1.25, 1.05, 1.35], // Faktor auf die Leben der vier Endgegner (die der Schule stecken schon drin, siehe verwandle)
   };
 
   // Neue Gegner (Format wie GEGNERTYPEN). dunkel: nur im Dark Mode; wurzelt: ein Schlag schiebt ihn nicht weg.
@@ -49,9 +49,9 @@ const dunkelKern = function (h) {
               randVorlauf: 80, randDauer: 230, randBreite: 2.4, // Wände: die Seiten des Raums werden zu Mäulern
               // zungen: so viele zugleich; nach: so oft schlägt sie gleich noch einmal zu; reihen, takt, tempo, luecke: Papiersturm; dauer: alle so viele Ticks fällt zusätzlich eine Lampe auf eine Figur
               phasen: {
-                wach: { pause: 55, folge: ["zunge", "papier", "spinde", "zunge", "lampen"], zungen: 1, nach: 1, reihen: 4, takt: 42, tempo: 0.07, luecke: 2.8, lampen: 4, dauer: 0 },
-                wuetend: { unter: 0.66, pause: 42, folge: ["lampen", "zunge", "papier", "zunge", "spinde"], zungen: 2, nach: 1, reihen: 5, takt: 36, tempo: 0.08, luecke: 2.6, lampen: 5, dauer: 150 },
-                rasend: { unter: 0.33, pause: 32, folge: ["waende", "zunge", "papier", "lampen", "zunge", "spinde"], zungen: 3, nach: 2, reihen: 6, takt: 32, tempo: 0.088, luecke: 2.5, lampen: 6, dauer: 100 },
+                wach: { name: "Erwacht", farbe: "#7ad04a", pause: 55, folge: ["zunge", "papier", "spinde", "zunge", "lampen"], zungen: 1, nach: 1, reihen: 4, takt: 42, tempo: 0.07, luecke: 2.8, lampen: 4, dauer: 0 },
+                wuetend: { name: "Wütend", farbe: "#f0a02a", unter: 0.66, pause: 42, folge: ["lampen", "zunge", "papier", "zunge", "spinde"], zungen: 2, nach: 1, reihen: 5, takt: 36, tempo: 0.08, luecke: 2.6, lampen: 5, dauer: 150 },
+                rasend: { name: "Kein Entkommen", farbe: "#ff465a", puls: true, unter: 0.33, pause: 32, folge: ["waende", "zunge", "papier", "lampen", "zunge", "spinde"], zungen: 3, nach: 2, reihen: 6, takt: 32, tempo: 0.088, luecke: 2.5, lampen: 6, dauer: 100 },
               } },
   };
 
@@ -63,7 +63,7 @@ const dunkelKern = function (h) {
   const ZUSATZ = {
     schulglocke: { art: "echo", name: "Echo", alle: 430, vor: 55, n: 16, luecke: 4, radius: 4.4, tempo: 0.055 },
     ballmaschine: { art: "faul", name: "Faule Bälle", alle: 380, vor: 55, n: 3, streuung: 2.6, radius: 0.95, dauer: 260 },
-    turmuhr: { art: "sekunden", name: "Stehende Sekunden", alle: 400, vor: 70, n: 7, radius: 5, tempo: 0.11 },
+    turmuhr: { art: "sekunden", name: "Stehende Sekunden", alle: 560, vor: 80, n: 5, radius: 5, tempo: 0.09 },
     funktionator: { art: "nullstelle", name: "Nullstellen", alle: 420, vor: 62, schritt: 2.6, radius: 0.85, dauer: 50 },
   };
 
