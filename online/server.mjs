@@ -20,7 +20,7 @@ const types = {
   ".mp3": "audio/mpeg",
   ".json": "application/json; charset=utf-8",
 };
-const DATEI = /^\/(?:(?:grafik|ton|paket)\/(?:[a-z0-9_-]+\/){0,3})?[a-z0-9_-]+\.(?:html|css|js|png|svg|mp3|json)$/;
+const DATEI = /^\/(?:(?:grafik|ton|paket)\/(?:[A-Za-z0-9_-]+\/){0,3})?[A-Za-z0-9_-]+\.(?:html|css|js|png|svg|mp3|json)$/;
 
 // env: zusätzliche Einstellungen für die Lobby (Tests: GRENZEN, jetzt)
 export function erstelleServer(env = {}) {

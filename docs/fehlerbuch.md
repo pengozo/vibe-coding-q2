@@ -153,6 +153,7 @@ Spalte „Ohne Prüfung …“: wann bzw. wie der Fehler sonst aufgefallen wäre
 | 153 | #112 Töne | Der erzeugte Feueralarm war nur lautes Rauschen, der Stromausfall ohne abfallendes Brummen, die Durchsage ein einziger Akkord | Messung von Pegel und Klangbild | drei Töne selbst berechnet |
 | 154 | #112 Lieferung | Mit neuer Musik wäre die Online-Einzeldatei über die erlaubten 5 MB gekommen | Größe vorher überschlagen | Töne werden für die Einzeldatei kleiner gerechnet |
 | 155 | #114 Link statt Solofassung | Mit der Solofassung verschwand der Debug-Modus von der Selbstlernseite: Die Online-Fassung hatte ihn nie | Nachfrage der Lehrkraft | Debug-Modus in die Online-Fassung eingebaut (nur allein), Test umgedreht |
+| 156 | Fehlende Bilder online (Kreisel-Flieger, Streber-Set und 12 weitere) | Der Spielserver gab nur Dateien mit Kleinbuchstaben heraus; Bilder mit Großbuchstaben im Namen kamen als „nicht gefunden“, das Spiel zeigte Ersatzzeichen | Rückmeldung der Lehrkraft, dann Abgleich aller Bilder auf dem Live-Server | Dateiprüfung erlaubt Großbuchstaben; Test ruft jede Datei des Pakets ab |
 
 Dazu kamen bisher **über 110 Testlücken**: Stellen, an denen ein absichtlich eingebauter Fehler **nicht** bemerkt worden wäre
 (Mutationstest). Jede wurde mit einem neuen Test geschlossen.
